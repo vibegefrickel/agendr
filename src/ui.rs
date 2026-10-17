@@ -9,7 +9,7 @@ use crate::{
         MonthHitGeometry, ScreenRect, TimelineHitGeometry,
     },
     layout::{TimelineItem, TimelineViewport, item_for_day},
-    model::{AuthorizationStatus, CalendarInfo, Event, EventSpan},
+    model::{CalendarInfo, Event, EventSpan},
 };
 use chrono::{DateTime, Datelike, Duration, Local, Timelike};
 use ratatui::{
@@ -19,7 +19,7 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Padding, Paragraph, Wrap},
 };
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 use unicode_width::UnicodeWidthChar;
 
 /// Resolved UI colours. Built once from `[colors]` in the configuration and
@@ -78,6 +78,8 @@ impl Palette {
 }
 
 static PALETTE: OnceLock<Palette> = OnceLock::new();
+static DEFAULT_PALETTE: LazyLock<Palette> =
+    LazyLock::new(|| Palette::from_config(&ColorsConfig::default()));
 
 /// Installs the palette for this process. Only the first call takes effect;
 /// later calls are ignored so tests and renderers see one stable palette.
@@ -91,7 +93,7 @@ pub fn install_palette(palette: Palette) {
 
 /// The active palette, or the built-in defaults when none was installed.
 pub fn palette() -> &'static Palette {
-    PALETTE.get_or_init(|| Palette::from_config(&ColorsConfig::default()))
+    PALETTE.get().unwrap_or(&DEFAULT_PALETTE)
 }
 
 const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
@@ -3532,20 +3534,10 @@ fn format_alarm(alarm: &crate::model::Alarm) -> String {
 }
 
 fn calendar_color(hex: Option<&str>) -> Color {
-    let Some(hex) = hex.and_then(|value| value.strip_prefix('#')) else {
-        return palette().accent;
-    };
-    if hex.len() != 6 {
-        return palette().accent;
-    }
-    let component = |range| {
-        hex.get(range)
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-    };
-    match (component(0..2), component(2..4), component(4..6)) {
-        (Some(red), Some(green), Some(blue)) => Color::Rgb(red, green, blue),
-        _ => palette().accent,
-    }
+    hex.and_then(parse_hex_color)
+        .map_or(palette().accent, |(red, green, blue)| {
+            Color::Rgb(red, green, blue)
+        })
 }
 
 fn readable_foreground(color: Color) -> Color {
@@ -3604,26 +3596,14 @@ fn centered_fixed(area: Rect, width: u16, height: u16) -> Rect {
     )
 }
 
-#[expect(
-    dead_code,
-    reason = "no caller; app.rs owns the authorization messages; reported for removal"
-)]
-fn permission_message(status: AuthorizationStatus) -> Option<&'static str> {
-    match status {
-        AuthorizationStatus::Denied => Some(
-            "Calendar access denied — enable it in System Settings → Privacy & Security → Calendars",
-        ),
-        AuthorizationStatus::Restricted => Some("Calendar access is restricted by macOS policy"),
-        AuthorizationStatus::WriteOnly => Some("Full Calendar access is required"),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        backend::CalendarBackend, config::Config, hit_test::CalendarHitTarget, model::Snapshot,
+        backend::CalendarBackend,
+        config::Config,
+        hit_test::CalendarHitTarget,
+        model::{AuthorizationStatus, Snapshot},
     };
     use chrono::{NaiveDate, NaiveDateTime, Utc};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -5265,5 +5245,29 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(160, 48)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(calendar_hit_geometry(&app, Rect::new(0, 0, 160, 48)).is_some());
+    }
+
+    #[test]
+    fn palette_returns_default_without_initializing_palette() {
+        let _ = palette();
+        assert!(PALETTE.get().is_none());
+    }
+
+    #[test]
+    fn calendar_color_rejects_non_ascii_hex_and_uses_accent() {
+        assert_eq!(calendar_color(Some("#1ä234")), palette().accent);
+    }
+
+    #[test]
+    fn calendar_color_parses_valid_hex_to_rgb() {
+        assert_eq!(
+            calendar_color(Some("#336699")),
+            Color::Rgb(0x33, 0x66, 0x99)
+        );
+    }
+
+    #[test]
+    fn calendar_color_missing_value_uses_accent() {
+        assert_eq!(calendar_color(None), palette().accent);
     }
 }

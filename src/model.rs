@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, Local, NaiveDate, Timelike, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Provider-neutral half-open UTC transport interval for event fetching.
@@ -639,23 +639,29 @@ impl<'de> Deserialize<'de> for EventDraft {
     }
 }
 
+/// Chooses the default start time for a new event. The next full hour is
+/// preferred, but a rounded local time that is ambiguous or non-existent
+/// falls back to one hour from now.
+fn draft_start<Tz: TimeZone>(time_zone: &Tz, now: &DateTime<Tz>, date: NaiveDate) -> DateTime<Tz> {
+    let later = now.clone() + Duration::hours(1);
+    let next_hour = later
+        .with_minute(0)
+        .and_then(|value| value.with_second(0))
+        .and_then(|value| value.with_nanosecond(0))
+        .unwrap_or(later);
+    if date == now.date_naive() {
+        next_hour
+    } else {
+        date.and_hms_opt(9, 0, 0)
+            .and_then(|value| time_zone.from_local_datetime(&value).single())
+            .unwrap_or(next_hour)
+    }
+}
+
 impl EventDraft {
     pub fn new(calendar_id: String, date: NaiveDate) -> Self {
         let now = Local::now();
-        let later = now + Duration::hours(1);
-        // A full hour in a DST gap has no local time; then the event starts one hour from now.
-        let next_hour = later
-            .with_minute(0)
-            .and_then(|value| value.with_second(0))
-            .and_then(|value| value.with_nanosecond(0))
-            .unwrap_or(later);
-        let start_local = if date == now.date_naive() {
-            next_hour
-        } else {
-            date.and_hms_opt(9, 0, 0)
-                .and_then(|value| value.and_local_timezone(Local).single())
-                .unwrap_or(next_hour)
-        };
+        let start_local = draft_start(&Local, &now, date);
         Self {
             id: None,
             occurrence_id: None,
@@ -1164,5 +1170,29 @@ mod tests {
             EventTimeInput::LegacyAllDayUnknown { .. }
         ));
         assert!(draft.time.as_all_day_range().is_none());
+    }
+
+    #[test]
+    fn draft_start_one_hour_before_dst_gap_is_valid() {
+        let time_zone = chrono_tz::America::Santiago;
+        // DST starts on 2024-09-08 at 00:00; the local hour 00:00..01:00 does not exist.
+        let now = time_zone.with_ymd_and_hms(2024, 9, 7, 23, 0, 0).unwrap();
+        let start = draft_start(&time_zone, &now, now.date_naive());
+        assert_eq!(
+            start,
+            time_zone.with_ymd_and_hms(2024, 9, 8, 1, 0, 0).unwrap()
+        );
+    }
+
+    #[test]
+    fn draft_start_rounds_normal_time_to_next_full_hour() {
+        let time_zone = chrono_tz::America::Santiago;
+        let now = time_zone.with_ymd_and_hms(2024, 9, 10, 14, 23, 17).unwrap();
+        let start = draft_start(&time_zone, &now, now.date_naive());
+        assert_eq!(start.minute(), 0);
+        assert_eq!(start.second(), 0);
+        assert_eq!(start.nanosecond(), 0);
+        assert!(start >= now);
+        assert!(start < now + Duration::hours(1));
     }
 }
