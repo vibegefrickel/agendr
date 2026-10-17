@@ -26,7 +26,7 @@ use crossterm::{
 use futures_util::StreamExt;
 use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use std::{
-    io::{self, Stdout},
+    io::{self, Stdout, Write},
     path::PathBuf,
     sync::Arc,
 };
@@ -36,16 +36,13 @@ use tokio::sync::mpsc;
 async fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        cli::print_help();
-        return Ok(());
+        return cli::end_on_closed_pipe(cli::print_help());
     }
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
-        cli::print_version();
-        return Ok(());
+        return cli::end_on_closed_pipe(cli::print_version());
     }
     if args.as_slice() == ["config", "path"] {
-        cli::print_config_path();
-        return Ok(());
+        return cli::end_on_closed_pipe(cli::print_config_path());
     }
 
     let config = Config::load().context("loading configuration")?;
@@ -58,15 +55,21 @@ async fn main() -> Result<()> {
         cli::print_cache_recovery_notice();
     }
     if args.first().is_some_and(|arg| arg == "cache") {
-        return cli::run_cache_command(args.get(1).map(String::as_str), &cache, &config);
+        return cli::end_on_closed_pipe(cli::run_cache_command(
+            args.get(1).map(String::as_str),
+            &cache,
+            &config,
+        ));
     }
     let use_mock =
         args.iter().any(|arg| arg == "--mock") || config.backend.eq_ignore_ascii_case("mock");
     if args.first().is_some_and(|arg| arg == "debug-events") {
-        return cli::run_debug_events(&args, &config, &cache, use_mock).await;
+        return cli::end_on_closed_pipe(
+            cli::run_debug_events(&args, &config, &cache, use_mock).await,
+        );
     }
     if args.first().is_some_and(|arg| arg == "doctor") {
-        return cli::run_doctor(&config, &cache, use_mock).await;
+        return cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock).await);
     }
     run_tui(config, cache, cache_recovery.is_some(), use_mock).await
 }
@@ -88,18 +91,7 @@ async fn run_tui(
     let cache_past_days = config.cache.past_days;
     let cache_future_days = config.cache.future_days;
     let mut app = App::new(config, snapshot);
-    if cache_recovered {
-        app.apply_update(WorkerUpdate::Error(
-            "Cache was corrupted and has been quarantined. Calendar data will be reloaded from EventKit."
-                .into(),
-        ));
-    }
-    if let Some(error) = startup_error {
-        app.apply_update(WorkerUpdate::Error(error));
-        app.apply_update(WorkerUpdate::BackendState(BackendState::Disconnected));
-    } else {
-        app.apply_update(WorkerUpdate::BackendState(BackendState::Connected));
-    }
+    apply_startup_state(&mut app, cache_recovered, startup_error);
     let (commands, updates) = spawn_worker(
         backend,
         cache,
@@ -109,6 +101,19 @@ async fn run_tui(
     );
     let mut terminal = TerminalSession::enter()?;
     event_loop(&mut app, &mut terminal, &commands, updates).await
+}
+
+/// Shows the startup problems in the status line, because the TUI hides stderr.
+fn apply_startup_state(app: &mut App, cache_recovered: bool, startup_error: Option<String>) {
+    if cache_recovered {
+        app.apply_update(WorkerUpdate::Error(cli::CACHE_RECOVERY_NOTICE.into()));
+    }
+    if let Some(error) = startup_error {
+        app.apply_update(WorkerUpdate::Error(error));
+        app.apply_update(WorkerUpdate::BackendState(BackendState::Disconnected));
+    } else {
+        app.apply_update(WorkerUpdate::BackendState(BackendState::Connected));
+    }
 }
 
 /// Falls back to the offline cache, so the TUI starts even without `EventKit`.
@@ -210,21 +215,36 @@ struct TerminalSession {
 impl TerminalSession {
     fn enter() -> Result<Self> {
         enable_raw_mode()?;
-        let mut stdout = io::stdout();
-        // Clear through crossterm: ratatui's `Terminal::clear` asks the terminal for the cursor
-        // position, and a pseudo-terminal without a reader never answers.
-        if let Err(error) = execute!(
-            stdout,
-            EnterAlternateScreen,
-            Clear(ClearType::All),
-            EnableMouseCapture
-        ) {
-            abandon_entry(&mut stdout);
-            return Err(error.into());
-        }
-        let terminal = Terminal::new(CrosstermBackend::new(stdout))?;
+        let terminal = enter_screen(
+            &mut io::stdout(),
+            || Terminal::new(CrosstermBackend::new(io::stdout())),
+            disable_raw_mode,
+        )?;
         Ok(Self { terminal })
     }
+}
+
+/// Runs the entry steps after raw mode and restores the terminal when one of them fails.
+///
+/// The caller gives the raw mode step, so that a test can observe it without a real terminal.
+fn enter_screen<W: Write, T>(
+    writer: &mut W,
+    create_terminal: impl FnOnce() -> io::Result<T>,
+    leave_raw_mode: impl FnOnce() -> io::Result<()>,
+) -> io::Result<T> {
+    // Clear through crossterm: ratatui's `Terminal::clear` asks the terminal for the cursor
+    // position, and a pseudo-terminal without a reader never answers.
+    let entered = execute!(
+        writer,
+        EnterAlternateScreen,
+        Clear(ClearType::All),
+        EnableMouseCapture
+    )
+    .and_then(|()| create_terminal());
+    if entered.is_err() {
+        abandon_entry(writer, leave_raw_mode);
+    }
+    entered
 }
 
 /// Restores a partially-entered terminal, because no `TerminalSession` exists yet to do it.
@@ -232,9 +252,9 @@ impl TerminalSession {
     clippy::let_underscore_must_use,
     reason = "the caller reports the entry error; each restore step runs even when one fails"
 )]
-fn abandon_entry(stdout: &mut Stdout) {
-    let _ = execute!(stdout, LeaveAlternateScreen, DisableMouseCapture);
-    let _ = disable_raw_mode();
+fn abandon_entry(writer: &mut impl Write, leave_raw_mode: impl FnOnce() -> io::Result<()>) {
+    let _ = execute!(writer, LeaveAlternateScreen, DisableMouseCapture);
+    let _ = leave_raw_mode();
 }
 
 impl Drop for TerminalSession {
@@ -250,5 +270,69 @@ impl Drop for TerminalSession {
             DisableMouseCapture
         );
         let _ = self.terminal.show_cursor();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{App, apply_startup_state, cli, enter_screen};
+    use carl::{config::Config, model::Snapshot};
+    use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
+    use std::{cell::Cell, io};
+
+    /// The escape sequences that leave the alternate screen and stop mouse capture.
+    fn restore_sequence() -> Vec<u8> {
+        let mut sequence = Vec::new();
+        execute!(sequence, LeaveAlternateScreen, DisableMouseCapture).unwrap();
+        sequence
+    }
+
+    #[test]
+    fn a_failed_terminal_creation_restores_the_screen_the_mouse_and_raw_mode() {
+        let mut screen = Vec::new();
+        let raw_mode_left = Cell::new(false);
+
+        let result = enter_screen(
+            &mut screen,
+            || Err::<(), _>(io::Error::other("no terminal size")),
+            || {
+                raw_mode_left.set(true);
+                Ok(())
+            },
+        );
+
+        assert!(result.is_err());
+        assert!(screen.ends_with(&restore_sequence()));
+        assert!(raw_mode_left.get());
+    }
+
+    #[test]
+    fn a_successful_entry_keeps_the_alternate_screen_and_raw_mode() {
+        let mut screen = Vec::new();
+        let raw_mode_left = Cell::new(false);
+
+        enter_screen(
+            &mut screen,
+            || Ok(()),
+            || {
+                raw_mode_left.set(true);
+                Ok(())
+            },
+        )
+        .unwrap();
+
+        assert!(!screen.ends_with(&restore_sequence()));
+        assert!(!raw_mode_left.get());
+    }
+
+    #[test]
+    fn the_tui_shows_the_same_cache_recovery_notice_as_stderr() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+
+        apply_startup_state(&mut app, true, None);
+
+        let (text, is_error, _) = app.status.unwrap();
+        assert_eq!(text, cli::CACHE_RECOVERY_NOTICE);
+        assert!(is_error);
     }
 }

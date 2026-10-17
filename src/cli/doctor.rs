@@ -1,6 +1,6 @@
 //! The `carl doctor` health report.
-#![expect(clippy::print_stdout, reason = "command-line output")]
 
+use super::output::CommandOutput;
 use anyhow::Result;
 use carl::{
     backend::{
@@ -11,7 +11,11 @@ use carl::{
     config::Config,
     model::CalendarCapabilities,
 };
-use std::{path::Path, sync::Arc};
+use std::{
+    io::{self, Write},
+    path::Path,
+    sync::Arc,
+};
 
 /// The probe results that one doctor report shows.
 struct DoctorReport<'a> {
@@ -52,16 +56,19 @@ pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -
         match EventKitBackend::connect(config.service_path.as_deref()).await {
             Ok(backend) => Arc::new(backend),
             Err(error) => {
-                print_doctor(&DoctorReport {
-                    macos: &macos,
-                    cache,
-                    sqlite: &sqlite,
-                    authorization: "unavailable",
-                    calendars: "unavailable",
-                    backend: &format!("FAILED: {error}"),
-                    helper_path: helper_path.as_deref(),
-                    capabilities: None,
-                });
+                print_doctor(
+                    &mut CommandOutput::locked(),
+                    &DoctorReport {
+                        macos: &macos,
+                        cache,
+                        sqlite: &sqlite,
+                        authorization: "unavailable",
+                        calendars: "unavailable",
+                        backend: &format!("FAILED: {error}"),
+                        helper_path: helper_path.as_deref(),
+                        capabilities: None,
+                    },
+                )?;
                 return Ok(());
             }
         }
@@ -75,21 +82,24 @@ pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -
         |items| items.len().to_string(),
     );
     let capabilities = backend.calendar_capabilities().await.ok();
-    print_doctor(&DoctorReport {
-        macos: &macos,
-        cache,
-        sqlite: &sqlite,
-        authorization: &authorization,
-        calendars: &calendars,
-        backend: "OK",
-        helper_path: helper_path.as_deref(),
-        capabilities: capabilities.as_ref(),
-    });
+    print_doctor(
+        &mut CommandOutput::locked(),
+        &DoctorReport {
+            macos: &macos,
+            cache,
+            sqlite: &sqlite,
+            authorization: &authorization,
+            calendars: &calendars,
+            backend: "OK",
+            helper_path: helper_path.as_deref(),
+            capabilities: capabilities.as_ref(),
+        },
+    )?;
     Ok(())
 }
 
 /// Prints the same report for a connected and for an unreachable backend.
-fn print_doctor(report: &DoctorReport<'_>) {
+fn print_doctor(out: &mut impl Write, report: &DoctorReport<'_>) -> io::Result<()> {
     let DoctorReport {
         macos,
         cache,
@@ -107,7 +117,8 @@ fn print_doctor(report: &DoctorReport<'_>) {
             "unsupported"
         }
     };
-    println!(
+    writeln!(
+        out,
         "Carl Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
@@ -131,7 +142,7 @@ fn print_doctor(report: &DoctorReport<'_>) {
         } else {
             "needs attention"
         }
-    );
+    )
 }
 
 fn doctor_is_healthy(backend: &str, authorization: &str, sqlite: &str) -> bool {

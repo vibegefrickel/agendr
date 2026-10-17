@@ -1,6 +1,6 @@
 //! The `carl debug-events` event-pipeline diagnostic for one local calendar day.
-#![expect(clippy::print_stdout, reason = "command-line output")]
 
+use super::output::CommandOutput;
 use anyhow::{Context, Result};
 use carl::{
     app::{App, View},
@@ -15,7 +15,11 @@ use carl::{
 };
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use ratatui::layout::Rect;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    io::{self, Write},
+    sync::Arc,
+};
 
 /// The diagnosed local day, kept together so each report layer filters the same way.
 #[derive(Clone, Copy)]
@@ -97,9 +101,16 @@ pub(crate) async fn run_from_args(
 }
 
 fn local_day_range(date: NaiveDate) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
+    day_range_in(&Local, date)
+}
+
+/// Takes the time zone as a parameter, so a test can use a zone with a DST gap at midnight.
+fn day_range_in<Zone: TimeZone>(
+    zone: &Zone,
+    date: NaiveDate,
+) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
     let midnight = |day: NaiveDate| {
-        Local
-            .from_local_datetime(&day.and_time(NaiveTime::MIN))
+        zone.from_local_datetime(&day.and_time(NaiveTime::MIN))
             .earliest()
             .map(|midnight| midnight.with_timezone(&Utc))
             .with_context(|| format!("local midnight of {day} does not exist"))
@@ -131,7 +142,11 @@ fn duplicate_occurrence_ids(events: &[CalendarEvent]) -> BTreeMap<String, Vec<&C
     occurrences
 }
 
-fn print_event_diagnostic(events: &[CalendarEvent], calendars: &[CalendarInfo]) {
+fn print_event_diagnostic(
+    out: &mut impl Write,
+    events: &[CalendarEvent],
+    calendars: &[CalendarInfo],
+) -> io::Result<()> {
     for event in events {
         let calendar = calendars
             .iter()
@@ -148,7 +163,8 @@ fn print_event_diagnostic(events: &[CalendarEvent], calendars: &[CalendarInfo]) 
             (false, false) => "",
         };
         let title = event.title.replace(['\n', '\r'], " ");
-        println!(
+        writeln!(
+            out,
             "  id={} | provider_id={} | series_id={} | title={} | calendar={} ({}) | kind={}{} | start={} ({}) | end={} ({}){}",
             event.id,
             event.provider_id.as_deref().unwrap_or("unavailable"),
@@ -166,8 +182,9 @@ fn print_event_diagnostic(events: &[CalendarEvent], calendars: &[CalendarInfo]) 
             event.end.to_rfc3339(),
             event.end.with_timezone(&Local).format("%Y-%m-%d %H:%M %Z"),
             recurrence,
-        );
+        )?;
     }
+    Ok(())
 }
 
 async fn run_debug_events(
@@ -195,21 +212,27 @@ async fn run_debug_events(
         start: provider_start,
         end: provider_end,
     };
-    print_local_layers(config, cache, day)?;
-    let Some(backend) = connect_backend(config, use_mock).await else {
+    let mut out = CommandOutput::unlocked();
+    print_local_layers(&mut out, config, cache, day)?;
+    let Some(backend) = connect_backend(&mut out, config, use_mock).await? else {
         return Ok(());
     };
-    if !print_provider_layers(backend.as_ref(), day, provider).await {
+    if !print_provider_layers(&mut out, backend.as_ref(), day, provider).await? {
         return Ok(());
     }
     if refresh_cache {
-        refresh_provider_range(backend, cache, day, provider).await?;
+        refresh_provider_range(&mut out, backend, cache, day, provider).await?;
     }
     Ok(())
 }
 
 /// Reports the cache, snapshot and renderer layers, which need no `EventKit` connection.
-fn print_local_layers(config: &Config, cache: &Cache, day: DiagnosticDay) -> Result<()> {
+fn print_local_layers(
+    out: &mut impl Write,
+    config: &Config,
+    cache: &Cache,
+    day: DiagnosticDay,
+) -> Result<()> {
     let DiagnosticDay {
         date, start, end, ..
     } = day;
@@ -246,42 +269,54 @@ fn print_local_layers(config: &Config, cache: &Cache, day: DiagnosticDay) -> Res
     let coverage = cache.range_is_fetched(start, end)?;
     let missing_ranges = cache.missing_ranges(start, end)?;
 
-    println!("Event pipeline diagnostic: {date} (local day)");
-    println!(
+    writeln!(out, "Event pipeline diagnostic: {date} (local day)")?;
+    writeln!(
+        out,
         "Local transport range: [{} , {})",
         start.to_rfc3339(),
         end.to_rfc3339()
-    );
-    println!("\nLayer                         Count");
-    println!("-------------------------------------");
-    println!("Cache rows (direct SQLite)     {}", cache_rows.len());
-    println!("Snapshot events                {snapshot_day}");
-    println!(
+    )?;
+    writeln!(out, "\nLayer                         Count")?;
+    writeln!(out, "-------------------------------------")?;
+    writeln!(out, "Cache rows (direct SQLite)     {}", cache_rows.len())?;
+    writeln!(out, "Snapshot events                {snapshot_day}")?;
+    writeln!(
+        out,
         "Calendar-enabled events        {enabled_after_filter} (before filter: {enabled_before_filter})"
-    );
-    println!("visible_events Day             {}", visible_day.len());
-    println!("Agenda candidates for day      {agenda_day}");
-    println!("Timed timeline items           {}", day_items.len());
-    println!("Timed overlap placements       {}", timeline_items.len());
-    println!("All-day items                  {all_day_rectangles}");
-    println!("Rendered timed rectangles      {timed_rectangles}");
-    println!(
+    )?;
+    writeln!(out, "visible_events Day             {}", visible_day.len())?;
+    writeln!(out, "Agenda candidates for day      {agenda_day}")?;
+    writeln!(out, "Timed timeline items           {}", day_items.len())?;
+    writeln!(
+        out,
+        "Timed overlap placements       {}",
+        timeline_items.len()
+    )?;
+    writeln!(out, "All-day items                  {all_day_rectangles}")?;
+    writeln!(out, "Rendered timed rectangles      {timed_rectangles}")?;
+    writeln!(
+        out,
         "Day cache coverage             {}",
         if coverage { "complete" } else { "incomplete" }
-    );
-    println!("Missing cache ranges           {}", missing_ranges.len());
+    )?;
+    writeln!(
+        out,
+        "Missing cache ranges           {}",
+        missing_ranges.len()
+    )?;
     for range in &missing_ranges {
-        println!(
+        writeln!(
+            out,
             "  missing [{} , {})",
             range.start.to_rfc3339(),
             range.end.to_rfc3339()
-        );
+        )?;
     }
 
-    print_timeline_rectangles(&timeline_rectangles);
+    print_timeline_rectangles(out, &timeline_rectangles)?;
 
-    println!("\nCached events touching {date}:");
-    print_event_diagnostic(&cache_rows, &day_app.snapshot.calendars);
+    writeln!(out, "\nCached events touching {date}:")?;
+    print_event_diagnostic(out, &cache_rows, &day_app.snapshot.calendars)?;
     Ok(())
 }
 
@@ -349,11 +384,14 @@ fn renderer_rectangles(
 }
 
 /// Shows clipped placements apart from drawn ones, because clipping hides events.
-fn print_timeline_rectangles(rectangles: &[TimelineRectangle]) {
-    println!("\nRenderer-aligned timed rectangles:");
+fn print_timeline_rectangles(
+    out: &mut impl Write,
+    rectangles: &[TimelineRectangle],
+) -> io::Result<()> {
+    writeln!(out, "\nRenderer-aligned timed rectangles:")?;
     if rectangles.is_empty() {
-        println!("  unavailable (timeline geometry was not produced)");
-        return;
+        writeln!(out, "  unavailable (timeline geometry was not produced)")?;
+        return Ok(());
     }
     for rectangle in rectangles {
         let TimelineRectangle {
@@ -364,48 +402,62 @@ fn print_timeline_rectangles(rectangles: &[TimelineRectangle]) {
             in_bounds,
         } = rectangle;
         match rect {
-            Some(rect) => println!(
+            Some(rect) => writeln!(
+                out,
                 "  title={title} | lane={lane}/{lanes} | x={} y={} width={} height={} | in-bounds={in_bounds}",
                 rect.x, rect.y, rect.width, rect.height,
-            ),
-            None => println!(
+            )?,
+            None => writeln!(
+                out,
                 "  title={title} | lane={lane}/{lanes} | rectangle=clipped | in-bounds=false"
-            ),
+            )?,
         }
     }
+    Ok(())
 }
 
 /// Opens the provider; an unreachable `EventKit` ends the report after the local layers.
-async fn connect_backend(config: &Config, use_mock: bool) -> Option<Arc<dyn CalendarBackend>> {
+async fn connect_backend(
+    out: &mut impl Write,
+    config: &Config,
+    use_mock: bool,
+) -> io::Result<Option<Arc<dyn CalendarBackend>>> {
     if use_mock {
-        return Some(Arc::new(MockBackend::seeded()));
+        return Ok(Some(Arc::new(MockBackend::seeded())));
     }
     match EventKitBackend::connect(config.service_path.as_deref()).await {
-        Ok(backend) => Some(Arc::new(backend)),
+        Ok(backend) => Ok(Some(Arc::new(backend))),
         Err(error) => {
-            println!("\nEventKit response              unavailable ({error})");
-            None
+            writeln!(
+                out,
+                "\nEventKit response              unavailable ({error})"
+            )?;
+            Ok(None)
         }
     }
 }
 
 /// Reports the `EventKit` layers and returns `false` when a provider call fails.
 async fn print_provider_layers(
+    out: &mut impl Write,
     backend: &dyn CalendarBackend,
     day: DiagnosticDay,
     provider: ProviderRange,
-) -> bool {
+) -> io::Result<bool> {
     let date = day.date;
     let authorization = backend.authorization_status().await;
     match &authorization {
-        Ok(status) => println!("\nEventKit authorization          {status:?}"),
-        Err(error) => println!("\nEventKit authorization          unavailable ({error})"),
+        Ok(status) => writeln!(out, "\nEventKit authorization          {status:?}")?,
+        Err(error) => writeln!(
+            out,
+            "\nEventKit authorization          unavailable ({error})"
+        )?,
     }
     let calendars = match backend.calendars().await {
         Ok(calendars) => calendars,
         Err(error) => {
-            println!("EventKit response              unavailable ({error})");
-            return false;
+            writeln!(out, "EventKit response              unavailable ({error})")?;
+            return Ok(false);
         }
     };
     let calendar_ids = calendars
@@ -429,8 +481,8 @@ async fn print_provider_layers(
     {
         Ok(events) => events,
         Err(error) => {
-            println!("EventKit response              unavailable ({error})");
-            return false;
+            writeln!(out, "EventKit response              unavailable ({error})")?;
+            return Ok(false);
         }
     };
     let provider_day = provider_events
@@ -438,22 +490,28 @@ async fn print_provider_layers(
         .filter(|event| day.contains(event))
         .cloned()
         .collect::<Vec<_>>();
-    print_provider_identities(&provider_events, provider);
-    println!("\nEventKit events touching {date}:");
-    print_event_diagnostic(&provider_day, &calendars);
-    true
+    print_provider_identities(out, &provider_events, provider)?;
+    writeln!(out, "\nEventKit events touching {date}:")?;
+    print_event_diagnostic(out, &provider_day, &calendars)?;
+    Ok(true)
 }
 
 /// Lists occurrence IDs that `EventKit` reuses for different instants.
-fn print_provider_identities(provider_events: &[CalendarEvent], provider: ProviderRange) {
+fn print_provider_identities(
+    out: &mut impl Write,
+    provider_events: &[CalendarEvent],
+    provider: ProviderRange,
+) -> io::Result<()> {
     let duplicates = duplicate_occurrence_ids(provider_events);
-    println!(
+    writeln!(
+        out,
         "\nEventKit response              {} events in [{} , {})",
         provider_events.len(),
         provider.start_date,
         provider.end_date
-    );
-    println!(
+    )?;
+    writeln!(
+        out,
         "EventKit unique IDs            {}",
         provider_events.len().saturating_sub(
             duplicates
@@ -461,15 +519,16 @@ fn print_provider_identities(provider_events: &[CalendarEvent], provider: Provid
                 .map(|events| events.len() - 1)
                 .sum::<usize>(),
         )
-    );
+    )?;
     if duplicates.is_empty() {
-        println!("EventKit duplicate occurrence IDs none");
+        writeln!(out, "EventKit duplicate occurrence IDs none")?;
     } else {
-        println!("EventKit duplicate occurrence identities:");
+        writeln!(out, "EventKit duplicate occurrence identities:")?;
         for (id, occurrences) in duplicates {
-            println!("  id={id}:");
+            writeln!(out, "  id={id}:")?;
             for event in occurrences {
-                println!(
+                writeln!(
+                    out,
                     "    start={} end={} provider_id={} series_id={} calendar={} title={}",
                     event.start.to_rfc3339(),
                     event.end.to_rfc3339(),
@@ -477,14 +536,16 @@ fn print_provider_identities(provider_events: &[CalendarEvent], provider: Provid
                     event.series_id.as_deref().unwrap_or("unavailable"),
                     event.calendar_id,
                     event.title.replace(['\n', '\r'], " "),
-                );
+                )?;
             }
         }
     }
+    Ok(())
 }
 
 /// Runs the `--refresh` sync and shows the cache layers it changed.
 async fn refresh_provider_range(
+    out: &mut impl Write,
     backend: Arc<dyn CalendarBackend>,
     cache: &Cache,
     day: DiagnosticDay,
@@ -508,17 +569,58 @@ async fn refresh_provider_range(
         .map_err(anyhow::Error::msg)?;
     let refreshed =
         cache.events_intersecting_diagnostic_day(day.start, day.end, day.date, day.next_date)?;
-    println!(
+    writeln!(
+        out,
         "\nAuthoritative cache refresh     completed for [{provider_start_date} , {provider_end_date})"
-    );
-    println!("Cache rows after refresh        {}", refreshed.len());
-    println!(
+    )?;
+    writeln!(out, "Cache rows after refresh        {}", refreshed.len())?;
+    writeln!(
+        out,
         "Snapshot events after refresh   {}",
         snapshot
             .events
             .iter()
             .filter(|event| day.contains(event))
             .count()
-    );
+    )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::day_range_in;
+    use chrono::{NaiveDate, NaiveTime, TimeZone as _};
+    use chrono_tz::America::Santiago;
+
+    #[test]
+    fn day_range_reports_an_error_when_local_midnight_is_in_a_dst_gap() {
+        // Chile moves the clocks from 00:00 to 01:00 on the first Sunday after 2 September.
+        let change_day = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
+        assert!(
+            Santiago
+                .from_local_datetime(&change_day.and_time(NaiveTime::MIN))
+                .earliest()
+                .is_none(),
+            "the test day must have no local midnight"
+        );
+
+        let error = day_range_in(&Santiago, change_day).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "local midnight of 2026-09-06 does not exist"
+        );
+    }
+
+    #[test]
+    fn day_range_reports_an_error_when_the_next_midnight_is_in_a_dst_gap() {
+        let day_before = NaiveDate::from_ymd_opt(2026, 9, 5).unwrap();
+
+        let error = day_range_in(&Santiago, day_before).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "local midnight of 2026-09-06 does not exist"
+        );
+    }
 }
