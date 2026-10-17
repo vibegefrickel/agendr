@@ -36,11 +36,14 @@ item is still open unless it says otherwise.
 
 ### Command line and terminal (`src/main.rs`, `src/cli/`)
 
-- [ ] `TerminalSession::enter`: if `Terminal::new` fails after the alternate screen and mouse
+- [x] `TerminalSession::enter`: if `Terminal::new` fails after the alternate screen and mouse
       capture are on, nothing restores the terminal.
-- [ ] Command output to a closed pipe panics with "failed printing to stdout: Broken pipe"
+- [x] Command output to a closed pipe panics with "failed printing to stdout: Broken pipe"
       (`carl debug-events … | head`). Stop quietly with exit code 0 instead.
-- [ ] The cache recovery notice exists twice: once for stderr and once for the TUI.
+- [x] The cache recovery notice exists twice: once for stderr and once for the TUI.
+- [ ] The `eprintln!` of the cache recovery notice panics when stderr is a closed pipe.
+- [ ] The cache recovery notice says "has been quarantined" and "will be reloaded". Rewrite it
+      in STE, and update `tests/cache_recovery.rs` with it.
 
 ### Diagnostics
 
@@ -58,7 +61,7 @@ test.
 - [x] An all-day move of a provider event with `end <= start` (`src/app.rs`). It now shows
       "This event has no valid time interval".
 - [ ] `EventDraft::new` (`src/model.rs`): the next full hour in a DST gap.
-- [ ] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
+- [x] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
 - [x] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
 - [ ] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
 
