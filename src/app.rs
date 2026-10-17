@@ -1,10 +1,18 @@
 use crate::{
     backend::{BackendError, BackendState, CalendarBackend},
     cache::Cache,
+    channel::SendOrDrop as _,
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     input::{PointerAction, PointerEvent},
-    model::*,
+    model::{
+        Alarm, AlarmMutation, AuthorizationStatus, Availability, CalendarCapabilities,
+        CalendarDateRange, CalendarError, CalendarInfo, CalendarSource, CreateCalendarRequest,
+        DeleteCalendarRequest, DeleteCalendarResponse, Event, EventDraft, EventMutationTarget,
+        EventSpan, EventTimeInput, EventTimeMutation, RecurrenceFrequency, RecurrenceMutationScope,
+        RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest, Snapshot,
+        TimeZoneProvenance,
+    },
     quick_add::{self, QuickAddContext, QuickAddParseResult, QuickAddStatus},
     range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
 };
@@ -102,7 +110,7 @@ struct SelectionContext {
 ///
 /// `selected_event` is intentionally still the application's only stored
 /// selection index. This anchor is needed only while a modal is open: a
-/// snapshot can reorder visible rows, and recurring EventKit mutations can
+/// snapshot can reorder visible rows, and recurring `EventKit` mutations can
 /// replace the concrete occurrence identity. Provider identity remains here
 /// solely as canonical mutation lookup data; it is never used as UI focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,7 +359,7 @@ pub enum MutationEffect {
 
 /// A provider-confirmed, safely reversible event mutation. Records are kept
 /// deliberately small: recurring series operations are excluded because an
-/// EventKit future-series mutation can split identities and has no atomic
+/// `EventKit` future-series mutation can split identities and has no atomic
 /// reversal precondition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UndoRecord {
@@ -418,7 +426,7 @@ pub enum MutationState {
 
 /// State for the interval currently represented by the calendar view. This is
 /// deliberately independent from global synchronization: cached events remain
-/// usable while an EventKit request is in flight or has failed.
+/// usable while an `EventKit` request is in flight or has failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VisibleRangeState {
     Ready,
@@ -434,6 +442,10 @@ pub struct VisibleRangeError {
     pub timestamp: DateTime<Utc>,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent UI flags (sidebar, quit, sync, dirty form, g prefix, agenda anchor)"
+)]
 pub struct App {
     pub config: Config,
     pub snapshot: Snapshot,
@@ -929,7 +941,7 @@ impl App {
                 },
                 MutationEffect::Created { event_id, .. },
             ) => {
-                *created_event_id = event_id.clone();
+                created_event_id.clone_from(event_id);
             }
             (
                 UndoRecord::Updated {
@@ -942,7 +954,7 @@ impl App {
                     ..
                 },
             ) => {
-                *event_id = confirmed_id.clone();
+                event_id.clone_from(confirmed_id);
                 before.draft.occurrence_id = Some(confirmed_id.clone());
                 after.draft.occurrence_id = Some(confirmed_id.clone());
             }
@@ -1024,20 +1036,20 @@ impl App {
         self.active_mutation_session == Some(session)
     }
 
-    fn apply_mutation_success(&mut self, effect: MutationEffect) {
-        self.complete_history(&effect);
+    fn apply_mutation_success(&mut self, effect: &MutationEffect) {
+        self.complete_history(effect);
         self.mutation_state = MutationState::Idle;
         self.active_mutation_session = None;
         self.form = None;
         self.form_dirty = false;
         self.pending_recurring_mutation = None;
         self.pending_delete_event_id = None;
-        if !matches!(effect, MutationEffect::Deleted { .. }) {
+        if matches!(effect, MutationEffect::Deleted { .. }) {
+            self.interaction_context = None;
+        } else {
             // The backend response is authoritative, including a concrete
             // EventKit exception ID produced by a recurring ThisEvent edit.
             self.pending_selection = Some(effect.event_id().to_owned());
-        } else {
-            self.interaction_context = None;
         }
         if matches!(self.mode, Mode::Form | Mode::QuickAdd) {
             self.close_all_modals();
@@ -1081,8 +1093,7 @@ impl App {
         self.mode = self
             .modal_stack
             .pop()
-            .map(|frame| frame.return_to)
-            .unwrap_or(Mode::Normal);
+            .map_or(Mode::Normal, |frame| frame.return_to);
     }
 
     fn interaction_context_for(&self, event: &Event) -> InteractionContext {
@@ -1160,122 +1171,149 @@ impl App {
         self.mode = Mode::Normal;
     }
 
+    /// Keeps `apply_update` short; a snapshot swap must carry selection and form targets across.
+    fn apply_snapshot(&mut self, snapshot: Snapshot) {
+        let details_target_id = self
+            .interaction_context
+            .as_ref()
+            .filter(|_| {
+                matches!(self.mode, Mode::Details)
+                    || self
+                        .modal_stack
+                        .iter()
+                        .any(|frame| frame.current == Mode::Details)
+            })
+            .map(|context| context.occurrence_id.clone())
+            .or_else(|| {
+                matches!(self.mode, Mode::Details)
+                    .then(|| self.selected_event_ref().map(|event| event.id.clone()))
+                    .flatten()
+            });
+        let selected_id = self
+            .pending_selection
+            .take()
+            .or_else(|| {
+                self.interaction_context
+                    .as_ref()
+                    .map(|context| context.occurrence_id.clone())
+            })
+            .or_else(|| self.selected_event_ref().map(|event| event.id.clone()));
+        let selected_calendar_id = self.pending_calendar_selection.take().or_else(|| {
+            self.snapshot
+                .calendars
+                .get(self.selected_calendar)
+                .map(|calendar| calendar.id.clone())
+        });
+        let form_calendar_id = self.form.as_ref().and_then(|form| {
+            self.snapshot
+                .calendars
+                .get(form.calendar_index)
+                .map(|calendar| calendar.id.clone())
+        });
+        self.snapshot = snapshot;
+        if let (Some(form), Some(id)) = (self.form.as_mut(), form_calendar_id) {
+            if let Some(index) = self
+                .snapshot
+                .calendars
+                .iter()
+                .position(|calendar| calendar.id == id)
+            {
+                form.calendar_index = index;
+            } else {
+                // Keep the draft intact but make its destination
+                // invalid so a later save cannot silently target a
+                // different calendar after external deletion.
+                form.calendar_index = self.snapshot.calendars.len();
+                self.status = Some((
+                    "The draft calendar was removed; choose another calendar".into(),
+                    true,
+                    Instant::now(),
+                ));
+            }
+        }
+        if let Some(id) = selected_calendar_id {
+            if let Some(index) = self
+                .snapshot
+                .calendars
+                .iter()
+                .position(|calendar| calendar.id == id)
+            {
+                self.selected_calendar = index;
+            } else {
+                self.selected_calendar = self
+                    .selected_calendar
+                    .min(self.snapshot.calendars.len().saturating_sub(1));
+                if matches!(
+                    self.mode,
+                    Mode::CalendarManager | Mode::CalendarManagerDetails
+                ) {
+                    self.status = Some((
+                        "Selected calendar was removed".into(),
+                        false,
+                        Instant::now(),
+                    ));
+                }
+            }
+        } else {
+            self.selected_calendar = self
+                .selected_calendar
+                .min(self.snapshot.calendars.len().saturating_sub(1));
+        }
+        if let Some(id) = selected_id {
+            if !self.select_visible_event_id(&id) {
+                self.clear_event_selection();
+                self.status = Some(("Selected event was removed".into(), false, Instant::now()));
+            }
+        } else {
+            self.clamp_selection();
+        }
+        // Details are a view of one stable event identity. If an
+        // authoritative refresh removed that identity, close instead
+        // of reusing the fallback row and showing another event as if
+        // it were the original details target.
+        if let Some(id) = details_target_id
+            && !self.visible_events().iter().any(|event| event.id == id)
+        {
+            self.close_all_modals();
+            self.interaction_context = None;
+            self.detail_scroll = 0;
+        }
+    }
+
+    /// Keeps `apply_update` short; a failed visible range needs a fallback request to report.
+    fn apply_visible_range_failure(&mut self, id: u64, error: String) {
+        let range = self.visible_range.unwrap_or_else(|| RangeRequest {
+            id,
+            start: self.view_range().0,
+            end: self.view_range().1,
+            all_day_range: {
+                let (start_date, end_date_exclusive) = self.view_date_range();
+                Some(CalendarDateRange {
+                    start_date,
+                    end_date_exclusive,
+                })
+            },
+            reason: RangeReason::VisibleWeek,
+            priority: RangePriority::Interactive,
+        });
+        self.visible_range_state = VisibleRangeState::Failed(VisibleRangeError {
+            request_id: id,
+            range,
+            error: error.clone(),
+            timestamp: Utc::now(),
+        });
+        self.status = Some((error, true, Instant::now()));
+    }
+
     pub fn apply_update(&mut self, update: WorkerUpdate) {
         match update {
             WorkerUpdate::Syncing(value) => self.syncing = value,
             WorkerUpdate::BackendState(state) => self.backend_state = state,
             WorkerUpdate::CalendarCapabilities(capabilities) => {
-                self.calendar_capabilities = capabilities
+                self.calendar_capabilities = capabilities;
             }
             WorkerUpdate::CalendarSources(sources) => self.calendar_sources = sources,
-            WorkerUpdate::Snapshot(snapshot) => {
-                let details_target_id = self
-                    .interaction_context
-                    .as_ref()
-                    .filter(|_| {
-                        matches!(self.mode, Mode::Details)
-                            || self
-                                .modal_stack
-                                .iter()
-                                .any(|frame| frame.current == Mode::Details)
-                    })
-                    .map(|context| context.occurrence_id.clone())
-                    .or_else(|| {
-                        matches!(self.mode, Mode::Details)
-                            .then(|| self.selected_event_ref().map(|event| event.id.clone()))
-                            .flatten()
-                    });
-                let selected_id = self
-                    .pending_selection
-                    .take()
-                    .or_else(|| {
-                        self.interaction_context
-                            .as_ref()
-                            .map(|context| context.occurrence_id.clone())
-                    })
-                    .or_else(|| self.selected_event_ref().map(|event| event.id.clone()));
-                let selected_calendar_id = self.pending_calendar_selection.take().or_else(|| {
-                    self.snapshot
-                        .calendars
-                        .get(self.selected_calendar)
-                        .map(|calendar| calendar.id.clone())
-                });
-                let form_calendar_id = self.form.as_ref().and_then(|form| {
-                    self.snapshot
-                        .calendars
-                        .get(form.calendar_index)
-                        .map(|calendar| calendar.id.clone())
-                });
-                self.snapshot = snapshot;
-                if let (Some(form), Some(id)) = (self.form.as_mut(), form_calendar_id) {
-                    if let Some(index) = self
-                        .snapshot
-                        .calendars
-                        .iter()
-                        .position(|calendar| calendar.id == id)
-                    {
-                        form.calendar_index = index;
-                    } else {
-                        // Keep the draft intact but make its destination
-                        // invalid so a later save cannot silently target a
-                        // different calendar after external deletion.
-                        form.calendar_index = self.snapshot.calendars.len();
-                        self.status = Some((
-                            "The draft calendar was removed; choose another calendar".into(),
-                            true,
-                            Instant::now(),
-                        ));
-                    }
-                }
-                if let Some(id) = selected_calendar_id {
-                    if let Some(index) = self
-                        .snapshot
-                        .calendars
-                        .iter()
-                        .position(|calendar| calendar.id == id)
-                    {
-                        self.selected_calendar = index;
-                    } else {
-                        self.selected_calendar = self
-                            .selected_calendar
-                            .min(self.snapshot.calendars.len().saturating_sub(1));
-                        if matches!(
-                            self.mode,
-                            Mode::CalendarManager | Mode::CalendarManagerDetails
-                        ) {
-                            self.status = Some((
-                                "Selected calendar was removed".into(),
-                                false,
-                                Instant::now(),
-                            ));
-                        }
-                    }
-                } else {
-                    self.selected_calendar = self
-                        .selected_calendar
-                        .min(self.snapshot.calendars.len().saturating_sub(1));
-                }
-                if let Some(id) = selected_id {
-                    if !self.select_visible_event_id(&id) {
-                        self.clear_event_selection();
-                        self.status =
-                            Some(("Selected event was removed".into(), false, Instant::now()));
-                    }
-                } else {
-                    self.clamp_selection();
-                }
-                // Details are a view of one stable event identity. If an
-                // authoritative refresh removed that identity, close instead
-                // of reusing the fallback row and showing another event as if
-                // it were the original details target.
-                if let Some(id) = details_target_id
-                    && !self.visible_events().iter().any(|event| event.id == id)
-                {
-                    self.close_all_modals();
-                    self.interaction_context = None;
-                    self.detail_scroll = 0;
-                }
-            }
+            WorkerUpdate::Snapshot(snapshot) => self.apply_snapshot(snapshot),
             WorkerUpdate::RangeStarted(id) if id == self.visible_range_request_id => {
                 self.visible_range_state = VisibleRangeState::Loading;
             }
@@ -1283,33 +1321,10 @@ impl App {
                 self.visible_range_state = VisibleRangeState::Ready;
             }
             WorkerUpdate::RangeFailed(id, error) if id == self.visible_range_request_id => {
-                let range = self.visible_range.unwrap_or_else(|| RangeRequest {
-                    id,
-                    start: self.view_range().0,
-                    end: self.view_range().1,
-                    all_day_range: {
-                        let (start_date, end_date_exclusive) = self.view_date_range();
-                        Some(CalendarDateRange {
-                            start_date,
-                            end_date_exclusive,
-                        })
-                    },
-                    reason: RangeReason::VisibleWeek,
-                    priority: RangePriority::Interactive,
-                });
-                self.visible_range_state = VisibleRangeState::Failed(VisibleRangeError {
-                    request_id: id,
-                    range,
-                    error: error.clone(),
-                    timestamp: Utc::now(),
-                });
-                self.status = Some((error, true, Instant::now()));
+                self.apply_visible_range_failure(id, error);
             }
-            WorkerUpdate::RangeStarted(_)
-            | WorkerUpdate::RangeLoaded(_)
-            | WorkerUpdate::RangeFailed(_, _) => {}
             WorkerUpdate::MutationSaving => self.mutation_state = MutationState::Saving,
-            WorkerUpdate::MutationSucceeded(effect) => self.apply_mutation_success(effect),
+            WorkerUpdate::MutationSucceeded(effect) => self.apply_mutation_success(&effect),
             WorkerUpdate::MutationFailed(text) => self.apply_mutation_failure(text),
             WorkerUpdate::MutationSavingFor(session)
                 if self.mutation_session_is_current(session) =>
@@ -1319,16 +1334,20 @@ impl App {
             WorkerUpdate::MutationSucceededFor(session, effect)
                 if self.mutation_session_is_current(session) =>
             {
-                self.apply_mutation_success(effect);
+                self.apply_mutation_success(&effect);
             }
             WorkerUpdate::MutationFailedFor(session, text)
                 if self.mutation_session_is_current(session) =>
             {
                 self.apply_mutation_failure(text);
             }
-            WorkerUpdate::MutationSavingFor(_)
+            WorkerUpdate::RangeStarted(_)
+            | WorkerUpdate::RangeLoaded(_)
+            | WorkerUpdate::RangeFailed(_, _)
+            | WorkerUpdate::MutationSavingFor(_)
             | WorkerUpdate::MutationSucceededFor(_, _)
             | WorkerUpdate::MutationFailedFor(_, _) => {
+                // A stale range result belongs to a range that is no longer visible.
                 // A previous request completed after its editor was cancelled
                 // or replaced. Its provider result is still reconciled by the
                 // worker, but it cannot mutate this newer UI session.
@@ -1342,7 +1361,7 @@ impl App {
             }
             WorkerUpdate::CalendarCreateFailed(error) => {
                 self.mutation_state = MutationState::Failed;
-                self.status = Some((calendar_error_message(error).into(), true, Instant::now()));
+                self.status = Some((calendar_error_message(&error).into(), true, Instant::now()));
             }
             WorkerUpdate::CalendarRenameSucceeded(calendar) => {
                 self.mutation_state = MutationState::Idle;
@@ -1354,7 +1373,7 @@ impl App {
             WorkerUpdate::CalendarRenameFailed(error) => {
                 self.mutation_state = MutationState::Failed;
                 self.status = Some((
-                    calendar_rename_error_message(error).into(),
+                    calendar_rename_error_message(&error).into(),
                     true,
                     Instant::now(),
                 ));
@@ -1369,7 +1388,7 @@ impl App {
             WorkerUpdate::CalendarColorFailed(error) => {
                 self.mutation_state = MutationState::Failed;
                 self.status = Some((
-                    calendar_color_error_message(error).into(),
+                    calendar_color_error_message(&error).into(),
                     true,
                     Instant::now(),
                 ));
@@ -1385,7 +1404,7 @@ impl App {
                 self.mode = Mode::CalendarManager;
                 self.calendar_delete_confirmation = None;
                 self.status = Some((
-                    calendar_delete_error_message(error).into(),
+                    calendar_delete_error_message(&error).into(),
                     true,
                     Instant::now(),
                 ));
@@ -1563,7 +1582,7 @@ impl App {
             // moves the same window by a full seven-day period.
             View::Week => (self.active_date, self.active_date + Duration::days(7)),
             View::Month => {
-                let first = self.active_date.with_day(1).unwrap();
+                let first = self.active_date - Duration::days(self.active_date.day0().into());
                 let offset = if self.config.week_start.eq_ignore_ascii_case("sunday") {
                     first.weekday().num_days_from_sunday()
                 } else {
@@ -1639,7 +1658,7 @@ impl App {
             }
             Mode::Help => {
                 match key.code {
-                    KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') => {
+                    KeyCode::Esc | KeyCode::Char('q' | '?') => {
                         self.leave_modal();
                     }
                     KeyCode::Char('j') | KeyCode::Down => {
@@ -1728,12 +1747,12 @@ impl App {
             PointerAction::Scroll { delta_y, .. }
                 if delta_y > 0 && matches!(self.view, View::Day | View::Week) =>
             {
-                self.scroll_timeline(60)
+                self.scroll_timeline(60);
             }
             PointerAction::Scroll { delta_y, .. }
                 if delta_y < 0 && matches!(self.view, View::Day | View::Week) =>
             {
-                self.scroll_timeline(-60)
+                self.scroll_timeline(-60);
             }
             PointerAction::Scroll { delta_y, .. } if delta_y > 0 => self.move_selection(1),
             PointerAction::Scroll { delta_y, .. } if delta_y < 0 => self.move_selection(-1),
@@ -1741,38 +1760,43 @@ impl App {
         }
     }
 
+    /// Keeps `handle_normal` short; a `g` prefix turns the next key into a view jump.
+    fn handle_pending_g(&mut self, key: KeyEvent, today: NaiveDate) -> Option<WorkerCommand> {
+        self.pending_g = false;
+        match key.code {
+            KeyCode::Char('g') => {
+                return self.execute_action_at(UserAction::Today, today);
+            }
+            KeyCode::Char('d') => {
+                return self.execute_action(UserAction::ChangeView(View::Day));
+            }
+            KeyCode::Char('w') => {
+                return self.execute_action(UserAction::ChangeView(View::Week));
+            }
+            KeyCode::Char('m') => {
+                return self.execute_action(UserAction::ChangeView(View::Month));
+            }
+            KeyCode::Char('a') => {
+                return self.execute_action(UserAction::ChangeView(View::Agenda));
+            }
+            KeyCode::Char('c') => {
+                self.open_calendar_manager();
+                return None;
+            }
+            _ => {}
+        }
+        Some(WorkerCommand::EnsureRange(self.visible_range_request()))
+    }
+
     fn handle_normal(&mut self, key: KeyEvent, today: NaiveDate) -> Option<WorkerCommand> {
         if self.pending_g {
-            self.pending_g = false;
-            match key.code {
-                KeyCode::Char('g') => {
-                    return self.execute_action_at(UserAction::Today, today);
-                }
-                KeyCode::Char('d') => {
-                    return self.execute_action(UserAction::ChangeView(View::Day));
-                }
-                KeyCode::Char('w') => {
-                    return self.execute_action(UserAction::ChangeView(View::Week));
-                }
-                KeyCode::Char('m') => {
-                    return self.execute_action(UserAction::ChangeView(View::Month));
-                }
-                KeyCode::Char('a') => {
-                    return self.execute_action(UserAction::ChangeView(View::Agenda));
-                }
-                KeyCode::Char('c') => {
-                    self.open_calendar_manager();
-                    return None;
-                }
-                _ => {}
-            }
-            return Some(WorkerCommand::EnsureRange(self.visible_range_request()));
+            return self.handle_pending_g(key, today);
         }
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
             KeyCode::Tab if matches!(self.view, View::Month) => self.move_month_event_selection(1),
             KeyCode::BackTab if matches!(self.view, View::Month) => {
-                self.move_month_event_selection(-1)
+                self.move_month_event_selection(-1);
             }
             KeyCode::Char('j')
                 if !key.modifiers.contains(KeyModifiers::ALT)
@@ -1797,10 +1821,10 @@ impl App {
                 return Some(WorkerCommand::EnsureRange(self.visible_range_request()));
             }
             KeyCode::Char('j') if !key.modifiers.contains(KeyModifiers::ALT) => {
-                self.move_selection(1)
+                self.move_selection(1);
             }
             KeyCode::Char('k') if !key.modifiers.contains(KeyModifiers::ALT) => {
-                self.move_selection(-1)
+                self.move_selection(-1);
             }
             KeyCode::Down => self.move_selection(1),
             KeyCode::Up => self.move_selection(-1),
@@ -1923,7 +1947,7 @@ impl App {
                 }
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                self.selected_calendar = self.selected_calendar.saturating_sub(1)
+                self.selected_calendar = self.selected_calendar.saturating_sub(1);
             }
             KeyCode::Char(' ') | KeyCode::Enter => {
                 if let Some(calendar) = self.snapshot.calendars.get_mut(self.selected_calendar) {
@@ -1958,11 +1982,11 @@ impl App {
                 }
             }
             KeyCode::Char('k') | KeyCode::Up => {
-                self.selected_calendar = self.selected_calendar.saturating_sub(1)
+                self.selected_calendar = self.selected_calendar.saturating_sub(1);
             }
             KeyCode::Enter => self.mode = Mode::CalendarManagerDetails,
             KeyCode::Char('c') if self.calendar_capabilities.can_create => {
-                self.open_calendar_create()
+                self.open_calendar_create();
             }
             KeyCode::Char('e') => self.open_calendar_rename(),
             KeyCode::Char('C') => self.open_calendar_color(),
@@ -2001,7 +2025,7 @@ impl App {
             let result = self
                 .calendar_form
                 .as_ref()
-                .ok_or_else(|| "Calendar form is unavailable".to_string())
+                .ok_or_else(|| "Calendar form is unavailable".to_owned())
                 .and_then(|form| form.to_request(&self.calendar_sources));
             return match result {
                 Ok(request) => {
@@ -2028,11 +2052,11 @@ impl App {
             KeyCode::BackTab | KeyCode::Up => form.previous_field(),
             KeyCode::Left => form.adjust(-1, &self.calendar_sources),
             KeyCode::Right | KeyCode::Char(' ') if form.is_choice() => {
-                form.adjust(1, &self.calendar_sources)
+                form.adjust(1, &self.calendar_sources);
             }
             KeyCode::Backspace => form.backspace(),
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.push(character)
+                form.push(character);
             }
             _ => {}
         }
@@ -2067,7 +2091,7 @@ impl App {
             let result = self
                 .calendar_rename_form
                 .as_ref()
-                .ok_or_else(|| "Calendar rename form is unavailable".to_string())
+                .ok_or_else(|| "Calendar rename form is unavailable".to_owned())
                 .and_then(CalendarRenameForm::to_request);
             return match result {
                 Ok(request) => {
@@ -2094,7 +2118,7 @@ impl App {
                 form.title.pop();
             }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.title.push(character)
+                form.title.push(character);
             }
             _ => {}
         }
@@ -2129,7 +2153,7 @@ impl App {
             let result = self
                 .calendar_color_form
                 .as_ref()
-                .ok_or_else(|| "Calendar color form is unavailable".to_string())
+                .ok_or_else(|| "Calendar color form is unavailable".to_owned())
                 .and_then(CalendarColorForm::to_request);
             return match result {
                 Ok(request) => {
@@ -2156,7 +2180,7 @@ impl App {
                 form.color.pop();
             }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.color.push(character)
+                form.color.push(character);
             }
             _ => {}
         }
@@ -2196,7 +2220,7 @@ impl App {
             return None;
         }
         match key.code {
-            KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('q') => {
+            KeyCode::Esc | KeyCode::Char('n' | 'q') => {
                 self.calendar_delete_confirmation = None;
                 self.mutation_state = MutationState::Idle;
                 self.mode = Mode::CalendarManager;
@@ -2314,9 +2338,7 @@ impl App {
                     start_date,
                     end_date_exclusive,
                 } => {
-                    let inclusive_end = end_date_exclusive
-                        .checked_sub_signed(Duration::days(1))
-                        .expect("validated all-day range has an inclusive end");
+                    let inclusive_end = end_date_exclusive.checked_sub_signed(Duration::days(1))?;
                     (start_date.to_string(), inclusive_end.to_string(), true)
                 }
                 EventTimeInput::LegacyAllDayUnknown { .. } => {
@@ -2368,7 +2390,7 @@ impl App {
                 self.quick_add_input.pop();
             }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.quick_add_input.push(character)
+                self.quick_add_input.push(character);
             }
             _ => {}
         }
@@ -2382,10 +2404,10 @@ impl App {
             KeyCode::Char('D') => return self.details_event_action(UserAction::DuplicateEvent),
             KeyCode::Char('d') => return self.details_event_action(UserAction::DeleteEvent),
             KeyCode::Down | KeyCode::Char('j') => {
-                self.detail_scroll = self.detail_scroll.saturating_add(1)
+                self.detail_scroll = self.detail_scroll.saturating_add(1);
             }
             KeyCode::Up | KeyCode::Char('k') => {
-                self.detail_scroll = self.detail_scroll.saturating_sub(1)
+                self.detail_scroll = self.detail_scroll.saturating_sub(1);
             }
             KeyCode::PageDown => self.detail_scroll = self.detail_scroll.saturating_add(8),
             KeyCode::PageUp => self.detail_scroll = self.detail_scroll.saturating_sub(8),
@@ -2436,7 +2458,7 @@ impl App {
                 }
             }
             KeyCode::Up | KeyCode::BackTab => {
-                self.search_selected = self.search_selected.saturating_sub(1)
+                self.search_selected = self.search_selected.saturating_sub(1);
             }
             KeyCode::Backspace => {
                 self.search_query.pop();
@@ -2461,7 +2483,7 @@ impl App {
                 }
             }
             KeyCode::Up | KeyCode::BackTab => {
-                self.palette_selected = self.palette_selected.saturating_sub(1)
+                self.palette_selected = self.palette_selected.saturating_sub(1);
             }
             KeyCode::Backspace => {
                 self.palette_query.pop();
@@ -2495,14 +2517,14 @@ impl App {
                         "Use YYYY-MM-DD, DD.MM.YYYY, today, tomorrow, or yesterday".into(),
                         true,
                         Instant::now(),
-                    ))
+                    ));
                 }
             },
             KeyCode::Backspace => {
                 self.palette_query.pop();
             }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.palette_query.push(character)
+                self.palette_query.push(character);
             }
             _ => {}
         }
@@ -2514,7 +2536,7 @@ impl App {
             if self.mutation_state == MutationState::Saving {
                 return None;
             }
-            let form = self.form.as_ref().unwrap();
+            let form = self.form.as_ref()?;
             let result = form.to_draft(&self.snapshot.calendars);
             return match result {
                 Ok((draft, span, alarm_mutation)) => {
@@ -2610,11 +2632,11 @@ impl App {
 
     fn handle_discard_confirm(&mut self, key: KeyEvent) -> Option<WorkerCommand> {
         match key.code {
-            KeyCode::Char('y') | KeyCode::Char('Y') => {
+            KeyCode::Char('y' | 'Y') => {
                 self.leave_modal();
                 return self.handle_form(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
             }
-            KeyCode::Char('n') | KeyCode::Char('N') => {
+            KeyCode::Char('n' | 'N') => {
                 self.form = None;
                 self.form_dirty = false;
                 self.mutation_state = MutationState::Idle;
@@ -2630,7 +2652,7 @@ impl App {
 
     fn handle_delete(&mut self, key: KeyEvent) -> Option<WorkerCommand> {
         match key.code {
-            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('n') | KeyCode::Char('N') => {
+            KeyCode::Esc | KeyCode::Char('q' | 'n' | 'N') => {
                 self.pending_recurring_mutation = None;
                 self.pending_delete_event_id = None;
                 self.leave_modal();
@@ -2682,7 +2704,7 @@ impl App {
                     "No writable calendars are available".into(),
                     true,
                     Instant::now(),
-                ))
+                ));
             }
         }
     }
@@ -2708,7 +2730,7 @@ impl App {
         self.enter_modal(Mode::Form);
     }
 
-    fn begin_duplicate_event(&mut self, event: Event) {
+    fn begin_duplicate_event(&mut self, event: &Event) {
         if !self
             .calendar(&event.calendar_id)
             .is_some_and(|calendar| calendar.is_writable)
@@ -2724,8 +2746,8 @@ impl App {
             ));
             return;
         }
-        self.ensure_interaction_context(&event);
-        self.form = Some(EventForm::duplicate_from(&event, &self.snapshot.calendars));
+        self.ensure_interaction_context(event);
+        self.form = Some(EventForm::duplicate_from(event, &self.snapshot.calendars));
         self.form_dirty = false;
         self.mutation_state = MutationState::Idle;
         self.enter_modal(Mode::Form);
@@ -2971,16 +2993,15 @@ impl App {
                         unreachable!("timed resize creates a timed movement request")
                     };
                     let end = end + Duration::minutes(duration_delta);
-                    if end <= start {
+                    let Ok(time) = EventTimeInput::timed(start, end) else {
                         self.status = Some((
                             "Event duration must remain positive".into(),
                             true,
                             Instant::now(),
                         ));
                         return None;
-                    }
-                    draft.time = EventTimeInput::timed(start, end)
-                        .expect("positive resize remains a valid timed interval");
+                    };
+                    draft.time = time;
                     Some(WorkerCommand::Update(draft, span, scope, alarms, mutation))
                 }
                 _ => None,
@@ -3017,19 +3038,19 @@ impl App {
                     ));
                     return None;
                 }
-                if end <= start || end - start != event.end - event.start {
+                // `timed` rejects an end at or before the start.
+                let time = EventTimeInput::timed(start, end)
+                    .ok()
+                    .filter(|_| end - start == event.end - event.start);
+                let Some(time) = time else {
                     self.status = Some((
                         "Timed moves must preserve event duration".into(),
                         true,
                         Instant::now(),
                     ));
                     return None;
-                }
-                (
-                    EventTimeInput::timed(start, end)
-                        .expect("validated timed movement has a positive duration"),
-                    EventTimeMutation::ReplaceLegacy,
-                )
+                };
+                (time, EventTimeMutation::ReplaceLegacy)
             }
             EventMoveTarget::AllDay {
                 start_date,
@@ -3054,9 +3075,17 @@ impl App {
                     ));
                     return None;
                 }
+                let Ok(time) = EventTimeInput::legacy_all_day_unknown(event.start, event.end)
+                else {
+                    self.status = Some((
+                        "This event has no valid time interval".into(),
+                        true,
+                        Instant::now(),
+                    ));
+                    return None;
+                };
                 (
-                    EventTimeInput::legacy_all_day_unknown(event.start, event.end)
-                        .expect("provider event retains a positive compatibility interval"),
+                    time,
                     EventTimeMutation::ReplaceAllDay {
                         start_date,
                         end_date_exclusive,
@@ -3160,7 +3189,7 @@ impl App {
                     EventSpan::ThisEvent => RecurrenceMutationScope::ThisEvent,
                     EventSpan::FutureEvents => RecurrenceMutationScope::FutureEvents,
                 });
-                self.pending_delete_event_id = Some(event.id.clone());
+                self.pending_delete_event_id = Some(event.id);
                 self.replace_modal(Mode::Delete);
             }
             RecurrenceMutationAction::Move(target) => {
@@ -3241,7 +3270,7 @@ impl App {
 
     fn navigate_date(&mut self, direction: i32) {
         self.agenda_today_anchor = false;
-        self.active_date += Duration::days(direction as i64);
+        self.active_date += Duration::days(i64::from(direction));
         self.clear_event_selection();
         self.reset_timeline_viewport_if_needed();
     }
@@ -3257,8 +3286,8 @@ impl App {
                 .active_date
                 .checked_add_months(Months::new(1))
                 .unwrap_or(self.active_date),
-            View::Week => self.active_date + Duration::days(7 * direction as i64),
-            _ => self.active_date + Duration::days(direction as i64),
+            View::Week => self.active_date + Duration::days(7 * i64::from(direction)),
+            _ => self.active_date + Duration::days(i64::from(direction)),
         };
         self.clear_event_selection();
         self.reset_timeline_viewport_if_needed();
@@ -3343,7 +3372,7 @@ impl App {
             }
             UserAction::DuplicateEvent(id) => {
                 let event = self.action_event(&id)?;
-                self.begin_duplicate_event(event);
+                self.begin_duplicate_event(&event);
             }
             UserAction::DeleteEvent(id) => {
                 let event = self.action_event(&id)?;
@@ -3534,21 +3563,23 @@ impl App {
             .filter(|event| {
                 !event.all_day && event.start.with_timezone(&Local).date_naive() == self.active_date
             })
-            .map(|event| {
-                let time = event.start.with_timezone(&Local);
-                (time.hour() * 60 + time.minute()) as u16
-            })
-            .unwrap_or_else(|| {
-                if self.active_date != Local::now().date_naive() {
-                    parse_clock_minute(&self.config.event.default_start_time).unwrap_or(9 * 60)
-                } else {
-                    let now = Local::now();
-                    round_minute(
-                        (now.hour() * 60 + now.minute()) as u16,
-                        self.config.event.time_rounding_minutes,
-                    )
-                }
-            })
+            .map_or_else(
+                || {
+                    if self.active_date == Local::now().date_naive() {
+                        let now = Local::now();
+                        round_minute(
+                            (now.hour() * 60 + now.minute()) as u16,
+                            self.config.event.time_rounding_minutes,
+                        )
+                    } else {
+                        parse_clock_minute(&self.config.event.default_start_time).unwrap_or(9 * 60)
+                    }
+                },
+                |event| {
+                    let time = event.start.with_timezone(&Local);
+                    (time.hour() * 60 + time.minute()) as u16
+                },
+            )
     }
 
     pub fn palette_entries(&self) -> Vec<PaletteEntry> {
@@ -3896,7 +3927,7 @@ fn search_tokens(input: &str) -> Vec<String> {
 }
 
 fn parse_clock_minute(value: &str) -> Option<u16> {
-    let time = chrono::NaiveTime::parse_from_str(value, "%H:%M").ok()?;
+    let time = NaiveTime::parse_from_str(value, "%H:%M").ok()?;
     Some((time.hour() * 60 + time.minute()) as u16)
 }
 
@@ -3918,12 +3949,18 @@ fn encode_url_component(value: &str) -> String {
 }
 
 fn local_midnight(date: NaiveDate) -> DateTime<Utc> {
-    let naive = date.and_hms_opt(0, 0, 0).unwrap();
+    let naive = date.and_time(NaiveTime::MIN);
+    // A DST gap at midnight skips 00:00. Known midnight gaps last one hour,
+    // so 01:00 local is then the first valid instant of the day.
     Local
         .from_local_datetime(&naive)
         .earliest()
-        .unwrap()
-        .with_timezone(&Utc)
+        .or_else(|| {
+            Local
+                .from_local_datetime(&(naive + Duration::hours(1)))
+                .earliest()
+        })
+        .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
 }
 
 /// Date filters retain their legacy start-date behavior for timed and old
@@ -4041,8 +4078,10 @@ impl CalendarForm {
             CalendarFormField::Source => self
                 .source_index
                 .and_then(|index| sources.get(index))
-                .map(|source| format!("{} ({})", source.title, source.source_type))
-                .unwrap_or_else(|| "Select a source".into()),
+                .map_or_else(
+                    || "Select a source".into(),
+                    |source| format!("{} ({})", source.title, source.source_type),
+                ),
         }
     }
 
@@ -4086,10 +4125,7 @@ impl CalendarForm {
         if self.title.trim().is_empty() {
             return Err("Calendar title is required".into());
         }
-        if self.color.len() != 7
-            || !self.color.starts_with('#')
-            || u32::from_str_radix(&self.color[1..], 16).is_err()
-        {
+        if !is_hex_color(&self.color) {
             return Err("Calendar color must use #RRGGBB".into());
         }
         let source = self
@@ -4104,7 +4140,15 @@ impl CalendarForm {
     }
 }
 
-fn calendar_error_message(error: CalendarError) -> &'static str {
+/// Shares the `#RRGGBB` check between the create and the color forms.
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color
+            .strip_prefix('#')
+            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok())
+}
+
+fn calendar_error_message(error: &CalendarError) -> &'static str {
     match error {
         CalendarError::InvalidTitle => "Calendar title is required",
         CalendarError::InvalidColor => "Calendar color must use #RRGGBB",
@@ -4141,7 +4185,7 @@ impl CalendarRenameForm {
     }
 }
 
-fn calendar_rename_error_message(error: CalendarError) -> &'static str {
+fn calendar_rename_error_message(error: &CalendarError) -> &'static str {
     match error {
         CalendarError::InvalidTitle => "Calendar title is required",
         CalendarError::NotFound => "Calendar was not found",
@@ -4167,10 +4211,7 @@ impl CalendarColorForm {
     }
 
     pub fn to_request(&self) -> Result<SetCalendarColorRequest, String> {
-        if self.color.len() != 7
-            || !self.color.starts_with('#')
-            || u32::from_str_radix(&self.color[1..], 16).is_err()
-        {
+        if !is_hex_color(&self.color) {
             return Err("Calendar color must use #RRGGBB".into());
         }
         Ok(SetCalendarColorRequest {
@@ -4180,7 +4221,7 @@ impl CalendarColorForm {
     }
 }
 
-fn calendar_color_error_message(error: CalendarError) -> &'static str {
+fn calendar_color_error_message(error: &CalendarError) -> &'static str {
     match error {
         CalendarError::InvalidColor => "Calendar color must use #RRGGBB",
         CalendarError::NotFound => "Calendar was not found",
@@ -4191,7 +4232,7 @@ fn calendar_color_error_message(error: CalendarError) -> &'static str {
     }
 }
 
-fn calendar_delete_error_message(error: CalendarError) -> &'static str {
+fn calendar_delete_error_message(error: &CalendarError) -> &'static str {
     match error {
         CalendarError::NotFound => "Calendar no longer exists",
         CalendarError::PermissionDenied | CalendarError::CannotDelete | CalendarError::ReadOnly => {
@@ -4246,17 +4287,17 @@ pub enum AlarmValidationError {
 }
 
 impl fmt::Display for AlarmValidationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidPayload => write!(formatter, "Invalid alarm payload"),
+            Self::InvalidPayload => write!(f, "Invalid alarm payload"),
             Self::UnsupportedRelativeOffset => {
-                write!(formatter, "Relative alarms must be at or before the event")
+                write!(f, "Relative alarms must be at or before the event")
             }
-            Self::InvalidDate => write!(formatter, "Date must use YYYY-MM-DD"),
-            Self::InvalidTime => write!(formatter, "Time must use HH:MM"),
-            Self::InvalidTimeZone => write!(formatter, "Event time zone is invalid"),
-            Self::NonexistentLocalTime => write!(formatter, "This local time does not exist"),
-            Self::AmbiguousLocalTime => write!(formatter, "This local time is ambiguous"),
+            Self::InvalidDate => write!(f, "Date must use YYYY-MM-DD"),
+            Self::InvalidTime => write!(f, "Time must use HH:MM"),
+            Self::InvalidTimeZone => write!(f, "Event time zone is invalid"),
+            Self::NonexistentLocalTime => write!(f, "This local time does not exist"),
+            Self::AmbiguousLocalTime => write!(f, "This local time is ambiguous"),
         }
     }
 }
@@ -4424,6 +4465,55 @@ impl AlarmEditorState {
         }
     }
 
+    /// Keeps `handle_key` short; the alarm list is the one state that owns `a`, `d` and Enter.
+    fn handle_browse_key(
+        data: &mut EditableAlarmData,
+        key: KeyEvent,
+        time_zone: &str,
+    ) -> Option<Result<bool, String>> {
+        match key.code {
+            KeyCode::Char('a') => {
+                data.interaction = AlarmInteraction::Preset { selected: 0 };
+                Some(Ok(false))
+            }
+            KeyCode::Char('d') if !data.alarms.is_empty() => {
+                data.alarms.remove(data.selected);
+                data.selected = data.selected.min(data.alarms.len().saturating_sub(1));
+                Some(Ok(true))
+            }
+            KeyCode::Enter if !data.alarms.is_empty() => match data.alarms[data.selected] {
+                EditableAlarm::Relative { relative_seconds } => {
+                    data.interaction = AlarmInteraction::Edit {
+                        buffer: relative_duration_text(relative_seconds),
+                    };
+                    Some(Ok(false))
+                }
+                EditableAlarm::Absolute { date_time } => {
+                    match absolute_edit_buffers(date_time, time_zone) {
+                        Ok((date_buffer, time_buffer)) => {
+                            data.interaction = AlarmInteraction::AbsoluteEdit {
+                                date_buffer,
+                                time_buffer,
+                                field: AbsoluteAlarmField::Date,
+                            };
+                            Some(Ok(false))
+                        }
+                        Err(error) => Some(Err(error.to_string())),
+                    }
+                }
+            },
+            KeyCode::Char('j') | KeyCode::Down if !data.alarms.is_empty() => {
+                data.selected = (data.selected + 1) % data.alarms.len();
+                Some(Ok(false))
+            }
+            KeyCode::Char('k') | KeyCode::Up if !data.alarms.is_empty() => {
+                data.selected = (data.selected + data.alarms.len() - 1) % data.alarms.len();
+                Some(Ok(false))
+            }
+            _ => None,
+        }
+    }
+
     /// Handles only keys that belong to the structured alarm manager. `None`
     /// lets the surrounding form keep its normal navigation and escape rules.
     fn handle_key(&mut self, key: KeyEvent, time_zone: &str) -> Option<Result<bool, String>> {
@@ -4432,47 +4522,7 @@ impl AlarmEditorState {
             Self::ProtectedExisting => return None,
         };
         match &mut data.interaction {
-            AlarmInteraction::Browse => match key.code {
-                KeyCode::Char('a') => {
-                    data.interaction = AlarmInteraction::Preset { selected: 0 };
-                    Some(Ok(false))
-                }
-                KeyCode::Char('d') if !data.alarms.is_empty() => {
-                    data.alarms.remove(data.selected);
-                    data.selected = data.selected.min(data.alarms.len().saturating_sub(1));
-                    Some(Ok(true))
-                }
-                KeyCode::Enter if !data.alarms.is_empty() => match data.alarms[data.selected] {
-                    EditableAlarm::Relative { relative_seconds } => {
-                        data.interaction = AlarmInteraction::Edit {
-                            buffer: relative_duration_text(relative_seconds),
-                        };
-                        Some(Ok(false))
-                    }
-                    EditableAlarm::Absolute { date_time } => {
-                        match absolute_edit_buffers(date_time, time_zone) {
-                            Ok((date_buffer, time_buffer)) => {
-                                data.interaction = AlarmInteraction::AbsoluteEdit {
-                                    date_buffer,
-                                    time_buffer,
-                                    field: AbsoluteAlarmField::Date,
-                                };
-                                Some(Ok(false))
-                            }
-                            Err(error) => Some(Err(error.to_string())),
-                        }
-                    }
-                },
-                KeyCode::Char('j') | KeyCode::Down if !data.alarms.is_empty() => {
-                    data.selected = (data.selected + 1) % data.alarms.len();
-                    Some(Ok(false))
-                }
-                KeyCode::Char('k') | KeyCode::Up if !data.alarms.is_empty() => {
-                    data.selected = (data.selected + data.alarms.len() - 1) % data.alarms.len();
-                    Some(Ok(false))
-                }
-                _ => None,
-            },
+            AlarmInteraction::Browse => Self::handle_browse_key(data, key, time_zone),
             AlarmInteraction::Preset { selected } => match key.code {
                 KeyCode::Esc => {
                     data.interaction = AlarmInteraction::Browse;
@@ -4486,21 +4536,20 @@ impl AlarmEditorState {
                     *selected = (*selected + ALARM_PRESETS.len() - 1) % ALARM_PRESETS.len();
                     Some(Ok(false))
                 }
-                KeyCode::Enter => match ALARM_PRESETS[*selected] {
-                    Some(relative_seconds) => {
+                KeyCode::Enter => {
+                    if let Some(relative_seconds) = ALARM_PRESETS[*selected] {
                         data.alarms
                             .push(EditableAlarm::Relative { relative_seconds });
                         data.selected = data.alarms.len() - 1;
                         data.interaction = AlarmInteraction::Browse;
                         Some(Ok(true))
-                    }
-                    None => {
+                    } else {
                         data.interaction = AlarmInteraction::Custom {
                             buffer: String::new(),
                         };
                         Some(Ok(false))
                     }
-                },
+                }
                 _ => Some(Ok(false)),
             },
             AlarmInteraction::Custom { buffer } | AlarmInteraction::Edit { buffer } => {
@@ -4558,7 +4607,7 @@ impl AlarmEditorState {
                     match field {
                         AbsoluteAlarmField::Date => date_buffer.push(character),
                         AbsoluteAlarmField::Time => time_buffer.push(character),
-                    };
+                    }
                     Some(Ok(true))
                 }
                 KeyCode::Enter => match resolve_absolute_alarm(date_buffer, time_buffer, time_zone)
@@ -4725,15 +4774,16 @@ fn relative_alarm_label(relative_seconds: i64) -> String {
 /// absolute-alarm controls must explicitly choose a time zone and resolve DST
 /// gaps/overlaps before producing this value.
 fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -> String {
-    let rendered = alarm_time_zone(time_zone)
-        .map(|zone| {
+    let rendered = alarm_time_zone(time_zone).map_or_else(
+        |_| date_time.format("%-d %b %Y, %H:%M UTC").to_string(),
+        |zone| {
             date_time
                 .with_timezone(&zone)
                 .format("%-d %b %Y, %H:%M")
                 .to_string()
-        })
-        .unwrap_or_else(|_| date_time.format("%-d %b %Y, %H:%M UTC").to_string());
-    format!("{rendered} (absolute)",)
+        },
+    );
+    format!("{rendered} (absolute)")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -4744,7 +4794,8 @@ enum AbsoluteResolution {
 
 fn alarm_time_zone(name: &str) -> Result<Tz, AlarmValidationError> {
     name.parse::<Tz>()
-        .map_err(|_| AlarmValidationError::InvalidTimeZone)
+        .ok()
+        .ok_or(AlarmValidationError::InvalidTimeZone)
 }
 
 fn absolute_edit_buffers(
@@ -4765,9 +4816,11 @@ fn resolve_absolute_alarm(
     time_zone: &str,
 ) -> Result<AbsoluteResolution, AlarmValidationError> {
     let date = NaiveDate::parse_from_str(date_buffer.trim(), "%Y-%m-%d")
-        .map_err(|_| AlarmValidationError::InvalidDate)?;
+        .ok()
+        .ok_or(AlarmValidationError::InvalidDate)?;
     let time = NaiveTime::parse_from_str(time_buffer.trim(), "%H:%M")
-        .map_err(|_| AlarmValidationError::InvalidTime)?;
+        .ok()
+        .ok_or(AlarmValidationError::InvalidTime)?;
     let zone = alarm_time_zone(time_zone)?;
     match zone.from_local_datetime(&date.and_time(time)) {
         LocalResult::Single(value) => Ok(AbsoluteResolution::Single(value.with_timezone(&Utc))),
@@ -4883,8 +4936,8 @@ pub enum RecurrenceValidationError {
 }
 
 impl fmt::Display for RecurrenceValidationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::InvalidInterval => "Repeat interval must be at least 1",
             Self::MissingWeeklyDay => "Select at least one weekday for weekly repeats",
             Self::InvalidEndDate => "Repeat end date must use YYYY-MM-DD",
@@ -4938,7 +4991,8 @@ impl RecurrenceEditorData {
             }
             RecurrenceEndMode::OnDate => {
                 let date = parse_recurrence_end_date(&self.end_date_buffer)
-                    .map_err(|_| RecurrenceValidationError::InvalidEndDate)?;
+                    .ok()
+                    .ok_or(RecurrenceValidationError::InvalidEndDate)?;
                 if date < event_start {
                     return Err(RecurrenceValidationError::EndDateBeforeStart);
                 }
@@ -4981,8 +5035,13 @@ impl RecurrenceEditorData {
             RecurrenceEndMode::AfterOccurrences => 2,
             // Choosing a direction is an explicit resolution of the invalid
             // existing condition; it never silently picks a mode on load.
-            RecurrenceEndMode::InvalidExisting if direction < 0 => 0,
-            RecurrenceEndMode::InvalidExisting => 2,
+            RecurrenceEndMode::InvalidExisting => {
+                if direction < 0 {
+                    0
+                } else {
+                    2
+                }
+            }
         };
         self.end_mode = modes[(current + direction).rem_euclid(modes.len() as i32) as usize];
     }
@@ -5004,7 +5063,8 @@ impl RecurrenceEditorData {
 
 fn parse_recurrence_end_date(text: &str) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
-        .map_err(|_| "Repeat end date must use YYYY-MM-DD".into())
+        .ok()
+        .ok_or_else(|| "Repeat end date must use YYYY-MM-DD".into())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -5042,6 +5102,18 @@ impl WeekdayCursor {
     fn from_code(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|day| day.code() == value)
     }
+    fn from_weekday(day: chrono::Weekday) -> Self {
+        match day {
+            chrono::Weekday::Mon => Self::Monday,
+            chrono::Weekday::Tue => Self::Tuesday,
+            chrono::Weekday::Wed => Self::Wednesday,
+            chrono::Weekday::Thu => Self::Thursday,
+            chrono::Weekday::Fri => Self::Friday,
+            chrono::Weekday::Sat => Self::Saturday,
+            chrono::Weekday::Sun => Self::Sunday,
+        }
+    }
+    #[must_use]
     pub fn move_by(self, direction: i32) -> Self {
         let index = Self::ALL.iter().position(|day| *day == self).unwrap_or(0);
         Self::ALL[(index as i32 + direction).rem_euclid(7) as usize]
@@ -5083,15 +5155,15 @@ impl RecurrenceEditorState {
             Self::None => "Does not repeat".into(),
             Self::Structured(data) => {
                 let summary = humanize_recurrence(std::slice::from_ref(&data.rule));
-                match data.end_mode {
-                    RecurrenceEndMode::OnDate if data.validated_end_date.is_some() => {
-                        let date = data.validated_end_date.unwrap();
+                match (
+                    data.end_mode,
+                    data.validated_end_date,
+                    data.validated_occurrence_count,
+                ) {
+                    (RecurrenceEndMode::OnDate, Some(date), _) => {
                         format!("{summary} Until {}", date.format("%-d %b %Y"))
                     }
-                    RecurrenceEndMode::AfterOccurrences
-                        if data.validated_occurrence_count.is_some() =>
-                    {
-                        let count = data.validated_occurrence_count.unwrap();
+                    (RecurrenceEndMode::AfterOccurrences, _, Some(count)) => {
                         format!("{summary} For {count} occurrences")
                     }
                     _ => summary,
@@ -5212,18 +5284,19 @@ impl EventForm {
         let draft = EventDraft::new(calendars[calendar_index].id.clone(), date);
         let start_local = date
             .and_hms_opt(
-                (start_minute / 60).min(23) as u32,
+                u32::from((start_minute / 60).min(23)),
                 (start_minute % 60).into(),
                 0,
             )
             .and_then(|value| value.and_local_timezone(Local).single())
-            .unwrap_or_else(|| {
+            .or_else(|| {
                 draft
                     .time
                     .as_timed_range()
                     .map(|(start, _)| start.with_timezone(&Local))
-                    .expect("new event draft is timed")
-            });
+            })
+            // `EventDraft::new` always builds a timed draft; `now` only satisfies the type.
+            .unwrap_or_else(Local::now);
         let end_local = start_local + Duration::minutes(i64::from(duration_minutes.max(1)));
         Self {
             editor_mode: EditorMode::Create,
@@ -5285,25 +5358,28 @@ impl EventForm {
                 .iter()
                 .position(|c| c.id == event.calendar_id)
                 .unwrap_or(0),
-            start: trusted_all_day
-                .map(|(start, _)| start.to_string())
-                .unwrap_or_else(|| {
+            start: trusted_all_day.map_or_else(
+                || {
                     event
                         .start
                         .with_timezone(&Local)
                         .format("%Y-%m-%d %H:%M")
                         .to_string()
-                }),
+                },
+                |(start, _)| start.to_string(),
+            ),
             end: trusted_all_day
                 .and_then(|(_, end)| end.checked_sub_signed(Duration::days(1)))
-                .map(|end| end.to_string())
-                .unwrap_or_else(|| {
-                    event
-                        .end
-                        .with_timezone(&Local)
-                        .format("%Y-%m-%d %H:%M")
-                        .to_string()
-                }),
+                .map_or_else(
+                    || {
+                        event
+                            .end
+                            .with_timezone(&Local)
+                            .format("%Y-%m-%d %H:%M")
+                            .to_string()
+                    },
+                    |end| end.to_string(),
+                ),
             all_day: event.all_day,
             location: event.location.clone(),
             notes: event.notes.clone(),
@@ -5494,9 +5570,10 @@ impl EventForm {
             return false;
         }
         if self.field() == FormField::RecurrenceEndDate {
-            let event_start = parse_local(&self.start)
-                .map(|date| date.with_timezone(&Local).date_naive())
-                .unwrap_or_else(|_| Local::now().date_naive());
+            let event_start = parse_local(&self.start).map_or_else(
+                |_| Local::now().date_naive(),
+                |date| date.with_timezone(&Local).date_naive(),
+            );
             if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
                 && data.end_mode == RecurrenceEndMode::OnDate
             {
@@ -5525,9 +5602,10 @@ impl EventForm {
             return false;
         }
         if self.field() == FormField::RecurrenceEndDate {
-            let event_start = parse_local(&self.start)
-                .map(|date| date.with_timezone(&Local).date_naive())
-                .unwrap_or_else(|_| Local::now().date_naive());
+            let event_start = parse_local(&self.start).map_or_else(
+                |_| Local::now().date_naive(),
+                |date| date.with_timezone(&Local).date_naive(),
+            );
             if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
                 && data.end_mode == RecurrenceEndMode::OnDate
             {
@@ -5593,24 +5671,24 @@ impl EventForm {
                 }
             }
             FormField::Availability => {
-                self.availability = match (self.availability, direction < 0) {
-                    (Availability::Busy, true) => Availability::Unavailable,
-                    (Availability::Busy, false) => Availability::Free,
-                    (Availability::Free, true) => Availability::Busy,
-                    (Availability::Free, false) => Availability::Tentative,
-                    (Availability::Tentative, true) => Availability::Free,
-                    (Availability::Tentative, false) => Availability::Unavailable,
-                    (Availability::Unavailable, true) => Availability::Tentative,
-                    _ => Availability::Busy,
-                }
+                // The four editable values form a ring; any other value restarts at Busy.
+                let ring = [
+                    Availability::Busy,
+                    Availability::Free,
+                    Availability::Tentative,
+                    Availability::Unavailable,
+                ];
+                let step = if direction < 0 { ring.len() - 1 } else { 1 };
+                self.availability = ring
+                    .iter()
+                    .position(|value| *value == self.availability)
+                    .map_or(Availability::Busy, |index| {
+                        ring[(index + step) % ring.len()]
+                    });
             }
-            // Recurrence scope is selected in the dedicated modal before an
-            // edit/delete mutation. It intentionally is not editable here.
-            FormField::Scope => {}
             FormField::Recurrence => {
                 let date = NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%d %H:%M")
-                    .map(|value| value.date())
-                    .unwrap_or_else(|_| Local::now().date_naive());
+                    .map_or_else(|_| Local::now().date_naive(), |value| value.date());
                 self.recurrence.cycle_mode(direction, date);
                 if let RecurrenceEditorState::Structured(data) = &self.recurrence {
                     if data.rule.frequency == RecurrenceFrequency::Weekly {
@@ -5625,9 +5703,7 @@ impl EventForm {
                             .iter()
                             .next()
                             .copied()
-                            .unwrap_or_else(|| {
-                                WeekdayCursor::from_code(weekday_code(date.weekday())).unwrap()
-                            });
+                            .unwrap_or_else(|| WeekdayCursor::from_weekday(date.weekday()));
                     } else {
                         self.weekday_selection.clear();
                     }
@@ -5650,6 +5726,8 @@ impl EventForm {
                 }
             }
             FormField::Weekdays => self.weekday_cursor = self.weekday_cursor.move_by(direction),
+            // Recurrence scope (`FormField::Scope`) is selected in the dedicated
+            // modal before an edit/delete mutation. It intentionally is not editable here.
             _ => {}
         }
     }
@@ -5682,9 +5760,11 @@ impl EventForm {
                 )
             } else if matches!(self.editor_mode, EditorMode::Create) && self.all_day {
                 let start_date = NaiveDate::parse_from_str(self.start.trim(), "%Y-%m-%d")
-                    .map_err(|_| "All-day start date must use YYYY-MM-DD")?;
+                    .ok()
+                    .ok_or("All-day start date must use YYYY-MM-DD")?;
                 let inclusive_end = NaiveDate::parse_from_str(self.end.trim(), "%Y-%m-%d")
-                    .map_err(|_| "All-day end date must use YYYY-MM-DD")?;
+                    .ok()
+                    .ok_or("All-day end date must use YYYY-MM-DD")?;
                 if inclusive_end < start_date {
                     return Err("All-day end date must not be before start date".into());
                 }
@@ -5698,11 +5778,10 @@ impl EventForm {
             } else {
                 let (start, end) = if let Some(state) = &self.all_day_editor {
                     (
-                        state.original_start.and_hms_opt(0, 0, 0).unwrap().and_utc(),
+                        state.original_start.and_time(NaiveTime::MIN).and_utc(),
                         state
                             .original_end_exclusive
-                            .and_hms_opt(0, 0, 0)
-                            .unwrap()
+                            .and_time(NaiveTime::MIN)
                             .and_utc(),
                     )
                 } else {
@@ -5754,9 +5833,11 @@ impl EventForm {
     fn time_mutation(&self) -> Result<EventTimeMutation, String> {
         if let Some(state) = &self.all_day_editor {
             let start = NaiveDate::parse_from_str(self.start.trim(), "%Y-%m-%d")
-                .map_err(|_| "All-day start date must use YYYY-MM-DD")?;
+                .ok()
+                .ok_or("All-day start date must use YYYY-MM-DD")?;
             let inclusive_end = NaiveDate::parse_from_str(self.end.trim(), "%Y-%m-%d")
-                .map_err(|_| "All-day end date must use YYYY-MM-DD")?;
+                .ok()
+                .ok_or("All-day end date must use YYYY-MM-DD")?;
             if inclusive_end < start {
                 return Err("All-day end date must not be before start date".into());
             }
@@ -5832,7 +5913,8 @@ impl EventForm {
 
 fn parse_local(text: &str) -> Result<DateTime<Utc>, String> {
     let naive = NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M")
-        .map_err(|_| "Date/time must use YYYY-MM-DD HH:MM".to_string())?;
+        .ok()
+        .ok_or_else(|| "Date/time must use YYYY-MM-DD HH:MM".to_owned())?;
     Local
         .from_local_datetime(&naive)
         .single()
@@ -5862,7 +5944,8 @@ pub fn parse_alarms(text: &str) -> Result<Vec<Alarm>, String> {
             let item = item.trim();
             if let Some(date) = item.strip_prefix('@') {
                 let absolute = DateTime::parse_from_rfc3339(date)
-                    .map_err(|_| format!("Invalid absolute alert: {item}"))?;
+                    .ok()
+                    .ok_or_else(|| format!("Invalid absolute alert: {item}"))?;
                 return Ok(Alarm {
                     relative_seconds: None,
                     absolute_date: Some(absolute.with_timezone(&Utc)),
@@ -5872,7 +5955,8 @@ pub fn parse_alarms(text: &str) -> Result<Vec<Alarm>, String> {
             let (number, unit) = item.split_at(item.len().saturating_sub(1));
             let amount: i64 = number
                 .parse()
-                .map_err(|_| format!("Invalid alert: {item}"))?;
+                .ok()
+                .ok_or_else(|| format!("Invalid alert: {item}"))?;
             if amount < 0 {
                 return Err(format!("Alert must be at or before the event: {item}"));
             }
@@ -5912,7 +5996,8 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
         .filter(|s| !s.is_empty())
         .map(|s| s.parse::<u32>())
         .transpose()
-        .map_err(|_| "Repeat interval must be a number".to_string())?
+        .ok()
+        .ok_or_else(|| "Repeat interval must be a number".to_owned())?
         .unwrap_or(1);
     if interval == 0 {
         return Err("Repeat interval must be at least 1".into());
@@ -5922,7 +6007,7 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
         .map(|days| {
             days.split(',')
                 .filter(|s| !s.is_empty())
-                .map(|s| s.to_ascii_uppercase())
+                .map(str::to_ascii_uppercase)
                 .collect()
         })
         .unwrap_or_default();
@@ -5977,7 +6062,10 @@ pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {
     }
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "no caller is left; kept until the owner decides to delete it"
+)]
 fn format_recurrence(rules: &[RecurrenceRule]) -> String {
     let Some(rule) = rules.first() else {
         return "none".into();
@@ -6011,9 +6099,16 @@ pub fn spawn_worker(
 ) {
     let (commands_tx, mut commands_rx) = mpsc::unbounded_channel();
     let (updates_tx, updates_rx) = mpsc::unbounded_channel();
+    let worker = WorkerTask {
+        backend,
+        cache,
+        updates: updates_tx,
+        cache_past_days,
+        cache_future_days,
+    };
     tokio::spawn(async move {
-        let mut changes = backend.subscribe_changes();
-        let mut backend_states = backend.subscribe_backend_state();
+        let mut changes = worker.backend.subscribe_changes();
+        let mut backend_states = worker.backend.subscribe_backend_state();
         let refresh_period = std::time::Duration::from_secs(refresh_seconds.max(5));
         // The initial synchronize below already refreshes authoritatively.
         // Schedule the periodic tick after one full period so it cannot race a
@@ -6021,195 +6116,10 @@ pub fn spawn_worker(
         let mut interval =
             tokio::time::interval_at(tokio::time::Instant::now() + refresh_period, refresh_period);
         let mut pending_change_refresh = None::<tokio::time::Instant>;
-        let _ = synchronize(
-            &backend,
-            &cache,
-            &updates_tx,
-            cache_past_days,
-            cache_future_days,
-        )
-        .await;
+        worker.synchronize().await;
         loop {
             tokio::select! {
-                Some(command) = commands_rx.recv() => {
-                    match command {
-                        WorkerCommand::Refresh => { let _ = synchronize(&backend, &cache, &updates_tx, cache_past_days, cache_future_days).await; }
-                        WorkerCommand::EnsureRange(request) => {
-                            load_visible_range(&backend, &cache, &updates_tx, request, false).await;
-                        }
-                        WorkerCommand::RefreshRange(request) => {
-                            load_visible_range(&backend, &cache, &updates_tx, request, true).await;
-                        }
-                        WorkerCommand::SetCalendarEnabled(id, enabled) => {
-                            match cache.set_calendar_enabled(&id, enabled).and_then(|_| cache.load_snapshot()) {
-                                Ok(snapshot) => { let _ = updates_tx.send(WorkerUpdate::Snapshot(snapshot)); }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::Error(error.to_string())); }
-                            }
-                        }
-                        WorkerCommand::CreateCalendar(request) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            match backend.create_calendar(request).await {
-                                Ok(calendar) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarCreateSucceeded(calendar));
-                                    refresh_calendar_metadata(&backend, &cache, &updates_tx).await;
-                                }
-                                Err(error) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarCreateFailed(calendar_error_from_backend(error)));
-                                }
-                            }
-                        }
-                        WorkerCommand::RenameCalendar(request) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            match backend.rename_calendar(request).await {
-                                Ok(calendar) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarRenameSucceeded(calendar));
-                                    refresh_calendar_metadata(&backend, &cache, &updates_tx).await;
-                                }
-                                Err(error) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarRenameFailed(calendar_error_from_backend(error)));
-                                }
-                            }
-                        }
-                        WorkerCommand::SetCalendarColor(request) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            match backend.set_calendar_color(request).await {
-                                Ok(calendar) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarColorSucceeded(calendar));
-                                    refresh_calendar_metadata(&backend, &cache, &updates_tx).await;
-                                }
-                                Err(error) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarColorFailed(calendar_error_from_backend(error)));
-                                }
-                            }
-                        }
-                        WorkerCommand::DeleteCalendar(request) => {
-                            match backend.delete_calendar(request).await {
-                                Ok(response) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarDeleteSucceeded(response));
-                                    refresh_calendar_metadata(&backend, &cache, &updates_tx).await;
-                                }
-                                Err(error) => {
-                                    let _ = updates_tx.send(WorkerUpdate::CalendarDeleteFailed(calendar_error_from_backend(error)));
-                                }
-                            }
-                        }
-                        WorkerCommand::Create(event) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            match backend.create_event(event).await {
-                                Ok(created) => {
-                                    let effect = MutationEffect::Created { event_id: created.id.clone(), interval: (created.start, created.end) };
-                                    let _ = updates_tx.send(WorkerUpdate::MutationSucceeded(effect.clone()));
-                                    refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailed(format!("Unable to save event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::CreateWithSession { session, event } => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSavingFor(session));
-                            match backend.create_event(event).await {
-                                Ok(created) => {
-                                    let effect = MutationEffect::Created { event_id: created.id.clone(), interval: (created.start, created.end) };
-                                    let _ = updates_tx.send(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
-                                    refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailedFor(session, format!("Unable to save event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::Update(event, span, recurrence_scope, alarm_mutation, time_mutation) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            let before = event.occurrence_id.as_deref().and_then(|id| cache.load_snapshot().ok().and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id))).map(|item| (item.start, item.end));
-                            match backend.update_event(event, span, alarm_mutation, time_mutation).await {
-                                Ok(updated) => {
-                                    let effect = MutationEffect::Updated {
-                                        event_id: updated.id.clone(),
-                                        before_interval: before.unwrap_or((updated.start, updated.end)),
-                                        after_interval: (updated.start, updated.end),
-                                        recurrence_scope,
-                                    };
-                                    let _ = updates_tx.send(WorkerUpdate::MutationSucceeded(effect.clone()));
-                                    refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailed(format!("Unable to save event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::UpdateWithSession { session, event, span, recurrence_scope, alarms, time_mutation } => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSavingFor(session));
-                            let before = event.occurrence_id.as_deref().and_then(|id| cache.load_snapshot().ok().and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id))).map(|item| (item.start, item.end));
-                            match backend.update_event(event, span, alarms, time_mutation).await {
-                                Ok(updated) => {
-                                    let effect = MutationEffect::Updated {
-                                        event_id: updated.id.clone(),
-                                        before_interval: before.unwrap_or((updated.start, updated.end)),
-                                        after_interval: (updated.start, updated.end),
-                                        recurrence_scope,
-                                    };
-                                    let _ = updates_tx.send(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
-                                    refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailedFor(session, format!("Unable to save event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::Delete(id, span, recurrence_scope) => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSaving);
-                            let selected = cache.load_snapshot().ok().and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id));
-                            let before = selected.as_ref().map(|item| (item.start, item.end));
-                            let target = selected.and_then(|event| event.provider_id.map(|provider_id| crate::model::EventMutationTarget { provider_id, calendar_id: event.calendar_id, occurrence_start: event.start }));
-                            let result = match target {
-                                Some(target) => backend.delete_event(target, span).await,
-                                None => Err(BackendError::Invalid("event provider identity is unavailable; refresh before deleting".into())),
-                            };
-                            match result {
-                                Ok(_) => {
-                                    if let Some(interval) = before {
-                                        let effect = MutationEffect::Deleted { event_id: id, interval, recurrence_scope };
-                                        let _ = updates_tx.send(WorkerUpdate::MutationSucceeded(effect.clone()));
-                                        refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                    } else {
-                                        let _ = updates_tx.send(WorkerUpdate::MutationSucceeded(MutationEffect::Deleted {
-                                            event_id: id,
-                                            interval: (Utc::now(), Utc::now() + Duration::days(1)),
-                                            recurrence_scope,
-                                        }));
-                                    }
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailed(format!("Unable to delete event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::DeleteWithSession { session, event_id: id, span, recurrence_scope } => {
-                            let _ = updates_tx.send(WorkerUpdate::MutationSavingFor(session));
-                            let selected = cache.load_snapshot().ok().and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id));
-                            let before = selected.as_ref().map(|item| (item.start, item.end));
-                            let target = selected.and_then(|event| event.provider_id.map(|provider_id| crate::model::EventMutationTarget { provider_id, calendar_id: event.calendar_id, occurrence_start: event.start }));
-                            let result = match target {
-                                Some(target) => backend.delete_event(target, span).await,
-                                None => Err(BackendError::Invalid("event provider identity is unavailable; refresh before deleting".into())),
-                            };
-                            match result {
-                                Ok(_) => {
-                                    if let Some(interval) = before {
-                                        let effect = MutationEffect::Deleted { event_id: id, interval, recurrence_scope };
-                                        let _ = updates_tx.send(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
-                                        refresh_mutation_effect(&backend, &cache, &updates_tx, &effect).await;
-                                    } else {
-                                        let _ = updates_tx.send(WorkerUpdate::MutationSucceededFor(session, MutationEffect::Deleted {
-                                            event_id: id,
-                                            interval: (Utc::now(), Utc::now() + Duration::days(1)),
-                                            recurrence_scope,
-                                        }));
-                                    }
-                                }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::MutationFailedFor(session, format!("Unable to delete event: {error}"))); }
-                            }
-                        }
-                        WorkerCommand::OpenUrl(url) => {
-                            match tokio::process::Command::new("open").arg(&url).status().await {
-                                Ok(status) if status.success() => { let _ = updates_tx.send(WorkerUpdate::Status("Opened event link".into())); }
-                                Ok(status) => { let _ = updates_tx.send(WorkerUpdate::Error(format!("macOS open exited with {status}"))); }
-                                Err(error) => { let _ = updates_tx.send(WorkerUpdate::Error(format!("Could not open link: {error}"))); }
-                            }
-                        }
-                    }
-                }
+                Some(command) = commands_rx.recv() => worker.handle_command(command).await,
                 _ = changes.recv() => {
                     // EventKit exposes only a store-wide notification, without a
                     // changed event or calendar identity. A refresh must therefore
@@ -6223,9 +6133,9 @@ pub fn spawn_worker(
                     pending_change_refresh = Some(tokio::time::Instant::now() + std::time::Duration::from_millis(750));
                 }
                 Ok(state) = backend_states.recv() => {
-                    let _ = updates_tx.send(WorkerUpdate::BackendState(state));
+                    worker.updates.send_or_drop(WorkerUpdate::BackendState(state));
                 }
-                _ = async {
+                () = async {
                     match pending_change_refresh {
                         Some(deadline) => tokio::time::sleep_until(deadline).await,
                         None => std::future::pending::<()>().await,
@@ -6233,9 +6143,9 @@ pub fn spawn_worker(
                 } => {
                     pending_change_refresh = None;
                     cache_lifecycle_log("eventkit_change refresh=started scope=cache-window");
-                    let _ = synchronize(&backend, &cache, &updates_tx, cache_past_days, cache_future_days).await;
+                    worker.synchronize().await;
                 }
-                _ = interval.tick() => { let _ = synchronize(&backend, &cache, &updates_tx, cache_past_days, cache_future_days).await; }
+                _ = interval.tick() => worker.synchronize().await,
                 else => break,
             }
         }
@@ -6243,9 +6153,443 @@ pub fn spawn_worker(
     (commands_tx, updates_rx)
 }
 
+/// Owns the worker task state, so each command handler is a short method.
+struct WorkerTask {
+    backend: Arc<dyn CalendarBackend>,
+    cache: Cache,
+    updates: mpsc::UnboundedSender<WorkerUpdate>,
+    cache_past_days: u32,
+    cache_future_days: u32,
+}
+
+impl WorkerTask {
+    /// Binds the cache window, so the select loop and the commands share one call.
+    async fn synchronize(&self) {
+        synchronize(
+            &self.backend,
+            &self.cache,
+            &self.updates,
+            self.cache_past_days,
+            self.cache_future_days,
+        )
+        .await;
+    }
+
+    /// Routes one UI command; the select loop stays free of handler bodies.
+    async fn handle_command(&self, command: WorkerCommand) {
+        match command {
+            WorkerCommand::Refresh => self.synchronize().await,
+            WorkerCommand::EnsureRange(request) => {
+                load_visible_range(&self.backend, &self.cache, &self.updates, request, false).await;
+            }
+            WorkerCommand::RefreshRange(request) => {
+                load_visible_range(&self.backend, &self.cache, &self.updates, request, true).await;
+            }
+            WorkerCommand::SetCalendarEnabled(id, enabled) => {
+                self.set_calendar_enabled(&id, enabled);
+            }
+            WorkerCommand::CreateCalendar(request) => self.create_calendar(request).await,
+            WorkerCommand::RenameCalendar(request) => self.rename_calendar(request).await,
+            WorkerCommand::SetCalendarColor(request) => self.set_calendar_color(request).await,
+            WorkerCommand::DeleteCalendar(request) => self.delete_calendar(request).await,
+            WorkerCommand::Create(event) => self.create_event(event).await,
+            WorkerCommand::CreateWithSession { session, event } => {
+                self.create_event_for(session, event).await;
+            }
+            WorkerCommand::Update(event, span, recurrence_scope, alarm_mutation, time_mutation) => {
+                self.update_event(event, span, recurrence_scope, alarm_mutation, time_mutation)
+                    .await;
+            }
+            WorkerCommand::UpdateWithSession {
+                session,
+                event,
+                span,
+                recurrence_scope,
+                alarms,
+                time_mutation,
+            } => {
+                self.update_event_for(
+                    session,
+                    event,
+                    span,
+                    recurrence_scope,
+                    alarms,
+                    time_mutation,
+                )
+                .await;
+            }
+            WorkerCommand::Delete(id, span, recurrence_scope) => {
+                self.delete_event(id, span, recurrence_scope).await;
+            }
+            WorkerCommand::DeleteWithSession {
+                session,
+                event_id: id,
+                span,
+                recurrence_scope,
+            } => {
+                self.delete_event_for(session, id, span, recurrence_scope)
+                    .await;
+            }
+            WorkerCommand::OpenUrl(url) => self.open_url(&url).await,
+        }
+    }
+
+    /// The sidebar toggle is a cache-only change; the UI needs the new snapshot.
+    fn set_calendar_enabled(&self, id: &str, enabled: bool) {
+        match self
+            .cache
+            .set_calendar_enabled(id, enabled)
+            .and_then(|()| self.cache.load_snapshot())
+        {
+            Ok(snapshot) => self.updates.send_or_drop(WorkerUpdate::Snapshot(snapshot)),
+            Err(error) => self
+                .updates
+                .send_or_drop(WorkerUpdate::Error(error.to_string())),
+        }
+    }
+
+    /// A new calendar changes the metadata, so the cache refreshes after success.
+    async fn create_calendar(&self, request: CreateCalendarRequest) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        match self.backend.create_calendar(request).await {
+            Ok(calendar) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarCreateSucceeded(calendar));
+                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarCreateFailed(
+                        calendar_error_from_backend(error),
+                    ));
+            }
+        }
+    }
+
+    /// A rename changes the metadata, so the cache refreshes after success.
+    async fn rename_calendar(&self, request: RenameCalendarRequest) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        match self.backend.rename_calendar(request).await {
+            Ok(calendar) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarRenameSucceeded(calendar));
+                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarRenameFailed(
+                        calendar_error_from_backend(error),
+                    ));
+            }
+        }
+    }
+
+    /// A color change alters the metadata, so the cache refreshes after success.
+    async fn set_calendar_color(&self, request: SetCalendarColorRequest) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        match self.backend.set_calendar_color(request).await {
+            Ok(calendar) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarColorSucceeded(calendar));
+                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+            }
+            Err(error) => {
+                self.updates.send_or_drop(WorkerUpdate::CalendarColorFailed(
+                    calendar_error_from_backend(error),
+                ));
+            }
+        }
+    }
+
+    /// A deletion changes the metadata, so the cache refreshes after success.
+    async fn delete_calendar(&self, request: DeleteCalendarRequest) {
+        match self.backend.delete_calendar(request).await {
+            Ok(response) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarDeleteSucceeded(response));
+                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::CalendarDeleteFailed(
+                        calendar_error_from_backend(error),
+                    ));
+            }
+        }
+    }
+
+    /// The legacy create command reports without a UI session.
+    async fn create_event(&self, event: EventDraft) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        match self.backend.create_event(event).await {
+            Ok(created) => {
+                let effect = MutationEffect::Created {
+                    event_id: created.id.clone(),
+                    interval: (created.start, created.end),
+                };
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationSucceeded(effect.clone()));
+                refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationFailed(format!(
+                        "Unable to save event: {error}"
+                    )));
+            }
+        }
+    }
+
+    /// The session tag lets the UI drop a result whose editor is gone.
+    async fn create_event_for(&self, session: u64, event: EventDraft) {
+        self.updates
+            .send_or_drop(WorkerUpdate::MutationSavingFor(session));
+        match self.backend.create_event(event).await {
+            Ok(created) => {
+                let effect = MutationEffect::Created {
+                    event_id: created.id.clone(),
+                    interval: (created.start, created.end),
+                };
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
+                refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
+            }
+            Err(error) => {
+                self.updates.send_or_drop(WorkerUpdate::MutationFailedFor(
+                    session,
+                    format!("Unable to save event: {error}"),
+                ));
+            }
+        }
+    }
+
+    /// The legacy update command reports without a UI session.
+    async fn update_event(
+        &self,
+        event: EventDraft,
+        span: EventSpan,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+        alarm_mutation: AlarmMutation,
+        time_mutation: EventTimeMutation,
+    ) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        let before = self.cached_interval(event.occurrence_id.as_deref());
+        match self
+            .backend
+            .update_event(event, span, alarm_mutation, time_mutation)
+            .await
+        {
+            Ok(updated) => {
+                let effect = MutationEffect::Updated {
+                    event_id: updated.id.clone(),
+                    before_interval: before.unwrap_or((updated.start, updated.end)),
+                    after_interval: (updated.start, updated.end),
+                    recurrence_scope,
+                };
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationSucceeded(effect.clone()));
+                refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationFailed(format!(
+                        "Unable to save event: {error}"
+                    )));
+            }
+        }
+    }
+
+    /// The session tag lets the UI drop a result whose editor is gone.
+    async fn update_event_for(
+        &self,
+        session: u64,
+        event: EventDraft,
+        span: EventSpan,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+        alarms: AlarmMutation,
+        time_mutation: EventTimeMutation,
+    ) {
+        self.updates
+            .send_or_drop(WorkerUpdate::MutationSavingFor(session));
+        let before = self.cached_interval(event.occurrence_id.as_deref());
+        match self
+            .backend
+            .update_event(event, span, alarms, time_mutation)
+            .await
+        {
+            Ok(updated) => {
+                let effect = MutationEffect::Updated {
+                    event_id: updated.id.clone(),
+                    before_interval: before.unwrap_or((updated.start, updated.end)),
+                    after_interval: (updated.start, updated.end),
+                    recurrence_scope,
+                };
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
+                refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
+            }
+            Err(error) => {
+                self.updates.send_or_drop(WorkerUpdate::MutationFailedFor(
+                    session,
+                    format!("Unable to save event: {error}"),
+                ));
+            }
+        }
+    }
+
+    /// The pre-update interval lets the refresh cover the slot the event leaves.
+    fn cached_interval(&self, id: Option<&str>) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+        id.and_then(|id| {
+            self.cache
+                .load_snapshot()
+                .ok()
+                .and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id))
+        })
+        .map(|item| (item.start, item.end))
+    }
+
+    /// Both delete commands resolve the provider target from the cache in the same way.
+    async fn delete_cached_event(
+        &self,
+        id: &str,
+        span: EventSpan,
+    ) -> (
+        Option<(DateTime<Utc>, DateTime<Utc>)>,
+        Result<(), BackendError>,
+    ) {
+        let selected = self
+            .cache
+            .load_snapshot()
+            .ok()
+            .and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id));
+        let before = selected.as_ref().map(|item| (item.start, item.end));
+        let target = selected.and_then(|event| {
+            event.provider_id.map(|provider_id| EventMutationTarget {
+                provider_id,
+                calendar_id: event.calendar_id,
+                occurrence_start: event.start,
+            })
+        });
+        let result = match target {
+            Some(target) => self.backend.delete_event(target, span).await,
+            None => Err(BackendError::Invalid(
+                "event provider identity is unavailable; refresh before deleting".into(),
+            )),
+        };
+        (before, result)
+    }
+
+    /// The legacy delete command reports without a UI session.
+    async fn delete_event(
+        &self,
+        id: String,
+        span: EventSpan,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+    ) {
+        self.updates.send_or_drop(WorkerUpdate::MutationSaving);
+        let (before, result) = self.delete_cached_event(&id, span).await;
+        match result {
+            Ok(()) => {
+                if let Some(interval) = before {
+                    let effect = MutationEffect::Deleted {
+                        event_id: id,
+                        interval,
+                        recurrence_scope,
+                    };
+                    self.updates
+                        .send_or_drop(WorkerUpdate::MutationSucceeded(effect.clone()));
+                    refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect)
+                        .await;
+                } else {
+                    self.updates.send_or_drop(WorkerUpdate::MutationSucceeded(
+                        MutationEffect::Deleted {
+                            event_id: id,
+                            interval: (Utc::now(), Utc::now() + Duration::days(1)),
+                            recurrence_scope,
+                        },
+                    ));
+                }
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::MutationFailed(format!(
+                        "Unable to delete event: {error}"
+                    )));
+            }
+        }
+    }
+
+    /// The session tag lets the UI drop a result whose editor is gone.
+    async fn delete_event_for(
+        &self,
+        session: u64,
+        id: String,
+        span: EventSpan,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+    ) {
+        self.updates
+            .send_or_drop(WorkerUpdate::MutationSavingFor(session));
+        let (before, result) = self.delete_cached_event(&id, span).await;
+        match result {
+            Ok(()) => {
+                if let Some(interval) = before {
+                    let effect = MutationEffect::Deleted {
+                        event_id: id,
+                        interval,
+                        recurrence_scope,
+                    };
+                    self.updates
+                        .send_or_drop(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
+                    refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect)
+                        .await;
+                } else {
+                    self.updates
+                        .send_or_drop(WorkerUpdate::MutationSucceededFor(
+                            session,
+                            MutationEffect::Deleted {
+                                event_id: id,
+                                interval: (Utc::now(), Utc::now() + Duration::days(1)),
+                                recurrence_scope,
+                            },
+                        ));
+                }
+            }
+            Err(error) => {
+                self.updates.send_or_drop(WorkerUpdate::MutationFailedFor(
+                    session,
+                    format!("Unable to delete event: {error}"),
+                ));
+            }
+        }
+    }
+
+    /// Event links open in the default macOS handler, outside the terminal.
+    async fn open_url(&self, url: &str) {
+        match tokio::process::Command::new("open").arg(url).status().await {
+            Ok(status) if status.success() => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::Status("Opened event link".into()));
+            }
+            Ok(status) => {
+                self.updates.send_or_drop(WorkerUpdate::Error(format!(
+                    "macOS open exited with {status}"
+                )));
+            }
+            Err(error) => {
+                self.updates
+                    .send_or_drop(WorkerUpdate::Error(format!("Could not open link: {error}")));
+            }
+        }
+    }
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
+)]
 fn cache_lifecycle_log(message: &str) {
-    if std::env::var_os("TUI_CALENDAR_DEBUG").is_some() {
-        eprintln!("tui-calendar cache {message}");
+    if std::env::var_os("CARL_DEBUG").is_some() {
+        eprintln!("carl cache {message}");
     }
 }
 
@@ -6266,19 +6610,19 @@ async fn refresh_calendar_metadata(
     match backend.calendars().await {
         Ok(calendars) => match cache
             .save_calendars(&calendars)
-            .and_then(|_| cache.load_snapshot())
+            .and_then(|()| cache.load_snapshot())
         {
             Ok(snapshot) => {
-                let _ = updates.send(WorkerUpdate::Snapshot(snapshot));
+                updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
             }
             Err(error) => {
-                let _ = updates.send(WorkerUpdate::Error(format!(
+                updates.send_or_drop(WorkerUpdate::Error(format!(
                     "Calendar created, but local metadata refresh failed: {error}"
                 )));
             }
         },
         Err(error) => {
-            let _ = updates.send(WorkerUpdate::Error(format!(
+            updates.send_or_drop(WorkerUpdate::Error(format!(
                 "Calendar created, but metadata refresh failed: {error}"
             )));
         }
@@ -6329,7 +6673,7 @@ async fn refresh_mutation_effect(
             ),
             Ok(_) => (intervals, false),
             Err(error) => {
-                let _ = updates.send(WorkerUpdate::Error(format!(
+                updates.send_or_drop(WorkerUpdate::Error(format!(
                     "Event saved, but reading loaded future coverage failed: {error}"
                 )));
                 return;
@@ -6338,7 +6682,7 @@ async fn refresh_mutation_effect(
     } else {
         (intervals, false)
     };
-    let loader = RangeLoader::new(backend.clone(), cache.clone());
+    let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
     for (start, end) in refreshes {
         let request = RangeRequest {
             id: 0,
@@ -6358,10 +6702,10 @@ async fn refresh_mutation_effect(
         };
         match loader.refresh_range(request).await {
             Ok(snapshot) => {
-                let _ = updates.send(WorkerUpdate::Snapshot(snapshot));
+                updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
             }
             Err(error) => {
-                let _ = updates.send(WorkerUpdate::Error(format!(
+                updates.send_or_drop(WorkerUpdate::Error(format!(
                     "Event saved, but refreshing its range failed: {error}"
                 )));
             }
@@ -6376,8 +6720,8 @@ async fn load_visible_range(
     request: RangeRequest,
     force_refresh: bool,
 ) {
-    let _ = updates.send(WorkerUpdate::RangeStarted(request.id));
-    let loader = RangeLoader::new(backend.clone(), cache.clone());
+    updates.send_or_drop(WorkerUpdate::RangeStarted(request.id));
+    let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
     let result = if force_refresh {
         loader.refresh_range(request).await
     } else {
@@ -6385,11 +6729,11 @@ async fn load_visible_range(
     };
     match result {
         Ok(snapshot) => {
-            let _ = updates.send(WorkerUpdate::Snapshot(snapshot));
-            let _ = updates.send(WorkerUpdate::RangeLoaded(request.id));
+            updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+            updates.send_or_drop(WorkerUpdate::RangeLoaded(request.id));
         }
         Err(error) => {
-            let _ = updates.send(WorkerUpdate::RangeFailed(
+            updates.send_or_drop(WorkerUpdate::RangeFailed(
                 request.id,
                 format!("Could not load requested range: {error}"),
             ));
@@ -6403,12 +6747,12 @@ async fn synchronize(
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
     cache_past_days: u32,
     cache_future_days: u32,
-) -> Result<(), ()> {
-    let _ = updates.send(WorkerUpdate::Syncing(true));
+) {
+    updates.send_or_drop(WorkerUpdate::Syncing(true));
     let result = async {
         let mut authorization = backend.authorization_status().await.map_err(|e| e.to_string())?;
         if authorization == AuthorizationStatus::NotDetermined {
-            let _ = updates.send(WorkerUpdate::Status("Terminal Calendar requires access to macOS calendars.".into()));
+            updates.send_or_drop(WorkerUpdate::Status("Carl requires access to macOS calendars.".into()));
             authorization = backend.request_access().await.map_err(|e| e.to_string())?;
         }
         cache.save_authorization(authorization).map_err(|e| e.to_string())?;
@@ -6421,10 +6765,10 @@ async fn synchronize(
             });
         }
         if let Ok(capabilities) = backend.calendar_capabilities().await {
-            let _ = updates.send(WorkerUpdate::CalendarCapabilities(capabilities));
+            updates.send_or_drop(WorkerUpdate::CalendarCapabilities(capabilities));
         }
         if let Ok(sources) = backend.calendar_sources().await {
-            let _ = updates.send(WorkerUpdate::CalendarSources(sources));
+            updates.send_or_drop(WorkerUpdate::CalendarSources(sources));
         }
         let now = Utc::now();
         let start = now - Duration::days(i64::from(cache_past_days));
@@ -6434,7 +6778,7 @@ async fn synchronize(
             start.to_rfc3339(),
             end.to_rfc3339()
         ));
-        let loader = RangeLoader::new(backend.clone(), cache.clone());
+        let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
         let snapshot = loader
             .refresh_range(RangeRequest {
                 id: 0,
@@ -6445,21 +6789,20 @@ async fn synchronize(
                 priority: RangePriority::Background,
             })
             .await?;
-        let _ = updates.send(WorkerUpdate::Snapshot(snapshot));
+        updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
         cache_lifecycle_log("refresh=completed snapshot=updated");
         Ok::<(), String>(())
     }.await;
-    let succeeded = result.is_ok();
     if let Err(error) = result {
-        let _ = updates.send(WorkerUpdate::Error(error));
+        updates.send_or_drop(WorkerUpdate::Error(error));
     }
-    let _ = updates.send(WorkerUpdate::Syncing(false));
-    if succeeded { Ok(()) } else { Err(()) }
+    updates.send_or_drop(WorkerUpdate::Syncing(false));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::CalendarPermissions;
 
     #[tokio::test]
     async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation() {
@@ -6725,7 +7068,13 @@ mod tests {
         backend.set_events_for_test(provider_events[..4].to_vec());
         let directory = tempfile::tempdir().unwrap();
         let cache = Cache::open(directory.path().join("cache.db")).unwrap();
-        let (commands, mut updates) = spawn_worker(backend.clone(), cache.clone(), 3600, 1, 1);
+        let (commands, mut updates) = spawn_worker(
+            Arc::<crate::backend::MockBackend>::clone(&backend),
+            cache.clone(),
+            3600,
+            1,
+            1,
+        );
 
         tokio::time::timeout(std::time::Duration::from_secs(3), async {
             loop {
@@ -7307,7 +7656,7 @@ mod tests {
         let moved_start = start_date + Duration::days(3);
         let moved_end = moved_start + Duration::days(2);
         let move_command = WorkerCommand::Update(
-            moved.clone(),
+            moved,
             EventSpan::ThisEvent,
             None,
             AlarmMutation::Preserve,
@@ -8589,9 +8938,7 @@ mod tests {
         let event = app.snapshot.events[0].clone();
         assert!(app.start_drag_session(
             event.id.clone(),
-            CalendarHitTarget::ExistingEvent {
-                event_id: event.id.clone(),
-            },
+            CalendarHitTarget::ExistingEvent { event_id: event.id },
         ));
         assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
             date: start + Duration::days(5),
@@ -10339,7 +10686,7 @@ mod tests {
         other.id = "occurrence-other".into();
         other.provider_id = Some("shared-provider-shape".into());
         other.series_id = Some("shared-series".into());
-        app.snapshot.events = vec![selected.clone(), other];
+        app.snapshot.events = vec![selected, other];
         app.active_date = day;
         app.view = View::Day;
         app.selected_event = 0;
@@ -10386,7 +10733,7 @@ mod tests {
         other.end = other.start + Duration::hours(1);
 
         let snapshot = Snapshot {
-            calendars: seed.snapshot.calendars.clone(),
+            calendars: seed.snapshot.calendars,
             events: vec![long_running.clone(), other.clone()],
             authorization: AuthorizationStatus::FullAccess,
             updated_at: Some(Utc::now()),
@@ -11108,7 +11455,7 @@ mod tests {
         assert_eq!(
             duplicate.editor_mode,
             EditorMode::Duplicate {
-                source_id: event.id.clone()
+                source_id: event.id
             }
         );
         assert_eq!(duplicate.id, None);
@@ -11326,7 +11673,7 @@ mod tests {
             .unwrap();
         backend
             .delete_event(
-                crate::model::EventMutationTarget {
+                EventMutationTarget {
                     provider_id: event.provider_id.unwrap(),
                     calendar_id: event.calendar_id,
                     occurrence_start: event.start,

@@ -3,6 +3,7 @@ use crate::{
         App, CalendarFormField, DragPreview, EditorMode, Mode, PaletteCommand, View,
         humanize_recurrence,
     },
+    config::{ColorsConfig, parse_hex_color},
     hit_test::{
         CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarMonthCell,
         MonthHitGeometry, ScreenRect, TimelineHitGeometry,
@@ -18,14 +19,80 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Block, Borders, Clear, List, ListItem, ListState, Padding, Paragraph, Wrap},
 };
+use std::sync::OnceLock;
 use unicode_width::UnicodeWidthChar;
 
-const BG: Color = Color::Rgb(15, 17, 22);
-const PANEL: Color = Color::Rgb(24, 27, 34);
-const MUTED: Color = Color::Rgb(128, 137, 154);
-const TEXT: Color = Color::Rgb(231, 234, 240);
-const ACCENT: Color = Color::Rgb(94, 158, 255);
-const RED: Color = Color::Rgb(255, 91, 86);
+/// Resolved UI colours. Built once from `[colors]` in the configuration and
+/// shared by every renderer through [`palette`].
+#[derive(Debug, Clone, Copy)]
+pub struct Palette {
+    pub bg: Color,
+    pub panel: Color,
+    pub text: Color,
+    pub muted: Color,
+    pub accent: Color,
+    pub success: Color,
+    pub error: Color,
+    pub border: Color,
+    pub border_muted: Color,
+    pub selection: Color,
+    pub highlight: Color,
+    pub today: Color,
+    pub grid: Color,
+    pub band: Color,
+    pub band_selected: Color,
+}
+
+impl Palette {
+    /// Converts validated configuration colours. Values that fail to parse
+    /// fall back to the built-in default for that key, so rendering never
+    /// panics on a malformed palette.
+    pub fn from_config(colors: &ColorsConfig) -> Self {
+        let defaults = ColorsConfig::default();
+        let pick = |value: &str, fallback: &str| {
+            // The built-in defaults are valid hex, so `Color::Reset` is unreachable.
+            parse_hex_color(value)
+                .or_else(|| parse_hex_color(fallback))
+                .map_or(Color::Reset, |(red, green, blue)| {
+                    Color::Rgb(red, green, blue)
+                })
+        };
+        Self {
+            bg: pick(&colors.bg, &defaults.bg),
+            panel: pick(&colors.panel, &defaults.panel),
+            text: pick(&colors.text, &defaults.text),
+            muted: pick(&colors.muted, &defaults.muted),
+            accent: pick(&colors.accent, &defaults.accent),
+            success: pick(&colors.success, &defaults.success),
+            error: pick(&colors.error, &defaults.error),
+            border: pick(&colors.border, &defaults.border),
+            border_muted: pick(&colors.border_muted, &defaults.border_muted),
+            selection: pick(&colors.selection, &defaults.selection),
+            highlight: pick(&colors.highlight, &defaults.highlight),
+            today: pick(&colors.today, &defaults.today),
+            grid: pick(&colors.grid, &defaults.grid),
+            band: pick(&colors.band, &defaults.band),
+            band_selected: pick(&colors.band_selected, &defaults.band_selected),
+        }
+    }
+}
+
+static PALETTE: OnceLock<Palette> = OnceLock::new();
+
+/// Installs the palette for this process. Only the first call takes effect;
+/// later calls are ignored so tests and renderers see one stable palette.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "main installs the palette once; a later call keeps the first palette by design"
+)]
+pub fn install_palette(palette: Palette) {
+    let _ = PALETTE.set(palette);
+}
+
+/// The active palette, or the built-in defaults when none was installed.
+pub fn palette() -> &'static Palette {
+    PALETTE.get_or_init(|| Palette::from_config(&ColorsConfig::default()))
+}
 
 const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
 const TIMELINE_MINUTES_PER_ROW: u16 = 30;
@@ -119,33 +186,30 @@ fn timeline_segments(
                 .max(backgrounds.len() as u16)
                 .min(cell.width.saturating_sub(1))
         };
+        let segment_row = SegmentRow {
+            cell,
+            row,
+            height: 1,
+            start_minute: row_start,
+            end_minute: row_end,
+            first_visible_row: row == 0,
+            last_visible_row: row + 1 == viewport.rows,
+        };
         append_partitioned_segments(
             &mut segments,
             &backgrounds,
-            cell,
+            segment_row,
             cell.x,
             background_width,
-            row,
-            1,
-            row_start,
-            row_end,
             0,
-            row == 0,
-            row + 1 == viewport.rows,
         );
         append_partitioned_segments(
             &mut segments,
             &foreground,
-            cell,
+            segment_row,
             cell.x.saturating_add(background_width),
             cell.width.saturating_sub(background_width),
-            row,
             1,
-            row_start,
-            row_end,
-            1,
-            row == 0,
-            row + 1 == viewport.rows,
         );
     }
     // Painter and hit-test both consume this order. Foreground segments are
@@ -197,21 +261,35 @@ fn long_event_visual_runs(segments: &[TimelineSegment]) -> Vec<LongEventVisualRu
     runs
 }
 
-#[allow(clippy::too_many_arguments)]
-fn append_partitioned_segments(
-    output: &mut Vec<TimelineSegment>,
-    items: &[TimelineItem],
+/// Lets the background and foreground layers share one description of the row.
+#[derive(Debug, Clone, Copy)]
+struct SegmentRow {
     cell: Rect,
-    x: u16,
-    width: u16,
     row: u16,
     height: u16,
     start_minute: u16,
     end_minute: u16,
-    z_order: u8,
     first_visible_row: bool,
     last_visible_row: bool,
+}
+
+fn append_partitioned_segments(
+    output: &mut Vec<TimelineSegment>,
+    items: &[TimelineItem],
+    segment_row: SegmentRow,
+    x: u16,
+    width: u16,
+    z_order: u8,
 ) {
+    let SegmentRow {
+        cell,
+        row,
+        height,
+        start_minute,
+        end_minute,
+        first_visible_row,
+        last_visible_row,
+    } = segment_row;
     if items.is_empty() || width == 0 {
         return;
     }
@@ -260,9 +338,9 @@ fn timeline_viewport(app: &App, grid_height: u16) -> TimelineViewport {
     }
 }
 
-pub fn draw(frame: &mut Frame, app: &App) {
+pub fn draw(frame: &mut Frame<'_>, app: &App) {
     frame.render_widget(
-        Block::default().style(Style::default().bg(BG)),
+        Block::default().style(Style::default().bg(palette().bg)),
         frame.area(),
     );
     let rows = Layout::vertical([
@@ -300,8 +378,7 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     draw_footer(frame, app, rows[2]);
     match app.mode {
-        Mode::Calendars => {}
-        Mode::CalendarManager => {}
+        Mode::Normal | Mode::Calendars | Mode::CalendarManager => {}
         Mode::CalendarManagerDetails => draw_calendar_manager_details(frame, app),
         Mode::CalendarCreate => draw_calendar_create_form(frame, app),
         Mode::CalendarRename => draw_calendar_rename_form(frame, app),
@@ -318,7 +395,6 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Mode::RecurringEditScope => draw_recurring_scope(frame, "Edit recurring event"),
         Mode::RecurringDeleteScope => draw_recurring_scope(frame, "Delete recurring event"),
         Mode::Help => draw_help(frame, app),
-        Mode::Normal => {}
     }
 }
 
@@ -642,7 +718,7 @@ fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout> {
     constraints.extend([Constraint::Ratio(1, 7); 7]);
     let columns = Layout::horizontal(constraints).split(inner);
     let day_column_start = usize::from(app.config.show_week_numbers);
-    let first = app.active_date.with_day(1).unwrap();
+    let first = app.active_date.with_day(1)?;
     let offset = if app.config.week_start.eq_ignore_ascii_case("sunday") {
         first.weekday().num_days_from_sunday()
     } else {
@@ -730,10 +806,10 @@ fn month_row_budget(event_count: usize, content_height: u16) -> (usize, usize) {
 }
 
 fn month_event_continues_from_previous(event: &Event, date: chrono::NaiveDate) -> bool {
-    event
-        .all_day_date_range()
-        .map(|(start, _)| start < date)
-        .unwrap_or_else(|| event.start.with_timezone(&Local).date_naive() < date)
+    event.all_day_date_range().map_or_else(
+        || event.start.with_timezone(&Local).date_naive() < date,
+        |(start, _)| start < date,
+    )
 }
 
 fn month_event_label(
@@ -791,7 +867,7 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
     }))
 }
 
-fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_header(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let columns = Layout::horizontal([
         Constraint::Length(24),
         Constraint::Min(20),
@@ -799,15 +875,17 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     ])
     .split(area);
     let brand = Line::from(vec![
-        Span::styled("  ◉ ", Style::default().fg(RED)),
+        Span::styled("  ◉ ", Style::default().fg(palette().error)),
         Span::styled(
-            "Terminal Calendar",
-            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            "Carl",
+            Style::default()
+                .fg(palette().text)
+                .add_modifier(Modifier::BOLD),
         ),
     ]);
     frame.render_widget(
         Paragraph::new(brand)
-            .style(Style::default().bg(PANEL))
+            .style(Style::default().bg(palette().panel))
             .block(Block::default().padding(Padding::top(1))),
         columns[0],
     );
@@ -819,19 +897,22 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
                 Span::styled(
                     format!(" {} ", view.label()),
                     Style::default()
-                        .fg(BG)
-                        .bg(ACCENT)
+                        .fg(palette().bg)
+                        .bg(palette().accent)
                         .add_modifier(Modifier::BOLD),
                 )
             } else {
-                Span::styled(format!(" {} ", view.label()), Style::default().fg(MUTED))
+                Span::styled(
+                    format!(" {} ", view.label()),
+                    Style::default().fg(palette().muted),
+                )
             }
         })
         .collect::<Vec<_>>();
     frame.render_widget(
         Paragraph::new(Line::from(tabs))
             .alignment(Alignment::Center)
-            .style(Style::default().bg(PANEL))
+            .style(Style::default().bg(palette().panel))
             .block(Block::default().padding(Padding::top(1))),
         columns[1],
     );
@@ -851,7 +932,7 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(sync)
             .alignment(Alignment::Right)
-            .style(Style::default().fg(MUTED).bg(PANEL))
+            .style(Style::default().fg(palette().muted).bg(palette().panel))
             .block(Block::default().padding(Padding {
                 left: 0,
                 right: 2,
@@ -862,7 +943,7 @@ fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let (text, status_style) = footer_text(app, area.width);
     // The footer changes length frequently (especially after an error). Clear
     // its one-row buffer first so a shorter hint cannot leave stale glyphs.
@@ -870,11 +951,11 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
     let line = Line::from(Span::styled(text, status_style));
     frame.render_widget(
         Paragraph::new(line)
-            .style(Style::default().bg(PANEL))
+            .style(Style::default().bg(palette().panel))
             .block(
                 Block::default()
                     .borders(Borders::TOP)
-                    .border_style(Style::default().fg(Color::Rgb(45, 49, 59))),
+                    .border_style(Style::default().fg(palette().border_muted)),
             ),
         area,
     );
@@ -891,7 +972,9 @@ fn footer_text(app: &App, width: u16) -> (String, Style) {
     if let Some((text, true, _)) = current_status {
         return (
             format!(" {}", truncate_display_width(text, width.saturating_sub(1))),
-            Style::default().fg(RED).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().error)
+                .add_modifier(Modifier::BOLD),
         );
     }
     if let Some((state, failed)) = footer_backend_state(app) {
@@ -901,7 +984,11 @@ fn footer_text(app: &App, width: u16) -> (String, Style) {
                 truncate_display_width(state, width.saturating_sub(1))
             ),
             Style::default()
-                .fg(if failed { RED } else { ACCENT })
+                .fg(if failed {
+                    palette().error
+                } else {
+                    palette().accent
+                })
                 .add_modifier(Modifier::BOLD),
         );
     }
@@ -909,7 +996,7 @@ fn footer_text(app: &App, width: u16) -> (String, Style) {
         return (
             format!(" {}", truncate_display_width(text, width.saturating_sub(1))),
             Style::default()
-                .fg(Color::Rgb(80, 205, 130))
+                .fg(palette().success)
                 .add_modifier(Modifier::BOLD),
         );
     }
@@ -940,7 +1027,7 @@ fn footer_text(app: &App, width: u16) -> (String, Style) {
             " {prefix}{}",
             truncate_display_width(&hint, available.saturating_sub(1))
         ),
-        Style::default().fg(MUTED),
+        Style::default().fg(palette().muted),
     )
 }
 
@@ -1059,7 +1146,7 @@ fn calendar_manager_help(app: &App) -> String {
     help
 }
 
-fn draw_calendar_manager(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let panes = if area.width >= 72 {
         Layout::horizontal([Constraint::Percentage(43), Constraint::Percentage(57)]).split(area)
     } else {
@@ -1067,7 +1154,9 @@ fn draw_calendar_manager(frame: &mut Frame, app: &App, area: Rect) {
     };
     let list_block = content_block(Line::from(Span::styled(
         " Calendar Manager ",
-        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(palette().accent)
+            .add_modifier(Modifier::BOLD),
     )));
     let list_area = list_block.inner(panes[0]);
     frame.render_widget(list_block, panes[0]);
@@ -1084,7 +1173,11 @@ fn draw_calendar_manager(frame: &mut Frame, app: &App, area: Rect) {
             ListItem::new(Line::from(vec![
                 Span::styled(
                     if selected { "▶ " } else { "  " },
-                    Style::default().fg(if focused { ACCENT } else { MUTED }),
+                    Style::default().fg(if focused {
+                        palette().accent
+                    } else {
+                        palette().muted
+                    }),
                 ),
                 Span::styled(
                     "● ",
@@ -1092,11 +1185,13 @@ fn draw_calendar_manager(frame: &mut Frame, app: &App, area: Rect) {
                 ),
                 Span::styled(
                     format!("{visibility} {}{readonly}", calendar.title),
-                    Style::default().fg(TEXT).add_modifier(if selected {
-                        Modifier::BOLD
-                    } else {
-                        Modifier::empty()
-                    }),
+                    Style::default()
+                        .fg(palette().text)
+                        .add_modifier(if selected {
+                            Modifier::BOLD
+                        } else {
+                            Modifier::empty()
+                        }),
                 ),
             ]))
         })
@@ -1114,14 +1209,16 @@ fn draw_calendar_manager(frame: &mut Frame, app: &App, area: Rect) {
 
     let details_block = content_block(Line::from(Span::styled(
         " Selected Calendar ",
-        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(palette().accent)
+            .add_modifier(Modifier::BOLD),
     )));
     let details_area = details_block.inner(panes[1]);
     frame.render_widget(details_block, panes[1]);
     draw_calendar_manager_metadata(frame, app, details_area);
 }
 
-fn draw_calendar_manager_metadata(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let Some(calendar) = app.snapshot.calendars.get(app.selected_calendar) else {
         draw_empty(
             frame,
@@ -1154,16 +1251,20 @@ fn draw_calendar_manager_metadata(frame: &mut Frame, app: &App, area: Rect) {
             ),
             Span::styled(
                 calendar.title.clone(),
-                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().text)
+                    .add_modifier(Modifier::BOLD),
             ),
         ]),
         Line::from(""),
-        detail_line("Source", &source, TEXT),
-        detail_line("ID", &calendar.id, MUTED),
+        detail_line("Source", &source, palette().text),
+        detail_line("ID", &calendar.id, palette().muted),
         Line::from(""),
         Line::from(Span::styled(
             "Permissions",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         detail_line(
             "Create events",
@@ -1188,7 +1289,9 @@ fn draw_calendar_manager_metadata(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(""),
         Line::from(Span::styled(
             "Backend capabilities",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         detail_line(
             "Create",
@@ -1213,13 +1316,13 @@ fn draw_calendar_manager_metadata(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(""),
         Line::from(Span::styled(
             "Read-only information only — no calendar actions are available yet.",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )),
     ];
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), area);
 }
 
-fn draw_calendar_manager_details(frame: &mut Frame, app: &App) {
+fn draw_calendar_manager_details(frame: &mut Frame<'_>, app: &App) {
     let area = centered(frame.area(), 64, 68);
     frame.render_widget(Clear, area);
     frame.render_widget(
@@ -1233,7 +1336,7 @@ fn draw_calendar_manager_details(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_calendar_create_form(frame: &mut Frame, app: &App) {
+fn draw_calendar_create_form(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         66.min(frame.area().width),
@@ -1256,7 +1359,11 @@ fn draw_calendar_create_form(frame: &mut Frame, app: &App) {
         frame.render_widget(
             Paragraph::new(format!("{}:", field.label())).style(
                 Style::default()
-                    .fg(if selected { ACCENT } else { MUTED })
+                    .fg(if selected {
+                        palette().accent
+                    } else {
+                        palette().muted
+                    })
                     .add_modifier(if selected {
                         Modifier::BOLD
                     } else {
@@ -1273,10 +1380,10 @@ fn draw_calendar_create_form(frame: &mut Frame, app: &App) {
             copy.value(&app.calendar_sources)
         };
         frame.render_widget(
-            Paragraph::new(value).style(Style::default().fg(TEXT).bg(if selected {
-                Color::Rgb(38, 43, 53)
+            Paragraph::new(value).style(Style::default().fg(palette().text).bg(if selected {
+                palette().selection
             } else {
-                PANEL
+                palette().panel
             })),
             columns[1],
         );
@@ -1299,7 +1406,11 @@ fn draw_calendar_create_form(frame: &mut Frame, app: &App) {
                         "  unavailable"
                     }
                 ),
-                Style::default().fg(if chosen { ACCENT } else { MUTED }),
+                Style::default().fg(if chosen {
+                    palette().accent
+                } else {
+                    palette().muted
+                }),
             ))
         })
         .collect::<Vec<_>>();
@@ -1315,7 +1426,7 @@ fn draw_calendar_create_form(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_calendar_rename_form(frame: &mut Frame, app: &App) {
+fn draw_calendar_rename_form(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         64.min(frame.area().width),
@@ -1331,21 +1442,26 @@ fn draw_calendar_rename_form(frame: &mut Frame, app: &App) {
     let row = Rect::new(inner.x, inner.y, inner.width, 1);
     let columns = Layout::horizontal([Constraint::Length(12), Constraint::Min(12)]).split(row);
     frame.render_widget(
-        Paragraph::new("Title:").style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        Paragraph::new("Title:").style(
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
+        ),
         columns[0],
     );
     frame.render_widget(
         Paragraph::new(form.title.clone())
-            .style(Style::default().fg(TEXT).bg(Color::Rgb(38, 43, 53))),
+            .style(Style::default().fg(palette().text).bg(palette().selection)),
         columns[1],
     );
     frame.render_widget(
-        Paragraph::new("The calendar ID remains unchanged.").style(Style::default().fg(MUTED)),
+        Paragraph::new("The calendar ID remains unchanged.")
+            .style(Style::default().fg(palette().muted)),
         Rect::new(inner.x, inner.y + 2, inner.width, 1),
     );
 }
 
-fn draw_calendar_color_form(frame: &mut Frame, app: &App) {
+fn draw_calendar_color_form(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         64.min(frame.area().width),
@@ -1361,23 +1477,29 @@ fn draw_calendar_color_form(frame: &mut Frame, app: &App) {
     let row = Rect::new(inner.x, inner.y, inner.width, 1);
     let columns = Layout::horizontal([Constraint::Length(12), Constraint::Min(12)]).split(row);
     frame.render_widget(
-        Paragraph::new("Color:").style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        Paragraph::new("Color:").style(
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
+        ),
         columns[0],
     );
     frame.render_widget(
         Paragraph::new(form.color.clone())
-            .style(Style::default().fg(TEXT).bg(Color::Rgb(38, 43, 53))),
+            .style(Style::default().fg(palette().text).bg(palette().selection)),
         columns[1],
     );
     let hint = if app.mutation_state == crate::app::MutationState::Saving {
         Span::styled(
             "Changing color…",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )
     } else {
         Span::styled(
             "Use the canonical #RRGGBB value.",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )
     };
     frame.render_widget(
@@ -1394,11 +1516,13 @@ fn calendar_detail_lines(calendar: Option<&CalendarInfo>, app: &App) -> Vec<Line
     vec![
         Line::from(Span::styled(
             calendar.title.clone(),
-            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().text)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
-        detail_line("Source", &calendar.account, TEXT),
-        detail_line("ID", &calendar.id, MUTED),
+        detail_line("Source", &calendar.account, palette().text),
+        detail_line("ID", &calendar.id, palette().muted),
         detail_line(
             "Event changes",
             permission(calendar.permissions.can_modify_events),
@@ -1456,23 +1580,23 @@ fn calendar_detail_lines(calendar: Option<&CalendarInfo>, app: &App) -> Vec<Line
 
 fn permission_color(allowed: bool) -> Color {
     if allowed {
-        Color::Rgb(80, 205, 130)
+        palette().success
     } else {
-        MUTED
+        palette().muted
     }
 }
 
-fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let focused = app.mode == Mode::Calendars;
     let block = Block::default()
         .title(" Calendars ")
         .borders(Borders::RIGHT | Borders::TOP | Borders::BOTTOM)
         .border_style(Style::default().fg(if focused {
-            ACCENT
+            palette().accent
         } else {
-            Color::Rgb(48, 53, 64)
+            palette().border
         }))
-        .style(Style::default().bg(PANEL));
+        .style(Style::default().bg(palette().panel));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let mut lines = Vec::new();
@@ -1488,7 +1612,9 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
                 } else {
                     &calendar.account
                 },
-                Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().muted)
+                    .add_modifier(Modifier::BOLD),
             )));
             last_account = Some(&calendar.account);
         }
@@ -1497,27 +1623,29 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
         lines.push(Line::from(vec![
             Span::styled(
                 if selected { "▶ " } else { "  " },
-                Style::default().fg(ACCENT),
+                Style::default().fg(palette().accent),
             ),
             Span::styled("● ", Style::default().fg(color)),
             Span::styled(
                 calendar.title.clone(),
-                Style::default().fg(TEXT).add_modifier(if selected {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
+                Style::default()
+                    .fg(palette().text)
+                    .add_modifier(if selected {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
             ),
             Span::styled(
                 if calendar.is_writable { "" } else { "  🔒" },
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             ),
             Span::styled(
                 if calendar.enabled { " [x]" } else { " [ ]" },
                 Style::default().fg(if calendar.enabled {
-                    Color::Rgb(80, 205, 130)
+                    palette().success
                 } else {
-                    MUTED
+                    palette().muted
                 }),
             ),
         ]));
@@ -1525,7 +1653,7 @@ fn draw_sidebar(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: true })
-            .style(Style::default().bg(PANEL)),
+            .style(Style::default().bg(palette().panel)),
         inner,
     );
 }
@@ -1534,8 +1662,8 @@ fn content_block(title: Line<'static>) -> Block<'static> {
     Block::default()
         .title(title)
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Rgb(48, 53, 64)))
-        .style(Style::default().bg(BG))
+        .border_style(Style::default().fg(palette().border))
+        .style(Style::default().bg(palette().bg))
         .padding(Padding::horizontal(1))
 }
 
@@ -1557,12 +1685,12 @@ fn date_title(app: &App) -> String {
     }
 }
 
-fn draw_day(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_day(frame: &mut Frame<'_>, app: &App, area: Rect) {
     draw_timeline(frame, app, area, &[app.active_date]);
     draw_drag_preview(frame, app, area);
 }
 
-fn draw_week(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_week(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let (start, _) = app.view_range();
     let first = start.with_timezone(&Local).date_naive();
     let days: [chrono::NaiveDate; 7] =
@@ -1571,10 +1699,12 @@ fn draw_week(frame: &mut Frame, app: &App, area: Rect) {
     draw_drag_preview(frame, app, area);
 }
 
-fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::NaiveDate]) {
+fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect, days: &[chrono::NaiveDate]) {
     let block = content_block(Line::from(Span::styled(
         format!(" {} ", date_title(app)),
-        Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(palette().text)
+            .add_modifier(Modifier::BOLD),
     )));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -1622,6 +1752,44 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
     )
     .split(inner);
     let compact_week_labels = days.len() == 7;
+    let grid = TimelineGrid {
+        days,
+        columns: &columns,
+        inner,
+        grid_y,
+        viewport,
+        compact_week_labels,
+    };
+    draw_timeline_day_headers(frame, app, grid);
+    if all_day_rows > 0 {
+        draw_timeline_all_day(frame, app, &events, grid, all_day_lanes, all_day_overflow);
+    }
+    draw_timeline_grid_rows(frame, app, grid);
+    draw_timeline_events(frame, app, &events, grid);
+}
+
+/// Lets the timeline paint passes share one grid geometry instead of long argument lists.
+#[derive(Debug, Clone, Copy)]
+struct TimelineGrid<'a> {
+    days: &'a [chrono::NaiveDate],
+    columns: &'a [Rect],
+    inner: Rect,
+    grid_y: u16,
+    viewport: TimelineViewport,
+    compact_week_labels: bool,
+}
+
+/// Paints the headers before the grid rows, so the today band stays under the grid lines.
+fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, grid: TimelineGrid<'_>) {
+    let TimelineGrid {
+        days,
+        columns,
+        inner,
+        grid_y,
+        viewport,
+        ..
+    } = grid;
+
     for (index, day) in days.iter().enumerate() {
         let is_today = *day == Local::now().date_naive();
         let is_selected = *day == app.active_date;
@@ -1630,13 +1798,17 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
                 .alignment(Alignment::Center)
                 .style(
                     Style::default()
-                        .fg(if is_today { BG } else { TEXT })
-                        .bg(if is_today {
-                            ACCENT
-                        } else if is_selected {
-                            Color::Rgb(38, 43, 53)
+                        .fg(if is_today {
+                            palette().bg
                         } else {
-                            BG
+                            palette().text
+                        })
+                        .bg(if is_today {
+                            palette().accent
+                        } else if is_selected {
+                            palette().selection
+                        } else {
+                            palette().bg
                         })
                         .add_modifier(Modifier::BOLD),
                 ),
@@ -1644,7 +1816,7 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
         );
         if is_today {
             frame.render_widget(
-                Block::default().style(Style::default().bg(Color::Rgb(20, 27, 40))),
+                Block::default().style(Style::default().bg(palette().today)),
                 Rect::new(
                     columns[index + 1].x,
                     grid_y,
@@ -1654,67 +1826,95 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
             );
         }
     }
-    if all_day_rows > 0 {
-        frame.render_widget(
-            Paragraph::new("all-day").style(Style::default().fg(MUTED)),
-            Rect::new(columns[0].x, inner.y + 1, columns[0].width, 1),
-        );
-        for lane in 0..all_day_lanes {
-            for (day_index, day) in days.iter().enumerate() {
-                if let Some((event_index, event)) = events
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, event)| event.all_day && event.occurs_on(*day))
-                    .nth(lane as usize)
-                {
-                    let selected = event_index == app.selected_event;
-                    let color =
-                        calendar_color(app.calendar(&event.calendar_id).map(|c| c.color.as_str()));
-                    let rect = Rect::new(
-                        columns[day_index + 1].x,
-                        inner.y + 1 + lane,
-                        columns[day_index + 1].width,
-                        1,
-                    );
-                    let label = if selected {
-                        format!("▶ {}", event.title)
+}
+
+/// Keeps the all-day lanes apart from the timed grid, because they use their own row budget.
+fn draw_timeline_all_day(
+    frame: &mut Frame<'_>,
+    app: &App,
+    events: &[&Event],
+    grid: TimelineGrid<'_>,
+    all_day_lanes: u16,
+    all_day_overflow: usize,
+) {
+    let TimelineGrid {
+        days,
+        columns,
+        inner,
+        compact_week_labels,
+        ..
+    } = grid;
+
+    frame.render_widget(
+        Paragraph::new("all-day").style(Style::default().fg(palette().muted)),
+        Rect::new(columns[0].x, inner.y + 1, columns[0].width, 1),
+    );
+    for lane in 0..all_day_lanes {
+        for (day_index, day) in days.iter().enumerate() {
+            if let Some((event_index, event)) = events
+                .iter()
+                .enumerate()
+                .filter(|(_, event)| event.all_day && event.occurs_on(*day))
+                .nth(lane as usize)
+            {
+                let selected = event_index == app.selected_event;
+                let color =
+                    calendar_color(app.calendar(&event.calendar_id).map(|c| c.color.as_str()));
+                let rect = Rect::new(
+                    columns[day_index + 1].x,
+                    inner.y + 1 + lane,
+                    columns[day_index + 1].width,
+                    1,
+                );
+                let label = if selected {
+                    format!("▶ {}", event.title)
+                } else {
+                    format!(" {}", event.title)
+                };
+                frame.render_widget(
+                    Paragraph::new(if compact_week_labels {
+                        fit_timeline_label(&label, rect.width)
                     } else {
-                        format!(" {}", event.title)
-                    };
-                    frame.render_widget(
-                        Paragraph::new(if compact_week_labels {
-                            fit_timeline_label(&label, rect.width)
-                        } else {
-                            label
-                        })
-                        .style(event_style(color, selected)),
-                        rect,
-                    );
-                }
-            }
-        }
-        if all_day_overflow > 0 {
-            for (day_index, day) in days.iter().enumerate() {
-                let hidden = events
-                    .iter()
-                    .filter(|event| event.all_day && event.occurs_on(*day))
-                    .skip(all_day_lanes as usize)
-                    .count();
-                if hidden > 0 {
-                    frame.render_widget(
-                        Paragraph::new(format!(" +{hidden} more"))
-                            .style(Style::default().fg(MUTED)),
-                        Rect::new(
-                            columns[day_index + 1].x,
-                            inner.y + 1 + all_day_lanes,
-                            columns[day_index + 1].width,
-                            1,
-                        ),
-                    );
-                }
+                        label
+                    })
+                    .style(event_style(color, selected)),
+                    rect,
+                );
             }
         }
     }
+    if all_day_overflow > 0 {
+        for (day_index, day) in days.iter().enumerate() {
+            let hidden = events
+                .iter()
+                .filter(|event| event.all_day && event.occurs_on(*day))
+                .skip(all_day_lanes as usize)
+                .count();
+            if hidden > 0 {
+                frame.render_widget(
+                    Paragraph::new(format!(" +{hidden} more"))
+                        .style(Style::default().fg(palette().muted)),
+                    Rect::new(
+                        columns[day_index + 1].x,
+                        inner.y + 1 + all_day_lanes,
+                        columns[day_index + 1].width,
+                        1,
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// Paints the hour labels and grid lines before the events, so events cover them.
+fn draw_timeline_grid_rows(frame: &mut Frame<'_>, app: &App, grid: TimelineGrid<'_>) {
+    let TimelineGrid {
+        columns,
+        grid_y,
+        viewport,
+        ..
+    } = grid;
+
     for row in 0..viewport.rows {
         let minute = viewport
             .start_minute
@@ -1724,18 +1924,36 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
         if major {
             frame.render_widget(
                 Paragraph::new(hour_text(app, u32::from(minute / 60)))
-                    .style(Style::default().fg(MUTED)),
+                    .style(Style::default().fg(palette().muted)),
                 Rect::new(columns[0].x, y, columns[0].width, 1),
             );
         }
         for column in columns.iter().skip(1) {
             frame.render_widget(
                 Paragraph::new(if major { "─" } else { "┄" })
-                    .style(Style::default().fg(Color::Rgb(43, 47, 57))),
+                    .style(Style::default().fg(palette().grid)),
                 Rect::new(column.x, y, column.width, 1),
             );
         }
     }
+}
+
+/// Paints the timed events per day, because each day column has its own segment layout.
+fn draw_timeline_events(
+    frame: &mut Frame<'_>,
+    app: &App,
+    events: &[&Event],
+    grid: TimelineGrid<'_>,
+) {
+    let TimelineGrid {
+        days,
+        columns,
+        grid_y,
+        viewport,
+        compact_week_labels,
+        ..
+    } = grid;
+
     let now = Local::now();
     let mut labeled_long_events = std::collections::HashSet::new();
     for (day_index, day) in days.iter().enumerate() {
@@ -1749,8 +1967,11 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
             let minute = (now.hour() * 60 + now.minute()) as u16;
             if let Some(row) = viewport.row_for(minute) {
                 frame.render_widget(
-                    Paragraph::new("━━━━ now")
-                        .style(Style::default().fg(RED).add_modifier(Modifier::BOLD)),
+                    Paragraph::new("━━━━ now").style(
+                        Style::default()
+                            .fg(palette().error)
+                            .add_modifier(Modifier::BOLD),
+                    ),
                     Rect::new(cell.x, cell.y + row, cell.width, 1),
                 );
             }
@@ -1763,11 +1984,11 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
                 item_for_day(event_index, event.start, event.end, false, *day)
             })
             .collect::<Vec<_>>();
-        let segments = timeline_segments(&events, &items, cell, viewport);
+        let segments = timeline_segments(events, &items, cell, viewport);
         draw_long_event_runs(
             frame,
             app,
-            &events,
+            events,
             &long_event_visual_runs(&segments),
             &mut labeled_long_events,
             days.len() == 1,
@@ -1831,7 +2052,7 @@ fn draw_timeline(frame: &mut Frame, app: &App, area: Rect, days: &[chrono::Naive
 }
 
 fn draw_long_event_runs(
-    frame: &mut Frame,
+    frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
     runs: &[LongEventVisualRun],
@@ -1942,20 +2163,20 @@ fn event_style(color: Color, selected: bool) -> Style {
 }
 
 fn long_event_style(selected: bool) -> Style {
-    let band = Color::Rgb(30, 34, 43);
+    let band = palette().band;
     if selected {
         Style::default()
-            .fg(TEXT)
-            .bg(Color::Rgb(50, 59, 74))
+            .fg(palette().text)
+            .bg(palette().band_selected)
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(MUTED).bg(band)
+        Style::default().fg(palette().muted).bg(band)
     }
 }
 
 fn selection_border_style(color: Color, selected: bool) -> Style {
     Style::default()
-        .fg(if selected { TEXT } else { color })
+        .fg(if selected { palette().text } else { color })
         .add_modifier(if selected {
             Modifier::BOLD
         } else {
@@ -2035,10 +2256,12 @@ fn truncate_display_width(text: &str, max_width: usize) -> String {
     result
 }
 
-fn draw_month(frame: &mut Frame, app: &App, area: Rect) {
+fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block(Line::from(Span::styled(
         format!(" {} ", date_title(app)),
-        Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(palette().text)
+            .add_modifier(Modifier::BOLD),
     )));
     frame.render_widget(block, area);
     let Some(layout) = month_grid_layout(app, area) else {
@@ -2053,7 +2276,7 @@ fn draw_month(frame: &mut Frame, app: &App, area: Rect) {
         frame.render_widget(
             Paragraph::new("Wk")
                 .alignment(Alignment::Center)
-                .style(Style::default().fg(MUTED)),
+                .style(Style::default().fg(palette().muted)),
             Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
         );
     }
@@ -2061,7 +2284,7 @@ fn draw_month(frame: &mut Frame, app: &App, area: Rect) {
         frame.render_widget(
             Paragraph::new(*name)
                 .alignment(Alignment::Center)
-                .style(Style::default().fg(MUTED)),
+                .style(Style::default().fg(palette().muted)),
             Rect::new(
                 layout.day_columns[index].x,
                 layout.inner.y,
@@ -2081,139 +2304,157 @@ fn draw_month(frame: &mut Frame, app: &App, area: Rect) {
             frame.render_widget(
                 Paragraph::new(format!("{:02}", cell.date.iso_week().week()))
                     .alignment(Alignment::Center)
-                    .style(Style::default().fg(MUTED)),
+                    .style(Style::default().fg(palette().muted)),
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        let in_month = cell.date.month() == app.active_date.month();
-        let today = cell.date == Local::now().date_naive();
-        let active_date = cell.date == app.active_date;
-        let events = month_events_for_date(app, cell.date);
-        let (shown_count, hidden_count) = month_row_budget(events.len(), cell.content.height);
+        draw_month_cell(frame, app, cell, selected_id);
+    }
+    draw_drag_preview(frame, app, area);
+}
 
-        // Paint every cell on every draw, including empty content rows, so a
-        // shorter replacement label can never leave a stale glyph behind.
+/// Paints one month cell on its own, so an undersized cell can stop early without a `continue`.
+fn draw_month_cell(
+    frame: &mut Frame<'_>,
+    app: &App,
+    cell: &MonthCellLayout,
+    selected_id: Option<&str>,
+) {
+    let in_month = cell.date.month() == app.active_date.month();
+    let today = cell.date == Local::now().date_naive();
+    let active_date = cell.date == app.active_date;
+    let events = month_events_for_date(app, cell.date);
+    let (shown_count, hidden_count) = month_row_budget(events.len(), cell.content.height);
+
+    // Paint every cell on every draw, including empty content rows, so a
+    // shorter replacement label can never leave a stale glyph behind.
+    frame.render_widget(
+        Block::default()
+            .style(Style::default().bg(palette().bg))
+            .borders(Borders::TOP | Borders::LEFT)
+            .border_style(Style::default().fg(palette().border_muted)),
+        cell.rect,
+    );
+
+    if cell.content.height == 0 || cell.content.width == 0 {
         frame.render_widget(
-            Block::default()
-                .style(Style::default().bg(BG))
-                .borders(Borders::TOP | Borders::LEFT)
-                .border_style(Style::default().fg(Color::Rgb(38, 42, 51))),
+            Paragraph::new(format!(
+                "{}{}{}",
+                if active_date { "▶" } else { " " },
+                cell.date.day(),
+                if events.is_empty() {
+                    String::new()
+                } else {
+                    format!(" +{}", events.len())
+                },
+            ))
+            .style(Style::default().fg(if in_month {
+                palette().text
+            } else {
+                palette().muted
+            })),
             cell.rect,
         );
-
-        if cell.content.height == 0 || cell.content.width == 0 {
-            frame.render_widget(
-                Paragraph::new(format!(
-                    "{}{}{}",
-                    if active_date { "▶" } else { " " },
-                    cell.date.day(),
-                    if events.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" +{}", events.len())
-                    },
-                ))
-                .style(Style::default().fg(if in_month { TEXT } else { MUTED })),
-                cell.rect,
-            );
-            continue;
-        }
-        let date_header = format!(
-            "{} {}{}",
-            if active_date {
-                "▶"
-            } else if today {
-                "●"
-            } else {
-                " "
-            },
-            cell.date.day(),
-            if cell.content.height == 1 && !events.is_empty() {
-                format!(" +{}", events.len())
-            } else {
-                String::new()
-            },
-        );
+        return;
+    }
+    let date_header = format!(
+        "{} {}{}",
+        if active_date {
+            "▶"
+        } else if today {
+            "●"
+        } else {
+            " "
+        },
+        cell.date.day(),
+        if cell.content.height == 1 && !events.is_empty() {
+            format!(" +{}", events.len())
+        } else {
+            String::new()
+        },
+    );
+    frame.render_widget(
+        Paragraph::new(truncate_display_width(
+            &date_header,
+            usize::from(cell.content.width),
+        ))
+        .style(
+            Style::default()
+                .fg(if today {
+                    palette().bg
+                } else if in_month {
+                    palette().text
+                } else {
+                    palette().muted
+                })
+                .bg(if today {
+                    palette().accent
+                } else if active_date {
+                    palette().selection
+                } else {
+                    palette().bg
+                })
+                .add_modifier(if today || active_date {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        ),
+        Rect::new(cell.content.x, cell.content.y, cell.content.width, 1),
+    );
+    for (line, event) in events.iter().take(shown_count).enumerate() {
+        let selected = selected_id == Some(event.id.as_str());
+        let color = calendar_color(app.calendar(&event.calendar_id).map(|c| c.color.as_str()));
         frame.render_widget(
-            Paragraph::new(truncate_display_width(
-                &date_header,
-                usize::from(cell.content.width),
+            Paragraph::new(month_event_label(
+                app,
+                event,
+                cell.date,
+                selected,
+                cell.content.width,
             ))
             .style(
                 Style::default()
-                    .fg(if today {
-                        BG
-                    } else if in_month {
-                        TEXT
-                    } else {
-                        MUTED
-                    })
-                    .bg(if today {
-                        ACCENT
-                    } else if active_date {
-                        Color::Rgb(38, 43, 53)
-                    } else {
-                        BG
-                    })
-                    .add_modifier(if today || active_date {
+                    .fg(if selected { palette().bg } else { color })
+                    .bg(if selected { color } else { palette().bg })
+                    .add_modifier(if selected {
                         Modifier::BOLD
                     } else {
                         Modifier::empty()
                     }),
             ),
-            Rect::new(cell.content.x, cell.content.y, cell.content.width, 1),
+            Rect::new(
+                cell.content.x,
+                cell.content.y + 1 + line as u16,
+                cell.content.width,
+                1,
+            ),
         );
-        for (line, event) in events.iter().take(shown_count).enumerate() {
-            let selected = selected_id == Some(event.id.as_str());
-            let color = calendar_color(app.calendar(&event.calendar_id).map(|c| c.color.as_str()));
-            frame.render_widget(
-                Paragraph::new(month_event_label(
-                    app,
-                    event,
-                    cell.date,
-                    selected,
-                    cell.content.width,
-                ))
-                .style(
-                    Style::default()
-                        .fg(if selected { BG } else { color })
-                        .bg(if selected { color } else { BG })
-                        .add_modifier(if selected {
-                            Modifier::BOLD
-                        } else {
-                            Modifier::empty()
-                        }),
-                ),
-                Rect::new(
-                    cell.content.x,
-                    cell.content.y + 1 + line as u16,
-                    cell.content.width,
-                    1,
-                ),
-            );
-        }
-        if hidden_count > 0 && cell.content.height >= 2 {
-            frame.render_widget(
-                Paragraph::new(truncate_display_width(
-                    &format!("+{hidden_count} more"),
-                    usize::from(cell.content.width),
-                ))
-                .style(Style::default().fg(MUTED).add_modifier(Modifier::BOLD)),
-                Rect::new(
-                    cell.content.x,
-                    cell.content.y + 1 + shown_count as u16,
-                    cell.content.width,
-                    1,
-                ),
-            );
-        }
     }
-    draw_drag_preview(frame, app, area);
+    if hidden_count > 0 && cell.content.height >= 2 {
+        frame.render_widget(
+            Paragraph::new(truncate_display_width(
+                &format!("+{hidden_count} more"),
+                usize::from(cell.content.width),
+            ))
+            .style(
+                Style::default()
+                    .fg(palette().muted)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Rect::new(
+                cell.content.x,
+                cell.content.y + 1 + shown_count as u16,
+                cell.content.width,
+                1,
+            ),
+        );
+    }
 }
 
 /// Renders presentation-only drag information above calendar grids. The
 /// session owns this data; rendering it never selects, moves, or saves events.
-fn draw_drag_preview(frame: &mut Frame, app: &App, content: Rect) {
+fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect) {
     let Some(preview) = app.drag_preview() else {
         return;
     };
@@ -2245,8 +2486,10 @@ fn draw_drag_preview(frame: &mut Frame, app: &App, content: Rect) {
             let proposed_end = proposed_end.with_timezone(&Local);
             vec![
                 Line::from(Span::styled(
-                    format!("{}  ({event_id})", title),
-                    Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                    format!("{title}  ({event_id})"),
+                    Style::default()
+                        .fg(palette().text)
+                        .add_modifier(Modifier::BOLD),
                 )),
                 Line::from(format!(
                     "From  {} {}–{}",
@@ -2262,7 +2505,7 @@ fn draw_drag_preview(frame: &mut Frame, app: &App, content: Rect) {
                 )),
                 Line::from(Span::styled(
                     drag_target_label(&current_target),
-                    Style::default().fg(MUTED),
+                    Style::default().fg(palette().muted),
                 )),
             ]
         }
@@ -2276,8 +2519,10 @@ fn draw_drag_preview(frame: &mut Frame, app: &App, content: Rect) {
             current_target,
         } => vec![
             Line::from(Span::styled(
-                format!("{}  ({event_id})", title),
-                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                format!("{title}  ({event_id})"),
+                Style::default()
+                    .fg(palette().text)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(format!(
                 "From  [{original_start_date}, {original_end_date_exclusive})"
@@ -2287,19 +2532,19 @@ fn draw_drag_preview(frame: &mut Frame, app: &App, content: Rect) {
             )),
             Line::from(Span::styled(
                 drag_target_label(&current_target),
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             )),
         ],
     };
     frame.render_widget(Clear, area);
     frame.render_widget(
         Paragraph::new(lines)
-            .style(Style::default().bg(PANEL))
+            .style(Style::default().bg(palette().panel))
             .block(
                 Block::default()
                     .title(" Drag preview ")
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(ACCENT)),
+                    .border_style(Style::default().fg(palette().accent)),
             )
             .wrap(Wrap { trim: true }),
         area,
@@ -2327,10 +2572,16 @@ fn drag_target_label(target: &crate::hit_test::CalendarHitTarget) -> String {
     }
 }
 
-fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
+#[expect(
+    clippy::print_stderr,
+    reason = "opt-in CARL_DEBUG_UI diagnostics; they move to tracing (docs/todo.md)"
+)]
+fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block(Line::from(Span::styled(
         format!(" {} ", date_title(app)),
-        Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        Style::default()
+            .fg(palette().text)
+            .add_modifier(Modifier::BOLD),
     )));
     let events = app.visible_events();
     if events.is_empty() {
@@ -2347,7 +2598,7 @@ fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
     let mut previous_date = None;
     let today = Local::now().date_naive();
     let mut items = Vec::new();
-    let debug_ui = std::env::var_os("TUI_CALENDAR_DEBUG_UI").is_some();
+    let debug_ui = std::env::var_os("CARL_DEBUG_UI").is_some();
     let mut grouped_rows = 0usize;
     let mut event_list_indices = vec![None; events.len()];
     let end_date = app.view_range().1.with_timezone(&Local).date_naive();
@@ -2369,7 +2620,9 @@ fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
             }
             items.push(ListItem::new(Line::from(Span::styled(
                 format!(" {relative}"),
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().accent)
+                    .add_modifier(Modifier::BOLD),
             ))));
             previous_date = Some(date);
             grouped_rows += 1;
@@ -2400,7 +2653,7 @@ fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
                         time_text(app, &event.start.with_timezone(&Local))
                     )
                 },
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             ),
             Span::styled(
                 "● ",
@@ -2408,14 +2661,13 @@ fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
             ),
             Span::styled(
                 event.title.clone(),
-                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().text)
+                    .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                format!(
-                    "  {}",
-                    calendar.map(|c| c.title.as_str()).unwrap_or("Unknown")
-                ),
-                Style::default().fg(MUTED),
+                format!("  {}", calendar.map_or("Unknown", |c| c.title.as_str())),
+                Style::default().fg(palette().muted),
             ),
         ])));
     }
@@ -2432,7 +2684,7 @@ fn draw_agenda(frame: &mut Frame, app: &App, area: Rect) {
     let total_rows = items.len();
     let list = List::new(items)
         .block(block)
-        .highlight_style(Style::default().bg(Color::Rgb(42, 47, 58)))
+        .highlight_style(Style::default().bg(palette().highlight))
         .highlight_symbol("▶");
     let selected_list_index = event_list_indices
         .get(app.selected_event)
@@ -2466,17 +2718,16 @@ fn agenda_event_rows(
     let mut rows = Vec::new();
     let mut date = first_date;
     while date < end_date {
-        let next = date
-            .succ_opt()
-            .expect("visible calendar date has a successor");
+        // `date < end_date` guarantees a successor, so the `break` is unreachable.
+        let Some(next) = date.succ_opt() else {
+            break;
+        };
         let boundaries = date
-            .and_hms_opt(0, 0, 0)
-            .unwrap()
+            .and_time(chrono::NaiveTime::MIN)
             .and_local_timezone(Local)
             .earliest()
             .zip(
-                next.and_hms_opt(0, 0, 0)
-                    .unwrap()
+                next.and_time(chrono::NaiveTime::MIN)
                     .and_local_timezone(Local)
                     .earliest(),
             );
@@ -2495,7 +2746,7 @@ fn agenda_event_rows(
     rows
 }
 
-fn draw_calendar_delete_confirm(frame: &mut Frame, app: &App) {
+fn draw_calendar_delete_confirm(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         62.min(frame.area().width),
@@ -2509,7 +2760,9 @@ fn draw_calendar_delete_confirm(frame: &mut Frame, app: &App) {
         vec![
             Line::from(Span::styled(
                 "Deleting calendar…",
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().accent)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(""),
             Line::from(confirmation.title.clone()),
@@ -2523,7 +2776,7 @@ fn draw_calendar_delete_confirm(frame: &mut Frame, app: &App) {
             Line::from(""),
             Line::from(Span::styled(
                 "[y] Delete   [n] Cancel   [Esc] Cancel",
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             )),
         ]
     };
@@ -2536,7 +2789,7 @@ fn draw_calendar_delete_confirm(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_quick_add(frame: &mut Frame, app: &App) {
+fn draw_quick_add(frame: &mut Frame<'_>, app: &App) {
     let area = centered(
         frame.area(),
         82.min(frame.area().width),
@@ -2548,76 +2801,82 @@ fn draw_quick_add(frame: &mut Frame, app: &App) {
         Line::from(vec![
             Span::styled(
                 "> ",
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().accent)
+                    .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(app.quick_add_input.clone(), Style::default().fg(TEXT)),
-            Span::styled("█", Style::default().fg(ACCENT)),
+            Span::styled(
+                app.quick_add_input.clone(),
+                Style::default().fg(palette().text),
+            ),
+            Span::styled("█", Style::default().fg(palette().accent)),
         ]),
         Line::from(""),
     ];
-    match (&preview.status, &preview.draft) {
-        (crate::quick_add::QuickAddStatus::Ready, Some(draft)) => {
-            let calendar = app
-                .snapshot
-                .calendars
-                .iter()
-                .find(|calendar| calendar.id == draft.calendar_id)
-                .map(|calendar| calendar.title.as_str())
-                .unwrap_or("—");
-            let (date, time) = match &draft.time {
-                crate::model::EventTimeInput::Timed { start, end } => {
-                    let start = start.with_timezone(&Local);
-                    let end = end.with_timezone(&Local);
-                    (
-                        start.format("%a %d %b %Y").to_string(),
-                        format!("{} – {}", start.format("%H:%M"), end.format("%H:%M")),
-                    )
-                }
-                crate::model::EventTimeInput::AllDay {
-                    start_date,
-                    end_date_exclusive,
-                } => (
-                    start_date.format("%a %d %b %Y").to_string(),
-                    format!(
-                        "all-day through {}",
-                        end_date_exclusive
-                            .checked_sub_signed(Duration::days(1))
-                            .expect("validated all-day range has an inclusive end")
-                            .format("%a %d %b %Y")
-                    ),
+    if let (crate::quick_add::QuickAddStatus::Ready, Some(draft)) =
+        (&preview.status, &preview.draft)
+    {
+        let calendar = app
+            .snapshot
+            .calendars
+            .iter()
+            .find(|calendar| calendar.id == draft.calendar_id)
+            .map_or("—", |calendar| calendar.title.as_str());
+        let (date, time) = match &draft.time {
+            crate::model::EventTimeInput::Timed { start, end } => {
+                let start = start.with_timezone(&Local);
+                let end = end.with_timezone(&Local);
+                (
+                    start.format("%a %d %b %Y").to_string(),
+                    format!("{} – {}", start.format("%H:%M"), end.format("%H:%M")),
+                )
+            }
+            crate::model::EventTimeInput::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => (
+                start_date.format("%a %d %b %Y").to_string(),
+                format!(
+                    "all-day through {}",
+                    // Only `NaiveDate::MIN` lacks a predecessor; it then shows itself.
+                    end_date_exclusive
+                        .pred_opt()
+                        .unwrap_or(*end_date_exclusive)
+                        .format("%a %d %b %Y")
                 ),
-                crate::model::EventTimeInput::LegacyAllDayUnknown { .. } => {
-                    ("legacy all-day".into(), "all-day".into())
+            ),
+            crate::model::EventTimeInput::LegacyAllDayUnknown { .. } => {
+                ("legacy all-day".into(), "all-day".into())
+            }
+        };
+        lines.extend([
+            Line::from(format!("Title       {}", draft.title)),
+            Line::from(format!("Date        {date}")),
+            Line::from(format!("Time        {time}")),
+            Line::from(format!("Calendar    {calendar}")),
+            Line::from(format!(
+                "Location    {}",
+                if draft.location.is_empty() {
+                    "—"
+                } else {
+                    &draft.location
                 }
-            };
-            lines.extend([
-                Line::from(format!("Title       {}", draft.title)),
-                Line::from(format!("Date        {date}")),
-                Line::from(format!("Time        {time}")),
-                Line::from(format!("Calendar    {calendar}")),
-                Line::from(format!(
-                    "Location    {}",
-                    if draft.location.is_empty() {
-                        "—"
-                    } else {
-                        &draft.location
-                    }
-                )),
-                Line::from(""),
-                Line::from(Span::styled(
-                    "Ctrl-S saves · Ctrl-E opens structured editor",
-                    Style::default().fg(MUTED),
-                )),
-            ]);
-        }
-        _ => {
-            let detail = preview
-                .warnings
-                .first()
-                .map(String::as_str)
-                .unwrap_or("Enter a title, date, or time");
-            lines.push(Line::from(Span::styled(detail, Style::default().fg(RED))));
-        }
+            )),
+            Line::from(""),
+            Line::from(Span::styled(
+                "Ctrl-S saves · Ctrl-E opens structured editor",
+                Style::default().fg(palette().muted),
+            )),
+        ]);
+    } else {
+        let detail = preview
+            .warnings
+            .first()
+            .map_or("Enter a title, date, or time", String::as_str);
+        lines.push(Line::from(Span::styled(
+            detail,
+            Style::default().fg(palette().error),
+        )));
     }
     frame.render_widget(
         Paragraph::new(lines)
@@ -2627,7 +2886,7 @@ fn draw_quick_add(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_details(frame: &mut Frame, app: &App) {
+fn draw_details(frame: &mut Frame<'_>, app: &App) {
     let area = centered(frame.area(), 72, 82);
     frame.render_widget(Clear, area);
     let Some(event) = app.details_event_ref() else {
@@ -2648,12 +2907,14 @@ fn draw_details(frame: &mut Frame, app: &App) {
     let mut lines = vec![
         Line::from(Span::styled(
             event.title.clone(),
-            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().text)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
         detail_line(
             "Calendar",
-            calendar.map(|c| c.title.as_str()).unwrap_or("Unknown"),
+            calendar.map_or("Unknown", |c| c.title.as_str()),
             calendar_color(calendar.map(|c| c.color.as_str())),
         ),
         detail_line(
@@ -2662,25 +2923,25 @@ fn draw_details(frame: &mut Frame, app: &App) {
                 .display_start_date()
                 .format("%A, %-d %B %Y")
                 .to_string(),
-            TEXT,
+            palette().text,
         ),
-        detail_line("Time", &time, TEXT),
+        detail_line("Time", &time, palette().text),
     ];
     if !event.location.is_empty() {
-        lines.push(detail_line("Location", &event.location, TEXT));
+        lines.push(detail_line("Location", &event.location, palette().text));
     }
     if let Some(organizer) = &event.organizer {
         lines.push(detail_line(
             "Organizer",
             &format!("{} {}", organizer.name, organizer.email),
-            TEXT,
+            palette().text,
         ));
     }
     if !event.attendees.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "Attendees (read-only via EventKit)",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )));
         for attendee in &event.attendees {
             let marker = match attendee.status {
@@ -2706,11 +2967,11 @@ fn draw_details(frame: &mut Frame, app: &App) {
                 metadata.push("you".into());
             }
             lines.push(Line::from(vec![
-                Span::styled(format!("{marker} "), Style::default().fg(ACCENT)),
-                Span::styled(name.to_owned(), Style::default().fg(TEXT)),
+                Span::styled(format!("{marker} "), Style::default().fg(palette().accent)),
+                Span::styled(name.to_owned(), Style::default().fg(palette().text)),
                 Span::styled(
                     format!("  {}", metadata.join(" · ")),
-                    Style::default().fg(MUTED),
+                    Style::default().fg(palette().muted),
                 ),
             ]));
         }
@@ -2724,29 +2985,29 @@ fn draw_details(frame: &mut Frame, app: &App) {
                 .map(format_alarm)
                 .collect::<Vec<_>>()
                 .join(", "),
-            TEXT,
+            palette().text,
         ));
     }
     if event.has_recurrence {
         lines.push(detail_line(
             "Repeat",
             &humanize_recurrence(&event.recurrence),
-            TEXT,
+            palette().text,
         ));
     }
     lines.push(detail_line(
         "Availability",
         &event.availability.to_string(),
-        TEXT,
+        palette().text,
     ));
     if !event.url.is_empty() {
-        lines.push(detail_line("URL", &event.url, ACCENT));
+        lines.push(detail_line("URL", &event.url, palette().accent));
     }
     if !event.notes.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "Notes",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )));
         lines.push(Line::from(event.notes.clone()));
     }
@@ -2762,7 +3023,7 @@ fn draw_details(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_search(frame: &mut Frame, app: &App) {
+fn draw_search(frame: &mut Frame<'_>, app: &App) {
     let area = centered(frame.area(), 78, 72);
     frame.render_widget(Clear, area);
     let rows = Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).split(area);
@@ -2770,17 +3031,22 @@ fn draw_search(frame: &mut Frame, app: &App) {
         Paragraph::new(Line::from(vec![
             Span::styled(
                 "/ ",
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().accent)
+                    .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(app.search_query.clone(), Style::default().fg(TEXT)),
-            Span::styled("█", Style::default().fg(ACCENT)),
+            Span::styled(
+                app.search_query.clone(),
+                Style::default().fg(palette().text),
+            ),
+            Span::styled("█", Style::default().fg(palette().accent)),
         ]))
         .block(
             Block::default()
                 .title(" Global Search ")
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(ACCENT))
-                .style(Style::default().bg(PANEL)),
+                .border_style(Style::default().fg(palette().accent))
+                .style(Style::default().bg(palette().panel)),
         ),
         rows[0],
     );
@@ -2812,18 +3078,19 @@ fn draw_search(frame: &mut Frame, app: &App) {
             };
             let recurrence = if event.has_recurrence { "  ↻" } else { "" };
             ListItem::new(Line::from(vec![
-                Span::styled(format!("{when}  "), Style::default().fg(MUTED)),
+                Span::styled(format!("{when}  "), Style::default().fg(palette().muted)),
                 Span::styled(
                     event.title.clone(),
-                    Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(palette().text)
+                        .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(recurrence, Style::default().fg(ACCENT)),
+                Span::styled(recurrence, Style::default().fg(palette().accent)),
                 Span::styled(
                     format!(
                         "  {}",
                         app.calendar(&event.calendar_id)
-                            .map(|c| c.title.as_str())
-                            .unwrap_or("")
+                            .map_or("", |c| c.title.as_str())
                     ),
                     Style::default().fg(calendar_color(
                         app.calendar(&event.calendar_id).map(|c| c.color.as_str()),
@@ -2837,10 +3104,10 @@ fn draw_search(frame: &mut Frame, app: &App) {
             Block::default()
                 .title(format!(" {} results ", results.len()))
                 .borders(Borders::LEFT | Borders::RIGHT | Borders::BOTTOM)
-                .border_style(Style::default().fg(Color::Rgb(48, 53, 64)))
-                .style(Style::default().bg(PANEL)),
+                .border_style(Style::default().fg(palette().border))
+                .style(Style::default().bg(palette().panel)),
         )
-        .highlight_style(Style::default().bg(Color::Rgb(42, 47, 58)))
+        .highlight_style(Style::default().bg(palette().highlight))
         .highlight_symbol("▶ ");
     let mut state = ListState::default().with_selected(if results.is_empty() {
         None
@@ -2850,7 +3117,7 @@ fn draw_search(frame: &mut Frame, app: &App) {
     frame.render_stateful_widget(list, rows[1], &mut state);
 }
 
-fn draw_palette(frame: &mut Frame, app: &App) {
+fn draw_palette(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         frame
@@ -2867,10 +3134,15 @@ fn draw_palette(frame: &mut Frame, app: &App) {
         Paragraph::new(Line::from(vec![
             Span::styled(
                 "> ",
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().accent)
+                    .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(app.palette_query.clone(), Style::default().fg(TEXT)),
-            Span::styled("█", Style::default().fg(ACCENT)),
+            Span::styled(
+                app.palette_query.clone(),
+                Style::default().fg(palette().text),
+            ),
+            Span::styled("█", Style::default().fg(palette().accent)),
         ]))
         .block(popup_block(" Command Palette ", " Esc close ")),
         rows[0],
@@ -2880,9 +3152,9 @@ fn draw_palette(frame: &mut Frame, app: &App) {
         .iter()
         .map(|entry| {
             let label_style = if entry.enabled {
-                Style::default().fg(TEXT)
+                Style::default().fg(palette().text)
             } else {
-                Style::default().fg(MUTED)
+                Style::default().fg(palette().muted)
             };
             let suffix = if entry.enabled {
                 String::new()
@@ -2897,9 +3169,9 @@ fn draw_palette(frame: &mut Frame, app: &App) {
                     } else {
                         format!("  [{}]", entry.command.key_hint())
                     },
-                    Style::default().fg(ACCENT),
+                    Style::default().fg(palette().accent),
                 ),
-                Span::styled(suffix, Style::default().fg(MUTED)),
+                Span::styled(suffix, Style::default().fg(palette().muted)),
             ]))
         })
         .collect::<Vec<_>>();
@@ -2907,11 +3179,11 @@ fn draw_palette(frame: &mut Frame, app: &App) {
         .block(
             Block::default()
                 .borders(Borders::LEFT | Borders::RIGHT | Borders::BOTTOM)
-                .border_style(Style::default().fg(ACCENT))
-                .style(Style::default().bg(PANEL)),
+                .border_style(Style::default().fg(palette().accent))
+                .style(Style::default().bg(palette().panel)),
         )
         .highlight_symbol("▶ ")
-        .highlight_style(Style::default().bg(Color::Rgb(42, 47, 58)));
+        .highlight_style(Style::default().bg(palette().highlight));
     let mut state = ListState::default().with_selected(if commands.is_empty() {
         None
     } else {
@@ -2920,7 +3192,7 @@ fn draw_palette(frame: &mut Frame, app: &App) {
     frame.render_stateful_widget(list, rows[1], &mut state);
 }
 
-fn draw_date_jump(frame: &mut Frame, app: &App) {
+fn draw_date_jump(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(
         frame.area(),
         56.min(frame.area().width),
@@ -2929,13 +3201,16 @@ fn draw_date_jump(frame: &mut Frame, app: &App) {
     frame.render_widget(Clear, area);
     let text = vec![
         Line::from(vec![
-            Span::styled("Go to date: ", Style::default().fg(MUTED)),
-            Span::styled(app.palette_query.clone(), Style::default().fg(TEXT)),
-            Span::styled("█", Style::default().fg(ACCENT)),
+            Span::styled("Go to date: ", Style::default().fg(palette().muted)),
+            Span::styled(
+                app.palette_query.clone(),
+                Style::default().fg(palette().text),
+            ),
+            Span::styled("█", Style::default().fg(palette().accent)),
         ]),
         Line::from(Span::styled(
             "YYYY-MM-DD · DD.MM.YYYY · today · tomorrow",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )),
     ];
     frame.render_widget(
@@ -2944,7 +3219,7 @@ fn draw_date_jump(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_form(frame: &mut Frame, app: &App) {
+fn draw_form(frame: &mut Frame<'_>, app: &App) {
     let area = centered(frame.area(), 84, 92);
     frame.render_widget(Clear, area);
     let Some(form) = &app.form else {
@@ -2981,7 +3256,11 @@ fn draw_form(frame: &mut Frame, app: &App) {
         frame.render_widget(
             Paragraph::new(format!("{}:", field.label())).style(
                 Style::default()
-                    .fg(if selected { ACCENT } else { MUTED })
+                    .fg(if selected {
+                        palette().accent
+                    } else {
+                        palette().muted
+                    })
                     .add_modifier(if selected {
                         Modifier::BOLD
                     } else {
@@ -2998,10 +3277,10 @@ fn draw_form(frame: &mut Frame, app: &App) {
             copy.value(&app.snapshot.calendars)
         };
         frame.render_widget(
-            Paragraph::new(value).style(Style::default().fg(TEXT).bg(if selected {
-                Color::Rgb(38, 43, 53)
+            Paragraph::new(value).style(Style::default().fg(palette().text).bg(if selected {
+                palette().selection
             } else {
-                PANEL
+                palette().panel
             })),
             columns[1],
         );
@@ -3009,13 +3288,13 @@ fn draw_form(frame: &mut Frame, app: &App) {
     if inner.height > available {
         frame.render_widget(
             Paragraph::new(format!("Repeat summary: {}", form.recurrence.summary()))
-                .style(Style::default().fg(MUTED)),
+                .style(Style::default().fg(palette().muted)),
             Rect::new(inner.x, inner.y + available, inner.width, 1),
         );
     }
 }
 
-fn draw_discard_confirm(frame: &mut Frame) {
+fn draw_discard_confirm(frame: &mut Frame<'_>) {
     let area = centered_fixed(
         frame.area(),
         46.min(frame.area().width),
@@ -3027,7 +3306,7 @@ fn draw_discard_confirm(frame: &mut Frame) {
             Line::from("Save changes before closing?"),
             Line::from(Span::styled(
                 "Y save · N discard · Esc continue editing",
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             )),
         ])
         .block(popup_block(" Unsaved Changes ", " ")),
@@ -3035,7 +3314,7 @@ fn draw_discard_confirm(frame: &mut Frame) {
     );
 }
 
-fn draw_recurring_scope(frame: &mut Frame, title: &str) {
+fn draw_recurring_scope(frame: &mut Frame<'_>, title: &str) {
     let area = centered_fixed(frame.area(), 52, 9);
     frame.render_widget(Clear, area);
     frame.render_widget(
@@ -3043,7 +3322,10 @@ fn draw_recurring_scope(frame: &mut Frame, title: &str) {
             Line::from("1  This occurrence"),
             Line::from("2  This and future events"),
             Line::from(""),
-            Line::from(Span::styled("Esc  Cancel", Style::default().fg(MUTED))),
+            Line::from(Span::styled(
+                "Esc  Cancel",
+                Style::default().fg(palette().muted),
+            )),
         ])
         .alignment(Alignment::Center)
         .block(popup_block(&format!(" {title} "), "")),
@@ -3051,13 +3333,12 @@ fn draw_recurring_scope(frame: &mut Frame, title: &str) {
     );
 }
 
-fn draw_delete(frame: &mut Frame, app: &App) {
+fn draw_delete(frame: &mut Frame<'_>, app: &App) {
     let area = centered_fixed(frame.area(), 58, 9);
     frame.render_widget(Clear, area);
     let title = app
         .selected_event_ref()
-        .map(|event| event.title.as_str())
-        .unwrap_or("event");
+        .map_or("event", |event| event.title.as_str());
     let scope = match app.delete_span {
         EventSpan::ThisEvent => "This occurrence",
         EventSpan::FutureEvents => "This and future events",
@@ -3069,7 +3350,7 @@ fn draw_delete(frame: &mut Frame, app: &App) {
         Line::from(""),
         Line::from(Span::styled(
             "Y / Enter confirm · N / Esc cancel",
-            Style::default().fg(MUTED),
+            Style::default().fg(palette().muted),
         )),
     ]);
     frame.render_widget(
@@ -3080,7 +3361,7 @@ fn draw_delete(frame: &mut Frame, app: &App) {
     );
 }
 
-fn draw_help(frame: &mut Frame, app: &App) {
+fn draw_help(frame: &mut Frame<'_>, app: &App) {
     let area = centered(frame.area(), 72, 82);
     frame.render_widget(Clear, area);
     let lines = help_lines();
@@ -3102,7 +3383,9 @@ fn help_lines() -> Vec<Line<'static>> {
     vec![
         Line::from(Span::styled(
             "Navigation",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from("Day/Agenda: j/k or ↑/↓ select an event"),
         Line::from("Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event"),
@@ -3119,7 +3402,9 @@ fn help_lines() -> Vec<Line<'static>> {
         Line::from(""),
         Line::from(Span::styled(
             "Events",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(format!(
             "{}             New event",
@@ -3152,7 +3437,9 @@ fn help_lines() -> Vec<Line<'static>> {
         Line::from(""),
         Line::from(Span::styled(
             "Search, timeline & calendars",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from(format!(
             "{}             Search events",
@@ -3170,7 +3457,9 @@ fn help_lines() -> Vec<Line<'static>> {
         Line::from(""),
         Line::from(Span::styled(
             "Details, editor & mouse",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(palette().accent)
+                .add_modifier(Modifier::BOLD),
         )),
         Line::from("Details: e edit · D duplicate · d delete · o open URL/location"),
         Line::from("Editor: Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel"),
@@ -3185,8 +3474,8 @@ fn popup_block(title: &str, bottom: &str) -> Block<'static> {
     let mut block = Block::default()
         .title(title.to_owned())
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(ACCENT))
-        .style(Style::default().fg(TEXT).bg(PANEL))
+        .border_style(Style::default().fg(palette().accent))
+        .style(Style::default().fg(palette().text).bg(palette().panel))
         .padding(Padding::uniform(1));
     if !bottom.is_empty() {
         block = block.title_bottom(Line::from(bottom.to_owned()).alignment(Alignment::Center));
@@ -3194,7 +3483,7 @@ fn popup_block(title: &str, bottom: &str) -> Block<'static> {
     block
 }
 
-fn draw_empty(frame: &mut Frame, area: Rect, title: &str, subtitle: &str) {
+fn draw_empty(frame: &mut Frame<'_>, area: Rect, title: &str, subtitle: &str) {
     if area.height < 2 {
         return;
     }
@@ -3203,11 +3492,13 @@ fn draw_empty(frame: &mut Frame, area: Rect, title: &str, subtitle: &str) {
         Paragraph::new(vec![
             Line::from(Span::styled(
                 title.to_owned(),
-                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(palette().text)
+                    .add_modifier(Modifier::BOLD),
             )),
             Line::from(Span::styled(
                 subtitle.to_owned(),
-                Style::default().fg(MUTED),
+                Style::default().fg(palette().muted),
             )),
         ])
         .alignment(Alignment::Center),
@@ -3217,7 +3508,7 @@ fn draw_empty(frame: &mut Frame, area: Rect, title: &str, subtitle: &str) {
 
 fn detail_line(label: &str, value: &str, color: Color) -> Line<'static> {
     Line::from(vec![
-        Span::styled(format!("{label:<14}"), Style::default().fg(MUTED)),
+        Span::styled(format!("{label:<14}"), Style::default().fg(palette().muted)),
         Span::styled(value.to_owned(), Style::default().fg(color)),
     ])
 }
@@ -3242,24 +3533,31 @@ fn format_alarm(alarm: &crate::model::Alarm) -> String {
 
 fn calendar_color(hex: Option<&str>) -> Color {
     let Some(hex) = hex.and_then(|value| value.strip_prefix('#')) else {
-        return ACCENT;
+        return palette().accent;
     };
     if hex.len() != 6 {
-        return ACCENT;
+        return palette().accent;
     }
-    let component = |range| u8::from_str_radix(&hex[range], 16).ok();
+    let component = |range| {
+        hex.get(range)
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+    };
     match (component(0..2), component(2..4), component(4..6)) {
         (Some(red), Some(green), Some(blue)) => Color::Rgb(red, green, blue),
-        _ => ACCENT,
+        _ => palette().accent,
     }
 }
 
 fn readable_foreground(color: Color) -> Color {
     let Color::Rgb(red, green, blue) = color else {
-        return BG;
+        return palette().bg;
     };
     let luminance = (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000;
-    if luminance > 155 { BG } else { TEXT }
+    if luminance > 155 {
+        palette().bg
+    } else {
+        palette().text
+    }
 }
 
 fn time_text(app: &App, time: &DateTime<Local>) -> String {
@@ -3306,7 +3604,10 @@ fn centered_fixed(area: Rect, width: u16, height: u16) -> Rect {
     )
 }
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "no caller; app.rs owns the authorization messages; reported for removal"
+)]
 fn permission_message(status: AuthorizationStatus) -> Option<&'static str> {
     match status {
         AuthorizationStatus::Denied => Some(
@@ -3322,10 +3623,7 @@ fn permission_message(status: AuthorizationStatus) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::{
-        backend::CalendarBackend,
-        config::Config,
-        hit_test::CalendarHitTarget,
-        model::{Event, Snapshot},
+        backend::CalendarBackend, config::Config, hit_test::CalendarHitTarget, model::Snapshot,
     };
     use chrono::{NaiveDate, NaiveDateTime, Utc};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -3336,7 +3634,7 @@ mod tests {
     /// provider instant through the same local zone the renderer uses. This
     /// keeps its 08:00–17:00 schedule identical on UTC CI and Europe/Berlin,
     /// without mutating process-wide TZ in parallel tests or hard-coding DST.
-    fn fixture_local_utc(local: &str) -> chrono::DateTime<Utc> {
+    fn fixture_local_utc(local: &str) -> DateTime<Utc> {
         NaiveDateTime::parse_from_str(local, "%Y-%m-%d %H:%M")
             .unwrap()
             .and_local_timezone(Local)
@@ -3345,7 +3643,7 @@ mod tests {
             .with_timezone(&Utc)
     }
 
-    fn fixture_local_time(day: NaiveDate, time: &str) -> chrono::DateTime<Utc> {
+    fn fixture_local_time(day: NaiveDate, time: &str) -> DateTime<Utc> {
         fixture_local_utc(&format!("{} {time}", day.format("%Y-%m-%d")))
     }
 
@@ -3357,8 +3655,8 @@ mod tests {
         }
         let template = backend
             .events(
-                chrono::Utc::now() - Duration::days(7),
-                chrono::Utc::now() + Duration::days(7),
+                Utc::now() - Duration::days(7),
+                Utc::now() + Duration::days(7),
                 &[],
             )
             .await
@@ -3395,7 +3693,7 @@ mod tests {
 
     #[tokio::test]
     async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
         let mut app = dense_day_app(30, false).await;
         for (index, event) in app.snapshot.events.iter_mut().enumerate() {
             event.start = fixture_local_utc("2026-10-01 09:00") + Duration::days(index as i64);
@@ -3448,7 +3746,7 @@ mod tests {
 
     async fn august_27_mixed_event_app() -> App {
         let mut app = dense_day_app(7, false).await;
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
         let schedule = [
             (
                 "Maxim Granitskiy-Vacation",
@@ -3500,7 +3798,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect()
     }
 
@@ -3555,7 +3853,7 @@ mod tests {
                 request_id: 1,
                 range: app.visible_range_request(),
                 error: "offline".into(),
-                timestamp: chrono::Utc::now(),
+                timestamp: Utc::now(),
             });
         let (failed, _) = footer_text(&app, 120);
         assert!(failed.contains("RANGE FAILED"));
@@ -3625,8 +3923,8 @@ mod tests {
         assert_eq!(visible.len(), 2, "two rows plus one overflow row fit");
         for region in &visible {
             assert!(matches!(
-                geometry.hit_test(region.rect.x, region.rect.y),
-                CalendarHitTarget::ExistingEvent { ref event_id } if event_id == &region.event_id
+                &geometry.hit_test(region.rect.x, region.rect.y),
+                CalendarHitTarget::ExistingEvent { event_id } if event_id == &region.event_id
             ));
         }
 
@@ -3789,7 +4087,7 @@ mod tests {
         terminal.draw(|frame| draw(frame, &today_app)).unwrap();
         let today_cell = &terminal.backend().buffer()[(today.rect.x + 1, today.rect.y + 1)];
         assert_eq!(today_cell.symbol(), "▶");
-        assert_eq!(today_cell.bg, ACCENT);
+        assert_eq!(today_cell.bg, palette().accent);
     }
 
     #[tokio::test]
@@ -3848,7 +4146,7 @@ mod tests {
     #[tokio::test]
     async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
         let mut app = dense_day_app(10, false).await;
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
         // These are explicit 08:00–18:00 local wall-clock times. The fixture
         // derives provider instants through the renderer's local zone, so UTC
         // CI sees the same local schedule. The maximum concurrency is
@@ -3913,7 +4211,7 @@ mod tests {
     #[tokio::test]
     async fn timeline_paints_short_events_after_a_multiday_timed_background() {
         let mut app = dense_day_app(7, false).await;
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
         let schedule = [
             ("2026-08-16 00:00", "2026-08-31 23:59"),
             ("2026-08-27 08:00", "2026-08-27 09:00"),
@@ -3978,7 +4276,7 @@ mod tests {
     #[tokio::test]
     async fn one_row_timeline_events_keep_an_identifying_label() {
         let mut app = dense_day_app(2, false).await;
-        let day = chrono::NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
         app.snapshot.events[0].start = fixture_local_utc("2026-08-16 00:00");
         app.snapshot.events[0].end = fixture_local_utc("2026-08-31 23:59");
         app.snapshot.events[1].start = fixture_local_utc("2026-08-27 09:45");
@@ -4159,8 +4457,8 @@ mod tests {
                 .find(|region| region.event_id == selected_id)
                 .unwrap();
             assert!(matches!(
-                geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y),
-                CalendarHitTarget::ExistingEvent { ref event_id } if event_id == &selected_id
+                &geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y),
+                CalendarHitTarget::ExistingEvent { event_id } if event_id == &selected_id
             ));
 
             let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
@@ -4346,33 +4644,18 @@ mod tests {
         );
         for segment in &segments {
             assert!(matches!(
-                geometry.hit_test(segment.rect.x, segment.rect.y),
-                CalendarHitTarget::ExistingEvent { ref event_id }
+                &geometry.hit_test(segment.rect.x, segment.rect.y),
+                CalendarHitTarget::ExistingEvent { event_id }
                     if event_id == &events[segment.event_index].id
             ));
         }
 
-        app.view = View::Week;
-        let Some(CalendarHitGeometry::Week(week_geometry)) = calendar_hit_geometry(&app, area)
-        else {
-            panic!("week geometry must be available");
-        };
-        assert_eq!(
-            week_geometry
-                .event_regions
-                .iter()
-                .filter(|region| region.event_id != "sommerferien")
-                .map(|region| region.event_id.as_str())
-                .collect::<std::collections::HashSet<_>>()
-                .len(),
-            7
-        );
-        app.view = View::Day;
+        assert_week_keeps_seven_timed_events(&mut app, area);
 
         // The segment list is the paint order consumed by hit testing.
         assert!(matches!(
-            geometry.hit_test(qnap.rect.x, qnap.rect.y),
-            CalendarHitTarget::ExistingEvent { ref event_id } if event_id == &qnap.event_id
+            &geometry.hit_test(qnap.rect.x, qnap.rect.y),
+            CalendarHitTarget::ExistingEvent { event_id } if event_id == &qnap.event_id
         ));
 
         let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
@@ -4402,6 +4685,31 @@ mod tests {
             app.snapshot.events[0].calendar_id, app.snapshot.events[1].calendar_id,
             "the two long events intentionally share a calendar color fixture"
         );
+        assert_august_27_day_contents(&contents);
+    }
+
+    /// Keeps the Week check of the August 27 fixture out of the long Day test body.
+    fn assert_week_keeps_seven_timed_events(app: &mut App, area: Rect) {
+        app.view = View::Week;
+        let Some(CalendarHitGeometry::Week(week_geometry)) = calendar_hit_geometry(app, area)
+        else {
+            panic!("week geometry must be available");
+        };
+        assert_eq!(
+            week_geometry
+                .event_regions
+                .iter()
+                .filter(|region| region.event_id != "sommerferien")
+                .map(|region| region.event_id.as_str())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            7
+        );
+        app.view = View::Day;
+    }
+
+    /// Keeps the text assertions on the rendered August 27 Day buffer out of the long test body.
+    fn assert_august_27_day_contents(contents: &str) {
         for title in [
             "Maxim Granitskiy-Vacation",
             "Sven Olde Daalhuis-Homeoffice",
@@ -4728,7 +5036,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(rendered.contains("Shared Calendar"));
         assert!(rendered.contains("not allowed"));
@@ -4741,8 +5049,8 @@ mod tests {
         let calendars = backend.calendars().await.unwrap();
         let events = backend
             .events(
-                chrono::Utc::now() - Duration::days(7),
-                chrono::Utc::now() + Duration::days(7),
+                Utc::now() - Duration::days(7),
+                Utc::now() + Duration::days(7),
                 &[],
             )
             .await
@@ -4783,7 +5091,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(rendered.contains("Drag preview"));
         assert!(rendered.contains("Architecture review"));
@@ -4798,7 +5106,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(!rendered.contains("Drag preview"));
         assert_eq!(app.snapshot.events, original_events);
@@ -4811,8 +5119,8 @@ mod tests {
         let start = Local::now().date_naive();
         let mut event = backend
             .events(
-                chrono::Utc::now() - Duration::days(7),
-                chrono::Utc::now() + Duration::days(7),
+                Utc::now() - Duration::days(7),
+                Utc::now() + Duration::days(7),
                 &[],
             )
             .await
@@ -4838,9 +5146,7 @@ mod tests {
         app.active_date = start;
         assert!(app.start_drag_session(
             event.id.clone(),
-            CalendarHitTarget::ExistingEvent {
-                event_id: event.id.clone(),
-            },
+            CalendarHitTarget::ExistingEvent { event_id: event.id },
         ));
         assert!(
             app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
@@ -4855,7 +5161,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(rendered.contains("Drag preview"));
         assert!(rendered.contains(&format!("From  [{start}, {})", start + Duration::days(2))));
@@ -4871,7 +5177,7 @@ mod tests {
     fn week_navigation_rerenders_the_visible_seven_day_window() {
         let mut app = App::new(Config::default(), Snapshot::default());
         app.view = View::Week;
-        app.active_date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
         terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -4882,7 +5188,7 @@ mod tests {
                 .buffer()
                 .content
                 .iter()
-                .map(|cell| cell.symbol())
+                .map(ratatui::buffer::Cell::symbol)
                 .collect::<String>()
                 .contains(&before)
         );
@@ -4896,7 +5202,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(rendered.contains(&after), "{rendered:?}");
     }
@@ -4905,7 +5211,7 @@ mod tests {
     fn month_renderer_marks_the_active_date_without_relying_on_color() {
         let mut app = App::new(Config::default(), Snapshot::default());
         app.view = View::Month;
-        app.active_date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
         terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -4914,7 +5220,7 @@ mod tests {
             .buffer()
             .content
             .iter()
-            .map(|cell| cell.symbol())
+            .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
         assert!(rendered.contains("▶ 10"), "{rendered:?}");
     }
@@ -4925,8 +5231,8 @@ mod tests {
         let calendars = backend.calendars().await.unwrap();
         let base = backend
             .events(
-                chrono::Utc::now() - Duration::days(7),
-                chrono::Utc::now() + Duration::days(7),
+                Utc::now() - Duration::days(7),
+                Utc::now() + Duration::days(7),
                 &[],
             )
             .await

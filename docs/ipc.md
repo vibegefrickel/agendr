@@ -48,7 +48,7 @@ requests fail immediately, the backend reports its disconnected/restarting
 state, and the existing reconnect supervisor starts a fresh helper when
 possible. Cached UI state remains available while it reconnects. If a
 version mismatch persists, rebuild or reinstall the matching helper; for a
-helper crash or malformed response, use `tui-calendar doctor` and the helper
+helper crash or malformed response, use `carl doctor` and the helper
 path reported there when collecting diagnostics.
 
 ## Alarm update intent

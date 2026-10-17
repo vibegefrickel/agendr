@@ -3,6 +3,29 @@
 All notable user-facing changes are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The project is renamed from `tui-calendar` to `carl`. The binary is `carl`,
+  the helper is `carl-service` in `libexec/carl/`, the configuration and data
+  directories are `carl`, and the environment variables use the `CARL_`
+  prefix. Move an existing `tui-calendar` configuration and cache to the new
+  directories by hand.
+- Development and release tooling as in schnattr: `justfile` (replaces the
+  `Makefile`), pinned toolchain, rustfmt, clippy and rust-analyzer settings,
+  `cargo deny`, nextest, `cargo llvm-cov` coverage, a pre-commit hook, and a
+  Codeberg release flow with a Homebrew formula and `install.sh`. The GitHub
+  release workflow and the upstream release documents are removed.
+- Dependencies: ratatui 0.30, rusqlite 0.40, toml 1, dirs 7.
+
+### Added
+
+- `[colors]` configuration table: every interface colour (background, panels,
+  text, accent, borders, selection, today tint, timeline grid, all-day bands)
+  can be overridden with a `#rrggbb` value. Keys are optional and validated at
+  startup; the defaults reproduce the previous hard-coded dark palette exactly.
+
 ## 1.0.5 — 2026-10-01
 
 ### Fixed

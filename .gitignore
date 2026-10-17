@@ -1,6 +1,8 @@
 /target/
 /macos-calendar-service/.build/
-/.DS_Store
+/dist/
+.DS_Store
 .tmp-doctor-config.toml
 *.db-shm
 *.db-wal
+/.claude/scheduled_tasks.lock

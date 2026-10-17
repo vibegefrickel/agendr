@@ -93,7 +93,7 @@ pub fn item_for_day(
     let end_minute = if end >= day_end {
         MINUTES_PER_DAY
     } else {
-        (local_end.hour() * 60 + local_end.minute()).min(MINUTES_PER_DAY as u32) as u16
+        (local_end.hour() * 60 + local_end.minute()).min(u32::from(MINUTES_PER_DAY)) as u16
     };
     (end_minute > start_minute).then_some(TimelineItem {
         event_index,

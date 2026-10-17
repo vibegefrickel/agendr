@@ -18,6 +18,7 @@ pub struct Config {
     pub service_path: Option<PathBuf>,
     pub event: EventConfig,
     pub cache: CacheConfig,
+    pub colors: ColorsConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +35,111 @@ pub struct EventConfig {
 pub struct CacheConfig {
     pub past_days: u32,
     pub future_days: u32,
+}
+
+/// UI palette as `#rrggbb` strings. Every key is optional; omitted keys keep
+/// the built-in dark defaults, so a partial `[colors]` table is enough to
+/// re-theme the application.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ColorsConfig {
+    /// Base background of every view.
+    pub bg: String,
+    /// Background of panels, sidebars, and popups.
+    pub panel: String,
+    /// Primary foreground text.
+    pub text: String,
+    /// Secondary / de-emphasised text.
+    pub muted: String,
+    /// Focus colour: active tab, selected day, cursor borders.
+    pub accent: String,
+    /// Positive state: granted permissions, enabled calendars, status chips.
+    pub success: String,
+    /// Errors and destructive confirmations.
+    pub error: String,
+    /// Regular block borders.
+    pub border: String,
+    /// Subtle separators: footer rule, month grid cell borders.
+    pub border_muted: String,
+    /// Background of the selected form row or active date cell.
+    pub selection: String,
+    /// Background of the highlighted row in lists and the command palette.
+    pub highlight: String,
+    /// Background tint of today's column in the timeline.
+    pub today: String,
+    /// Hour and half-hour rules in the timeline.
+    pub grid: String,
+    /// Background band for all-day / multi-day events.
+    pub band: String,
+    /// Background of the selected all-day / multi-day event.
+    pub band_selected: String,
+}
+
+impl Default for ColorsConfig {
+    fn default() -> Self {
+        Self {
+            bg: "#0f1116".into(),
+            panel: "#181b22".into(),
+            text: "#e7eaf0".into(),
+            muted: "#80899a".into(),
+            accent: "#5e9eff".into(),
+            success: "#50cd82".into(),
+            error: "#ff5b56".into(),
+            border: "#303540".into(),
+            border_muted: "#2d313b".into(),
+            selection: "#262b35".into(),
+            highlight: "#2a2f3a".into(),
+            today: "#141b28".into(),
+            grid: "#2b2f39".into(),
+            band: "#1e222b".into(),
+            band_selected: "#323b4a".into(),
+        }
+    }
+}
+
+impl ColorsConfig {
+    fn entries(&self) -> [(&'static str, &str); 15] {
+        [
+            ("bg", &self.bg),
+            ("panel", &self.panel),
+            ("text", &self.text),
+            ("muted", &self.muted),
+            ("accent", &self.accent),
+            ("success", &self.success),
+            ("error", &self.error),
+            ("border", &self.border),
+            ("border_muted", &self.border_muted),
+            ("selection", &self.selection),
+            ("highlight", &self.highlight),
+            ("today", &self.today),
+            ("grid", &self.grid),
+            ("band", &self.band),
+            ("band_selected", &self.band_selected),
+        ]
+    }
+
+    fn validate(&self) -> Result<()> {
+        for (key, value) in self.entries() {
+            anyhow::ensure!(
+                parse_hex_color(value).is_some(),
+                "colors.{key} must be a \"#rrggbb\" hex colour, got {value:?}"
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Parses `#rrggbb` (case-insensitive) into an RGB triple.
+pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
+    let hex = value.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let component = |range| {
+        hex.get(range)
+            .and_then(|part| u8::from_str_radix(part, 16).ok())
+    };
+    Some((component(0..2)?, component(2..4)?, component(4..6)?))
 }
 
 impl Default for CacheConfig {
@@ -69,21 +175,33 @@ impl Default for Config {
             service_path: None,
             event: EventConfig::default(),
             cache: CacheConfig::default(),
+            colors: ColorsConfig::default(),
         }
     }
 }
 
 impl Config {
+    /// Configuration directory. An XDG-style `~/.config/carl` (or
+    /// `$XDG_CONFIG_HOME/carl`) wins when it already holds a
+    /// `config.toml`, so dotfile-managed setups work on macOS too; otherwise
+    /// the platform configuration directory is used.
     pub fn directory() -> PathBuf {
+        let xdg = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| dirs::home_dir().map(|home| home.join(".config")))
+            .map(|base| base.join("carl"));
+        if let Some(directory) = xdg.filter(|directory| directory.join("config.toml").is_file()) {
+            return directory;
+        }
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("tui-calendar")
+            .join("carl")
     }
 
     pub fn path() -> PathBuf {
-        std::env::var_os("TUI_CALENDAR_CONFIG")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| Self::directory().join("config.toml"))
+        std::env::var_os("CARL_CONFIG")
+            .map_or_else(|| Self::directory().join("config.toml"), PathBuf::from)
     }
 
     pub fn load() -> Result<Self> {
@@ -119,7 +237,7 @@ impl Config {
     pub fn data_directory() -> PathBuf {
         dirs::data_local_dir()
             .unwrap_or_else(Self::directory)
-            .join("tui-calendar")
+            .join("carl")
     }
 
     fn validate(&self) -> Result<()> {
@@ -182,6 +300,7 @@ impl Config {
             self.cache.future_days <= 3650,
             "cache.future_days must not exceed 3650"
         );
+        self.colors.validate()?;
         Ok(())
     }
 }
@@ -199,6 +318,32 @@ mod tests {
         assert_eq!(config.default_view, "agenda");
         assert_eq!(config.refresh_seconds, 10);
         assert_eq!(config.time_format, "24h");
+    }
+
+    #[test]
+    fn merges_partial_colors_with_defaults_and_rejects_invalid_hex() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "[colors]\naccent = \"#EA9875\"\n").unwrap();
+        let config = Config::load_from(&path).unwrap();
+        assert_eq!(config.colors.accent, "#EA9875");
+        assert_eq!(config.colors.bg, ColorsConfig::default().bg);
+        assert_eq!(
+            parse_hex_color(&config.colors.accent),
+            Some((0xea, 0x98, 0x75))
+        );
+
+        fs::write(&path, "[colors]\nbg = \"red\"\n").unwrap();
+        let error = format!("{:#}", Config::load_from(&path).unwrap_err());
+        assert!(error.contains("colors.bg"), "{error}");
+
+        fs::write(&path, "[colors]\nunknown_colour = \"#000000\"\n").unwrap();
+        assert!(
+            Config::load_from(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("unknown field")
+        );
     }
 
     #[test]

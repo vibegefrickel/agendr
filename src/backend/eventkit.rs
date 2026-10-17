@@ -1,4 +1,5 @@
 use super::{BackendError, BackendState, CalendarBackend, ProtocolError};
+use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
     CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse,
@@ -35,7 +36,23 @@ enum IncomingMessage {
     },
 }
 
+/// Hand a reply to the caller that waits for it.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "the caller stopped waiting for this reply"
+)]
+fn reply(
+    sender: oneshot::Sender<Result<Value, BackendError>>,
+    result: Result<Value, BackendError>,
+) {
+    let _ = sender.send(result);
+}
+
 fn decode_message(line: &str) -> Result<IncomingMessage, ProtocolError> {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "a ProtocolError never carries helper output"
+    )]
     let message = serde_json::from_str::<Value>(line).map_err(|_| ProtocolError::MalformedJson)?;
     let object = message
         .as_object()
@@ -86,7 +103,7 @@ fn decode_message(line: &str) -> Result<IncomingMessage, ProtocolError> {
             .map(|message| message.as_str().ok_or(ProtocolError::UnknownMessageSchema))
             .transpose()?
             .unwrap_or("unknown error")
-            .to_string();
+            .to_owned();
         let calendar_error =
             serde_json::from_value::<crate::model::CalendarError>(Value::String(code.to_owned()))
                 .ok();
@@ -140,7 +157,7 @@ impl EventKitBackend {
                 .collect::<Vec<_>>()
                 .join(", ");
             BackendError::Unavailable(format!(
-                "tui-calendar-service not found; searched {searched}; run `make swift-release` or set service_path in config.toml"
+                "carl-service not found; searched {searched}; run `just build` or set service_path in config.toml"
             ))
         })?;
         let pending: Arc<Mutex<Pending>> = Arc::new(Mutex::new(HashMap::new()));
@@ -151,14 +168,14 @@ impl EventKitBackend {
             service,
             writer: Arc::new(Mutex::new(None)),
             child: Arc::new(Mutex::new(None)),
-            pending: pending.clone(),
+            pending: Arc::clone(&pending),
             changes,
             states,
             reconnect,
             spawn_lock: Mutex::new(()),
         });
         Self::start_connection(&resources).await?;
-        Self::spawn_reconnect_supervisor(resources.clone(), reconnect_rx);
+        Self::spawn_reconnect_supervisor(Arc::clone(&resources), reconnect_rx);
         Ok(Self {
             resources,
             pending,
@@ -176,15 +193,13 @@ impl EventKitBackend {
             while requests.recv().await.is_some() {
                 let mut attempt = 0;
                 loop {
-                    let _ = resources.states.send(BackendState::Restarting);
+                    resources.states.send_or_drop(BackendState::Restarting);
                     tokio::time::sleep(std::time::Duration::from_secs(BACKOFF[attempt])).await;
-                    match Self::start_connection(&resources).await {
-                        Ok(()) => break,
-                        Err(_) => {
-                            let _ = resources.states.send(BackendState::Disconnected);
-                            attempt = (attempt + 1).min(BACKOFF.len() - 1);
-                        }
+                    if matches!(Self::start_connection(&resources).await, Ok(())) {
+                        break;
                     }
+                    resources.states.send_or_drop(BackendState::Disconnected);
+                    attempt = (attempt + 1).min(BACKOFF.len() - 1);
                 }
                 // Collapse any failures received while a single supervisor was
                 // reconnecting; a successful connection resets the backoff.
@@ -193,6 +208,10 @@ impl EventKitBackend {
         });
     }
 
+    #[expect(
+        clippy::print_stderr,
+        reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
+    )]
     async fn start_connection(resources: &Arc<ConnectionResources>) -> Result<(), BackendError> {
         let _guard = resources.spawn_lock.lock().await;
         if resources.writer.lock().await.is_some() {
@@ -207,15 +226,14 @@ impl EventKitBackend {
             .map_err(|e| {
                 BackendError::Unavailable(format!("starting {}: {e}", resources.service.display()))
             })?;
-        if std::env::var_os("TUI_CALENDAR_DEBUG_PIPELINE").is_some() {
+        if std::env::var_os("CARL_DEBUG_PIPELINE").is_some() {
             let metadata = std::fs::metadata(&resources.service).ok();
             let modified = metadata
                 .and_then(|value| value.modified().ok())
                 .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|value| value.as_secs().to_string())
-                .unwrap_or_else(|| "unavailable".into());
+                .map_or_else(|| "unavailable".into(), |value| value.as_secs().to_string());
             eprintln!(
-                "tui-calendar pipeline helper path={} mtime_unix={} parent_pid={} child_pid={} protocol=v{}",
+                "carl pipeline helper path={} mtime_unix={} parent_pid={} child_pid={} protocol=v{}",
                 resources.service.display(),
                 modified,
                 std::process::id(),
@@ -233,19 +251,19 @@ impl EventKitBackend {
             .ok_or_else(|| BackendError::Unavailable("service stdout unavailable".into()))?;
         *resources.writer.lock().await = Some(writer);
         *resources.child.lock().await = Some(child);
-        let reader_resources = resources.clone();
+        let reader_resources = Arc::clone(resources);
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             let terminal_error = loop {
                 match lines.next_line().await {
                     Ok(Some(line)) => match decode_message(&line) {
                         Ok(IncomingMessage::StoreChanged) => {
-                            let _ = reader_resources.changes.send(());
+                            reader_resources.changes.send_or_drop(());
                         }
                         Ok(IncomingMessage::Response { id, result }) => {
-                            if let Some(sender) = reader_resources.pending.lock().await.remove(&id)
-                            {
-                                let _ = sender.send(result);
+                            let sender = reader_resources.pending.lock().await.remove(&id);
+                            if let Some(sender) = sender {
+                                reply(sender, result);
                             }
                         }
                         Err(error) => break BackendError::Protocol(error),
@@ -258,27 +276,37 @@ impl EventKitBackend {
                 &terminal_error,
                 BackendError::Protocol(ProtocolError::VersionMismatch { .. })
             ) {
-                let _ = reader_resources.states.send(BackendState::ProtocolMismatch);
+                reader_resources
+                    .states
+                    .send_or_drop(BackendState::ProtocolMismatch);
             }
             let mut waiting = reader_resources.pending.lock().await;
+            #[expect(
+                clippy::iter_over_hash_type,
+                reason = "each caller has its own reply channel; the order of the replies is not visible"
+            )]
             for (_, sender) in waiting.drain() {
-                let _ = sender.send(Err(repeatable_connection_error(&terminal_error)));
+                reply(sender, Err(repeatable_connection_error(&terminal_error)));
             }
             drop(waiting);
             *reader_resources.writer.lock().await = None;
             *reader_resources.child.lock().await = None;
-            let _ = reader_resources.states.send(BackendState::Disconnected);
-            let _ = reader_resources.reconnect.try_send(());
+            reader_resources
+                .states
+                .send_or_drop(BackendState::Disconnected);
+            reader_resources.reconnect.send_or_drop(());
         });
-        let _ = resources.states.send(BackendState::Connected);
+        resources.states.send_or_drop(BackendState::Connected);
         Ok(())
     }
 
     async fn disconnect(&self) {
         *self.resources.writer.lock().await = None;
         *self.resources.child.lock().await = None;
-        let _ = self.resources.states.send(BackendState::Disconnected);
-        let _ = self.resources.reconnect.try_send(());
+        self.resources
+            .states
+            .send_or_drop(BackendState::Disconnected);
+        self.resources.reconnect.send_or_drop(());
     }
 
     async fn call<T: DeserializeOwned>(
@@ -292,16 +320,15 @@ impl EventKitBackend {
         let (send, receive) = oneshot::channel();
         self.pending.lock().await.insert(id, send);
         let write_result = {
-            let mut writer = self.resources.writer.lock().await;
-            if writer.is_none() {
-                drop(writer);
+            let mut guard = self.resources.writer.lock().await;
+            let Some(writer) = guard.as_mut() else {
+                drop(guard);
                 self.pending.lock().await.remove(&id);
-                let _ = self.resources.reconnect.try_send(());
+                self.resources.reconnect.send_or_drop(());
                 return Err(BackendError::Unavailable(
                     "calendar service is reconnecting".into(),
                 ));
-            }
-            let writer = writer.as_mut().expect("writer checked above");
+            };
             if let Err(error) = writer.write_all(&request).await {
                 Err(error.to_string())
             } else if let Err(error) = writer.write_all(b"\n").await {
@@ -321,7 +348,9 @@ impl EventKitBackend {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
                 if matches!(&result, Err(BackendError::PermissionDenied)) {
-                    let _ = self.resources.states.send(BackendState::PermissionDenied);
+                    self.resources
+                        .states
+                        .send_or_drop(BackendState::PermissionDenied);
                 }
                 result?
             }
@@ -348,6 +377,11 @@ impl EventKitBackend {
     }
 }
 
+/// `EventDraft` always serializes as an object; this error only guards the invariant.
+fn draft_not_an_object() -> BackendError {
+    BackendError::Invalid("event draft did not serialize as a JSON object".into())
+}
+
 /// Explicit create DTO for the v2 provider boundary. `AllDay` carries only
 /// floating date identity; it is never projected to a Rust UTC midnight.
 fn create_event_payload(event: &EventDraft) -> Result<Value, BackendError> {
@@ -372,7 +406,7 @@ fn create_event_payload(event: &EventDraft) -> Result<Value, BackendError> {
         serde_json::to_value(event).map_err(|error| BackendError::Invalid(error.to_string()))?;
     payload
         .as_object_mut()
-        .expect("EventDraft always serializes as an object")
+        .ok_or_else(draft_not_an_object)?
         .insert("time".into(), time);
     Ok(payload)
 }
@@ -391,9 +425,7 @@ fn legacy_update_event_payload(event: &EventDraft) -> Result<Value, BackendError
     };
     let mut payload =
         serde_json::to_value(event).map_err(|error| BackendError::Invalid(error.to_string()))?;
-    let object = payload
-        .as_object_mut()
-        .expect("EventDraft always serializes as an object");
+    let object = payload.as_object_mut().ok_or_else(draft_not_an_object)?;
     object.remove("time");
     object.insert("start".into(), json!(start));
     object.insert("end".into(), json!(end));
@@ -405,13 +437,13 @@ fn installed_service_path(executable: &Path) -> Option<PathBuf> {
     executable
         .parent()
         .and_then(Path::parent)
-        .map(|prefix| prefix.join("libexec/tui-calendar/tui-calendar-service"))
+        .map(|prefix| prefix.join("libexec/carl/carl-service"))
 }
 
 fn sibling_development_service_path(executable: &Path) -> Option<PathBuf> {
     executable
         .parent()
-        .map(|parent| parent.join("tui-calendar-service"))
+        .map(|parent| parent.join("carl-service"))
 }
 
 /// Ordered helper locations used by both connection and diagnostics. Keeping
@@ -420,22 +452,22 @@ fn sibling_development_service_path(executable: &Path) -> Option<PathBuf> {
 pub fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
     [
         configured.map(Path::to_path_buf),
-        std::env::var_os("TUI_CALENDAR_SERVICE").map(PathBuf::from),
+        std::env::var_os("CARL_SERVICE").map(PathBuf::from),
         std::env::current_exe()
             .ok()
             .and_then(|executable| installed_service_path(&executable)),
-        // `make build` stages the development helper beside the Rust release
-        // binary. This keeps `target/release/tui-calendar` runnable from any
+        // `just build` stages the development helper beside the Rust release
+        // binary. This keeps `target/release/carl` runnable from any
         // working directory without affecting the installed libexec layout.
         std::env::current_exe()
             .ok()
             .and_then(|executable| sibling_development_service_path(&executable)),
         // Development fallback only: installed builds must use libexec above.
         Some(PathBuf::from(
-            "macos-calendar-service/.build/release/tui-calendar-service",
+            "macos-calendar-service/.build/release/carl-service",
         )),
         Some(PathBuf::from(
-            "macos-calendar-service/.build/debug/tui-calendar-service",
+            "macos-calendar-service/.build/debug/carl-service",
         )),
     ]
     .into_iter()
@@ -599,10 +631,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn helper_with_one_fault(
-        directory: &tempfile::TempDir,
-        faulty_response: &str,
-    ) -> std::path::PathBuf {
+    fn helper_with_one_fault(directory: &tempfile::TempDir, faulty_response: &str) -> PathBuf {
         let helper = directory.path().join("helper");
         let state = directory.path().join("fault-sent");
         fs::write(
@@ -646,14 +675,12 @@ mod tests {
     #[test]
     fn homebrew_style_runtime_layout_resolves_to_the_sibling_libexec_helper() {
         let root = tempfile::tempdir().unwrap();
-        let executable = root.path().join("bin/tui-calendar");
-        let helper = root
-            .path()
-            .join("libexec/tui-calendar/tui-calendar-service");
-        std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
-        std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-        std::fs::write(&executable, "binary").unwrap();
-        std::fs::write(&helper, "helper").unwrap();
+        let executable = root.path().join("bin/carl");
+        let helper = root.path().join("libexec/carl/carl-service");
+        fs::create_dir_all(executable.parent().unwrap()).unwrap();
+        fs::create_dir_all(helper.parent().unwrap()).unwrap();
+        fs::write(&executable, "binary").unwrap();
+        fs::write(&helper, "helper").unwrap();
 
         assert_eq!(installed_service_path(&executable), Some(helper));
     }
@@ -661,18 +688,18 @@ mod tests {
     #[test]
     fn make_build_layout_resolves_to_the_release_binary_sibling_helper() {
         let root = tempfile::tempdir().unwrap();
-        let executable = root.path().join("target/release/tui-calendar");
-        let helper = root.path().join("target/release/tui-calendar-service");
-        std::fs::create_dir_all(executable.parent().unwrap()).unwrap();
-        std::fs::write(&executable, "binary").unwrap();
-        std::fs::write(&helper, "helper").unwrap();
+        let executable = root.path().join("target/release/carl");
+        let helper = root.path().join("target/release/carl-service");
+        fs::create_dir_all(executable.parent().unwrap()).unwrap();
+        fs::write(&executable, "binary").unwrap();
+        fs::write(&helper, "helper").unwrap();
 
         assert_eq!(sibling_development_service_path(&executable), Some(helper));
     }
 
     #[test]
     fn helper_search_paths_preserve_an_explicit_missing_path_for_diagnostics() {
-        let configured = PathBuf::from("/missing/tui-calendar-service");
+        let configured = PathBuf::from("/missing/carl-service");
         let paths = service_search_paths(Some(&configured));
         assert_eq!(paths.first(), Some(&configured));
     }
@@ -848,7 +875,7 @@ mod tests {
         );
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         let calendar = backend
-            .create_calendar(crate::model::CreateCalendarRequest {
+            .create_calendar(CreateCalendarRequest {
                 title: "Test Calendar".into(),
                 color: "#336699".into(),
                 source_id: "source-test-1".into(),
@@ -953,7 +980,7 @@ mod tests {
             ));
             let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
             assert!(
-                matches!(backend.create_calendar(crate::model::CreateCalendarRequest { title: "x".into(), color: "#336699".into(), source_id: "source-test-1".into() }).await, Err(BackendError::Calendar(error)) if error == expected)
+                matches!(backend.create_calendar(CreateCalendarRequest { title: "x".into(), color: "#336699".into(), source_id: "source-test-1".into() }).await, Err(BackendError::Calendar(error)) if error == expected)
             );
         }
     }

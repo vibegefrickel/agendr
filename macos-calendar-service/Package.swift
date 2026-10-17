@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "tui-calendar-service",
+    name: "carl-service",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "tui-calendar-service", targets: ["CalendarService"])],
+    products: [.executable(name: "carl-service", targets: ["CalendarService"])],
     targets: [
         .executableTarget(
             name: "CalendarService",

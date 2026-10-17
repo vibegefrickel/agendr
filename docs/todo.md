@@ -1,0 +1,81 @@
+# carl todo
+
+This file lists the open work. Tick an item when it works. If an item fails, write the problem
+under it.
+
+## Known bugs
+
+The lint rework of 2026-10-17 found these defects. The lint fixes kept the behavior, so each
+item is still open unless it says otherwise.
+
+### Application state (`src/app.rs`)
+
+- [ ] `refresh_calendar_metadata` always says "Calendar created, but …". Rename, color change
+      and delete show the same text.
+- [ ] `synchronize` ignores the errors of `calendar_capabilities()` and `calendar_sources()`.
+      The user sees no message.
+- [ ] When `cache.load_snapshot()` fails during a delete, carl drops the cache error. The user
+      sees "event provider identity is unavailable" instead.
+- [ ] `format_recurrence` has no caller. Delete it.
+
+### Colors (`src/app.rs`, `src/config.rs`, `src/backend/mock.rs`)
+
+- [ ] Three separate hex color checks exist. All three accept a `+`, because
+      `u8::from_str_radix` and `u32::from_str_radix` accept a leading sign. `#+f+f+f` parses
+      as (15, 15, 15). Use one function that accepts only `#` and six ASCII hex digits.
+
+### Rendering (`src/ui.rs`)
+
+- [ ] If `palette()` runs before `install_palette`, `get_or_init` stores the defaults. The
+      palette from `[colors]` is then lost without a message. Today the order is correct by
+      chance (`main.rs` installs it first).
+- [ ] `permission_message` has no caller. `app.rs` has its own copies of the texts. Delete it.
+
+### Command line and terminal (`src/main.rs`, `src/cli/`)
+
+- [ ] `TerminalSession::enter`: if `Terminal::new` fails after the alternate screen and mouse
+      capture are on, nothing restores the terminal.
+- [ ] Command output to a closed pipe panics with "failed printing to stdout: Broken pipe"
+      (`carl debug-events … | head`). Stop quietly with exit code 0 instead.
+- [ ] The cache recovery notice exists twice: once for stderr and once for the TUI.
+
+### Diagnostics
+
+- [ ] `CARL_DEBUG`, `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY` and `CARL_DEBUG_UI` write to
+      stderr while the TUI owns the screen. The output damages the display. Move them to
+      `tracing` with a capped log file, as schnattr does (`log_file.rs`).
+
+### Fixed by the lint rework, without a regression test yet
+
+These paths panicked before. They now return an error or use a fallback. Each one needs a
+test.
+
+- [ ] `local_midnight` (`src/app.rs`): local midnight in a DST gap (America/Santiago,
+      Asia/Beirut, America/Havana on the change day).
+- [ ] An all-day move of a provider event with `end <= start` (`src/app.rs`). It now shows
+      "This event has no valid time interval".
+- [ ] `EventDraft::new` (`src/model.rs`): the next full hour in a DST gap.
+- [ ] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
+- [ ] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
+- [ ] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
+
+## Tests
+
+- [ ] The PTY tests (`tests/pty_smoke.rs`) send keys after fixed delays. Under load, keys
+      arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
+      for the screen instead (read the `script` transcript, or a ready marker). Then remove
+      the PTY override in `.config/nextest.toml`.
+- [ ] Line coverage is 85.4% (2026-10-17, before the lint rework). Read `just coverage` per
+      file and add tests to the files with the lowest coverage.
+
+## Follow-ups
+
+- [ ] `App` has six independent `bool` flags (`#[expect(clippy::struct_excessive_bools)]`).
+      Model the related ones as enums.
+- [ ] Replace the hand-written argument parsing in `src/main.rs` and `src/cli/` with `clap`,
+      as in schnattr.
+- [ ] `src/app.rs` has about 11,500 lines and `src/ui.rs` about 5,000. Split them into
+      modules, as pure code motion.
+- [ ] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
+- [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
+      `homebrew-tap` next to this repository, and run `just render` once more.

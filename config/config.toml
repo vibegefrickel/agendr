@@ -1,4 +1,4 @@
-# ~/.config/tui-calendar/config.toml
+# ~/.config/carl/config.toml
 theme = "dark"
 week_start = "monday"
 time_format = "24h"
@@ -17,5 +17,23 @@ move_step_minutes = 15
 past_days = 365
 future_days = 730
 
-# Usually unnecessary: tui-calendar locates an adjacent service automatically.
-# service_path = "/usr/local/bin/tui-calendar-service"
+# Optional: any subset of keys; omitted keys keep these built-in defaults.
+[colors]
+bg = "#0f1116"
+panel = "#181b22"
+text = "#e7eaf0"
+muted = "#80899a"
+accent = "#5e9eff"
+success = "#50cd82"
+error = "#ff5b56"
+border = "#303540"
+border_muted = "#2d313b"
+selection = "#262b35"
+highlight = "#2a2f3a"
+today = "#141b28"
+grid = "#2b2f39"
+band = "#1e222b"
+band_selected = "#323b4a"
+
+# Usually unnecessary: carl locates an adjacent service automatically.
+# service_path = "/usr/local/bin/carl-service"

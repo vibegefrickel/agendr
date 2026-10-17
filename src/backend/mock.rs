@@ -1,10 +1,22 @@
 use super::{BackendError, BackendState, CalendarBackend};
-use crate::model::*;
+use crate::channel::SendOrDrop as _;
+use crate::model::{
+    Alarm, AlarmMutation, Attendee, AuthorizationStatus, Availability, CalendarCapabilities,
+    CalendarError, CalendarInfo, CalendarPermissions, CalendarSource, CreateCalendarRequest,
+    CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse, Event, EventDraft,
+    EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, InvitationResponse,
+    InvitationStatus, RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest,
+    RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
+};
 use async_trait::async_trait;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveTime, TimeZone, Utc};
-use std::sync::{Arc, Mutex};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::broadcast;
 use uuid::Uuid;
+
+/// The fixed date of the all-day fixtures.
+// Const evaluation rejects an invalid date at build time.
+const SEP_10: NaiveDate = NaiveDate::from_ymd_opt(2026, 9, 10).expect("valid fixture date");
 
 #[derive(Clone)]
 pub struct MockBackend {
@@ -31,91 +43,16 @@ impl Default for MockBackend {
 
 impl MockBackend {
     pub fn seeded() -> Self {
-        let calendars = vec![
-            CalendarInfo {
-                id: "work".into(),
-                source_id: "mock-work".into(),
-                permissions: CalendarPermissions {
-                    can_create_events: true,
-                    can_modify_events: true,
-                    can_modify_metadata: true,
-                    can_delete: true,
-                },
-                title: "Work".into(),
-                account: "Google Workspace".into(),
-                provider: "CalDAV".into(),
-                color: "#4C8DFF".into(),
-                is_writable: true,
-                enabled: true,
-            },
-            CalendarInfo {
-                id: "personal".into(),
-                source_id: "mock-personal".into(),
-                permissions: CalendarPermissions {
-                    can_create_events: true,
-                    can_modify_events: true,
-                    can_modify_metadata: true,
-                    can_delete: true,
-                },
-                title: "Personal".into(),
-                account: "iCloud".into(),
-                provider: "iCloud".into(),
-                color: "#35C759".into(),
-                is_writable: true,
-                enabled: true,
-            },
-            CalendarInfo {
-                id: "holidays".into(),
-                source_id: "mock-subscribed".into(),
-                permissions: CalendarPermissions::default(),
-                title: "Holidays".into(),
-                account: "Subscriptions".into(),
-                provider: "Subscribed".into(),
-                color: "#FF3B30".into(),
-                is_writable: false,
-                enabled: true,
-            },
-            CalendarInfo {
-                id: "calendar-delete-test".into(),
-                source_id: "mock-local".into(),
-                permissions: CalendarPermissions {
-                    can_create_events: true,
-                    can_modify_events: true,
-                    can_modify_metadata: true,
-                    can_delete: true,
-                },
-                title: "Delete Test".into(),
-                account: "On My Mac".into(),
-                provider: "Local".into(),
-                color: "#8E8E93".into(),
-                is_writable: true,
-                enabled: true,
-            },
-            CalendarInfo {
-                id: "shared".into(),
-                source_id: "mock-exchange".into(),
-                permissions: CalendarPermissions {
-                    can_create_events: true,
-                    can_modify_events: true,
-                    can_modify_metadata: false,
-                    can_delete: false,
-                },
-                title: "Shared Calendar".into(),
-                account: "Team Exchange".into(),
-                provider: "Exchange".into(),
-                color: "#AF52DE".into(),
-                is_writable: true,
-                enabled: true,
-            },
-        ];
+        let calendars = seed_calendars();
         let today = Local::now().date_naive();
         let make = |id: &str, calendar: &str, title: &str, day: i64, hour: u32, duration: i64| {
             let date = today + Duration::days(day);
+            let naive = date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default());
+            // Fixture hours avoid DST changes; a skipped or doubled local time falls back to UTC.
             let start = Local
-                .from_local_datetime(&date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap()))
+                .from_local_datetime(&naive)
                 .single()
-                .unwrap()
-                .with_timezone(&Utc);
+                .map_or_else(|| naive.and_utc(), |local| local.with_timezone(&Utc));
             Event {
                 id: id.into(),
                 provider_id: Some(id.into()),
@@ -159,16 +96,16 @@ impl MockBackend {
         standup.has_recurrence = true;
         let all_day = |id: &str,
                        title: &str,
-                       start: chrono::NaiveDate,
-                       end_exclusive: chrono::NaiveDate,
+                       start: NaiveDate,
+                       end_exclusive: NaiveDate,
                        trusted_dates: bool| Event {
             id: id.into(),
             provider_id: Some(id.into()),
             series_id: None,
             calendar_id: "personal".into(),
             title: title.into(),
-            start: start.and_hms_opt(0, 0, 0).unwrap().and_utc(),
-            end: end_exclusive.and_hms_opt(0, 0, 0).unwrap().and_utc(),
+            start: start.and_time(NaiveTime::MIN).and_utc(),
+            end: end_exclusive.and_time(NaiveTime::MIN).and_utc(),
             all_day: true,
             all_day_start_date: trusted_dates.then_some(start),
             all_day_end_date_exclusive: trusted_dates.then_some(end_exclusive),
@@ -186,7 +123,7 @@ impl MockBackend {
             is_detached: false,
             invitation_status: InvitationStatus::Unknown,
         };
-        let sep_10 = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let sep_10 = SEP_10;
         let mut shifted_all_day = all_day(
             "mock-all-day-shifted",
             "Timezone-shifted all-day fixture",
@@ -198,10 +135,9 @@ impl MockBackend {
         // calendar-date identity, rather than start/end timestamps, decides
         // all-day fetch and view membership.
         shifted_all_day.start = (sep_10 - Duration::days(1))
-            .and_hms_opt(0, 0, 0)
-            .unwrap()
+            .and_time(NaiveTime::MIN)
             .and_utc();
-        shifted_all_day.end = sep_10.and_hms_opt(0, 0, 0).unwrap().and_utc();
+        shifted_all_day.end = sep_10.and_time(NaiveTime::MIN).and_utc();
         let events = vec![
             standup,
             make("mock-review", "work", "Architecture review", 0, 13, 60),
@@ -233,7 +169,7 @@ impl MockBackend {
         ];
         let (changes, _) = broadcast::channel(32);
         let (states, _) = broadcast::channel(1);
-        let _ = states.send(BackendState::Connected);
+        states.send_or_drop(BackendState::Connected);
         Self {
             store: Arc::new(Mutex::new(Store {
                 calendars,
@@ -252,7 +188,7 @@ impl MockBackend {
     pub fn empty() -> Self {
         let (changes, _) = broadcast::channel(32);
         let (states, _) = broadcast::channel(1);
-        let _ = states.send(BackendState::Connected);
+        states.send_or_drop(BackendState::Connected);
         Self {
             store: Arc::new(Mutex::new(Store {
                 calendars: vec![],
@@ -268,38 +204,124 @@ impl MockBackend {
         }
     }
 
+    /// Lock the store. Every holder leaves complete fixture data, so a poisoned lock stays usable.
+    fn lock_store(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn last_update_span(&self) -> Option<EventSpan> {
-        self.store.lock().unwrap().last_update_span
+        self.lock_store().last_update_span
     }
 
     pub fn last_delete_span(&self) -> Option<EventSpan> {
-        self.store.lock().unwrap().last_delete_span
+        self.lock_store().last_delete_span
     }
 
     #[cfg(test)]
     pub fn last_created_time(&self) -> Option<EventTimeInput> {
-        self.store.lock().unwrap().last_created_time.clone()
+        self.lock_store().last_created_time.clone()
     }
 
     #[cfg(test)]
     pub fn last_updated_time(&self) -> Option<EventTimeInput> {
-        self.store.lock().unwrap().last_updated_time.clone()
+        self.lock_store().last_updated_time.clone()
     }
 
     #[cfg(test)]
     pub fn last_update_time_mutation(&self) -> Option<EventTimeMutation> {
-        self.store.lock().unwrap().last_update_time_mutation.clone()
+        self.lock_store().last_update_time_mutation.clone()
     }
 
     #[cfg(test)]
     pub fn set_events_for_test(&self, events: Vec<Event>) {
-        self.store.lock().unwrap().events = events;
+        self.lock_store().events = events;
     }
 
     #[cfg(test)]
     pub fn notify_change_for_test(&self) {
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
     }
+}
+
+/// The seeded calendars: writable, read-only and metadata-locked fixtures.
+fn seed_calendars() -> Vec<CalendarInfo> {
+    vec![
+        CalendarInfo {
+            id: "work".into(),
+            source_id: "mock-work".into(),
+            permissions: CalendarPermissions {
+                can_create_events: true,
+                can_modify_events: true,
+                can_modify_metadata: true,
+                can_delete: true,
+            },
+            title: "Work".into(),
+            account: "Google Workspace".into(),
+            provider: "CalDAV".into(),
+            color: "#4C8DFF".into(),
+            is_writable: true,
+            enabled: true,
+        },
+        CalendarInfo {
+            id: "personal".into(),
+            source_id: "mock-personal".into(),
+            permissions: CalendarPermissions {
+                can_create_events: true,
+                can_modify_events: true,
+                can_modify_metadata: true,
+                can_delete: true,
+            },
+            title: "Personal".into(),
+            account: "iCloud".into(),
+            provider: "iCloud".into(),
+            color: "#35C759".into(),
+            is_writable: true,
+            enabled: true,
+        },
+        CalendarInfo {
+            id: "holidays".into(),
+            source_id: "mock-subscribed".into(),
+            permissions: CalendarPermissions::default(),
+            title: "Holidays".into(),
+            account: "Subscriptions".into(),
+            provider: "Subscribed".into(),
+            color: "#FF3B30".into(),
+            is_writable: false,
+            enabled: true,
+        },
+        CalendarInfo {
+            id: "calendar-delete-test".into(),
+            source_id: "mock-local".into(),
+            permissions: CalendarPermissions {
+                can_create_events: true,
+                can_modify_events: true,
+                can_modify_metadata: true,
+                can_delete: true,
+            },
+            title: "Delete Test".into(),
+            account: "On My Mac".into(),
+            provider: "Local".into(),
+            color: "#8E8E93".into(),
+            is_writable: true,
+            enabled: true,
+        },
+        CalendarInfo {
+            id: "shared".into(),
+            source_id: "mock-exchange".into(),
+            permissions: CalendarPermissions {
+                can_create_events: true,
+                can_modify_events: true,
+                can_modify_metadata: false,
+                can_delete: false,
+            },
+            title: "Shared Calendar".into(),
+            account: "Team Exchange".into(),
+            provider: "Exchange".into(),
+            color: "#AF52DE".into(),
+            is_writable: true,
+            enabled: true,
+        },
+    ]
 }
 
 #[async_trait]
@@ -312,7 +334,7 @@ impl CalendarBackend for MockBackend {
     }
 
     async fn calendars(&self) -> Result<Vec<CalendarInfo>, BackendError> {
-        Ok(self.store.lock().unwrap().calendars.clone())
+        Ok(self.lock_store().calendars.clone())
     }
     async fn calendar_capabilities(&self) -> Result<CalendarCapabilities, BackendError> {
         Ok(CalendarCapabilities {
@@ -370,10 +392,7 @@ impl CalendarBackend for MockBackend {
         if request.title.trim().is_empty() {
             return Err(BackendError::Calendar(CalendarError::InvalidTitle));
         }
-        if !request.color.starts_with('#')
-            || request.color.len() != 7
-            || u32::from_str_radix(&request.color[1..], 16).is_err()
-        {
+        if !is_hex_color(&request.color) {
             return Err(BackendError::Calendar(CalendarError::InvalidColor));
         }
         if request.source_id == "mock-denied" {
@@ -398,11 +417,11 @@ impl CalendarBackend for MockBackend {
             },
             enabled: true,
         };
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         store.calendars.retain(|item| item.id != calendar.id);
         store.calendars.push(calendar.clone());
         drop(store);
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(calendar)
     }
     async fn rename_calendar(
@@ -412,7 +431,7 @@ impl CalendarBackend for MockBackend {
         if request.title.trim().is_empty() {
             return Err(BackendError::Calendar(CalendarError::InvalidTitle));
         }
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         let calendar = store
             .calendars
             .iter_mut()
@@ -421,22 +440,19 @@ impl CalendarBackend for MockBackend {
         if !calendar.permissions.can_modify_metadata {
             return Err(BackendError::Calendar(CalendarError::CannotModifyMetadata));
         }
-        calendar.title = request.title.trim().to_owned();
+        request.title.trim().clone_into(&mut calendar.title);
         let renamed = calendar.clone();
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(renamed)
     }
     async fn set_calendar_color(
         &self,
         request: SetCalendarColorRequest,
     ) -> Result<SetCalendarColorResponse, BackendError> {
-        if !request.color.starts_with('#')
-            || request.color.len() != 7
-            || u32::from_str_radix(&request.color[1..], 16).is_err()
-        {
+        if !is_hex_color(&request.color) {
             return Err(BackendError::Calendar(CalendarError::InvalidColor));
         }
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         let calendar = store
             .calendars
             .iter_mut()
@@ -447,14 +463,14 @@ impl CalendarBackend for MockBackend {
         }
         calendar.color = request.color;
         let updated = calendar.clone();
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(updated)
     }
     async fn delete_calendar(
         &self,
         request: DeleteCalendarRequest,
     ) -> Result<DeleteCalendarResponse, BackendError> {
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         let index = store
             .calendars
             .iter()
@@ -464,7 +480,7 @@ impl CalendarBackend for MockBackend {
             return Err(BackendError::Calendar(CalendarError::CannotDelete));
         }
         let deleted = store.calendars.remove(index);
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(DeleteCalendarResponse {
             calendar_id: deleted.id,
         })
@@ -474,12 +490,10 @@ impl CalendarBackend for MockBackend {
         &self,
         start: DateTime<Utc>,
         end: DateTime<Utc>,
-        ids: &[String],
+        calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         Ok(self
-            .store
-            .lock()
-            .unwrap()
+            .lock_store()
             .events
             .iter()
             .filter(|event| {
@@ -494,68 +508,68 @@ impl CalendarBackend for MockBackend {
                             event_start < end.date_naive() && event_end > start.date_naive()
                         })
                         || (event.start < end && event.end > start);
-                intersects && (ids.is_empty() || ids.contains(&event.calendar_id))
+                intersects && (calendar_ids.is_empty() || calendar_ids.contains(&event.calendar_id))
             })
             .cloned()
             .collect())
     }
 
-    async fn create_event(&self, draft: EventDraft) -> Result<Event, BackendError> {
-        if draft.title.trim().is_empty() {
+    async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError> {
+        if event.title.trim().is_empty() {
             return Err(BackendError::Invalid("title is required".into()));
         }
-        if matches!(&draft.time, EventTimeInput::LegacyAllDayUnknown { .. }) {
+        if matches!(&event.time, EventTimeInput::LegacyAllDayUnknown { .. }) {
             return Err(BackendError::Invalid(
-                "legacy all-day drafts cannot be created without floating date identity".into(),
+                "legacy all-day events cannot be created without floating date identity".into(),
             ));
         }
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         if !store
             .calendars
             .iter()
-            .any(|c| c.id == draft.calendar_id && c.is_writable)
+            .any(|c| c.id == event.calendar_id && c.is_writable)
         {
             return Err(BackendError::Invalid("select a writable calendar".into()));
         }
-        let time = draft.time.clone();
-        let event = draft_to_event(draft, Uuid::new_v4().to_string());
+        let time = event.time.clone();
+        let created = draft_to_event(event, Uuid::new_v4().to_string());
         store.last_created_time = Some(time);
-        store.events.push(event.clone());
-        let _ = self.changes.send(());
-        Ok(event)
+        store.events.push(created.clone());
+        self.changes.send_or_drop(());
+        Ok(created)
     }
 
     async fn update_event(
         &self,
-        draft: EventDraft,
+        event: EventDraft,
         span: EventSpan,
         alarms: AlarmMutation,
         time_mutation: EventTimeMutation,
     ) -> Result<Event, BackendError> {
-        let id = draft
+        let id = event
             .id
             .clone()
             .ok_or_else(|| BackendError::Invalid("event id is required".into()))?;
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         store.last_update_span = Some(span);
-        store.last_updated_time = Some(draft.time.clone());
+        store.last_updated_time = Some(event.time.clone());
         store.last_update_time_mutation = Some(time_mutation.clone());
-        let occurrence_start = draft.occurrence_start;
+        let occurrence_start = event.occurrence_start;
         let slot = store
             .events
             .iter_mut()
-            .find(|event| {
-                event.provider_id.as_deref() == Some(id.as_str())
-                    && occurrence_start.is_none_or(|start| event.start == start)
+            .find(|stored| {
+                stored.provider_id.as_deref() == Some(id.as_str())
+                    && occurrence_start.is_none_or(|start| stored.start == start)
             })
             .ok_or_else(|| BackendError::NotFound(id.clone()))?;
-        let mut updated = draft_to_event(draft, slot.id.clone());
+        let mut updated = draft_to_event(event, slot.id.clone());
         match time_mutation {
             EventTimeMutation::Preserve => {
                 updated.start = slot.start;
                 updated.end = slot.end;
                 updated.all_day = slot.all_day;
-                updated.time_zone = slot.time_zone.clone();
+                updated.time_zone.clone_from(&slot.time_zone);
                 updated.time_zone_provenance = slot.time_zone_provenance;
                 updated.all_day_start_date = slot.all_day_start_date;
                 updated.all_day_end_date_exclusive = slot.all_day_end_date_exclusive;
@@ -571,19 +585,19 @@ impl CalendarBackend for MockBackend {
             EventTimeMutation::ReplaceLegacy => {}
         }
         if matches!(alarms, AlarmMutation::Preserve) {
-            updated.alarms = slot.alarms.clone();
+            updated.alarms.clone_from(&slot.alarms);
         }
         *slot = updated.clone();
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(updated)
     }
 
     async fn delete_event(
         &self,
-        target: crate::model::EventMutationTarget,
+        target: EventMutationTarget,
         span: EventSpan,
     ) -> Result<(), BackendError> {
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         store.last_delete_span = Some(span);
         let before = store.events.len();
         store.events.retain(|event| {
@@ -594,7 +608,7 @@ impl CalendarBackend for MockBackend {
         if before == store.events.len() {
             return Err(BackendError::NotFound(target.provider_id));
         }
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(())
     }
 
@@ -603,7 +617,7 @@ impl CalendarBackend for MockBackend {
         id: &str,
         response: InvitationResponse,
     ) -> Result<(), BackendError> {
-        let mut store = self.store.lock().unwrap();
+        let mut store = self.lock_store();
         let event = store
             .events
             .iter_mut()
@@ -614,7 +628,7 @@ impl CalendarBackend for MockBackend {
             InvitationResponse::Decline => InvitationStatus::Declined,
             InvitationResponse::Maybe => InvitationStatus::Tentative,
         };
-        let _ = self.changes.send(());
+        self.changes.send_or_drop(());
         Ok(())
     }
 
@@ -624,6 +638,14 @@ impl CalendarBackend for MockBackend {
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState> {
         self.states.subscribe()
     }
+}
+
+/// Accept a `#RRGGBB` color.
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color
+            .strip_prefix('#')
+            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok())
 }
 
 fn draft_to_event(draft: EventDraft, id: String) -> Event {
@@ -636,8 +658,8 @@ fn draft_to_event(draft: EventDraft, id: String) -> Event {
         } => {
             // The mock retains compatibility instants for range plumbing but
             // carries the trusted floating-date range as the authority.
-            let start = start_date.and_hms_opt(0, 0, 0).unwrap().and_utc();
-            let end = end_date_exclusive.and_hms_opt(0, 0, 0).unwrap().and_utc();
+            let start = start_date.and_time(NaiveTime::MIN).and_utc();
+            let end = end_date_exclusive.and_time(NaiveTime::MIN).and_utc();
             (start, end, true, Some(start_date), Some(end_date_exclusive))
         }
         EventTimeInput::LegacyAllDayUnknown { start, end } => (start, end, true, None, None),
@@ -705,7 +727,7 @@ mod tests {
         );
         backend
             .delete_event(
-                crate::model::EventMutationTarget {
+                EventMutationTarget {
                     provider_id: created.provider_id.clone().unwrap(),
                     calendar_id: created.calendar_id.clone(),
                     occurrence_start: created.start,
@@ -720,29 +742,27 @@ mod tests {
     #[tokio::test]
     async fn creates_all_day_events_from_floating_dates_without_utc_input() {
         let backend = MockBackend::seeded();
-        let mut draft = EventDraft::new(
-            "work".into(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-        );
+        let mut draft =
+            EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
         draft.title = "All-day test".into();
         draft.time = EventTimeInput::all_day(
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
         )
         .unwrap();
         let created = backend.create_event(draft).await.unwrap();
         assert_eq!(
             backend.last_created_time(),
             Some(EventTimeInput::AllDay {
-                start_date: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+                start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
             })
         );
         assert_eq!(
             created.all_day_date_range(),
             Some((
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
             ))
         );
     }
@@ -771,8 +791,8 @@ mod tests {
     #[tokio::test]
     async fn recurring_all_day_mutation_scopes_preserve_trusted_date_identity() {
         let backend = MockBackend::seeded();
-        let start = chrono::NaiveDate::from_ymd_opt(2026, 3, 28).unwrap();
-        let end = chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+        let start = NaiveDate::from_ymd_opt(2026, 3, 28).unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
         let mut draft = EventDraft::new("personal".into(), start);
         draft.title = "Recurring all-day".into();
         draft.time = EventTimeInput::all_day(start, end).unwrap();
@@ -980,8 +1000,8 @@ mod tests {
         assert_eq!(
             one_day.all_day_date_range(),
             Some((
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
             ))
         );
         let multi_day = events
@@ -991,8 +1011,8 @@ mod tests {
         assert_eq!(
             multi_day.all_day_date_range(),
             Some((
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
             ))
         );
         assert_eq!(

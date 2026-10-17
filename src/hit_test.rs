@@ -164,15 +164,15 @@ impl MonthHitGeometry {
         self.cells
             .iter()
             .find(|cell| cell.rect.contains(x, y))
-            .map(|cell| CalendarHitTarget::EmptyCalendarCell { date: cell.date })
-            .unwrap_or(CalendarHitTarget::OutsideCalendar)
+            .map_or(CalendarHitTarget::OutsideCalendar, |cell| {
+                CalendarHitTarget::EmptyCalendarCell { date: cell.date }
+            })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
 
     fn date(day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 9, day).unwrap()

@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>dev.tuicalendar.service</string>
+    <string>dev.carl.service</string>
     <key>CFBundleName</key>
-    <string>Terminal Calendar</string>
+    <string>Carl</string>
     <key>NSCalendarsUsageDescription</key>
-    <string>Terminal Calendar requires access to macOS calendars.</string>
+    <string>Carl requires access to macOS calendars.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Terminal Calendar requires access to macOS calendars to display and manage events.</string>
+    <string>Carl requires access to macOS calendars to display and manage events.</string>
 </dict>
 </plist>
 

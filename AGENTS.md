@@ -1,0 +1,207 @@
+# AGENTS.md
+
+This file is the entry point for each person and coding agent that works on carl. Read it
+first. Then read `docs/todo.md` for the open work.
+
+## What this is
+
+carl is a keyboard-first calendar client for the macOS terminal, written in Rust. It is a fork
+of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`),
+under the MIT license. Keep the license and the credit to upstream in `README.md`.
+
+One process tree has two parts:
+
+- The **Rust binary** `carl` owns the views, the commands, the background worker and the SQLite
+  cache.
+- The **Swift helper** `carl-service` owns the EventKit store. The binary starts it and talks to
+  it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v2).
+
+The binary never links EventKit. All calendar access goes through the helper.
+
+The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite) and
+chrono. Releases are universal macOS archives on Codeberg with a Homebrew tap (`just release`,
+no CI).
+
+## Build, test, run
+
+```sh
+just                 # = just check: fmt --check, clippy -D warnings, nextest, rustdoc, cargo deny
+just fix             # clippy --fix + cargo fmt
+just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first
+just coverage        # line coverage per file (cargo-llvm-cov)
+just coverage-html   # the same as an HTML report in target/llvm-cov/html
+just build           # release binary + release helper, staged in target/release/
+just run [ARGS]      # build, then start the TUI (`just run --mock` uses demo calendars)
+just doctor          # build, then `carl doctor`
+just install         # into PREFIX (default ~/.local): bin/carl, libexec/carl/carl-service
+just hooks           # install the pre-commit hook (fmt + clippy); `git commit -n` skips it once
+just fmt | lint | doc | deny | audit | outdated   # the single steps; `just --list` has the rest
+just dist            # universal archive in dist/ (both targets, lipo, ad-hoc codesign, sha256)
+just render          # dist + the filled formula and install.sh in dist/, publishes nothing
+just release         # check + tag + Codeberg release + tap (maintainer only, see below)
+```
+
+Plain cargo works too. Homebrew's rustup is keg-only, so run
+`export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` first. The justfile does this itself.
+
+The repository pins the toolchain, the formatter and the lints:
+
+- `rust-toolchain.toml`: stable, with rustfmt, clippy, rust-analyzer and llvm-tools. Edition
+  2024, both Mac targets.
+- `rustfmt.toml`: 2024 style, stable options only.
+- `Cargo.toml`, the `[lints]` tables: clippy `pedantic` plus some restriction lints. In
+  `just check`, every warning is an error.
+- `clippy.toml`: the thresholds.
+- `deny.toml`: licenses (MIT-compatible only), advisories, duplicate versions, sources.
+- `rust-analyzer.toml`: clippy as the checker of the editor, its own target directory, the
+  import style.
+- `.config/nextest.toml`: the test timeouts and the PTY test override.
+- `.editorconfig`.
+
+Files at run time:
+
+- Config: `~/.config/carl/config.toml` if that file exists. Else
+  `~/Library/Application Support/carl/config.toml`. `carl config path` shows the active file.
+- Cache: `~/Library/Application Support/carl/cache.sqlite3` (SQLite WAL, schema v3).
+- Overrides for tests and packaging: `CARL_CONFIG`, `CARL_DATA_DIR`, `CARL_SERVICE`.
+
+### Release (maintainer only)
+
+CAUTION: Do not run `just release` or `just publish` unless the maintainer asks for it. They
+publish to Codeberg.
+
+There is no CI. The maintainer builds and publishes each release from their own machine.
+
+One-time setup:
+
+1. Create the Codeberg repository `webgefrickel/carl`.
+2. Export `CODEBERG_TOKEN`.
+3. Clone `homebrew-tap` next to this repository (`../homebrew-tap`).
+
+For each release:
+
+1. Change `version` in `Cargo.toml`, add the `CHANGELOG.md` section and commit.
+2. Run `just release`. It runs `just check`, the universal build, the tag, the Codeberg release
+   with the archive and `install.sh`, and the formula in the tap.
+
+The archive is a prefix: `bin/carl` and `libexec/carl/carl-service`. The binary finds the helper
+at `../libexec/carl/carl-service` relative to itself. The Homebrew formula
+(`packaging/carl.rb.in`) installs both into `libexec/carl/` and writes a `bin/carl` wrapper
+that sets `CARL_SERVICE`.
+
+## Rules
+
+### Architecture
+
+- **The helper is the only EventKit client.** Rust code talks to calendars only through the
+  `CalendarBackend` trait (`src/backend/mod.rs`). `EventKitBackend` speaks the IPC protocol,
+  `MockBackend` holds demo data for `--mock` and the tests.
+- **A protocol change increases `IPC_PROTOCOL_VERSION`** in Rust and in Swift together. A
+  helper with another version fails with a clear error. Update `docs/ipc.md` in the same change.
+- **Rendering never waits.** The UI thread draws from `App` state only. The worker
+  (`spawn_worker` in `src/app.rs`) talks to the backend and the cache and sends `WorkerUpdate`
+  values back. The UI sends `WorkerCommand` values to the worker.
+- **The cache is disposable.** A corrupt cache moves aside, and carl starts with a new one
+  (`Cache::open_with_recovery`). A cache from a newer schema is refused, not deleted.
+- **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache.rs`) and adds a
+  migration step. Never change an old step.
+- **Writes keep what carl does not understand.** Custom, absolute or provider-specific alarms
+  and attendee data stay untouched on save. A field without an editor is read-only.
+
+### Code style
+
+- **Functions stay small.** The clippy limit is 150 lines. Functions take fewer than 7
+  arguments. A larger set of arguments is a struct.
+- **Pure code motion stays pure.** A refactor does not change behavior. Features and fixes come
+  separately.
+- **Idiomatic, short Rust.** Use `let else`, `is_some_and`, iterators and small functions. Give
+  each new function a one-line doc comment that says why, not what.
+- **Lints are configuration, not attributes.** The lint set is in `Cargo.toml`. A local
+  exception is `#[expect(lint, reason = "...")]`, never a bare `#[allow]`. If the exception is no
+  longer necessary, `expect` fails the build.
+- **No `unwrap` or `expect` outside tests.** clippy enforces this. A panic in the TUI leaves the
+  terminal in raw mode.
+- **No `println!` or `eprintln!` while the TUI runs.** Output to stdout or stderr damages the
+  screen. Command-line output lives in the command functions, behind one module-level
+  `#![expect(clippy::print_stdout, reason = "command-line output")]`.
+- **Channel sends use `SendOrDrop::send_or_drop`** (`src/channel.rs`). That module is the one
+  place that says why a failed send needs no handling. Do not write `let _ = tx.send(..)`.
+- **Slice text by character, never by byte.** Event titles and notes contain umlauts and
+  emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
+- **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
+  moves between `i64`, `usize` and `u16`.
+- **`unsafe` is denied.** A single exception needs `#[expect(unsafe_code, reason = "...")]`
+  and a `// SAFETY:` comment.
+- **One formatter, one style.** Use rustfmt with `rustfmt.toml`. The hook runs
+  `cargo fmt --check`.
+- **No abbreviations** in names: `calendar`, not `cal`. `event`, not `ev`.
+- **Language:** code, comments and docs are in English. Write docs and comments in ASD-STE100
+  Simplified Technical English: short sentences, active voice, simple tenses, no "should".
+- **Edit Rust mechanically with care.** Replace whole functions, or anchor on unique lines.
+  Regular expressions over code that rustfmt wrapped fail often.
+
+### Tests
+
+- **Each change comes with a test** that fails without the change. A bug fix gets a regression
+  test first.
+- **Unit tests live next to the code** in a `#[cfg(test)] mod tests`. Process-level tests live
+  in `tests/`:
+  - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`.
+  - `cache_recovery.rs` starts the binary with a corrupt cache.
+  - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
+    not built. `just test` builds it first.
+  - `performance_audit.rs` is `#[ignore]`. Run it with
+    `cargo test --release --test performance_audit -- --ignored --nocapture`.
+- **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
+  `tempfile` directories, `CARL_CONFIG` and `CARL_DATA_DIR`.
+- **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
+  file with low coverage gets tests before a refactor.
+
+## Layout
+
+```
+src/main.rs            process entry: argument dispatch, the terminal session, the event loop
+src/cli.rs             command-line commands: doctor, cache, config path, debug-events
+src/lib.rs             the library: module list
+src/app.rs             App state, key handling, editor forms, the background worker
+src/ui.rs              all rendering (day, week, month, agenda, modals, palette, footer)
+src/layout.rs          pure day and week grid geometry
+src/hit_test.rs        pure hit testing of the calendar grid for the mouse
+src/input.rs           provider-neutral input types
+src/terminal_input.rs  crossterm events -> input types
+src/quick_add.rs       offline Quick Add parser (`a`)
+src/range.rs           loads EventKit ranges into the cache
+src/cache.rs           the SQLite cache: schema, migrations, recovery, stats
+src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
+src/config.rs          config.toml, defaults, validation, the [colors] palette
+src/model.rs           calendars, events, recurrence, alarms, requests
+src/backend/mod.rs     CalendarBackend trait, BackendError, OfflineBackend
+src/backend/eventkit.rs  the IPC client of the Swift helper, helper path search
+src/backend/mock.rs    demo calendars for --mock and the tests
+
+macos-calendar-service/  the Swift helper (SwiftPM, one executable, embedded Info.plist)
+packaging/             Homebrew formula and install.sh templates (`just render`)
+docs/ipc.md            the IPC protocol
+docs/keybindings.md    all key bindings
+docs/todo.md           the open work
+```
+
+## Gotchas
+
+- **ratatui 0.30 `Terminal::clear` asks the terminal for the cursor position.** A
+  pseudo-terminal without a reader never answers, and carl stops with "The cursor position could
+  not be read". `TerminalSession::enter` clears the screen through crossterm.
+- **The PTY tests wait with fixed delays.** Under load, keys arrive before carl is ready, or Esc
+  and the next key arrive together as Alt-key. `.config/nextest.toml` runs each PTY test alone.
+- **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
+- **Tests must not depend on the Calendar permission.** The permission state differs from
+  machine to machine. Only `carl doctor` and the live app read it.
+- **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
+  it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).
+
+## Workflow for agents
+
+1. Read `docs/todo.md` for the current list.
+2. Run `just check` after each change. If clippy has suggestions, run `just fix` first.
+3. Never commit, reset, rebase or stash. When the work is ready for a commit, stop. Report the
+   changed files and a suggested commit message. The maintainer commits.

@@ -1,5 +1,10 @@
 //! Process-level release regression for disposable-cache recovery.
 
+#![expect(
+    unused_crate_dependencies,
+    reason = "an integration test links every dependency of the package and uses only some"
+)]
+
 use std::process::Command;
 use tempfile::tempdir;
 
@@ -15,10 +20,10 @@ fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
     std::fs::write(format!("{}-wal", cache.display()), "bad wal").unwrap();
     std::fs::write(format!("{}-shm", cache.display()), "bad shm").unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_tui-calendar"))
+    let output = Command::new(env!("CARGO_BIN_EXE_carl"))
         .args(["doctor", "--mock"])
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .output()
         .unwrap();
 

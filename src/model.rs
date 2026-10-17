@@ -34,7 +34,7 @@ pub struct FetchRequest {
 #[serde(rename_all = "camelCase")]
 pub struct CalendarInfo {
     pub id: String,
-    /// Stable EventKit source identity; unlike the account title this is safe
+    /// Stable `EventKit` source identity; unlike the account title this is safe
     /// to use for future source-aware calendar-management requests.
     #[serde(default)]
     pub source_id: String,
@@ -55,6 +55,10 @@ pub struct CalendarInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors independent permission flags of the IPC wire format"
+)]
 pub struct CalendarPermissions {
     pub can_create_events: bool,
     pub can_modify_events: bool,
@@ -97,6 +101,10 @@ fn default_true() -> bool {
 /// Native-service capability discovery for the future calendar manager.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors independent capability flags of the IPC wire format"
+)]
 pub struct CalendarCapabilities {
     pub can_list_sources: bool,
     pub can_create: bool,
@@ -127,7 +135,7 @@ pub struct CreateCalendarRequest {
 pub type CreateCalendarResponse = CalendarInfo;
 
 /// Provider-neutral request for changing calendar metadata without exposing
-/// EventKit types to the application layer.
+/// `EventKit` types to the application layer.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameCalendarRequest {
@@ -139,7 +147,7 @@ pub struct RenameCalendarRequest {
 /// callers can replace stale metadata atomically.
 pub type RenameCalendarResponse = CalendarInfo;
 
-/// Provider-neutral request for changing an EventKit calendar's display
+/// Provider-neutral request for changing an `EventKit` calendar's display
 /// color. Colors use the v2 wire format `#RRGGBB` only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -222,7 +230,7 @@ pub struct Alarm {
     pub relative_seconds: Option<i64>,
     #[serde(default)]
     pub absolute_date: Option<DateTime<Utc>>,
-    /// Supplied by the EventKit bridge. Missing metadata from an older cache
+    /// Supplied by the `EventKit` bridge. Missing metadata from an older cache
     /// is conservatively treated as protected rather than assumed editable.
     #[serde(default)]
     pub is_editable: bool,
@@ -299,12 +307,12 @@ pub struct Event {
     /// provider/series fields below make that assumption observable during the
     /// recurring-occurrence identity audit.
     pub id: String,
-    /// Provider identifier accepted by EventKit mutation endpoints.  It is
+    /// Provider identifier accepted by `EventKit` mutation endpoints.  It is
     /// additive and optional so cached IPC payloads predating the diagnostic
     /// remain readable.
     #[serde(default)]
     pub provider_id: Option<String>,
-    /// Provider calendar-item/series identifier, when EventKit exposes one.
+    /// Provider calendar-item/series identifier, when `EventKit` exposes one.
     /// It is metadata only and is never used as a cache key by itself.
     #[serde(default)]
     pub series_id: Option<String>,
@@ -318,7 +326,7 @@ pub struct Event {
     /// all-day event. These fields are deliberately optional so cached IPC
     /// v2 payloads created before their introduction remain readable. The
     /// legacy UTC instants must not be used to reconstruct a missing value:
-    /// EventKit floating dates may already have been interpreted in another
+    /// `EventKit` floating dates may already have been interpreted in another
     /// helper timezone.
     #[serde(default)]
     pub all_day_start_date: Option<NaiveDate>,
@@ -365,7 +373,7 @@ impl Event {
     /// Returns the trusted provider-normalized all-day interval only when the
     /// payload explicitly supplied a valid calendar-date range. This must not
     /// fall back to `start`/`end`: those compatibility instants do not retain
-    /// the identity of an EventKit floating all-day date.
+    /// the identity of an `EventKit` floating all-day date.
     pub fn all_day_date_range(&self) -> Option<(NaiveDate, NaiveDate)> {
         let (start, end) = (self.all_day_start_date?, self.all_day_end_date_exclusive?);
         (self.all_day && end > start).then_some((start, end))
@@ -384,9 +392,10 @@ impl Event {
     /// Date used by read-only grouping and details. Trusted all-day metadata
     /// must never be reinterpreted through either `Local` or `time_zone`.
     pub fn display_start_date(&self) -> NaiveDate {
-        self.all_day_date_range()
-            .map(|(start, _)| start)
-            .unwrap_or_else(|| self.start.with_timezone(&Local).date_naive())
+        self.all_day_date_range().map_or_else(
+            || self.start.with_timezone(&Local).date_naive(),
+            |(start, _)| start,
+        )
     }
 
     pub fn occurs_on(&self, date: NaiveDate) -> bool {
@@ -466,7 +475,7 @@ impl EventTimeInput {
             .ok_or_else(|| "All-day end date must be after start date".into())
     }
 
-    /// Transitional adapter for existing callers that still produce EventKit's
+    /// Transitional adapter for existing callers that still produce `EventKit`'s
     /// legacy UTC compatibility instants. It deliberately does not claim those
     /// instants identify a floating all-day range.
     pub fn legacy_all_day_unknown(
@@ -528,7 +537,7 @@ impl EventTimeInput {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EventDraft {
-    /// EventKit lookup identifier for updates. This is deliberately not the
+    /// `EventKit` lookup identifier for updates. This is deliberately not the
     /// application occurrence identity carried by `Event::id`.
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -594,22 +603,21 @@ impl<'de> Deserialize<'de> for EventDraft {
         }
 
         let wire = Wire::deserialize(deserializer)?;
-        let time = match wire.time {
-            Some(time) => time,
-            None => {
-                let start = wire
-                    .start
-                    .ok_or_else(|| serde::de::Error::missing_field("time"))?;
-                let end = wire
-                    .end
-                    .ok_or_else(|| serde::de::Error::missing_field("time"))?;
-                if wire.all_day {
-                    EventTimeInput::legacy_all_day_unknown(start, end)
-                } else {
-                    EventTimeInput::timed(start, end)
-                }
-                .map_err(serde::de::Error::custom)?
+        let time = if let Some(time) = wire.time {
+            time
+        } else {
+            let start = wire
+                .start
+                .ok_or_else(|| serde::de::Error::missing_field("time"))?;
+            let end = wire
+                .end
+                .ok_or_else(|| serde::de::Error::missing_field("time"))?;
+            if wire.all_day {
+                EventTimeInput::legacy_all_day_unknown(start, end)
+            } else {
+                EventTimeInput::timed(start, end)
             }
+            .map_err(serde::de::Error::custom)?
         };
         Ok(Self {
             id: wire.id,
@@ -634,20 +642,18 @@ impl<'de> Deserialize<'de> for EventDraft {
 impl EventDraft {
     pub fn new(calendar_id: String, date: NaiveDate) -> Self {
         let now = Local::now();
-        let next_hour = (now + Duration::hours(1))
+        let later = now + Duration::hours(1);
+        // A full hour in a DST gap has no local time; then the event starts one hour from now.
+        let next_hour = later
             .with_minute(0)
-            .unwrap()
-            .with_second(0)
-            .unwrap()
-            .with_nanosecond(0)
-            .unwrap();
+            .and_then(|value| value.with_second(0))
+            .and_then(|value| value.with_nanosecond(0))
+            .unwrap_or(later);
         let start_local = if date == now.date_naive() {
             next_hour
         } else {
             date.and_hms_opt(9, 0, 0)
-                .unwrap()
-                .and_local_timezone(Local)
-                .single()
+                .and_then(|value| value.and_local_timezone(Local).single())
                 .unwrap_or(next_hour)
         };
         Self {
@@ -657,11 +663,11 @@ impl EventDraft {
             occurrence_calendar_id: None,
             calendar_id,
             title: String::new(),
-            time: EventTimeInput::timed(
-                start_local.with_timezone(&Utc),
-                (start_local + Duration::hours(1)).with_timezone(&Utc),
-            )
-            .expect("default event duration is positive"),
+            // A one-hour event always ends after its start, so `timed` cannot fail here.
+            time: EventTimeInput::Timed {
+                start: start_local.with_timezone(&Utc),
+                end: (start_local + Duration::hours(1)).with_timezone(&Utc),
+            },
             location: String::new(),
             notes: String::new(),
             url: String::new(),
@@ -769,7 +775,7 @@ pub struct DeleteEventRequest {
 }
 
 /// Provider mutation target for a concrete occurrence. Application/cache
-/// identity remains `Event::id`; EventKit receives only its native identifier
+/// identity remains `Event::id`; `EventKit` receives only its native identifier
 /// plus canonical occurrence context to disambiguate recurring instances.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1067,7 +1073,7 @@ mod tests {
         };
         assert_eq!(ordinary.validate(), Ok(()));
 
-        let mut recurring = ordinary.clone();
+        let mut recurring = ordinary;
         recurring.event.recurrence = vec![RecurrenceRule {
             frequency: RecurrenceFrequency::Weekly,
             interval: 1,

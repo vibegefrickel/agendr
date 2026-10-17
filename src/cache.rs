@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 const CACHE_SCHEMA_VERSION: u32 = 3;
 
 /// Files preserved after a positively identified local SQLite corruption.
-/// EventKit is never involved in this recovery; a replacement cache starts
+/// `EventKit` is never involved in this recovery; a replacement cache starts
 /// empty and is repopulated through the ordinary synchronization flow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheRecovery {
@@ -203,21 +203,16 @@ impl Cache {
 
     pub fn stats(&self) -> Result<CacheStats> {
         self.with_connection(|conn| {
-            let event_count =
-                conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?;
-            let calendar_count =
-                conn.query_row("SELECT COUNT(*) FROM calendars", [], |row| row.get(0))?;
+            let event_count = row_count(conn, "events")?;
+            let calendar_count = row_count(conn, "calendars")?;
             let (oldest_event, newest_event) = conn.query_row(
                 "SELECT MIN(starts_at), MAX(ends_at) FROM events",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
-            let fetched_range_count =
-                conn.query_row("SELECT COUNT(*) FROM fetched_ranges", [], |row| row.get(0))?;
+            let fetched_range_count = row_count(conn, "fetched_ranges")?;
             Ok(CacheStats {
-                bytes: std::fs::metadata(&self.path)
-                    .map(|metadata| metadata.len())
-                    .unwrap_or(0),
+                bytes: std::fs::metadata(&self.path).map_or(0, |metadata| metadata.len()),
                 event_count,
                 calendar_count,
                 oldest_event,
@@ -272,7 +267,7 @@ impl Cache {
         let version: u32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         anyhow::ensure!(
             version <= CACHE_SCHEMA_VERSION,
-            "cache schema version {version} is newer than this tui-calendar release (supports up to {CACHE_SCHEMA_VERSION}); update tui-calendar before opening this cache"
+            "cache schema version {version} is newer than this carl release (supports up to {CACHE_SCHEMA_VERSION}); update carl before opening this cache"
         );
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         if version < 1 {
@@ -412,7 +407,7 @@ impl Cache {
                     };
                     Ok(intersects.then_some(event))
                 })
-                .filter_map(|row| row.transpose())
+                .filter_map(std::result::Result::transpose)
                 .collect()
         })
     }
@@ -529,7 +524,7 @@ impl Cache {
         Ok(())
     }
 
-    /// Returns true only after EventKit successfully fetched every part of a
+    /// Returns true only after `EventKit` successfully fetched every part of a
     /// half-open `[start, end)` range. Empty fetched periods count as loaded.
     pub fn range_is_fetched(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<bool> {
         if end <= start {
@@ -561,7 +556,7 @@ impl Cache {
     }
 
     /// Returns uncovered half-open intervals within `[start, end)`. The range
-    /// loader can issue EventKit queries only for these gaps, including when a
+    /// loader can issue `EventKit` queries only for these gaps, including when a
     /// successfully fetched interval contained no events.
     pub fn missing_ranges(
         &self,
@@ -661,6 +656,14 @@ impl Cache {
             Ok(found)
         })
     }
+}
+
+/// Row count of one table; SQLite counts as `i64`, and rusqlite reads no `u64`.
+fn row_count(conn: &Connection, table: &str) -> Result<u64> {
+    let count: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+        row.get(0)
+    })?;
+    Ok(u64::try_from(count)?)
 }
 
 #[cfg(test)]
@@ -786,9 +789,8 @@ mod tests {
         // through cache reload without consulting compatibility instants.
         all_day.start = "2026-09-09T00:00:00Z".parse().unwrap();
         all_day.end = "2026-09-10T00:00:00Z".parse().unwrap();
-        all_day.all_day_start_date = Some(chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
-        all_day.all_day_end_date_exclusive =
-            Some(chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap());
+        all_day.all_day_start_date = Some(NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+        all_day.all_day_end_date_exclusive = Some(NaiveDate::from_ymd_opt(2026, 9, 13).unwrap());
         all_day.has_recurrence = true;
         all_day.recurrence = vec![RecurrenceRule {
             frequency: RecurrenceFrequency::Daily,
@@ -808,8 +810,8 @@ mod tests {
         assert_eq!(
             event.all_day_date_range(),
             Some((
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
             ))
         );
         assert!(event.has_recurrence);
@@ -865,11 +867,7 @@ mod tests {
             .unwrap();
 
         let error = Cache::open_with_recovery(&path).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("newer than this tui-calendar release")
-        );
+        assert!(error.to_string().contains("newer than this carl release"));
         assert!(path.is_file());
         assert!(std::fs::read_dir(dir.path()).unwrap().all(|entry| {
             !entry
@@ -900,8 +898,8 @@ mod tests {
             assert!(path.is_file());
             assert!(path.to_string_lossy().contains(".corrupt."));
         }
-        assert!(!std::path::PathBuf::from(format!("{}-wal", path.display())).exists());
-        assert!(!std::path::PathBuf::from(format!("{}-shm", path.display())).exists());
+        assert!(!PathBuf::from(format!("{}-wal", path.display())).exists());
+        assert!(!PathBuf::from(format!("{}-shm", path.display())).exists());
     }
 
     #[test]

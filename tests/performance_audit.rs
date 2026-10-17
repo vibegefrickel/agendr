@@ -1,16 +1,17 @@
 //! Opt-in deterministic performance audit for cache-backed UI paths.
 //!
-//! This deliberately uses local fixtures rather than an EventKit account, so
+//! This deliberately uses local fixtures rather than an `EventKit` account, so
 //! it can be run on CI or during release qualification without reading or
 //! mutating a user's calendars:
 //!
 //! `cargo test --test performance_audit -- --ignored --nocapture`
 
-use chrono::{Duration, NaiveDate, Utc};
-use ratatui::{Terminal, backend::TestBackend, layout::Rect};
-use std::time::Instant;
-use tempfile::tempdir;
-use tui_calendar::{
+#![expect(
+    unused_crate_dependencies,
+    reason = "an integration test links every dependency of the package and uses only some"
+)]
+
+use carl::{
     app::{App, View},
     cache::Cache,
     config::Config,
@@ -21,6 +22,10 @@ use tui_calendar::{
     },
     ui,
 };
+use chrono::{Duration, NaiveDate, Utc};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use std::time::Instant;
+use tempfile::tempdir;
 
 fn calendar() -> CalendarInfo {
     CalendarInfo {
@@ -41,6 +46,10 @@ fn calendar() -> CalendarInfo {
     }
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test fixture: the date is a valid constant and every hour is below 24"
+)]
 fn events(count: usize) -> Vec<Event> {
     let start_date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
     (0..count)
@@ -95,6 +104,10 @@ fn render(app: &App) {
     terminal.draw(|frame| ui::draw(frame, app)).unwrap();
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "the ignored release audit reports its timings on stderr"
+)]
 fn elapsed(label: &str, f: impl FnOnce()) {
     let started = Instant::now();
     f();
@@ -136,7 +149,7 @@ fn measures_local_large_dataset_paths() {
             minute: 12 * 60,
         }));
         elapsed(&format!("{count} week render with drag preview"), || {
-            render(&app)
+            render(&app);
         });
         app.cancel_drag_session();
 

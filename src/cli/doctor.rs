@@ -1,0 +1,151 @@
+//! The `carl doctor` health report.
+#![expect(clippy::print_stdout, reason = "command-line output")]
+
+use anyhow::Result;
+use carl::{
+    backend::{
+        CalendarBackend, EventKitBackend, IPC_PROTOCOL_VERSION, MockBackend, resolve_service,
+        service_search_paths,
+    },
+    cache::Cache,
+    config::Config,
+    model::CalendarCapabilities,
+};
+use std::{path::Path, sync::Arc};
+
+/// The probe results that one doctor report shows.
+struct DoctorReport<'a> {
+    macos: &'a str,
+    cache: &'a Cache,
+    sqlite: &'a str,
+    authorization: &'a str,
+    calendars: &'a str,
+    backend: &'a str,
+    helper_path: Option<&'a Path>,
+    capabilities: Option<&'a CalendarCapabilities>,
+}
+
+pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -> Result<()> {
+    let macos = std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map_or_else(|| "unavailable".into(), |version| version.trim().to_owned());
+    let sqlite = match cache.health_check() {
+        Ok(()) => format!("OK (schema v{})", cache.schema_version()?),
+        Err(error) => format!("FAILED: {error}"),
+    };
+    let helper_path = if use_mock {
+        None
+    } else {
+        resolve_service(config.service_path.as_deref()).or_else(|| {
+            service_search_paths(config.service_path.as_deref())
+                .into_iter()
+                .next()
+        })
+    };
+    let backend: Arc<dyn CalendarBackend> = if use_mock {
+        Arc::new(MockBackend::seeded())
+    } else {
+        match EventKitBackend::connect(config.service_path.as_deref()).await {
+            Ok(backend) => Arc::new(backend),
+            Err(error) => {
+                print_doctor(&DoctorReport {
+                    macos: &macos,
+                    cache,
+                    sqlite: &sqlite,
+                    authorization: "unavailable",
+                    calendars: "unavailable",
+                    backend: &format!("FAILED: {error}"),
+                    helper_path: helper_path.as_deref(),
+                    capabilities: None,
+                });
+                return Ok(());
+            }
+        }
+    };
+    let authorization = backend.authorization_status().await.map_or_else(
+        |error| format!("FAILED: {error}"),
+        |status| format!("{status:?}"),
+    );
+    let calendars = backend.calendars().await.map_or_else(
+        |error| format!("unavailable ({error})"),
+        |items| items.len().to_string(),
+    );
+    let capabilities = backend.calendar_capabilities().await.ok();
+    print_doctor(&DoctorReport {
+        macos: &macos,
+        cache,
+        sqlite: &sqlite,
+        authorization: &authorization,
+        calendars: &calendars,
+        backend: "OK",
+        helper_path: helper_path.as_deref(),
+        capabilities: capabilities.as_ref(),
+    });
+    Ok(())
+}
+
+/// Prints the same report for a connected and for an unreachable backend.
+fn print_doctor(report: &DoctorReport<'_>) {
+    let DoctorReport {
+        macos,
+        cache,
+        sqlite,
+        authorization,
+        calendars,
+        backend,
+        helper_path,
+        capabilities,
+    } = *report;
+    let support = |value: Option<bool>| {
+        if value == Some(true) {
+            "supported"
+        } else {
+            "unsupported"
+        }
+    };
+    println!(
+        "Carl Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        Config::path().display(),
+        cache.path().display(),
+        helper_path.map_or_else(
+            || if backend == "OK" {
+                "mock backend".into()
+            } else {
+                "not found".into()
+            },
+            |path| path.display().to_string()
+        ),
+        support(capabilities.map(|value| value.can_create)),
+        support(capabilities.map(|value| value.can_update)),
+        support(capabilities.map(|value| value.can_change_color)),
+        support(capabilities.map(|value| value.can_delete)),
+        IPC_PROTOCOL_VERSION,
+        if doctor_is_healthy(backend, authorization, sqlite) {
+            "healthy"
+        } else {
+            "needs attention"
+        }
+    );
+}
+
+fn doctor_is_healthy(backend: &str, authorization: &str, sqlite: &str) -> bool {
+    backend == "OK" && authorization == "FullAccess" && !sqlite.starts_with("FAILED")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::doctor_is_healthy;
+
+    #[test]
+    fn doctor_requires_full_calendar_access_before_reporting_healthy() {
+        assert!(!doctor_is_healthy("OK", "NotDetermined", "OK (schema v3)"));
+        assert!(!doctor_is_healthy("OK", "Denied", "OK (schema v3)"));
+        assert!(doctor_is_healthy("OK", "FullAccess", "OK (schema v3)"));
+    }
+}

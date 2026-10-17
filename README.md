@@ -1,6 +1,8 @@
-# Terminal Calendar
+# Carl
 
-Terminal Calendar is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
+Carl is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
+
+Carl is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
 
 The interaction model is deliberately close to “Neovim + Apple Calendar”: day, week, month, and agenda views; Vim-style commands; full event editing; native recurrence rules and alarms; calendar filters; global search; and a persistent offline cache.
 
@@ -26,7 +28,7 @@ The interaction model is deliberately close to “Neovim + Apple Calendar”: da
 
 ### EventKit invitation limitation
 
-Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. Terminal Calendar clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
+Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. Carl clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
 
 ## Requirements
 
@@ -37,26 +39,29 @@ Apple's public EventKit API exposes event organizers, attendees, and participant
 
 ## Build and run
 
+carl uses [just](https://github.com/casey/just) as its task runner. `just --list` shows
+all recipes, and `AGENTS.md` describes them.
+
 ```sh
-make build
-./target/release/tui-calendar
+just build
+./target/release/carl
 ```
 
-Installed builds keep the Rust binary in `bin/` and the native helper in `libexec/tui-calendar/`. The binary resolves that runtime-relative helper automatically, so Homebrew installations do not depend on the source tree or the current working directory. `service_path` and `TUI_CALENDAR_SERVICE` remain explicit overrides for development and diagnostics.
+Installed builds keep the Rust binary in `bin/` and the native helper in `libexec/carl/`. The binary resolves that runtime-relative helper automatically, so Homebrew installations do not depend on the source tree or the current working directory. `service_path` and `CARL_SERVICE` remain explicit overrides for development and diagnostics.
 
-If helper discovery fails, `tui-calendar doctor` and the startup error print the
+If helper discovery fails, `carl doctor` and the startup error print the
 first exact path searched. Resolution order is `service_path`,
-`TUI_CALENDAR_SERVICE`, the installed sibling `libexec` helper, the adjacent
-`target/release/tui-calendar-service` staged by `make build`, then the two
+`CARL_SERVICE`, the installed sibling `libexec` helper, the adjacent
+`target/release/carl-service` staged by `just build`, then the two
 repository development build locations.
 
 ### Opt-in diagnostics
 
-Diagnostic environment variables are disabled by default. `TUI_CALENDAR_DEBUG`
-logs cache refresh lifecycle ranges; `TUI_CALENDAR_DEBUG_PIPELINE` logs
-provider/cache counts and the helper path; `TUI_CALENDAR_DEBUG_IDENTITY` logs
-duplicate occurrence-identity diagnostics; and `TUI_CALENDAR_DEBUG_UI` logs
-Agenda row construction. `TUI_CALENDAR_DEBUG_PIPELINE_DATE=YYYY-MM-DD` narrows
+Diagnostic environment variables are disabled by default. `CARL_DEBUG`
+logs cache refresh lifecycle ranges; `CARL_DEBUG_PIPELINE` logs
+provider/cache counts and the helper path; `CARL_DEBUG_IDENTITY` logs
+duplicate occurrence-identity diagnostics; and `CARL_DEBUG_UI` logs
+Agenda row construction. `CARL_DEBUG_PIPELINE_DATE=YYYY-MM-DD` narrows
 pipeline event output to one day. The identity and UI diagnostics can include
 event titles and identifiers, so use them only in a private support session
 and remove them from shared logs.
@@ -64,14 +69,15 @@ and remove them from shared logs.
 To explore the UI without touching Calendar data:
 
 ```sh
-cargo run -- --mock
+just run --mock
 ```
 
-Run the test suite and lints with:
+Run the full gate (formatting, clippy with every warning as an error, tests, rustdoc,
+dependency policy) and the line coverage with:
 
 ```sh
-make test
-make lint
+just check
+just coverage
 ```
 
 The suite includes child-process recovery coverage and macOS PTY smoke tests.
@@ -82,22 +88,22 @@ EventKit helper.
 Check a local installation without opening the TUI:
 
 ```sh
-tui-calendar doctor
+carl doctor
 ```
 
 It reports the binary version, macOS and architecture, config/database paths, SQLite integrity/schema version, EventKit availability, authorization state, calendar count, and IPC protocol version. It never prints event content.
 
-If multiple Xcode/Command Line Tools SDKs are installed, select the matching toolchain with `xcode-select`. `SWIFT_BUILD_FLAGS` can pass an explicit SDK to Make when diagnosing a mismatched local toolchain:
+If multiple Xcode/Command Line Tools SDKs are installed, select the matching toolchain with `xcode-select`. `SWIFT_BUILD_FLAGS` can pass an explicit SDK to `just` when diagnosing a mismatched local toolchain. Keep `--disable-sandbox` in the value:
 
 ```sh
-make build SWIFT_BUILD_FLAGS="--sdk $(xcrun --sdk macosx --show-sdk-path)"
+SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)" just build
 ```
 
 ## Calendar permission
 
 On first launch, the native service displays the macOS Calendar permission prompt with this explanation:
 
-> Terminal Calendar requires access to macOS calendars.
+> Carl requires access to macOS calendars.
 
 Choose full access. If permission is denied or later revoked, the application remains usable for offline browsing and shows the corrective System Settings path:
 
@@ -107,7 +113,7 @@ The usage description is embedded directly in the Swift command-line executable.
 
 ## Configuration and data
 
-The default configuration is created at `~/.config/tui-calendar/config.toml`:
+The configuration file is `~/.config/carl/config.toml` (or `$XDG_CONFIG_HOME/carl/config.toml`) when that file exists; otherwise the platform configuration directory is used and a default file is created there (`~/Library/Application Support/carl/config.toml` on macOS). `carl config path` prints the active location.
 
 ```toml
 theme = "dark"
@@ -127,15 +133,38 @@ move_step_minutes = 15
 [cache]
 past_days = 365
 future_days = 730
+
+[colors]
+bg = "#0f1116"
+panel = "#181b22"
+text = "#e7eaf0"
+muted = "#80899a"
+accent = "#5e9eff"
+success = "#50cd82"
+error = "#ff5b56"
+border = "#303540"
+border_muted = "#2d313b"
+selection = "#262b35"
+highlight = "#2a2f3a"
+today = "#141b28"
+grid = "#2b2f39"
+band = "#1e222b"
+band_selected = "#323b4a"
 ```
 
-Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `TUI_CALENDAR_CONFIG`, `TUI_CALENDAR_SERVICE`, and `TUI_CALENDAR_DATA_DIR` are useful overrides for packaging and test isolation.
+Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `CARL_CONFIG`, `CARL_SERVICE`, and `CARL_DATA_DIR` are useful overrides for packaging and test isolation.
 
 Configuration is validated strictly before startup: unknown keys and invalid
 values report their exact field instead of silently falling back. Supported
 values are `dark` / `light` for `theme`, `monday` / `sunday` for `week_start`,
 `12h` / `24h` for `time_format`, `day` / `week` / `month` / `agenda` for
 `default_view`, and `eventkit` / `mock` for `backend`.
+
+`[colors]` re-themes the whole interface. Every key takes a `#rrggbb` value and
+every key is optional, so a partial table such as `[colors]\naccent = "#ea9875"`
+keeps the remaining built-in colours. Calendar colours still come from the
+calendars themselves; the palette only covers chrome, text, and selection
+states. Invalid values are rejected at startup with the offending key.
 
 New events use the selected event time when one is active; otherwise they use the configured day default or a rounded current time. `D` duplicates an event into the editor while deliberately dropping recurrence and attendee state. Fast move/resize shortcuts are limited to non-recurring writable events, so a series is never changed silently.
 
@@ -161,12 +190,12 @@ preferred when it exists; otherwise the normal deterministic visible-list
 fallback is used. A removed event closes its details view rather than showing
 stale details for a fallback row.
 
-The SQLite cache lives under the platform application-data directory (normally `~/Library/Application Support/tui-calendar/cache.sqlite3`). Calendar visibility preferences are retained across metadata refreshes. Deleting the cache only removes offline data and local visibility choices; EventKit calendars and events are unaffected.
+The SQLite cache lives under the platform application-data directory (normally `~/Library/Application Support/carl/cache.sqlite3`). Calendar visibility preferences are retained across metadata refreshes. Deleting the cache only removes offline data and local visibility choices; EventKit calendars and events are unaffected.
 
 ### Cache recovery
 
 At startup, the cache is migrated and checked for SQLite integrity. If SQLite
-reports corruption, Terminal Calendar never deletes it: it moves
+reports corruption, Carl never deletes it: it moves
 `cache.sqlite3` and any `cache.sqlite3-wal` / `cache.sqlite3-shm` companions
 aside in the same directory as uniquely named `*.corrupt.<timestamp>` files,
 then creates an empty cache. The app reports that calendar data will be
@@ -174,9 +203,9 @@ reloaded from EventKit. These quarantined files contain only local offline
 data; inspect or remove them manually after confirming recovery. Filesystem
 permission failures are not treated as corruption and remain explicit errors.
 A cache written by a newer schema version is also left untouched rather than
-quarantined; update Terminal Calendar before opening it.
+quarantined; update Carl before opening it.
 
-Use `tui-calendar cache info` to inspect its non-private metadata, `tui-calendar cache vacuum` to compact it, and `tui-calendar cache prune` to transactionally remove events outside the configured retention window.
+Use `carl cache info` to inspect its non-private metadata, `carl cache vacuum` to compact it, and `carl cache prune` to transactionally remove events outside the configured retention window.
 
 Successful EventKit fetches are tracked as half-open UTC intervals (`[start, end)`) independently of the number of returned events. This prevents empty, already-fetched periods from being requested repeatedly; overlapping or adjacent fetch coverage is compacted automatically.
 
@@ -220,35 +249,33 @@ See [the complete keyboard reference](docs/keybindings.md).
 
 The UI never imports or links EventKit. One long-lived `EKEventStore` lives in the Swift process, and request IDs allow the Rust client to correlate asynchronous responses. The newline-delimited protocol is explicitly versioned (currently v2); mismatched helper binaries fail clearly. `EKEventStoreChanged` notifications trigger atomic cache refreshes. See [the IPC protocol](docs/ipc.md).
 
-## Homebrew
+## Install
 
-Install the public `v1.0.5` release from the dedicated tap:
+Install the binary and the native EventKit helper into a prefix:
 
 ```sh
-brew tap dmshvedchenko/tui-calendar
-brew install tui-calendar
-tui-calendar
+just install                    # into ~/.local
+PREFIX=/usr/local just install  # into another prefix
 ```
 
-The formula installs the Rust executable in `bin/` and the matching native
-EventKit helper in `libexec/tui-calendar/`; `tui-calendar doctor` reports the
-resolved helper path. If installation or launch fails, first run:
+The target installs `carl` in `bin/` and the native EventKit helper in
+`libexec/carl/`. `carl doctor` reports the resolved helper path. If
+installation or launch fails, first run:
 
 ```sh
-tui-calendar doctor --mock
+carl doctor --mock
 ```
 
 Then review [Calendar permission](#calendar-permission),
 [Cache recovery](#cache-recovery), and [IPC troubleshooting](docs/ipc.md#ipc-troubleshooting-and-recovery).
 The bundled helper is native EventKit code and is installed beside the binary;
-no source-tree helper path is required. The public formula lives in the
-[Homebrew tap](https://github.com/dmshvedchenko/homebrew-tui-calendar).
+no source-tree helper path is required. `just uninstall` with the same
+`PREFIX` removes both files.
 
-For a local install without Homebrew:
-
-```sh
-make install PREFIX=/usr/local
-```
+carl has no published release yet. Releases will be universal macOS archives on
+[Codeberg](https://codeberg.org/webgefrickel/carl), with a Homebrew formula in
+`webgefrickel/homebrew-tap` and an `install.sh` (templates in [packaging/](packaging)).
+The upstream Homebrew tap installs the original `tui-calendar`, not `carl`.
 
 ## Security and privacy
 

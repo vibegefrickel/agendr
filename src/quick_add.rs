@@ -1,5 +1,5 @@
 //! Deterministic, offline Quick Add parsing. The parser receives all context
-//! explicitly so it never depends on the machine clock or EventKit.
+//! explicitly so it never depends on the machine clock or `EventKit`.
 
 use crate::{
     config::EventConfig,
@@ -53,10 +53,6 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
     let mut warnings = vec![];
     let mut calendar_id = None;
     let mut location = String::new();
-    let mut date = None;
-    let mut time = None;
-    let mut range_end = None;
-    let mut all_day = false;
     let mut recurrence = vec![];
     let mut alarms = vec![];
 
@@ -117,66 +113,15 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
             recognized.push(format!("alert:{value}"));
         }
     }
-    for word in &mut words {
-        if word.used {
-            continue;
-        }
-        if is_all_day(&word.text) {
-            all_day = true;
-            word.used = true;
-            recognized.push("all-day".into());
-            continue;
-        }
-        if let Some(value) = parse_absolute_date(&word.text) {
-            if date.replace(value).is_some() {
-                return invalid(recognized, vec!["Conflicting dates".into()]);
-            }
-            word.used = true;
-            recognized.push(format!("date:{}", word.text));
-            continue;
-        }
-        if let Some(value) = parse_relative_date(&word.text, context.reference.date_naive()) {
-            if date.replace(value).is_some() {
-                return invalid(recognized, vec!["Conflicting dates".into()]);
-            }
-            word.used = true;
-            recognized.push(format!("date:{}", word.text));
-            continue;
-        }
-        if let Some(value) = parse_weekday(&word.text, context.reference.date_naive()) {
-            if date.replace(value).is_some() {
-                return invalid(recognized, vec!["Conflicting dates".into()]);
-            }
-            word.used = true;
-            recognized.push(format!("weekday:{}", word.text));
-        }
-    }
-    for word in &mut words {
-        if word.used {
-            continue;
-        }
-        if let Some((start, end)) = parse_range(&word.text) {
-            if time.replace(start).is_some() || range_end.replace(end).is_some() {
-                return invalid(recognized, vec!["Conflicting times".into()]);
-            }
-            if end <= start {
-                return invalid(recognized, vec!["End time must be after start time".into()]);
-            }
-            word.used = true;
-            recognized.push(format!("time:{}", word.text));
-            continue;
-        }
-        if looks_like_time(&word.text) {
-            let Some(value) = parse_time(&word.text) else {
-                return invalid(recognized, vec![format!("Invalid time: {}", word.text)]);
-            };
-            if time.replace(value).is_some() {
-                return invalid(recognized, vec!["Conflicting times".into()]);
-            }
-            word.used = true;
-            recognized.push(format!("time:{}", word.text));
-        }
-    }
+    let (date, all_day) =
+        match take_dates(&mut words, context.reference.date_naive(), &mut recognized) {
+            Ok(found) => found,
+            Err(message) => return invalid(recognized, vec![message]),
+        };
+    let (time, range_end) = match take_times(&mut words, &mut recognized) {
+        Ok(found) => found,
+        Err(message) => return invalid(recognized, vec![message]),
+    };
     let title = words
         .iter()
         .filter(|word| !word.used)
@@ -193,15 +138,14 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
             warnings: vec!["Add an event title".into()],
         };
     }
-    let calendar_id = match calendar_id.or_else(|| {
+    let Some(calendar_id) = calendar_id.or_else(|| {
         context
             .calendars
             .iter()
             .find(|c| c.permissions.can_create_events)
             .map(|c| c.id.clone())
-    }) {
-        Some(id) => id,
-        None => return invalid(recognized, vec!["No writable calendar is available".into()]),
+    }) else {
+        return invalid(recognized, vec!["No writable calendar is available".into()]);
     };
     let date = date.unwrap_or(context.selected_date);
     if all_day && !alarms.is_empty() {
@@ -210,37 +154,9 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
             vec!["Relative reminders for all-day events are not supported yet".into()],
         );
     }
-    let time = if all_day {
-        let Some(end_date_exclusive) = date.checked_add_signed(Duration::days(1)) else {
-            return invalid(recognized, vec!["All-day end date is out of range".into()]);
-        };
-        match EventTimeInput::all_day(date, end_date_exclusive) {
-            Ok(time) => time,
-            Err(message) => return invalid(recognized, vec![message]),
-        }
-    } else {
-        let start_time = time.unwrap_or_else(|| default_time(context.event));
-        let Some(start) = local_datetime(date, start_time) else {
-            return invalid(
-                recognized,
-                vec!["Time is invalid in the local timezone".into()],
-            );
-        };
-        let end = if let Some(end_time) = range_end {
-            local_datetime(date, end_time)
-        } else {
-            Some(start + Duration::minutes(i64::from(context.event.default_duration_minutes)))
-        };
-        let Some(end) = end else {
-            return invalid(
-                recognized,
-                vec!["End time is invalid in the local timezone".into()],
-            );
-        };
-        match EventTimeInput::timed(start.with_timezone(&Utc), end.with_timezone(&Utc)) {
-            Ok(time) => time,
-            Err(message) => return invalid(recognized, vec![message]),
-        }
+    let time = match event_time(date, time, range_end, all_day, context.event) {
+        Ok(time) => time,
+        Err(message) => return invalid(recognized, vec![message]),
     };
     QuickAddParseResult {
         status: QuickAddStatus::Ready,
@@ -256,6 +172,116 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
         recognized_tokens: recognized,
         warnings: std::mem::take(&mut warnings),
     }
+}
+
+/// Mark the date words; return the date and the all-day flag.
+fn take_dates(
+    words: &mut [Word],
+    today: NaiveDate,
+    recognized: &mut Vec<String>,
+) -> Result<(Option<NaiveDate>, bool), String> {
+    let mut date = None;
+    let mut all_day = false;
+    for word in words {
+        if word.used {
+            continue;
+        }
+        if is_all_day(&word.text) {
+            all_day = true;
+            word.used = true;
+            recognized.push("all-day".into());
+            continue;
+        }
+        if let Some(value) = parse_absolute_date(&word.text) {
+            if date.replace(value).is_some() {
+                return Err("Conflicting dates".into());
+            }
+            word.used = true;
+            recognized.push(format!("date:{}", word.text));
+            continue;
+        }
+        if let Some(value) = parse_relative_date(&word.text, today) {
+            if date.replace(value).is_some() {
+                return Err("Conflicting dates".into());
+            }
+            word.used = true;
+            recognized.push(format!("date:{}", word.text));
+            continue;
+        }
+        if let Some(value) = parse_weekday(&word.text, today) {
+            if date.replace(value).is_some() {
+                return Err("Conflicting dates".into());
+            }
+            word.used = true;
+            recognized.push(format!("weekday:{}", word.text));
+        }
+    }
+    Ok((date, all_day))
+}
+
+/// Mark the time words; return the start time and the range end.
+fn take_times(
+    words: &mut [Word],
+    recognized: &mut Vec<String>,
+) -> Result<(Option<NaiveTime>, Option<NaiveTime>), String> {
+    let mut time = None;
+    let mut range_end = None;
+    for word in words {
+        if word.used {
+            continue;
+        }
+        if let Some((start, end)) = parse_range(&word.text) {
+            if time.replace(start).is_some() || range_end.replace(end).is_some() {
+                return Err("Conflicting times".into());
+            }
+            if end <= start {
+                return Err("End time must be after start time".into());
+            }
+            word.used = true;
+            recognized.push(format!("time:{}", word.text));
+            continue;
+        }
+        if looks_like_time(&word.text) {
+            let Some(value) = parse_time(&word.text) else {
+                return Err(format!("Invalid time: {}", word.text));
+            };
+            if time.replace(value).is_some() {
+                return Err("Conflicting times".into());
+            }
+            word.used = true;
+            recognized.push(format!("time:{}", word.text));
+        }
+    }
+    Ok((time, range_end))
+}
+
+/// Build the event time from the parsed date and times.
+fn event_time(
+    date: NaiveDate,
+    time: Option<NaiveTime>,
+    range_end: Option<NaiveTime>,
+    all_day: bool,
+    event: &EventConfig,
+) -> Result<EventTimeInput, String> {
+    if all_day {
+        let Some(end_date_exclusive) = date.checked_add_signed(Duration::days(1)) else {
+            return Err("All-day end date is out of range".into());
+        };
+        return EventTimeInput::all_day(date, end_date_exclusive);
+    }
+    let start_time = time.unwrap_or_else(|| default_time(event));
+    let Some(start) = local_datetime(date, start_time) else {
+        return Err("Time is invalid in the local timezone".into());
+    };
+    let end = if let Some(end_time) = range_end {
+        local_datetime(date, end_time)
+    } else {
+        Some(start + Duration::minutes(i64::from(event.default_duration_minutes)))
+    };
+    let Some(end) = end else {
+        return Err("End time is invalid in the local timezone".into());
+    };
+    EventTimeInput::timed(start.with_timezone(&Utc), end.with_timezone(&Utc))
 }
 
 #[derive(Debug)]
@@ -282,8 +308,8 @@ fn lex(input: &str) -> Vec<Word> {
                 value.push(c);
             }
         } else {
-            while chars.peek().is_some_and(|c| !c.is_whitespace()) {
-                value.push(chars.next().unwrap());
+            while let Some(c) = chars.next_if(|c| !c.is_whitespace()) {
+                value.push(c);
             }
         }
         out.push(Word {
@@ -333,9 +359,10 @@ fn parse_weekday(value: &str, today: NaiveDate) -> Option<NaiveDate> {
         "sunday" | "sun" | "sonntag" => Weekday::Sun,
         _ => return None,
     };
-    let delta =
-        (target.num_days_from_monday() as i64 - today.weekday().num_days_from_monday() as i64 + 7)
-            % 7;
+    let delta = (i64::from(target.num_days_from_monday())
+        - i64::from(today.weekday().num_days_from_monday())
+        + 7)
+        % 7;
     Some(today + Duration::days(if delta == 0 { 7 } else { delta }))
 }
 fn parse_time(value: &str) -> Option<NaiveTime> {
@@ -364,14 +391,18 @@ fn parse_alarm(value: &str) -> Option<i64> {
         _ => None,
     }
 }
+/// The start time when the config holds no valid `default_start_time`.
+// Const evaluation rejects an invalid time at build time.
+const FALLBACK_START: NaiveTime = NaiveTime::from_hms_opt(9, 0, 0).expect("valid fallback time");
+
 fn default_time(config: &EventConfig) -> NaiveTime {
-    NaiveTime::parse_from_str(&config.default_start_time, "%H:%M")
-        .unwrap_or(NaiveTime::from_hms_opt(9, 0, 0).unwrap())
+    NaiveTime::parse_from_str(&config.default_start_time, "%H:%M").unwrap_or(FALLBACK_START)
 }
 fn local_datetime(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
     match Local.from_local_datetime(&NaiveDateTime::new(date, time)) {
-        chrono::LocalResult::Single(value) => Some(value),
-        chrono::LocalResult::Ambiguous(value, _) => Some(value),
+        chrono::LocalResult::Single(value) | chrono::LocalResult::Ambiguous(value, _) => {
+            Some(value)
+        }
         chrono::LocalResult::None => None,
     }
 }
@@ -379,7 +410,6 @@ fn local_datetime(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::EventConfig;
     fn calendars() -> Vec<CalendarInfo> {
         vec![CalendarInfo {
             id: "personal".into(),
@@ -396,7 +426,7 @@ mod tests {
             enabled: true,
         }]
     }
-    fn ctx<'a>(calendars: &'a [CalendarInfo]) -> QuickAddContext<'a> {
+    fn ctx(calendars: &[CalendarInfo]) -> QuickAddContext<'_> {
         QuickAddContext {
             reference: Local
                 .with_ymd_and_hms(2026, 8, 22, 16, 0, 0)
@@ -412,11 +442,11 @@ mod tests {
         let c = calendars();
         let r = parse("Lunch tomorrow 13:00 #Personal @\"Munich Office\"", ctx(&c));
         assert_eq!(r.status, QuickAddStatus::Ready);
-        let d = r.draft.unwrap();
-        assert_eq!(d.title, "Lunch");
-        assert_eq!(d.location, "Munich Office");
-        assert_eq!(d.calendar_id, "personal");
-        let (start, _) = d.time.as_timed_range().unwrap();
+        let draft = r.draft.unwrap();
+        assert_eq!(draft.title, "Lunch");
+        assert_eq!(draft.location, "Munich Office");
+        assert_eq!(draft.calendar_id, "personal");
+        let (start, _) = draft.time.as_timed_range().unwrap();
         assert_eq!(
             start.with_timezone(&Local).date_naive(),
             NaiveDate::from_ymd_opt(2026, 8, 23).unwrap()
@@ -425,9 +455,9 @@ mod tests {
             start.with_timezone(&Local).time(),
             NaiveTime::from_hms_opt(13, 0, 0).unwrap()
         );
-        let g = parse("Gym heute 19:00", ctx(&c));
+        let gym = parse("Gym heute 19:00", ctx(&c));
         assert_eq!(
-            g.draft
+            gym.draft
                 .unwrap()
                 .time
                 .as_timed_range()
@@ -437,9 +467,10 @@ mod tests {
                 .date_naive(),
             NaiveDate::from_ymd_opt(2026, 8, 22).unwrap()
         );
-        let f = parse("Meeting Freitag 10:00", ctx(&c));
+        let friday = parse("Meeting Freitag 10:00", ctx(&c));
         assert_eq!(
-            f.draft
+            friday
+                .draft
                 .unwrap()
                 .time
                 .as_timed_range()

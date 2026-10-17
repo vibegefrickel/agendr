@@ -69,7 +69,7 @@ fn pointer_button(button: MouseButton) -> PointerButton {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyModifiers, MouseEvent};
+    use crossterm::event::KeyModifiers;
 
     fn mouse(kind: MouseEventKind) -> MouseEvent {
         MouseEvent {

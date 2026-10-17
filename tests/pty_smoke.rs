@@ -1,6 +1,11 @@
 //! End-to-end terminal coverage. `script` allocates a real pseudo-terminal so
 //! Crossterm's raw-mode/event-stream path is exercised instead of a mocked UI.
 
+#![expect(
+    unused_crate_dependencies,
+    reason = "an integration test links every dependency of the package and uses only some"
+)]
+
 use std::process::Stdio;
 use tempfile::tempdir;
 use tokio::{io::AsyncWriteExt, process::Command, time::Duration};
@@ -25,7 +30,7 @@ fn strip_ansi(text: &str) -> String {
 }
 
 #[cfg(unix)]
-fn crash_once_helper(directory: &std::path::Path) -> std::path::PathBuf {
+fn crash_once_helper(directory: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     use std::os::unix::fs::PermissionsExt;
 
     let helper = directory.join("ipc-helper.py");
@@ -52,12 +57,11 @@ for line in sys.stdin:
 "#,
             state = state.display().to_string(),
         ),
-    )
-    .unwrap();
-    let mut permissions = std::fs::metadata(&helper).unwrap().permissions();
+    )?;
+    let mut permissions = std::fs::metadata(&helper)?.permissions();
     permissions.set_mode(0o700);
-    std::fs::set_permissions(&helper, permissions).unwrap();
-    helper
+    std::fs::set_permissions(&helper, permissions)?;
+    Ok(helper)
 }
 
 #[tokio::test]
@@ -68,14 +72,14 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let data = directory.path().join("data");
     std::fs::write(&config, "backend = \"mock\"\n").unwrap();
 
-    let binary = env!("CARGO_BIN_EXE_tui-calendar");
+    let binary = env!("CARGO_BIN_EXE_carl");
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
         .arg(binary)
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -118,10 +122,10 @@ async fn tui_searches_cached_events_opens_details_and_returns_in_a_pseudo_termin
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -162,10 +166,10 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -208,10 +212,10 @@ async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -253,10 +257,10 @@ async fn tui_adds_a_structured_relative_alarm_in_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -297,10 +301,10 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -343,7 +347,7 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
         .expect("TUI did not finish calendar creation from PTY input")
         .unwrap();
     assert!(status.success());
-    let snapshot = tui_calendar::cache::Cache::open(data.join("cache.sqlite3"))
+    let snapshot = carl::cache::Cache::open(data.join("cache.sqlite3"))
         .unwrap()
         .load_snapshot()
         .unwrap();
@@ -366,10 +370,10 @@ async fn tui_renames_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -407,7 +411,7 @@ async fn tui_renames_a_calendar_in_the_manager_through_a_pseudo_terminal() {
         .expect("TUI did not finish calendar rename from PTY input")
         .unwrap();
     assert!(status.success());
-    let snapshot = tui_calendar::cache::Cache::open(data.join("cache.sqlite3"))
+    let snapshot = carl::cache::Cache::open(data.join("cache.sqlite3"))
         .unwrap()
         .load_snapshot()
         .unwrap();
@@ -430,10 +434,10 @@ async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal()
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -471,7 +475,7 @@ async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal()
         .expect("TUI did not finish calendar color change from PTY input")
         .unwrap();
     assert!(status.success());
-    let snapshot = tui_calendar::cache::Cache::open(data.join("cache.sqlite3"))
+    let snapshot = carl::cache::Cache::open(data.join("cache.sqlite3"))
         .unwrap()
         .load_snapshot()
         .unwrap();
@@ -494,10 +498,10 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -542,7 +546,7 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
         .expect("TUI did not finish calendar deletion from PTY input")
         .unwrap();
     assert!(status.success());
-    let snapshot = tui_calendar::cache::Cache::open(data.join("cache.sqlite3"))
+    let snapshot = carl::cache::Cache::open(data.join("cache.sqlite3"))
         .unwrap()
         .load_snapshot()
         .unwrap();
@@ -565,10 +569,10 @@ async fn tui_quick_adds_an_event_through_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg(env!("CARGO_BIN_EXE_carl"))
         .arg("--mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -598,7 +602,7 @@ async fn tui_quick_adds_an_event_through_a_pseudo_terminal() {
         .expect("TUI did not finish Quick Add")
         .unwrap();
     assert!(status.success());
-    let snapshot = tui_calendar::cache::Cache::open(data.join("cache.sqlite3"))
+    let snapshot = carl::cache::Cache::open(data.join("cache.sqlite3"))
         .unwrap()
         .load_snapshot()
         .unwrap();
@@ -623,10 +627,10 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
         .arg(&transcript)
         .arg("sh")
         .arg("-c")
-        .arg("stty cols 120 rows 40; exec \"$TUI_CALENDAR_BINARY\" --mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
-        .env("TUI_CALENDAR_BINARY", env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg("stty cols 120 rows 40; exec \"$CARL_BINARY\" --mock")
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
+        .env("CARL_BINARY", env!("CARGO_BIN_EXE_carl"))
         .env("TERM", "xterm-256color")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -696,10 +700,10 @@ async fn tui_opens_the_recurring_edit_scope_modal_in_a_pseudo_terminal() {
         .arg(&transcript)
         .arg("sh")
         .arg("-c")
-        .arg("stty cols 120 rows 40; exec \"$TUI_CALENDAR_BINARY\" --mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
-        .env("TUI_CALENDAR_BINARY", env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg("stty cols 120 rows 40; exec \"$CARL_BINARY\" --mock")
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
+        .env("CARL_BINARY", env!("CARGO_BIN_EXE_carl"))
         .env("TERM", "xterm-256color")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -747,10 +751,10 @@ async fn tui_cancels_the_recurring_delete_scope_modal_in_a_pseudo_terminal() {
         .arg(&transcript)
         .arg("sh")
         .arg("-c")
-        .arg("stty cols 120 rows 40; exec \"$TUI_CALENDAR_BINARY\" --mock")
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
-        .env("TUI_CALENDAR_BINARY", env!("CARGO_BIN_EXE_tui-calendar"))
+        .arg("stty cols 120 rows 40; exec \"$CARL_BINARY\" --mock")
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
+        .env("CARL_BINARY", env!("CARGO_BIN_EXE_carl"))
         .env("TERM", "xterm-256color")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -785,7 +789,7 @@ async fn tui_cancels_the_recurring_delete_scope_modal_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
     let directory = tempdir().unwrap();
-    let helper = crash_once_helper(directory.path());
+    let helper = crash_once_helper(directory.path()).unwrap();
     let config = directory.path().join("config.toml");
     let data = directory.path().join("data");
     std::fs::write(
@@ -800,9 +804,9 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
     let mut child = Command::new("script")
         .arg("-q")
         .arg(&transcript)
-        .arg(env!("CARGO_BIN_EXE_tui-calendar"))
-        .env("TUI_CALENDAR_CONFIG", &config)
-        .env("TUI_CALENDAR_DATA_DIR", &data)
+        .arg(env!("CARGO_BIN_EXE_carl"))
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

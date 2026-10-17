@@ -4,6 +4,7 @@ mod mock;
 pub use eventkit::{EventKitBackend, IPC_PROTOCOL_VERSION, resolve_service, service_search_paths};
 pub use mock::MockBackend;
 
+use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarError, CalendarInfo,
     CalendarSource, CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
@@ -141,7 +142,7 @@ impl OfflineBackend {
     pub fn new(reason: impl Into<String>) -> Self {
         let (changes, _) = broadcast::channel(1);
         let (states, _) = broadcast::channel(1);
-        let _ = states.send(BackendState::Disconnected);
+        states.send_or_drop(BackendState::Disconnected);
         Self {
             reason: reason.into(),
             changes,

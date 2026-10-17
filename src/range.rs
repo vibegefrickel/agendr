@@ -71,7 +71,7 @@ impl RangeLoader {
 
     /// Reconciles an authoritative range even if it was fetched previously.
     /// Used by explicit/notification refreshes, while ordinary navigation uses
-    /// `ensure_range` to avoid duplicate EventKit queries.
+    /// `ensure_range` to avoid duplicate `EventKit` queries.
     pub async fn refresh_range(&self, request: RangeRequest) -> Result<Snapshot, String> {
         self.load_gaps(
             vec![DateRange {
@@ -108,7 +108,7 @@ impl RangeLoader {
             .collect::<Vec<_>>();
         for gap in gaps {
             let trace = PIPELINE_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let pipeline_debug = std::env::var_os("TUI_CALENDAR_DEBUG_PIPELINE").is_some();
+            let pipeline_debug = std::env::var_os("CARL_DEBUG_PIPELINE").is_some();
             let cache_before = if pipeline_debug {
                 self.cache
                     .load_snapshot()
@@ -144,7 +144,7 @@ impl RangeLoader {
             self.cache
                 .replace_events(gap.start, gap.end, &events)
                 .map_err(|error| error.to_string())?;
-            if std::env::var_os("TUI_CALENDAR_DEBUG_IDENTITY").is_some() || pipeline_debug {
+            if std::env::var_os("CARL_DEBUG_IDENTITY").is_some() || pipeline_debug {
                 let snapshot = self
                     .cache
                     .load_snapshot()
@@ -167,6 +167,10 @@ impl RangeLoader {
     }
 }
 
+#[expect(
+    clippy::print_stderr,
+    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
+)]
 fn pipeline_log(
     trace: u64,
     phase: &str,
@@ -176,7 +180,7 @@ fn pipeline_log(
     cache_before: Option<usize>,
     persisted: Option<&[Event]>,
 ) {
-    if std::env::var_os("TUI_CALENDAR_DEBUG_PIPELINE").is_none() {
+    if std::env::var_os("CARL_DEBUG_PIPELINE").is_none() {
         return;
     }
     let unique = events
@@ -186,7 +190,7 @@ fn pipeline_log(
         .len();
     let recurring = events.iter().filter(|event| event.has_recurrence).count();
     eprintln!(
-        "tui-calendar pipeline trace={trace} phase={phase} requested=[{}, {}) backend_events={} backend_unique_ids={} recurring_events={} cache_before={} cache_after={} cache_write_mode=replace fetched_range_recorded={}",
+        "carl pipeline trace={trace} phase={phase} requested=[{}, {}) backend_events={} backend_unique_ids={} recurring_events={} cache_before={} cache_after={} cache_write_mode=replace fetched_range_recorded={}",
         start.to_rfc3339(),
         end.to_rfc3339(),
         events.len(),
@@ -196,7 +200,7 @@ fn pipeline_log(
         persisted.map_or_else(|| "pending".into(), |items| items.len().to_string()),
         if phase == "cache" { "true" } else { "false" }
     );
-    let date = std::env::var("TUI_CALENDAR_DEBUG_PIPELINE_DATE")
+    let date = std::env::var("CARL_DEBUG_PIPELINE_DATE")
         .ok()
         .and_then(|value| value.parse::<chrono::NaiveDate>().ok());
     if let Some(date) = date {
@@ -205,7 +209,7 @@ fn pipeline_log(
             .filter(|event| event.start.date_naive() == date)
         {
             eprintln!(
-                "tui-calendar pipeline trace={trace} phase={phase} event title={:?} id={} provider_id={} series_id={} start={} calendar_id={}",
+                "carl pipeline trace={trace} phase={phase} event title={:?} id={} provider_id={} series_id={} start={} calendar_id={}",
                 event.title,
                 event.id,
                 event.provider_id.as_deref().unwrap_or("unavailable"),
@@ -220,6 +224,10 @@ fn pipeline_log(
 /// Opt-in persistence diagnostic for recurring-occurrence identity audits.
 /// It deliberately reports only provider-derived IDs and canonical transport
 /// instants; it neither changes fetch coverage nor cache behavior.
+#[expect(
+    clippy::print_stderr,
+    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
+)]
 fn cache_identity_log(
     phase: &str,
     start: DateTime<Utc>,
@@ -227,7 +235,7 @@ fn cache_identity_log(
     incoming: &[Event],
     persisted: Option<&[Event]>,
 ) {
-    if std::env::var_os("TUI_CALENDAR_DEBUG_IDENTITY").is_none() {
+    if std::env::var_os("CARL_DEBUG_IDENTITY").is_none() {
         return;
     }
     let mut by_id = std::collections::BTreeMap::<&str, Vec<&Event>>::new();
@@ -235,7 +243,7 @@ fn cache_identity_log(
         by_id.entry(&event.id).or_default().push(event);
     }
     eprintln!(
-        "tui-calendar identity phase={phase} range=[{}, {}) incoming_events={} unique_ids={}",
+        "carl identity phase={phase} range=[{}, {}) incoming_events={} unique_ids={}",
         start.to_rfc3339(),
         end.to_rfc3339(),
         incoming.len(),
@@ -243,7 +251,7 @@ fn cache_identity_log(
     );
     for (id, occurrences) in by_id.iter().filter(|(_, events)| events.len() > 1) {
         eprintln!(
-            "tui-calendar identity duplicate id={id} occurrences={}",
+            "carl identity duplicate id={id} occurrences={}",
             occurrences.len()
         );
         for event in occurrences {
@@ -272,7 +280,7 @@ fn cache_identity_log(
         })
         .count();
     eprintln!(
-        "tui-calendar identity phase=after incoming_occurrences_surviving={} incoming_occurrences_missing={}",
+        "carl identity phase=after incoming_occurrences_surviving={} incoming_occurrences_missing={}",
         surviving,
         incoming.len().saturating_sub(surviving),
     );
@@ -353,8 +361,8 @@ mod tests {
         };
         let template = backend
             .events(
-                chrono::Utc::now() - chrono::Duration::days(7),
-                chrono::Utc::now() + chrono::Duration::days(7),
+                Utc::now() - chrono::Duration::days(7),
+                Utc::now() + chrono::Duration::days(7),
                 &[],
             )
             .await
