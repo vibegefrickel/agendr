@@ -78,19 +78,19 @@ test.
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 85.2% (2026-10-17, after the bug fixes, `just coverage`). Add tests to
-      the files with the lowest coverage first:
+- [ ] Line coverage is 87.3% (2026-10-17, after the diagnostics change, `just coverage`). Add
+      tests to the files with the lowest coverage first:
 
       | File | Lines |
       |---|---|
       | `src/backend/mod.rs` | 4.1% |
-      | `src/cli/mod.rs` | 5.7% |
-      | `src/cli/debug_events.rs` | 32.6% |
+      | `src/cli/mod.rs` | 57.6% |
       | `src/terminal_input.rs` | 61.0% |
-      | `src/range.rs` | 66.8% |
       | `src/cli/doctor.rs` | 71.0% |
-      | `src/main.rs` | 83.6% |
-      | `src/app.rs` | 84.7% |
+      | `src/cli/debug_events.rs` | 75.2% |
+      | `src/main.rs` | 85.1% |
+      | `src/app.rs` | 85.2% |
+      | `src/backend/eventkit.rs` | 87.2% |
 
 ## Follow-ups
 
