@@ -67,7 +67,7 @@ test.
 
 ## Tests
 
-- [ ] The PTY tests (`tests/pty_smoke.rs`) send keys after fixed delays. Under load, keys
+- [x] The PTY tests (`tests/pty_smoke.rs`) send keys after fixed delays. Under load, keys
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.

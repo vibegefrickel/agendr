@@ -55,7 +55,7 @@ The repository pins the toolchain, the formatter and the lints:
 - `deny.toml`: licenses (MIT-compatible only), advisories, duplicate versions, sources.
 - `rust-analyzer.toml`: clippy as the checker of the editor, its own target directory, the
   import style.
-- `.config/nextest.toml`: the test timeouts and the PTY test override.
+- `.config/nextest.toml`: the test timeouts.
 - `.editorconfig`.
 
 Files at run time:
@@ -191,8 +191,17 @@ docs/todo.md           the open work
 - **ratatui 0.30 `Terminal::clear` asks the terminal for the cursor position.** A
   pseudo-terminal without a reader never answers, and carl stops with "The cursor position could
   not be read". `TerminalSession::enter` clears the screen through crossterm.
-- **The PTY tests wait with fixed delays.** Under load, keys arrive before carl is ready, or Esc
-  and the next key arrive together as Alt-key. `.config/nextest.toml` runs each PTY test alone.
+- **The PTY tests wait for the screen.** `tests/pty_smoke.rs` starts carl through
+  `script -q -F` at 120x40 and replays the transcript on a virtual screen. Each step writes keys
+  and waits until a text appears or goes away (`Session::press`, `Session::press_until_gone`).
+  - Without `-F`, macOS `script` writes the transcript only every 30 seconds.
+  - Without `stty cols rows`, the terminal is 0x0, and carl draws no text.
+  - End each write that contains Esc with the Esc. Wait for its result before the next write.
+    If the next key follows at once, crossterm reads Esc and that key as Alt-key.
+  - Do not use footer text as a signal. A backend state such as SYNCING replaces the footer,
+    and a status stays for only 8 s.
+  - After a save, the worker sends the success update before it saves the cache. Wait for the
+    changed list or grid, or poll the cache (`Session::wait_for_cache`).
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
 - **Tests must not depend on the Calendar permission.** The permission state differs from
   machine to machine. Only `carl doctor` and the live app read it.
