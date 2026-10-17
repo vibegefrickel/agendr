@@ -29,10 +29,10 @@ item is still open unless it says otherwise.
 
 ### Rendering (`src/ui.rs`)
 
-- [ ] If `palette()` runs before `install_palette`, `get_or_init` stores the defaults. The
+- [x] If `palette()` runs before `install_palette`, `get_or_init` stores the defaults. The
       palette from `[colors]` is then lost without a message. Today the order is correct by
       chance (`main.rs` installs it first).
-- [ ] `permission_message` has no caller. `app.rs` has its own copies of the texts. Delete it.
+- [x] `permission_message` has no caller. `app.rs` has its own copies of the texts. Delete it.
 
 ### Command line and terminal (`src/main.rs`, `src/cli/`)
 
@@ -60,10 +60,12 @@ test.
       Asia/Beirut, America/Havana on the change day).
 - [x] An all-day move of a provider event with `end <= start` (`src/app.rs`). It now shows
       "This event has no valid time interval".
-- [ ] `EventDraft::new` (`src/model.rs`): the next full hour in a DST gap.
+- [x] `EventDraft::new` (`src/model.rs`): the next full hour in a DST gap.
 - [x] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
 - [x] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
-- [ ] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
+- [x] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
+- [ ] `calendar_color` (`src/ui.rs`): add a test for `Some("#+1+2+3")`. It gives the accent
+      color since `parse_hex_color` rejects a sign.
 
 ## Tests
 
@@ -71,8 +73,19 @@ test.
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 85.4% (2026-10-17, before the lint rework). Read `just coverage` per
-      file and add tests to the files with the lowest coverage.
+- [ ] Line coverage is 85.2% (2026-10-17, after the bug fixes, `just coverage`). Add tests to
+      the files with the lowest coverage first:
+
+      | File | Lines |
+      |---|---|
+      | `src/backend/mod.rs` | 4.1% |
+      | `src/cli/mod.rs` | 5.7% |
+      | `src/cli/debug_events.rs` | 32.6% |
+      | `src/terminal_input.rs` | 61.0% |
+      | `src/range.rs` | 66.8% |
+      | `src/cli/doctor.rs` | 71.0% |
+      | `src/main.rs` | 83.6% |
+      | `src/app.rs` | 84.7% |
 
 ## Follow-ups
 
