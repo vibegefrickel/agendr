@@ -129,10 +129,11 @@ impl ColorsConfig {
     }
 }
 
-/// Parses `#rrggbb` (case-insensitive) into an RGB triple.
+/// Parses `#rrggbb` (case-insensitive) into an RGB triple; the one color rule of carl.
 pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
     let hex = value.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.is_ascii() {
+    // `from_str_radix` accepts a leading sign, so each byte must be a hex digit.
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let component = |range| {
@@ -344,6 +345,26 @@ mod tests {
                 .to_string()
                 .contains("unknown field")
         );
+    }
+
+    #[test]
+    fn parse_hex_color_accepts_only_hash_and_six_hex_digits() {
+        assert_eq!(parse_hex_color("#0aFf10"), Some((0x0a, 0xff, 0x10)));
+        for invalid in [
+            "#+f+f+f", "#-1-1-1", "#+0ff00", "0aff10", "#0aff1", "#0aff100", "#0aff1g", "#1ä234",
+            "##0aff1", " #0aff10", "",
+        ] {
+            assert_eq!(parse_hex_color(invalid), None, "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_signed_hex_colors_in_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "[colors]\naccent = \"#+f+f+f\"\n").unwrap();
+        let error = format!("{:#}", Config::load_from(&path).unwrap_err());
+        assert!(error.contains("colors.accent"), "{error}");
     }
 
     #[test]

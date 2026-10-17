@@ -3949,15 +3949,18 @@ fn encode_url_component(value: &str) -> String {
 }
 
 fn local_midnight(date: NaiveDate) -> DateTime<Utc> {
+    local_midnight_in(&Local, date)
+}
+
+/// Takes the time zone as a parameter, so tests can use a DST gap at midnight.
+fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) -> DateTime<Utc> {
     let naive = date.and_time(NaiveTime::MIN);
     // A DST gap at midnight skips 00:00. Known midnight gaps last one hour,
     // so 01:00 local is then the first valid instant of the day.
-    Local
-        .from_local_datetime(&naive)
+    zone.from_local_datetime(&naive)
         .earliest()
         .or_else(|| {
-            Local
-                .from_local_datetime(&(naive + Duration::hours(1)))
+            zone.from_local_datetime(&(naive + Duration::hours(1)))
                 .earliest()
         })
         .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
@@ -4142,10 +4145,7 @@ impl CalendarForm {
 
 /// Shares the `#RRGGBB` check between the create and the color forms.
 fn is_hex_color(color: &str) -> bool {
-    color.len() == 7
-        && color
-            .strip_prefix('#')
-            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok())
+    crate::config::parse_hex_color(color).is_some()
 }
 
 fn calendar_error_message(error: &CalendarError) -> &'static str {
@@ -6062,31 +6062,6 @@ pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {
     }
 }
 
-#[expect(
-    dead_code,
-    reason = "no caller is left; kept until the owner decides to delete it"
-)]
-fn format_recurrence(rules: &[RecurrenceRule]) -> String {
-    let Some(rule) = rules.first() else {
-        return "none".into();
-    };
-    let frequency = match rule.frequency {
-        RecurrenceFrequency::Daily => "daily",
-        RecurrenceFrequency::Weekly => "weekly",
-        RecurrenceFrequency::Monthly => "monthly",
-        RecurrenceFrequency::Yearly => "yearly",
-    };
-    if rule.days_of_week.is_empty() {
-        format!("{frequency}:{}", rule.interval)
-    } else {
-        format!(
-            "{frequency}:{}:{}",
-            rule.interval,
-            rule.days_of_week.join(",")
-        )
-    }
-}
-
 pub fn spawn_worker(
     backend: Arc<dyn CalendarBackend>,
     cache: Cache,
@@ -6255,7 +6230,13 @@ impl WorkerTask {
             Ok(calendar) => {
                 self.updates
                     .send_or_drop(WorkerUpdate::CalendarCreateSucceeded(calendar));
-                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+                refresh_calendar_metadata(
+                    &self.backend,
+                    &self.cache,
+                    &self.updates,
+                    "Calendar created",
+                )
+                .await;
             }
             Err(error) => {
                 self.updates
@@ -6273,7 +6254,13 @@ impl WorkerTask {
             Ok(calendar) => {
                 self.updates
                     .send_or_drop(WorkerUpdate::CalendarRenameSucceeded(calendar));
-                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+                refresh_calendar_metadata(
+                    &self.backend,
+                    &self.cache,
+                    &self.updates,
+                    "Calendar renamed",
+                )
+                .await;
             }
             Err(error) => {
                 self.updates
@@ -6291,7 +6278,13 @@ impl WorkerTask {
             Ok(calendar) => {
                 self.updates
                     .send_or_drop(WorkerUpdate::CalendarColorSucceeded(calendar));
-                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+                refresh_calendar_metadata(
+                    &self.backend,
+                    &self.cache,
+                    &self.updates,
+                    "Calendar color changed",
+                )
+                .await;
             }
             Err(error) => {
                 self.updates.send_or_drop(WorkerUpdate::CalendarColorFailed(
@@ -6307,7 +6300,13 @@ impl WorkerTask {
             Ok(response) => {
                 self.updates
                     .send_or_drop(WorkerUpdate::CalendarDeleteSucceeded(response));
-                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates).await;
+                refresh_calendar_metadata(
+                    &self.backend,
+                    &self.cache,
+                    &self.updates,
+                    "Calendar deleted",
+                )
+                .await;
             }
             Err(error) => {
                 self.updates
@@ -6453,15 +6452,12 @@ impl WorkerTask {
         &self,
         id: &str,
         span: EventSpan,
-    ) -> (
-        Option<(DateTime<Utc>, DateTime<Utc>)>,
-        Result<(), BackendError>,
-    ) {
-        let selected = self
-            .cache
-            .load_snapshot()
-            .ok()
-            .and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id));
+    ) -> (Option<(DateTime<Utc>, DateTime<Utc>)>, Result<(), String>) {
+        let snapshot = match self.cache.load_snapshot() {
+            Ok(snapshot) => snapshot,
+            Err(error) => return (None, Err(format!("local cache could not be read: {error}"))),
+        };
+        let selected = snapshot.events.into_iter().find(|item| item.id == id);
         let before = selected.as_ref().map(|item| (item.start, item.end));
         let target = selected.and_then(|event| {
             event.provider_id.map(|provider_id| EventMutationTarget {
@@ -6471,10 +6467,15 @@ impl WorkerTask {
             })
         });
         let result = match target {
-            Some(target) => self.backend.delete_event(target, span).await,
+            Some(target) => self
+                .backend
+                .delete_event(target, span)
+                .await
+                .map_err(|error| error.to_string()),
             None => Err(BackendError::Invalid(
                 "event provider identity is unavailable; refresh before deleting".into(),
-            )),
+            )
+            .to_string()),
         };
         (before, result)
     }
@@ -6602,10 +6603,12 @@ fn calendar_error_from_backend(error: BackendError) -> CalendarError {
     }
 }
 
+/// Reloads the calendar list after a calendar change; `action` names the change in errors.
 async fn refresh_calendar_metadata(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
+    action: &str,
 ) {
     match backend.calendars().await {
         Ok(calendars) => match cache
@@ -6617,13 +6620,13 @@ async fn refresh_calendar_metadata(
             }
             Err(error) => {
                 updates.send_or_drop(WorkerUpdate::Error(format!(
-                    "Calendar created, but local metadata refresh failed: {error}"
+                    "{action}, but local metadata refresh failed: {error}"
                 )));
             }
         },
         Err(error) => {
             updates.send_or_drop(WorkerUpdate::Error(format!(
-                "Calendar created, but metadata refresh failed: {error}"
+                "{action}, but metadata refresh failed: {error}"
             )));
         }
     }
@@ -6741,6 +6744,28 @@ async fn load_visible_range(
     }
 }
 
+/// Sends one message for all metadata failures, because the UI shows one status at a time.
+async fn load_calendar_metadata(
+    backend: &Arc<dyn CalendarBackend>,
+    updates: &mpsc::UnboundedSender<WorkerUpdate>,
+) {
+    let mut failures = Vec::new();
+    match backend.calendar_capabilities().await {
+        Ok(capabilities) => updates.send_or_drop(WorkerUpdate::CalendarCapabilities(capabilities)),
+        Err(error) => failures.push(format!("capabilities: {error}")),
+    }
+    match backend.calendar_sources().await {
+        Ok(sources) => updates.send_or_drop(WorkerUpdate::CalendarSources(sources)),
+        Err(error) => failures.push(format!("sources: {error}")),
+    }
+    if !failures.is_empty() {
+        updates.send_or_drop(WorkerUpdate::Error(format!(
+            "Could not load calendar metadata: {}",
+            failures.join("; ")
+        )));
+    }
+}
+
 async fn synchronize(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
@@ -6764,12 +6789,7 @@ async fn synchronize(
                 _ => "Calendar access is not available.".into(),
             });
         }
-        if let Ok(capabilities) = backend.calendar_capabilities().await {
-            updates.send_or_drop(WorkerUpdate::CalendarCapabilities(capabilities));
-        }
-        if let Ok(sources) = backend.calendar_sources().await {
-            updates.send_or_drop(WorkerUpdate::CalendarSources(sources));
-        }
+        load_calendar_metadata(backend, updates).await;
         let now = Utc::now();
         let start = now - Duration::days(i64::from(cache_past_days));
         let end = now + Duration::days(i64::from(cache_future_days));
@@ -11219,6 +11239,328 @@ mod tests {
             app.status.as_ref().map(|status| status.0.as_str()),
             Some("Calendar metadata is read-only")
         );
+    }
+
+    /// Wraps the mock and fails the calendar metadata calls of the worker.
+    struct FailingMetadataBackend {
+        inner: crate::backend::MockBackend,
+        fail_calendars: bool,
+    }
+
+    impl FailingMetadataBackend {
+        fn failure(name: &str) -> BackendError {
+            BackendError::Unavailable(format!("{name} test failure"))
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl CalendarBackend for FailingMetadataBackend {
+        async fn authorization_status(&self) -> Result<AuthorizationStatus, BackendError> {
+            self.inner.authorization_status().await
+        }
+        async fn request_access(&self) -> Result<AuthorizationStatus, BackendError> {
+            self.inner.request_access().await
+        }
+        async fn calendars(&self) -> Result<Vec<CalendarInfo>, BackendError> {
+            if self.fail_calendars {
+                return Err(Self::failure("calendars"));
+            }
+            self.inner.calendars().await
+        }
+        async fn calendar_capabilities(&self) -> Result<CalendarCapabilities, BackendError> {
+            Err(Self::failure("capabilities"))
+        }
+        async fn calendar_sources(&self) -> Result<Vec<CalendarSource>, BackendError> {
+            Err(Self::failure("sources"))
+        }
+        async fn create_calendar(
+            &self,
+            request: CreateCalendarRequest,
+        ) -> Result<crate::model::CreateCalendarResponse, BackendError> {
+            self.inner.create_calendar(request).await
+        }
+        async fn rename_calendar(
+            &self,
+            request: RenameCalendarRequest,
+        ) -> Result<crate::model::RenameCalendarResponse, BackendError> {
+            self.inner.rename_calendar(request).await
+        }
+        async fn set_calendar_color(
+            &self,
+            request: SetCalendarColorRequest,
+        ) -> Result<crate::model::SetCalendarColorResponse, BackendError> {
+            self.inner.set_calendar_color(request).await
+        }
+        async fn delete_calendar(
+            &self,
+            request: DeleteCalendarRequest,
+        ) -> Result<DeleteCalendarResponse, BackendError> {
+            self.inner.delete_calendar(request).await
+        }
+        async fn events(
+            &self,
+            start: DateTime<Utc>,
+            end: DateTime<Utc>,
+            calendar_ids: &[String],
+        ) -> Result<Vec<Event>, BackendError> {
+            self.inner.events(start, end, calendar_ids).await
+        }
+        async fn fetch_events(
+            &self,
+            request: crate::model::FetchRequest,
+            calendar_ids: &[String],
+        ) -> Result<Vec<Event>, BackendError> {
+            self.inner.fetch_events(request, calendar_ids).await
+        }
+        async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError> {
+            self.inner.create_event(event).await
+        }
+        async fn update_event(
+            &self,
+            event: EventDraft,
+            span: EventSpan,
+            alarms: AlarmMutation,
+            time_mutation: EventTimeMutation,
+        ) -> Result<Event, BackendError> {
+            self.inner
+                .update_event(event, span, alarms, time_mutation)
+                .await
+        }
+        async fn delete_event(
+            &self,
+            target: EventMutationTarget,
+            span: EventSpan,
+        ) -> Result<(), BackendError> {
+            self.inner.delete_event(target, span).await
+        }
+        async fn respond_to_invitation(
+            &self,
+            id: &str,
+            response: crate::model::InvitationResponse,
+        ) -> Result<(), BackendError> {
+            self.inner.respond_to_invitation(id, response).await
+        }
+        fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<()> {
+            self.inner.subscribe_changes()
+        }
+        fn subscribe_backend_state(&self) -> tokio::sync::broadcast::Receiver<BackendState> {
+            self.inner.subscribe_backend_state()
+        }
+    }
+
+    /// Builds a worker on a temporary cache; the directory must outlive the worker.
+    fn failing_metadata_worker(
+        fail_calendars: bool,
+    ) -> (
+        WorkerTask,
+        mpsc::UnboundedReceiver<WorkerUpdate>,
+        tempfile::TempDir,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let (updates, receiver) = mpsc::unbounded_channel();
+        let worker = WorkerTask {
+            backend: Arc::new(FailingMetadataBackend {
+                inner: crate::backend::MockBackend::seeded(),
+                fail_calendars,
+            }),
+            cache,
+            updates,
+            cache_past_days: 1,
+            cache_future_days: 1,
+        };
+        (worker, receiver, directory)
+    }
+
+    /// Collects the error texts that the worker sent so far.
+    fn drain_errors(receiver: &mut mpsc::UnboundedReceiver<WorkerUpdate>) -> Vec<String> {
+        std::iter::from_fn(|| receiver.try_recv().ok())
+            .filter_map(|update| match update {
+                WorkerUpdate::Error(message) => Some(message),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn calendar_metadata_refresh_errors_name_the_calendar_action() {
+        let (worker, mut receiver, _directory) = failing_metadata_worker(true);
+        worker
+            .create_calendar(CreateCalendarRequest {
+                title: "Created".into(),
+                color: "#336699".into(),
+                source_id: "mock-work".into(),
+            })
+            .await;
+        worker
+            .rename_calendar(RenameCalendarRequest {
+                calendar_id: "work".into(),
+                title: "Renamed".into(),
+            })
+            .await;
+        worker
+            .set_calendar_color(SetCalendarColorRequest {
+                calendar_id: "work".into(),
+                color: "#336699".into(),
+            })
+            .await;
+        worker
+            .delete_calendar(DeleteCalendarRequest {
+                calendar_id: "calendar-delete-test".into(),
+            })
+            .await;
+        let errors = drain_errors(&mut receiver);
+        let prefixes = errors
+            .iter()
+            .map(|message| message.split(", but").next().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            prefixes,
+            [
+                "Calendar created",
+                "Calendar renamed",
+                "Calendar color changed",
+                "Calendar deleted"
+            ],
+            "{errors:?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .all(|message| message.contains("metadata refresh failed")),
+            "{errors:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn synchronize_reports_metadata_errors_and_still_loads_events() {
+        let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+        worker.synchronize().await;
+        let updates = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+        let errors = updates
+            .iter()
+            .filter_map(|update| match update {
+                WorkerUpdate::Error(message) => Some(message.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        // The UI shows one status at a time, so both failures share one message.
+        assert_eq!(
+            errors,
+            ["Could not load calendar metadata: \
+                 capabilities: calendar service is unavailable: capabilities test failure; \
+                 sources: calendar service is unavailable: sources test failure"]
+        );
+        assert!(
+            updates
+                .iter()
+                .any(|update| matches!(update, WorkerUpdate::Snapshot(_))),
+            "the event sync must continue after a metadata error"
+        );
+        assert!(matches!(updates.last(), Some(WorkerUpdate::Syncing(false))));
+    }
+
+    #[tokio::test]
+    async fn delete_reports_the_cache_error_instead_of_a_missing_identity() {
+        let (worker, mut receiver, directory) = failing_metadata_worker(false);
+        // A second connection drops a table, so `load_snapshot` fails.
+        rusqlite::Connection::open(directory.path().join("cache.db"))
+            .unwrap()
+            .execute_batch("DROP TABLE events;")
+            .unwrap();
+        worker
+            .delete_event_for(7, "mock-review".into(), EventSpan::ThisEvent, None)
+            .await;
+        let failure = std::iter::from_fn(|| receiver.try_recv().ok())
+            .find_map(|update| match update {
+                WorkerUpdate::MutationFailedFor(7, message) => Some(message),
+                _ => None,
+            })
+            .expect("the delete must fail");
+        assert!(
+            failure.starts_with("Unable to delete event: local cache could not be read"),
+            "{failure}"
+        );
+        assert!(!failure.contains("provider identity"), "{failure}");
+    }
+
+    #[test]
+    fn local_midnight_in_a_dst_gap_uses_the_first_valid_hour() {
+        let zone = chrono_tz::America::Santiago;
+        // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
+        let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
+        assert!(
+            zone.from_local_datetime(&change_day.and_time(NaiveTime::MIN))
+                .earliest()
+                .is_none()
+        );
+        // 01:00 local is UTC-3 on the change day.
+        assert_eq!(
+            local_midnight_in(&zone, change_day),
+            Utc.with_ymd_and_hms(2024, 9, 8, 4, 0, 0).unwrap()
+        );
+        // A normal day keeps 00:00 local (UTC-3 in the southern summer).
+        assert_eq!(
+            local_midnight_in(&zone, NaiveDate::from_ymd_opt(2024, 12, 1).unwrap()),
+            Utc.with_ymd_and_hms(2024, 12, 1, 3, 0, 0).unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        // The provider sends `end == start`, but trusted calendar dates.
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "id": "empty-interval-event",
+            "calendarId": "personal",
+            "title": "Broken holiday",
+            "start": "2026-09-10T00:00:00Z",
+            "end": "2026-09-10T00:00:00Z",
+            "allDay": true,
+            "allDayStartDate": "2026-09-10",
+            "allDayEndDateExclusive": "2026-09-11",
+        }))
+        .unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events: vec![event],
+                ..Snapshot::default()
+            },
+        );
+        app.view = View::Day;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let command = app.execute_action(UserAction::MoveEvent {
+            event_id: "empty-interval-event".into(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+            },
+        });
+        assert!(command.is_none());
+        assert_eq!(
+            app.status.as_ref().map(|(message, _, _)| message.as_str()),
+            Some("This event has no valid time interval")
+        );
+    }
+
+    #[test]
+    fn calendar_color_form_rejects_signed_hex_digits() {
+        for color in ["#+f+f+f", "#-10000", "#+FF00F"] {
+            let form = CalendarColorForm {
+                calendar_id: "work".into(),
+                color: color.into(),
+            };
+            assert_eq!(
+                form.to_request().unwrap_err(),
+                "Calendar color must use #RRGGBB",
+                "{color:?}"
+            );
+            assert!(!is_hex_color(color), "{color:?}");
+        }
+        assert!(is_hex_color("#336699"));
     }
 
     #[test]

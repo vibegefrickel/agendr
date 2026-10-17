@@ -9,7 +9,9 @@ use crate::model::{
     RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
+};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -48,11 +50,7 @@ impl MockBackend {
         let make = |id: &str, calendar: &str, title: &str, day: i64, hour: u32, duration: i64| {
             let date = today + Duration::days(day);
             let naive = date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default());
-            // Fixture hours avoid DST changes; a skipped or doubled local time falls back to UTC.
-            let start = Local
-                .from_local_datetime(&naive)
-                .single()
-                .map_or_else(|| naive.and_utc(), |local| local.with_timezone(&Utc));
+            let start = fixture_start(&Local, naive);
             Event {
                 id: id.into(),
                 provider_id: Some(id.into()),
@@ -241,6 +239,14 @@ impl MockBackend {
     pub fn notify_change_for_test(&self) {
         self.changes.send_or_drop(());
     }
+}
+
+/// Takes the time zone as a parameter, so tests can use a DST gap or overlap.
+fn fixture_start<Zone: TimeZone>(zone: &Zone, naive: NaiveDateTime) -> DateTime<Utc> {
+    // Fixture hours avoid DST changes; a skipped or doubled local time falls back to UTC.
+    zone.from_local_datetime(&naive)
+        .single()
+        .map_or_else(|| naive.and_utc(), |local| local.with_timezone(&Utc))
 }
 
 /// The seeded calendars: writable, read-only and metadata-locked fixtures.
@@ -640,12 +646,9 @@ impl CalendarBackend for MockBackend {
     }
 }
 
-/// Accept a `#RRGGBB` color.
+/// Accept a `#RRGGBB` color with the rule of the config file.
 fn is_hex_color(color: &str) -> bool {
-    color.len() == 7
-        && color
-            .strip_prefix('#')
-            .is_some_and(|hex| u32::from_str_radix(hex, 16).is_ok())
+    crate::config::parse_hex_color(color).is_some()
 }
 
 fn draft_to_event(draft: EventDraft, id: String) -> Event {
@@ -912,6 +915,43 @@ mod tests {
                 .await,
             Err(BackendError::Calendar(CalendarError::InvalidColor))
         ));
+    }
+
+    #[test]
+    fn fixture_start_falls_back_to_utc_in_a_dst_gap_or_overlap() {
+        let zone = chrono_tz::America::Santiago;
+        let at = |year, month, day, hour| {
+            NaiveDate::from_ymd_opt(year, month, day)
+                .unwrap()
+                .and_hms_opt(hour, 0, 0)
+                .unwrap()
+        };
+        // 2024-09-08 00:00 is in the DST gap, 2024-04-06 23:00 occurs twice.
+        for naive in [at(2024, 9, 8, 0), at(2024, 4, 6, 23)] {
+            assert!(zone.from_local_datetime(&naive).single().is_none());
+            assert_eq!(fixture_start(&zone, naive), naive.and_utc());
+        }
+        // A normal hour converts from local time (UTC-3 in the southern summer).
+        assert_eq!(
+            fixture_start(&zone, at(2024, 12, 1, 9)),
+            Utc.with_ymd_and_hms(2024, 12, 1, 12, 0, 0).unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_signed_hex_colors() {
+        let backend = MockBackend::seeded();
+        assert!(matches!(
+            backend
+                .set_calendar_color(SetCalendarColorRequest {
+                    calendar_id: "work".into(),
+                    color: "#+f+f+f".into(),
+                })
+                .await,
+            Err(BackendError::Calendar(CalendarError::InvalidColor))
+        ));
+        assert!(!is_hex_color("#+f+f+f"));
+        assert!(is_hex_color("#336699"));
     }
 
     #[tokio::test]
