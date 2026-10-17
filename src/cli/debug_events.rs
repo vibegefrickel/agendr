@@ -1,6 +1,6 @@
 //! The `carl debug-events` event-pipeline diagnostic for one local calendar day.
 
-use super::output::CommandOutput;
+use super::{DebugEventsArgs, output::CommandOutput};
 use anyhow::{Context, Result};
 use carl::{
     app::{App, View},
@@ -59,29 +59,16 @@ struct TimelineRectangle {
     in_bounds: bool,
 }
 
-pub(crate) async fn run_from_args(
-    args: &[String],
+/// Turns the parsed options into the provider range, because clap cannot compare two options.
+pub(crate) async fn run(
+    options: &DebugEventsArgs,
     config: &Config,
     cache: &Cache,
     use_mock: bool,
 ) -> Result<()> {
-    let date = args
-        .get(1)
-        .context("usage: carl debug-events YYYY-MM-DD [--mock]")?
-        .parse::<NaiveDate>()
-        .context("debug date must use YYYY-MM-DD")?;
-    let parse_range_date = |flag: &str| -> Result<Option<NaiveDate>> {
-        let Some(index) = args.iter().position(|arg| arg == flag) else {
-            return Ok(None);
-        };
-        args.get(index + 1)
-            .with_context(|| format!("{flag} requires YYYY-MM-DD"))?
-            .parse::<NaiveDate>()
-            .with_context(|| format!("{flag} must use YYYY-MM-DD"))
-            .map(Some)
-    };
-    let provider_start_date = parse_range_date("--range-start")?.unwrap_or(date);
-    let provider_end_date = match parse_range_date("--range-end")? {
+    let date = options.date;
+    let provider_start_date = options.range_start.unwrap_or(date);
+    let provider_end_date = match options.range_end {
         Some(end_date) => end_date,
         None => date.succ_opt().context("debug date has no successor")?,
     };
@@ -95,11 +82,12 @@ pub(crate) async fn run_from_args(
         provider_start_date,
         provider_end_date,
         use_mock,
-        args.iter().any(|arg| arg == "--refresh"),
+        options.refresh,
     )
     .await
 }
 
+/// Uses the local time zone, because the diagnostic shows the days that the TUI shows.
 fn local_day_range(date: NaiveDate) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
     day_range_in(&Local, date)
 }

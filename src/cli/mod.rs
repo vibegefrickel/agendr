@@ -1,10 +1,12 @@
 //! Command-line subcommands, their plain-text output and the log setup.
 
+mod args;
 mod debug_events;
 mod doctor;
 mod output;
 
-pub(crate) use debug_events::run_from_args as run_debug_events;
+pub(crate) use args::{CacheAction, Cli, Command, ConfigAction, DebugEventsArgs};
+pub(crate) use debug_events::run as run_debug_events;
 pub(crate) use doctor::run_doctor;
 pub(crate) use output::end_on_closed_pipe;
 
@@ -15,9 +17,24 @@ use output::CommandOutput;
 use std::{
     io::{self, Write},
     path::Path,
+    process::ExitCode,
     sync::Arc,
 };
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _};
+
+/// Writes the help, the version or the usage error of clap. A usage error ends carl with exit
+/// code 1, as before clap. A closed stdout ends `--help` without an error.
+pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
+    match error.print() {
+        Err(problem) if problem.kind() != io::ErrorKind::BrokenPipe => return Err(problem.into()),
+        _ => {}
+    }
+    Ok(if error.use_stderr() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
 
 /// The notice for a quarantined cache. The stderr line and the TUI status show this text.
 pub(crate) const CACHE_RECOVERY_NOTICE: &str = "carl found a corrupt cache and moved it to \
@@ -31,26 +48,6 @@ const DEFAULT_LOG_FILTER: &str = "warn";
 
 /// The name of the log file in the data directory.
 const LOG_FILE_NAME: &str = "carl.log";
-
-/// Answers `--help` without loading configuration or the cache.
-pub(crate) fn print_help() -> Result<()> {
-    writeln!(
-        CommandOutput::locked(),
-        "carl {}\n\nUSAGE:\n    carl [--mock]\n    carl doctor [--mock]\n    carl debug-events YYYY-MM-DD [--refresh] [--range-start YYYY-MM-DD --range-end YYYY-MM-DD] [--mock]\n    carl cache <info|vacuum|prune>\n    carl config path\n\nOPTIONS:\n    --mock         Use demo calendars without EventKit\n    doctor         Check configuration, cache, and EventKit connectivity\n    debug-events   Event-pipeline diagnostic for one local calendar day\n    --refresh      Authoritatively refresh the diagnostic/provider range\n    --range-start  Inclusive local provider diagnostic range start\n    --range-end    Exclusive local provider diagnostic range end\n    -h, --help     Print help\n    -V, --version  Print version",
-        env!("CARGO_PKG_VERSION")
-    )?;
-    Ok(())
-}
-
-/// Answers `--version` without loading configuration or the cache.
-pub(crate) fn print_version() -> Result<()> {
-    writeln!(
-        CommandOutput::locked(),
-        "carl {}",
-        env!("CARGO_PKG_VERSION")
-    )?;
-    Ok(())
-}
 
 /// Answers `config path` before the configuration file exists.
 pub(crate) fn print_config_path() -> Result<()> {
@@ -119,14 +116,11 @@ fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     }
 }
 
-pub(crate) fn run_cache_command(
-    command: Option<&str>,
-    cache: &Cache,
-    config: &Config,
-) -> Result<()> {
+/// Runs `carl cache info`, `vacuum` or `prune` on the opened cache.
+pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Config) -> Result<()> {
     let mut out = CommandOutput::locked();
-    match command {
-        Some("info") => {
+    match action {
+        CacheAction::Info => {
             let stats = cache.stats()?;
             writeln!(
                 out,
@@ -144,12 +138,12 @@ pub(crate) fn run_cache_command(
             )?;
             Ok(())
         }
-        Some("vacuum") => {
+        CacheAction::Vacuum => {
             cache.vacuum()?;
             writeln!(out, "Vacuumed {}", cache.path().display())?;
             Ok(())
         }
-        Some("prune") => {
+        CacheAction::Prune => {
             let before = cache.stats()?.bytes;
             let now = chrono::Utc::now();
             let removed = cache.prune_outside(
@@ -163,7 +157,6 @@ pub(crate) fn run_cache_command(
             )?;
             Ok(())
         }
-        _ => anyhow::bail!("usage: carl cache <info|vacuum|prune>"),
     }
 }
 

@@ -1,0 +1,28 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 80, 24)"
+---
+                                                                                
+  ◉ Carl                    Day  Week  Month  Agenda                  ✓ Cached  
+                                                                                
+┌ Wednesday┌ Event Details ────────────────────────────────────────┐───────────┐
+│          │                                                       │           │
+│ all-day C│ Team stand-up                                         │           │
+│          │                                                       │           │
+│        ┄ │ Calendar      Work                                    │           │
+│ 07:00  ─ │ Date          Wednesday, 14 January 2026              │           │
+│        ┄ │ Time          09:00–09:30                             │           │
+│ 08:00  ─ │ Location      Video call                              │           │
+│        ┄ │ Reminders     15 minute(s) before                     │           │
+│ 09:00  ▶ │ Repeat        Repeats every week on Wednesday         │           │
+│        ┄ │ Availability  busy                                    │           │
+│ 10:00  ─ │                                                       │           │
+│        ━━│                                                       │           │
+│ 11:00  ─ │                                                       │           │
+│        ┄ │                                                       │           │
+│ 12:00  ─ │                                                       │           │
+│        ┄ │                                                       │           │
+│ 13:00  • │                                                       │           │
+└──────────└──── o open URL/location · j/k scroll · Esc close ─────┘───────────┘
+────────────────────────────────────────────────────────────────────────────────
+ Esc close · e edit · D duplicate · d delete · o open link/location

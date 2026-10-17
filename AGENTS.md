@@ -25,7 +25,7 @@ no CI).
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, clippy -D warnings, nextest, rustdoc, cargo deny
+just                 # = just check: fmt --check, clippy -D warnings, swift-lint, nextest, rustdoc, cargo deny
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first
 just coverage        # line coverage per file (cargo-llvm-cov)
@@ -56,6 +56,7 @@ The repository pins the toolchain, the formatter and the lints:
 - `rust-analyzer.toml`: clippy as the checker of the editor, its own target directory, the
   import style.
 - `.config/nextest.toml`: the test timeouts.
+- `.swift-format`: the Swift helper style. 4 spaces, 100 columns, every rule on (`just swift-lint`).
 - `.editorconfig`.
 
 Files at run time:
@@ -100,8 +101,19 @@ that sets `CARL_SERVICE`.
   `MockBackend` holds demo data for `--mock` and the tests.
 - **A protocol change increases `IPC_PROTOCOL_VERSION`** in Rust and in Swift together. A
   helper with another version fails with a clear error. Update `docs/ipc.md` in the same change.
+- **Each overlay owns its state.** A `Modal` variant (`src/app/modal.rs`) holds the form, the
+  input or the flow of its overlay. Only `enter_modal`, `replace_modal`, `leave_modal`,
+  `close_all_modals` and `reset_modals_to` change the stack. `App::mode()` reads the top of it.
+- **One path from the UI to the worker.** A handler returns an `AppCommand`. `App::dispatch`
+  gives an event mutation its session and its undo record and returns the `WorkerCommand`.
+  `main.rs` sends only what `dispatch` returns.
+- **The status line has one writer.** Use `set_notice`, `set_error` and `clear_status`
+  (`src/app/status.rs`). The footer reads `visible_status()` and has no rule of its own.
+- **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
+  (`src/layout/`) compute every rect once. `draw`, `calendar_hit_geometry` and
+  `sync_timeline_viewport` use them. Never compute a rect again in a draw function.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
-  (`spawn_worker` in `src/app.rs`) talks to the backend and the cache and sends `WorkerUpdate`
+  (`spawn_worker` in `src/app/worker.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
 - **The cache is disposable.** A corrupt cache moves aside, and carl starts with a new one
   (`Cache::open_with_recovery`). A cache from a newer schema is refused, not deleted.
@@ -152,6 +164,12 @@ that sets `CARL_SERVICE`.
   in `tests/`:
   - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
+  - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
+    closed stdout.
+  - `render_snapshots.rs` renders every view and modal at several sizes into insta snapshots
+    (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` and
+    `MockBackend::seeded_at(date)`. After an intended visual change, run `just snapshots` and
+    read the `.snap` diff. A refactor must keep every snapshot unchanged.
   - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
     not built. `just test` builds it first.
   - `performance_audit.rs` is `#[ignore]`. Run it with
@@ -165,15 +183,41 @@ that sets `CARL_SERVICE`.
 
 ```
 src/main.rs            process entry: argument dispatch, the terminal session, the event loop
-src/cli/mod.rs         command-line commands (cache, config path, help), logging setup
+src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
+src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `carl doctor`
 src/cli/debug_events.rs  `carl debug-events`
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
 src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
 src/lib.rs             the library: module list
-src/app.rs             App state, key handling, editor forms, the background worker
-src/ui.rs              all rendering (day, week, month, agenda, modals, palette, footer)
-src/layout.rs          pure day and week grid geometry
+src/app/mod.rs         App state, constructors, apply_update, queries, navigation; re-exports
+src/app/worker.rs      WorkerCommand, WorkerUpdate, spawn_worker, WorkerTask (the background worker)
+src/app/history.rs     undo and redo, the mutation session
+src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
+src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to the worker
+src/app/keys.rs        key handling per mode, UserAction, the action dispatcher
+src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
+src/app/drag.rs        mouse drag, move and resize of events
+src/app/timeline.rs    the timeline viewport (scroll, the smart start minute)
+src/app/palette.rs     the command palette
+src/app/search.rs      search query, ranking, date jump
+src/app/quick_add.rs   Quick Add in the App (the parser is src/quick_add.rs)
+src/app/calendar_forms.rs  Calendar Manager forms: create, rename, color, delete
+src/app/event_form.rs  the event editor, delete and recurring-scope flows
+src/app/alarm_editor.rs, src/app/recurrence_editor.rs  the alarm and recurrence editors
+src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
+src/ui/key_hints.rs    the key text that the footer, the help and the manager share
+src/ui/theme.rs        Palette, colors, styles
+src/ui/timeline.rs, src/ui/month.rs, src/ui/agenda.rs  the four views
+src/ui/chrome.rs       header, footer, sidebar
+src/ui/calendar_manager.rs  the Calendar Manager view and its modals
+src/ui/modals.rs       Quick Add, details, search, palette, date jump, form, confirms, help
+src/ui/text.rs         text width, truncation, centered areas, popup blocks
+src/layout/mod.rs      pure day geometry (no ratatui); re-exports
+src/layout/frame.rs    FrameLayout: header, content, sidebar, footer and body (the popup bounds)
+src/layout/timeline.rs TimelineLayout: days, all-day lanes, grid rows, the timeline segments
+src/layout/month.rs, src/layout/agenda.rs  the month grid and the agenda rows
+src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types

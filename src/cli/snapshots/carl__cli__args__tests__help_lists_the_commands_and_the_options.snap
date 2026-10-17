@@ -1,0 +1,20 @@
+---
+source: src/cli/args.rs
+expression: "Cli::command().render_help().to_string()"
+---
+A keyboard-first macOS Calendar client for the terminal
+
+Usage: carl [OPTIONS] [COMMAND]
+
+Commands:
+  doctor        Check the configuration, the cache and the EventKit connection
+  debug-events  Show the event pipeline for one local calendar day
+  cache         Show or clean the local cache
+  config        Show facts about the configuration
+
+Options:
+      --mock     Use demo calendars instead of EventKit
+  -h, --help     Print help
+  -V, --version  Print version
+
+Without a command, carl opens the calendar.

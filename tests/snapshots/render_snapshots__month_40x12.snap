@@ -1,0 +1,16 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, width, height)"
+---
+                                        
+   Day  Week  Month  Agenda   ✓ Cached  
+                                        
+┌ January 2026 ────────────────────────┐
+│                                      │
+│    The month grid needs more space   │
+│       Resize to at least 80×24       │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+────────────────────────────────────────
+ h/l day · j/k week · Tab event · n n…

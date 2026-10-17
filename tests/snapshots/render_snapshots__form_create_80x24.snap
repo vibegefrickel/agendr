@@ -1,0 +1,28 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 80, 24)"
+---
+                                                                                
+  ◉ Carl                    Day  Week  Month  Agenda                  ✓ Cached  
+                                                                                
+┌ Jan ┌ Create Event ───────────────────────────────────────────────────┐──────┐
+│     │                                                                 │ 20   │
+│ all-│ Title:          Design sync                                     │      │
+│     │ Calendar:       Work                                            │      │
+│     │ Start:          2026-01-14 10:30                                │      │
+│ 07:0│ End:            2026-01-14 11:30                                │      │
+│     │ All day:        no                                              │      │
+│ 08:0│ Location:                                                       │      │
+│     │ Notes:                                                          │      │
+│ 09:0│ URL:                                                            │      │
+│     │ Alerts:         > 15m before                                    │      │
+│ 10:0│ Repeat:         Never                                           │      │
+│     │ Time zone:      Europe/Berlin                                   │      │
+│ 11:0│ Availability:   busy                                            │      │
+│     │ Repeat summary: Does not repeat                                 │      │
+│ 12:0│                                                                 │      │
+│     │                                                                 │      │
+│ 13:0│                                                                 │      │
+└─────└────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────┘──────┘
+────────────────────────────────────────────────────────────────────────────────
+ Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel

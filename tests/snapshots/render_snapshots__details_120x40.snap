@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+                                                                                                                        
+  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
+                                                                                                                        
+┌ Wednesday, January 14, 2026 ─────────────────────────────────────────────────────────────────────────────────────────┐
+│                ┌ Event Details ─────────────────────────────────────────────────────────────────────┐                │
+│ all-day Confere│                                                                                    │                │
+│                │ Team stand-up                                                                      │                │
+│ 04:00  ─       │                                                                                    │                │
+│        ┄       │ Calendar      Work                                                                 │                │
+│ 05:00  ─       │ Date          Wednesday, 14 January 2026                                           │                │
+│        ┄       │ Time          09:00–09:30                                                          │                │
+│ 06:00  ─       │ Location      Video call                                                           │                │
+│        ┄       │ Reminders     15 minute(s) before                                                  │                │
+│ 07:00  ─       │ Repeat        Repeats every week on Wednesday                                      │                │
+│        ┄       │ Availability  busy                                                                 │                │
+│ 08:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 09:00  ▶ Team s│                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 10:00  ─       │                                                                                    │                │
+│        ━━━━ now│                                                                                    │                │
+│ 11:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 12:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 13:00  • Archit│                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 14:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 15:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 16:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 17:00  ─       │                                                                                    │                │
+│        ┄       │                                                                                    │                │
+│ 18:00  • Gym   └── e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ──┘                │
+│        ┄                                                                                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  DAY · 14 Jan · Esc close · e edit · D duplicate · d delete · o open link/location

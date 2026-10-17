@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+                                                                                                                        
+  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
+                                                                                                                        
+ Calendars ────────────────┐┌ Agenda from January 14, 2026 ────────────────────────────────────────────────────────────┐
+Google Workspace           ││   Today                                                                                  │
+● Work [x]                 ││ ▶  All day  ● Conference  Personal                                                       │
+                           ││    09:00    ● Team stand-up  Work                                                        │
+iCloud                     ││    13:00    ● Architecture review  Work                                                  │
+● Personal [x]             ││    18:00    ● Gym  Personal                                                              │
+                           ││   Tomorrow                                                                               │
+Subscriptions              ││    All day  ● Conference  Personal                                                       │
+● Holidays  🔒  [x]         ││    10:00    ● Project planning  Work                                                     │
+                           ││   Friday, 16 January                                                                     │
+On My Mac                  ││    19:00    ● Dinner with friends  Personal                                              │
+● Delete Test [x]          ││   Wednesday, 21 January                                                                  │
+                           ││    All day  ● Company offsite  Personal                                                  │
+Team Exchange              ││                                                                                          │
+● Shared Calendar [x]      ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+                           ││                                                                                          │
+───────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  AGENDA · 14 Jan · j/k select · h/l date · t today · n new · / search · : commands · ? help

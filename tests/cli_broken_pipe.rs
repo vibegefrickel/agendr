@@ -55,3 +55,26 @@ fn doctor_ends_quietly_when_the_reader_closes_stdout() {
 
     assert_quiet_end(&output);
 }
+
+#[test]
+fn help_ends_quietly_when_the_reader_closes_stdout() {
+    for flag in ["--help", "-h"] {
+        let output = run_with_early_closed_stdout(&[flag]).unwrap();
+
+        assert_quiet_end(&output);
+    }
+}
+
+#[test]
+fn version_ends_quietly_when_the_reader_closes_stdout() {
+    let output = run_with_early_closed_stdout(&["--version"]).unwrap();
+
+    assert_quiet_end(&output);
+}
+
+#[test]
+fn config_path_ends_quietly_when_the_reader_closes_stdout() {
+    let output = run_with_early_closed_stdout(&["config", "path"]).unwrap();
+
+    assert_quiet_end(&output);
+}

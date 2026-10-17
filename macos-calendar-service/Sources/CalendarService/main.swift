@@ -36,6 +36,7 @@ struct ServiceFailure: Error {
 }
 
 /// Provider-normalized identity for an EventKit floating all-day interval.
+///
 /// These are calendar dates, not UTC instants.
 struct AllDayDateRange: Equatable {
     let startDate: String
@@ -43,7 +44,9 @@ struct AllDayDateRange: Equatable {
 }
 
 /// Normalizes both EventKit all-day end-date presentations to a half-open
-/// calendar-date interval. Modern macOS exposes the final visible day at
+/// calendar-date interval.
+///
+/// Modern macOS exposes the final visible day at
 /// 23:59:59; earlier EventKit releases exposed midnight of the following day.
 /// The caller supplies the EventKit/default calendar context deliberately: a
 /// floating event must never be converted through UTC before extracting dates.
@@ -53,14 +56,17 @@ func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> Al
     let startBoundary = calendar.startOfDay(for: start)
     let endBoundary = calendar.startOfDay(for: end)
     let endTime = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: end)
-    let isMidnight = endTime.hour == 0
+    let isMidnight =
+        endTime.hour == 0
         && endTime.minute == 0
         && endTime.second == 0
         && (endTime.nanosecond ?? 0) == 0
-    guard let exclusiveBoundary = isMidnight
-        ? Optional(endBoundary)
-        : calendar.date(byAdding: .day, value: 1, to: endBoundary),
-        exclusiveBoundary > startBoundary else {
+    guard
+        let exclusiveBoundary = isMidnight
+            ? Optional(endBoundary)
+            : calendar.date(byAdding: .day, value: 1, to: endBoundary),
+        exclusiveBoundary > startBoundary
+    else {
         return nil
     }
 
@@ -80,8 +86,9 @@ final class Output: @unchecked Sendable {
 
     func write(_ object: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(object),
-              let data = try? JSONSerialization.data(withJSONObject: object),
-              let line = String(data: data, encoding: .utf8) else { return }
+            let data = try? JSONSerialization.data(withJSONObject: object),
+            let line = String(data: data, encoding: .utf8)
+        else { return }
         lock.lock()
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
         lock.unlock()
@@ -127,7 +134,8 @@ final class CalendarService: @unchecked Sendable {
     func handle(_ request: [String: Any]) -> [String: Any] {
         let id = request["id"] as? UInt64 ?? UInt64(request["id"] as? Int ?? 0)
         guard request["protocol"] as? Int == protocolVersion else {
-            return failure(id, ServiceFailure("protocolMismatch", "expected IPC protocol v\(protocolVersion)"))
+            return failure(
+                id, ServiceFailure("protocolMismatch", "expected IPC protocol v\(protocolVersion)"))
         }
         guard let method = request["method"] as? String else {
             return failure(id, ServiceFailure("invalid", "missing method"))
@@ -142,7 +150,10 @@ final class CalendarService: @unchecked Sendable {
                 try requireReadAccess()
                 result = store.calendars(for: .event).map(calendarJSON)
             case "calendar.capabilities":
-                result = ["canListSources": true, "canCreate": true, "canUpdate": true, "canDelete": true, "canChangeColor": true]
+                result = [
+                    "canListSources": true, "canCreate": true, "canUpdate": true, "canDelete": true,
+                    "canChangeColor": true,
+                ]
             case "calendar.sources": result = try calendarSources()
             case "calendar.create": result = try createCalendar(params)
             case "calendar.rename": result = try renameCalendar(params)
@@ -153,7 +164,10 @@ final class CalendarService: @unchecked Sendable {
             case "updateEvent": result = try updateEvent(params)
             case "deleteEvent": result = try deleteEvent(params)
             case "respondInvitation":
-                throw ServiceFailure("unsupported", "Apple's public EventKit API exposes invitation status as read-only; RSVP in Calendar.app")
+                throw ServiceFailure(
+                    "unsupported",
+                    "Apple's public EventKit API exposes invitation status as read-only; RSVP in Calendar.app"
+                )
             default: throw ServiceFailure("invalid", "unknown method: \(method)")
             }
             return ["protocol": protocolVersion, "id": id, "result": result]
@@ -167,7 +181,10 @@ final class CalendarService: @unchecked Sendable {
     }
 
     private func failure(_ id: UInt64, _ error: ServiceFailure) -> [String: Any] {
-        ["protocol": protocolVersion, "id": id, "error": ["code": error.code, "message": error.message]]
+        [
+            "protocol": protocolVersion, "id": id,
+            "error": ["code": error.code, "message": error.message],
+        ]
     }
 
     private func authorizationStatus() -> String {
@@ -208,10 +225,17 @@ final class CalendarService: @unchecked Sendable {
 
     private func requireReadAccess() throws {
         let status = EKEventStore.authorizationStatus(for: .event)
-        if status == .denied || status == .restricted { throw ServiceFailure("permissionDenied", "Calendar access is disabled in System Settings → Privacy & Security → Calendars") }
-        if status == .notDetermined { throw ServiceFailure("permissionDenied", "Calendar permission has not been requested") }
+        if status == .denied || status == .restricted {
+            throw ServiceFailure(
+                "permissionDenied",
+                "Calendar access is disabled in System Settings → Privacy & Security → Calendars")
+        }
+        if status == .notDetermined {
+            throw ServiceFailure("permissionDenied", "Calendar permission has not been requested")
+        }
         if #available(macOS 14.0, *), status == .writeOnly {
-            throw ServiceFailure("permissionDenied", "Full Calendar access is required for browsing events")
+            throw ServiceFailure(
+                "permissionDenied", "Full Calendar access is required for browsing events")
         }
     }
 
@@ -219,8 +243,12 @@ final class CalendarService: @unchecked Sendable {
         do {
             try requireReadAccess()
         } catch let error as ServiceFailure {
-            let code: CalendarErrorCode = error.code == "permissionDenied" ? .permissionDenied : .internalError
-            throw CalendarFailure(code: code, message: code == .permissionDenied ? "Calendar access denied" : "Calendar source discovery failed")
+            let code: CalendarErrorCode =
+                error.code == "permissionDenied" ? .permissionDenied : .internalError
+            throw CalendarFailure(
+                code: code,
+                message: code == .permissionDenied
+                    ? "Calendar access denied" : "Calendar source discovery failed")
         }
         return store.sources.map(sourceJSON)
     }
@@ -228,26 +256,38 @@ final class CalendarService: @unchecked Sendable {
     private func createCalendar(_ params: [String: Any]) throws -> [String: Any] {
         try requireReadAccess()
         guard let input = params["calendar"] as? [String: Any],
-              let title = input["title"] as? String,
-              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let title = input["title"] as? String,
+            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
             throw CalendarFailure(code: .invalidTitle, message: "Calendar title is required")
         }
         guard let sourceID = input["sourceId"] as? String,
-              let source = store.sources.first(where: { $0.sourceIdentifier == sourceID }) else {
+            let source = store.sources.first(where: { $0.sourceIdentifier == sourceID })
+        else {
             throw CalendarFailure(code: .sourceNotFound, message: "Calendar source was not found")
         }
-        guard store.calendars(for: .event).contains(where: { $0.source.sourceIdentifier == source.sourceIdentifier && $0.allowsContentModifications }) else {
-            throw CalendarFailure(code: .sourceUnavailable, message: "Calendar source does not allow calendar creation")
+        guard
+            store.calendars(for: .event).contains(where: {
+                $0.source.sourceIdentifier == source.sourceIdentifier
+                    && $0.allowsContentModifications
+            })
+        else {
+            throw CalendarFailure(
+                code: .sourceUnavailable,
+                message: "Calendar source does not allow calendar creation")
         }
-        guard let colorText = input["color"] as? String, let color = parseCalendarColor(colorText) else {
+        guard let colorText = input["color"] as? String, let color = parseCalendarColor(colorText)
+        else {
             throw CalendarFailure(code: .invalidColor, message: "Color must use #RRGGBB")
         }
         let calendar = EKCalendar(for: .event, eventStore: store)
         calendar.source = source
         calendar.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         calendar.cgColor = color
-        do { try store.saveCalendar(calendar, commit: true) }
-        catch { throw CalendarFailure(code: .cannotModifyMetadata, message: "Calendar could not be created") }
+        do { try store.saveCalendar(calendar, commit: true) } catch {
+            throw CalendarFailure(
+                code: .cannotModifyMetadata, message: "Calendar could not be created")
+        }
         return calendarJSON(calendar)
     }
 
@@ -258,24 +298,28 @@ final class CalendarService: @unchecked Sendable {
             throw CalendarFailure(code: .permissionDenied, message: "Calendar access denied")
         }
         guard let input = params["calendar"] as? [String: Any],
-              let calendarID = input["calendarId"] as? String,
-              let calendar = store.calendar(withIdentifier: calendarID) else {
+            let calendarID = input["calendarId"] as? String,
+            let calendar = store.calendar(withIdentifier: calendarID)
+        else {
             throw CalendarFailure(code: .notFound, message: "Calendar was not found")
         }
         guard let title = input["title"] as? String,
-              !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
             throw CalendarFailure(code: .invalidTitle, message: "Calendar title is required")
         }
         // This is the public EventKit permission that governs calendar
         // modifications. It intentionally remains separate from deletion.
         guard calendar.allowsContentModifications else {
-            throw CalendarFailure(code: .cannotModifyMetadata, message: "Calendar metadata cannot be modified")
+            throw CalendarFailure(
+                code: .cannotModifyMetadata, message: "Calendar metadata cannot be modified")
         }
         calendar.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try store.saveCalendar(calendar, commit: true)
         } catch {
-            throw CalendarFailure(code: .cannotModifyMetadata, message: "Calendar could not be renamed")
+            throw CalendarFailure(
+                code: .cannotModifyMetadata, message: "Calendar could not be renamed")
         }
         return calendarJSON(calendar)
     }
@@ -287,21 +331,25 @@ final class CalendarService: @unchecked Sendable {
             throw CalendarFailure(code: .permissionDenied, message: "Calendar access denied")
         }
         guard let input = params["calendar"] as? [String: Any],
-              let calendarID = input["calendarId"] as? String,
-              let calendar = store.calendar(withIdentifier: calendarID) else {
+            let calendarID = input["calendarId"] as? String,
+            let calendar = store.calendar(withIdentifier: calendarID)
+        else {
             throw CalendarFailure(code: .notFound, message: "Calendar was not found")
         }
         guard calendar.allowsContentModifications else {
-            throw CalendarFailure(code: .cannotModifyMetadata, message: "Calendar metadata cannot be modified")
+            throw CalendarFailure(
+                code: .cannotModifyMetadata, message: "Calendar metadata cannot be modified")
         }
-        guard let colorText = input["color"] as? String, let color = parseCalendarColor(colorText) else {
+        guard let colorText = input["color"] as? String, let color = parseCalendarColor(colorText)
+        else {
             throw CalendarFailure(code: .invalidColor, message: "Color must use #RRGGBB")
         }
         calendar.cgColor = color
         do {
             try store.saveCalendar(calendar, commit: true)
         } catch {
-            throw CalendarFailure(code: .cannotModifyMetadata, message: "Calendar color could not be changed")
+            throw CalendarFailure(
+                code: .cannotModifyMetadata, message: "Calendar color could not be changed")
         }
         return calendarJSON(calendar)
     }
@@ -313,12 +361,14 @@ final class CalendarService: @unchecked Sendable {
             throw CalendarFailure(code: .permissionDenied, message: "Calendar access denied")
         }
         guard let input = params["calendar"] as? [String: Any],
-              let calendarID = input["calendarId"] as? String,
-              let calendar = store.calendar(withIdentifier: calendarID) else {
+            let calendarID = input["calendarId"] as? String,
+            let calendar = store.calendar(withIdentifier: calendarID)
+        else {
             throw CalendarFailure(code: .notFound, message: "Calendar was not found")
         }
         guard supportsCalendarDeletion(calendar) else {
-            throw CalendarFailure(code: .unsupported, message: "Calendar source does not support deletion")
+            throw CalendarFailure(
+                code: .unsupported, message: "Calendar source does not support deletion")
         }
         guard calendarPermissions(calendar)["canDelete"] == true else {
             throw CalendarFailure(code: .cannotDelete, message: "Calendar cannot be deleted")
@@ -332,8 +382,11 @@ final class CalendarService: @unchecked Sendable {
     }
 
     private func parseCalendarColor(_ value: String) -> CGColor? {
-        guard value.count == 7, value.first == "#", let rgb = Int(value.dropFirst(), radix: 16) else { return nil }
-        return CGColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+        guard value.count == 7, value.first == "#", let rgb = Int(value.dropFirst(), radix: 16)
+        else { return nil }
+        return CGColor(
+            red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255,
+            blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
 
     // EventKit does not provide an "is deletable" flag. Keep the public
@@ -344,11 +397,11 @@ final class CalendarService: @unchecked Sendable {
     }
 
     private func calendarPermissions(_ calendar: EKCalendar) -> [String: Bool] {
-        return [
+        [
             "canCreateEvents": calendar.allowsContentModifications,
             "canModifyEvents": calendar.allowsContentModifications,
             "canModifyMetadata": calendar.allowsContentModifications,
-            "canDelete": supportsCalendarDeletion(calendar)
+            "canDelete": supportsCalendarDeletion(calendar),
         ]
     }
 
@@ -380,9 +433,10 @@ final class CalendarService: @unchecked Sendable {
 
     private func mutationEvent(_ params: [String: Any]) throws -> EKEvent {
         guard let id = params["id"] as? String,
-              let calendarID = params["calendarId"] as? String,
-              let occurrenceStart = date(params["occurrenceStart"]),
-              let calendar = store.calendar(withIdentifier: calendarID) else {
+            let calendarID = params["calendarId"] as? String,
+            let occurrenceStart = date(params["occurrenceStart"]),
+            let calendar = store.calendar(withIdentifier: calendarID)
+        else {
             throw ServiceFailure("notFound", "event mutation target is unavailable")
         }
         let predicate = store.predicateForEvents(
@@ -390,9 +444,12 @@ final class CalendarService: @unchecked Sendable {
             end: occurrenceStart.addingTimeInterval(1),
             calendars: [calendar]
         )
-        guard let event = store.events(matching: predicate).first(where: {
-            $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(occurrenceStart)) < 0.001
-        }) else {
+        guard
+            let event = store.events(matching: predicate).first(where: {
+                $0.eventIdentifier == id
+                    && abs($0.startDate.timeIntervalSince(occurrenceStart)) < 0.001
+            })
+        else {
             throw ServiceFailure("notFound", "event occurrence is unavailable")
         }
         return event
@@ -406,7 +463,10 @@ final class CalendarService: @unchecked Sendable {
         target["id"] = id
         target["calendarId"] = input["occurrenceCalendarId"] ?? input["calendarId"]
         let event = try mutationEvent(target)
-        try apply(input, to: event, creating: false, alarmMutation: params["alarmMutation"] as? [String: Any], timeMutation: params["timeMutation"] as? [String: Any])
+        try apply(
+            input, to: event, creating: false,
+            alarmMutation: params["alarmMutation"] as? [String: Any],
+            timeMutation: params["timeMutation"] as? [String: Any])
         try store.save(event, span: span(params["span"]), commit: true)
         return eventJSON(event)
     }
@@ -432,9 +492,11 @@ final class CalendarService: @unchecked Sendable {
             return true
         case "allDay":
             guard let startText = time["startDate"] as? String,
-                  let endText = time["endDateExclusive"] as? String,
-                  let dates = allDayDates(start: startText, endExclusive: endText) else {
-                throw ServiceFailure("invalid", "valid all-day start and exclusive end dates are required")
+                let endText = time["endDateExclusive"] as? String,
+                let dates = allDayDates(start: startText, endExclusive: endText)
+            else {
+                throw ServiceFailure(
+                    "invalid", "valid all-day start and exclusive end dates are required")
             }
             event.startDate = dates.0
             event.endDate = dates.1
@@ -449,10 +511,15 @@ final class CalendarService: @unchecked Sendable {
         }
     }
 
-    private func apply(_ input: [String: Any], to event: EKEvent, creating: Bool, alarmMutation: [String: Any]?, timeMutation: [String: Any]? = nil) throws {
-        guard let title = input["title"] as? String, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let calendarID = input["calendarId"] as? String,
-              let calendar = store.calendar(withIdentifier: calendarID) else {
+    private func apply(
+        _ input: [String: Any], to event: EKEvent, creating: Bool, alarmMutation: [String: Any]?,
+        timeMutation: [String: Any]? = nil
+    ) throws {
+        guard let title = input["title"] as? String,
+            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let calendarID = input["calendarId"] as? String,
+            let calendar = store.calendar(withIdentifier: calendarID)
+        else {
             throw ServiceFailure("invalid", "title and writable calendar are required")
         }
         guard calendar.allowsContentModifications else {
@@ -460,7 +527,10 @@ final class CalendarService: @unchecked Sendable {
         }
         let requestedAttendees = input["attendees"] as? [String] ?? []
         if !requestedAttendees.isEmpty {
-            throw ServiceFailure("unsupported", "Apple's public EventKit API does not permit adding attendees; create the event first and invite attendees in Calendar.app")
+            throw ServiceFailure(
+                "unsupported",
+                "Apple's public EventKit API does not permit adding attendees; create the event first and invite attendees in Calendar.app"
+            )
         }
         event.title = title
         event.calendar = calendar
@@ -481,8 +551,9 @@ final class CalendarService: @unchecked Sendable {
             assignTimeZone = true
         } else if timeKind == "replaceAllDay" {
             guard let startText = timeMutation?["startDate"] as? String,
-                  let endText = timeMutation?["endDateExclusive"] as? String,
-                  let dates = allDayDates(start: startText, endExclusive: endText) else {
+                let endText = timeMutation?["endDateExclusive"] as? String,
+                let dates = allDayDates(start: startText, endExclusive: endText)
+            else {
                 throw ServiceFailure("invalid", "invalid all-day date range")
             }
             event.startDate = dates.0
@@ -497,7 +568,9 @@ final class CalendarService: @unchecked Sendable {
         event.location = input["location"] as? String
         event.notes = input["notes"] as? String
         event.url = URL(string: input["url"] as? String ?? "")
-        if assignTimeZone, let zone = input["timeZone"] as? String, let timeZone = TimeZone(identifier: zone) {
+        if assignTimeZone, let zone = input["timeZone"] as? String,
+            let timeZone = TimeZone(identifier: zone)
+        {
             event.timeZone = timeZone
         }
         event.availability = availability(input["availability"] as? String)
@@ -526,7 +599,9 @@ final class CalendarService: @unchecked Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = Calendar.current.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let startDate = formatter.date(from: start), let endDate = formatter.date(from: endExclusive), endDate > startDate else { return nil }
+        guard let startDate = formatter.date(from: start),
+            let endDate = formatter.date(from: endExclusive), endDate > startDate
+        else { return nil }
         return (startDate, endDate)
     }
 
@@ -540,12 +615,14 @@ final class CalendarService: @unchecked Sendable {
             "color": hex(calendar.cgColor),
             "isWritable": calendar.allowsContentModifications,
             "permissions": calendarPermissions(calendar),
-            "enabled": true
+            "enabled": true,
         ]
     }
 
     private func sourceJSON(_ source: EKSource) -> [String: Any] {
-        let writable = store.calendars(for: .event).contains { $0.source.sourceIdentifier == source.sourceIdentifier && $0.allowsContentModifications }
+        let writable = store.calendars(for: .event).contains {
+            $0.source.sourceIdentifier == source.sourceIdentifier && $0.allowsContentModifications
+        }
         let kind: String
         switch source.sourceType {
         case .local: kind = "local"
@@ -556,7 +633,10 @@ final class CalendarService: @unchecked Sendable {
         case .birthdays: kind = "birthdays"
         @unknown default: kind = "other"
         }
-        return ["id": source.sourceIdentifier, "title": source.title, "sourceType": kind, "isWritable": writable]
+        return [
+            "id": source.sourceIdentifier, "title": source.title, "sourceType": kind,
+            "isWritable": writable,
+        ]
     }
 
     private func eventJSON(_ event: EKEvent) -> [String: Any] {
@@ -567,13 +647,18 @@ final class CalendarService: @unchecked Sendable {
         // strings unambiguous; the canonical UTC start (or trusted floating
         // all-day date) makes the identity deterministic across restarts.
         let providerID = event.eventIdentifier ?? event.calendarItemIdentifier
-        let allDayDates = event.isAllDay
-            ? normalizedAllDayDateRange(start: event.startDate, end: event.endDate, calendar: Calendar.current)
+        let allDayDates =
+            event.isAllDay
+            ? normalizedAllDayDateRange(
+                start: event.startDate, end: event.endDate, calendar: Calendar.current)
             : nil
         let occurrencePart = allDayDates?.startDate ?? iso.string(from: event.startDate)
         let occurrenceID: String
         if event.hasRecurrenceRules {
-            let parts = [providerID, event.calendar.calendarIdentifier, event.isAllDay ? "d" : "t", occurrencePart]
+            let parts = [
+                providerID, event.calendar.calendarIdentifier, event.isAllDay ? "d" : "t",
+                occurrencePart,
+            ]
             occurrenceID = "occ-v1:" + parts.map { "\($0.utf8.count):\($0)" }.joined()
         } else {
             occurrenceID = providerID
@@ -602,7 +687,8 @@ final class CalendarService: @unchecked Sendable {
             "recurrence": (event.recurrenceRules ?? []).map(recurrenceJSON),
             "hasRecurrence": event.hasRecurrenceRules,
             "isDetached": event.isDetached,
-            "invitationStatus": attendees.first(where: { ($0["isCurrentUser"] as? Bool) == true })?["status"] as? String ?? "unknown"
+            "invitationStatus": attendees.first(where: { ($0["isCurrentUser"] as? Bool) == true })?[
+                "status"] as? String ?? "unknown",
         ]
         if let dates = allDayDates {
             result["allDayStartDate"] = dates.startDate
@@ -621,10 +707,10 @@ final class CalendarService: @unchecked Sendable {
             "isCurrentUser": participant.isCurrentUser,
             "role": participantRole(participant.participantRole),
             "participantType": participantType(participant.participantType),
-        // EKParticipant does not expose delivery scheduling status through its
-        // public macOS API. Keep this explicit so clients do not imply it is
-        // known or editable.
-        "scheduleStatus": "unavailable"
+            // EKParticipant does not expose delivery scheduling status through its
+            // public macOS API. Keep this explicit so clients do not imply it is
+            // known or editable.
+            "scheduleStatus": "unavailable",
         ]
     }
 
@@ -632,9 +718,11 @@ final class CalendarService: @unchecked Sendable {
         let isAbsolute = alarm.absoluteDate != nil
         let integralOffset = alarm.relativeOffset.rounded() == alarm.relativeOffset
         return [
-            "relativeSeconds": alarm.absoluteDate == nil ? Int64(alarm.relativeOffset) as Any : NSNull(),
+            "relativeSeconds": alarm.absoluteDate == nil
+                ? Int64(alarm.relativeOffset) as Any : NSNull(),
             "absoluteDate": alarm.absoluteDate.map(iso.string) ?? NSNull(),
-            "isEditable": alarm.structuredLocation == nil && alarm.proximity == .none && (isAbsolute || integralOffset)
+            "isEditable": alarm.structuredLocation == nil && alarm.proximity == .none
+                && (isAbsolute || integralOffset),
         ]
     }
 
@@ -649,9 +737,11 @@ final class CalendarService: @unchecked Sendable {
         let absolute = date(input["absoluteDate"])
         let relative = input["relativeSeconds"] as? NSNumber
         switch (absolute, relative) {
-        case let (date?, nil): return EKAlarm(absoluteDate: date)
-        case let (nil, seconds?): return EKAlarm(relativeOffset: seconds.doubleValue)
-        default: throw ServiceFailure("invalidAlarm", "alarm must contain exactly one of relativeSeconds or absoluteDate")
+        case (let date?, nil): return EKAlarm(absoluteDate: date)
+        case (nil, let seconds?): return EKAlarm(relativeOffset: seconds.doubleValue)
+        default:
+            throw ServiceFailure(
+                "invalidAlarm", "alarm must contain exactly one of relativeSeconds or absoluteDate")
         }
     }
 
@@ -659,7 +749,7 @@ final class CalendarService: @unchecked Sendable {
         var output: [String: Any] = [
             "frequency": frequencyName(rule.frequency),
             "interval": rule.interval,
-            "daysOfWeek": (rule.daysOfTheWeek ?? []).map(dayName)
+            "daysOfWeek": (rule.daysOfTheWeek ?? []).map(dayName),
         ]
         if let end = rule.recurrenceEnd {
             output["occurrenceCount"] = end.occurrenceCount == 0 ? NSNull() : end.occurrenceCount
@@ -673,7 +763,8 @@ final class CalendarService: @unchecked Sendable {
 
     private func recurrenceRule(_ input: [String: Any]) throws -> EKRecurrenceRule {
         guard let frequencyText = input["frequency"] as? String,
-              let frequency = frequency(frequencyText) else {
+            let frequency = frequency(frequencyText)
+        else {
             throw ServiceFailure("invalid", "invalid recurrence frequency")
         }
         let interval = max(1, (input["interval"] as? NSNumber)?.intValue ?? 1)
@@ -682,12 +773,15 @@ final class CalendarService: @unchecked Sendable {
             end = EKRecurrenceEnd(occurrenceCount: count.intValue)
         } else if let date = date(input["endDate"]) {
             end = EKRecurrenceEnd(end: date)
-        } else { end = nil }
+        } else {
+            end = nil
+        }
         let days = (input["daysOfWeek"] as? [String] ?? []).compactMap(recurrenceDay)
         if days.isEmpty {
             return EKRecurrenceRule(recurrenceWith: frequency, interval: interval, end: end)
         }
-        return EKRecurrenceRule(recurrenceWith: frequency, interval: interval,
+        return EKRecurrenceRule(
+            recurrenceWith: frequency, interval: interval,
             daysOfTheWeek: days, daysOfTheMonth: nil, monthsOfTheYear: nil,
             weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)
     }
@@ -784,8 +878,10 @@ final class CalendarService: @unchecked Sendable {
     }
 
     private func dayName(_ day: EKRecurrenceDayOfWeek) -> String {
-        let names: [EKWeekday: String] = [.monday: "MO", .tuesday: "TU", .wednesday: "WE",
-            .thursday: "TH", .friday: "FR", .saturday: "SA", .sunday: "SU"]
+        let names: [EKWeekday: String] = [
+            .monday: "MO", .tuesday: "TU", .wednesday: "WE",
+            .thursday: "TH", .friday: "FR", .saturday: "SA", .sunday: "SU",
+        ]
         let prefix = day.weekNumber == 0 ? "" : String(day.weekNumber)
         return prefix + (names[day.dayOfTheWeek] ?? "MO")
     }
@@ -809,8 +905,10 @@ final class CalendarService: @unchecked Sendable {
     }
 
     private func hex(_ color: CGColor) -> String {
-        guard let components = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                intent: .defaultIntent, options: nil)?.components else {
+        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
+            let components = color.converted(
+                to: sRGB, intent: .defaultIntent, options: nil)?.components
+        else {
             return "#5E9EFF"
         }
         let red = Int((components[safe: 0] ?? 0.37) * 255)
@@ -828,8 +926,12 @@ let output = Output()
 let service = CalendarService(output: output)
 while let line = readLine() {
     guard let data = line.data(using: .utf8),
-          let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        output.write(["protocol": protocolVersion, "id": 0, "error": ["code": "invalid", "message": "malformed JSON"]])
+        let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else {
+        output.write([
+            "protocol": protocolVersion, "id": 0,
+            "error": ["code": "invalid", "message": "malformed JSON"],
+        ])
         continue
     }
     output.write(service.handle(request))

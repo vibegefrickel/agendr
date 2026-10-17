@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Provider-neutral half-open UTC transport interval for event fetching.
@@ -272,6 +272,19 @@ fn one() -> u32 {
     1
 }
 
+/// Gives the iCalendar code (MO to SU) that `RecurrenceRule::days_of_week` stores and the form reads.
+pub fn weekday_code(day: chrono::Weekday) -> &'static str {
+    match day {
+        chrono::Weekday::Mon => "MO",
+        chrono::Weekday::Tue => "TU",
+        chrono::Weekday::Wed => "WE",
+        chrono::Weekday::Thu => "TH",
+        chrono::Weekday::Fri => "FR",
+        chrono::Weekday::Sat => "SA",
+        chrono::Weekday::Sun => "SU",
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Availability {
@@ -392,21 +405,39 @@ impl Event {
     /// Date used by read-only grouping and details. Trusted all-day metadata
     /// must never be reinterpreted through either `Local` or `time_zone`.
     pub fn display_start_date(&self) -> NaiveDate {
+        self.display_start_date_in(&Local)
+    }
+
+    /// Gives the start date in `zone`, so that tests and a fixed clock do not depend on the machine.
+    pub fn display_start_date_in<Tz: TimeZone>(&self, zone: &Tz) -> NaiveDate {
         self.all_day_date_range().map_or_else(
-            || self.start.with_timezone(&Local).date_naive(),
+            || self.start.with_timezone(zone).date_naive(),
             |(start, _)| start,
         )
     }
 
+    /// Tells if the event shows on `date` in the zone of the machine.
     pub fn occurs_on(&self, date: NaiveDate) -> bool {
+        self.occurs_on_in(&Local, date)
+    }
+
+    /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.
+    pub fn occurs_on_in<Tz: TimeZone>(&self, zone: &Tz, date: NaiveDate) -> bool {
         if let Some((start, end_exclusive)) = self.all_day_date_range() {
             return start <= date && date < end_exclusive;
         }
         // Compatibility fallback for timed events and old all-day payloads
         // whose original floating calendar-date identity is unavailable.
-        let local_start = self.start.with_timezone(&Local).date_naive();
-        let local_end = self.end.with_timezone(&Local).date_naive();
-        local_start <= date && local_end >= date
+        let local_start = self.start.with_timezone(zone).date_naive();
+        let local_end = self.end.with_timezone(zone);
+        // An event that ends at 00:00 does not show on the day that starts there.
+        // A zero-length event at 00:00 shows on its day.
+        let last_date = if self.end > self.start && local_end.time() == NaiveTime::MIN {
+            local_end.date_naive() - Duration::days(1)
+        } else {
+            local_end.date_naive()
+        };
+        local_start <= date && date <= last_date
     }
 
     pub fn searchable_text(&self, calendar: Option<&CalendarInfo>) -> String {
@@ -658,10 +689,40 @@ fn draft_start<Tz: TimeZone>(time_zone: &Tz, now: &DateTime<Tz>, date: NaiveDate
     }
 }
 
+/// A time zone that knows its IANA name, so that a new draft can store the zone that it uses.
+pub trait NamedTimeZone: TimeZone {
+    /// Gives the IANA name of the zone, for example `Europe/Berlin`.
+    fn iana_name(&self) -> String;
+}
+
+impl NamedTimeZone for Local {
+    fn iana_name(&self) -> String {
+        iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into())
+    }
+}
+
+impl NamedTimeZone for chrono_tz::Tz {
+    fn iana_name(&self) -> String {
+        self.name().to_owned()
+    }
+}
+
+impl NamedTimeZone for Utc {
+    fn iana_name(&self) -> String {
+        "UTC".into()
+    }
+}
+
 impl EventDraft {
+    /// Builds a one-hour draft on `date` in the zone of the machine.
     pub fn new(calendar_id: String, date: NaiveDate) -> Self {
-        let now = Local::now();
-        let start_local = draft_start(&Local, &now, date);
+        Self::new_in(&Local, calendar_id, date)
+    }
+
+    /// Builds a one-hour draft on `date` in `zone`, so that tests and a fixed clock do not depend on the machine.
+    pub fn new_in<Tz: NamedTimeZone>(zone: &Tz, calendar_id: String, date: NaiveDate) -> Self {
+        let now = Utc::now().with_timezone(zone);
+        let start_local = draft_start(zone, &now, date);
         Self {
             id: None,
             occurrence_id: None,
@@ -677,7 +738,7 @@ impl EventDraft {
             location: String::new(),
             notes: String::new(),
             url: String::new(),
-            time_zone: iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
+            time_zone: zone.iana_name(),
             availability: Availability::Busy,
             attendees: vec![],
             alarms: vec![],
@@ -1194,5 +1255,325 @@ mod tests {
         assert_eq!(start.nanosecond(), 0);
         assert!(start >= now);
         assert!(start < now + Duration::hours(1));
+    }
+
+    /// A timed event between two local wall-clock times on the given dates.
+    fn zoned_event<Tz: TimeZone>(
+        zone: &Tz,
+        start: (NaiveDate, u32),
+        end: (NaiveDate, u32),
+    ) -> Event {
+        let instant = |(date, hour): (NaiveDate, u32)| {
+            zone.from_local_datetime(&date.and_hms_opt(hour, 0, 0).unwrap())
+                .earliest()
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        let mut event: Event = serde_json::from_value(serde_json::json!({
+            "id": "timed-1",
+            "calendarId": "calendar-1",
+            "title": "Timed",
+            "start": "2026-07-15T00:00:00Z",
+            "end": "2026-07-15T01:00:00Z",
+        }))
+        .unwrap();
+        event.start = instant(start);
+        event.end = instant(end);
+        event
+    }
+
+    #[test]
+    fn calendar_payload_without_optional_fields_gets_the_documented_defaults() {
+        let calendar: CalendarInfo = serde_json::from_value(serde_json::json!({
+            "id": "calendar-1",
+            "title": "Büro",
+        }))
+        .unwrap();
+        assert_eq!(calendar.color, "#5E9EFF");
+        assert!(calendar.enabled);
+        assert!(!calendar.is_writable);
+        assert_eq!(calendar.permissions, CalendarPermissions::default());
+        assert_eq!(calendar.source_id, "");
+    }
+
+    #[test]
+    fn recurrence_rule_without_an_interval_repeats_every_period() {
+        let rule: RecurrenceRule = serde_json::from_value(serde_json::json!({
+            "frequency": "monthly",
+            "occurrenceCount": null,
+            "endDate": null,
+        }))
+        .unwrap();
+        assert_eq!(rule.interval, 1);
+        assert_eq!(rule.frequency, RecurrenceFrequency::Monthly);
+        assert!(rule.days_of_week.is_empty());
+    }
+
+    #[test]
+    fn invitation_status_and_availability_have_user_facing_labels() {
+        for (status, label) in [
+            (InvitationStatus::Accepted, "accepted"),
+            (InvitationStatus::Declined, "declined"),
+            (InvitationStatus::Tentative, "maybe"),
+            (InvitationStatus::Pending, "pending"),
+            (InvitationStatus::Delegated, "delegated"),
+            (InvitationStatus::Unknown, "unknown"),
+        ] {
+            assert_eq!(status.to_string(), label);
+        }
+        for (availability, label) in [
+            (Availability::Busy, "busy"),
+            (Availability::Free, "free"),
+            (Availability::Tentative, "tentative"),
+            (Availability::Unavailable, "unavailable"),
+            (Availability::NotSupported, "not supported"),
+        ] {
+            assert_eq!(availability.to_string(), label);
+        }
+    }
+
+    #[test]
+    fn each_time_input_variant_answers_only_its_own_range_accessor() {
+        let start: DateTime<Utc> = "2026-10-25T00:00:00Z".parse().unwrap();
+        let end: DateTime<Utc> = "2026-10-26T00:00:00Z".parse().unwrap();
+        let date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let legacy = EventTimeInput::legacy_all_day_unknown(start, end).unwrap();
+        assert!(legacy.is_all_day());
+        assert_eq!(legacy.as_legacy_range(), Some((start, end)));
+        assert_eq!(legacy.as_timed_range(), None);
+        assert_eq!(legacy.validate(), Ok(()));
+
+        let all_day = EventTimeInput::all_day(date, date + Duration::days(1)).unwrap();
+        assert_eq!(all_day.as_legacy_range(), None);
+        assert_eq!(all_day.as_timed_range(), None);
+        assert_eq!(all_day.validate(), Ok(()));
+
+        let timed = EventTimeInput::timed(start, end).unwrap();
+        assert!(!timed.is_all_day());
+        assert_eq!(timed.as_legacy_range(), None);
+        assert_eq!(timed.validate(), Ok(()));
+    }
+
+    #[test]
+    fn time_input_built_without_its_constructor_still_fails_validation() {
+        let instant: DateTime<Utc> = "2026-03-29T01:00:00Z".parse().unwrap();
+        let date = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+        let timed = EventTimeInput::Timed {
+            start: instant,
+            end: instant,
+        };
+        assert_eq!(timed.validate(), Err("End must be after start".into()));
+        assert_eq!(timed.as_timed_range(), None);
+        let legacy = EventTimeInput::LegacyAllDayUnknown {
+            start: instant,
+            end: instant - Duration::hours(1),
+        };
+        assert_eq!(legacy.validate(), Err("End must be after start".into()));
+        assert_eq!(legacy.as_legacy_range(), None);
+        let all_day = EventTimeInput::AllDay {
+            start_date: date,
+            end_date_exclusive: date,
+        };
+        assert_eq!(
+            all_day.validate(),
+            Err("All-day end date must be after start date".into())
+        );
+        assert_eq!(all_day.as_all_day_range(), None);
+        assert!(EventTimeInput::legacy_all_day_unknown(instant, instant).is_err());
+    }
+
+    #[test]
+    fn draft_payload_without_time_or_legacy_instants_is_rejected() {
+        let missing_end = serde_json::from_value::<EventDraft>(serde_json::json!({
+            "calendarId": "work",
+            "title": "Ohne Ende",
+            "start": "2026-09-10T09:00:00Z",
+        }));
+        assert!(
+            missing_end
+                .unwrap_err()
+                .to_string()
+                .contains("missing field `time`")
+        );
+        let missing_both = serde_json::from_value::<EventDraft>(serde_json::json!({
+            "calendarId": "work",
+            "title": "Ohne Zeit",
+        }));
+        assert!(missing_both.is_err());
+        let reversed = serde_json::from_value::<EventDraft>(serde_json::json!({
+            "calendarId": "work",
+            "title": "Rückwärts",
+            "start": "2026-09-10T10:00:00Z",
+            "end": "2026-09-10T09:00:00Z",
+        }));
+        assert!(
+            reversed
+                .unwrap_err()
+                .to_string()
+                .contains("End must be after start")
+        );
+    }
+
+    #[test]
+    fn draft_payload_with_legacy_timed_instants_decodes_as_timed() {
+        let draft: EventDraft = serde_json::from_value(serde_json::json!({
+            "id": "provider-1",
+            "calendarId": "work",
+            "title": "Café ☕",
+            "start": "2026-09-10T09:00:00Z",
+            "end": "2026-09-10T10:00:00Z",
+        }))
+        .unwrap();
+        assert!(matches!(draft.time, EventTimeInput::Timed { .. }));
+        assert_eq!(draft.title, "Café ☕");
+        assert_eq!(draft.availability, Availability::Busy);
+    }
+
+    #[test]
+    fn search_text_is_lowercase_single_spaced_and_keeps_umlauts_and_emoji() {
+        let mut event = zoned_event(
+            &chrono_tz::Europe::Berlin,
+            (NaiveDate::from_ymd_opt(2026, 7, 15).unwrap(), 9),
+            (NaiveDate::from_ymd_opt(2026, 7, 15).unwrap(), 10),
+        );
+        "  ÜBUNG  🎻 Probe ".clone_into(&mut event.title);
+        "Straße\n3".clone_into(&mut event.location);
+        event.attendees = vec![Attendee {
+            name: "Jörg".into(),
+            email: "JOERG@example.org".into(),
+            ..Attendee::default()
+        }];
+        let calendar: CalendarInfo = serde_json::from_value(serde_json::json!({
+            "id": "calendar-1",
+            "title": "Musik",
+        }))
+        .unwrap();
+        assert_eq!(
+            event.searchable_text(Some(&calendar)),
+            "übung 🎻 probe straße 3 jörg joerg@example.org musik"
+        );
+        assert_eq!(
+            event.searchable_text(None),
+            "übung 🎻 probe straße 3 jörg joerg@example.org"
+        );
+    }
+
+    #[test]
+    fn timed_event_occurs_on_each_local_day_that_it_touches() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let next = day + Duration::days(1);
+        let zone = chrono_tz::Europe::Berlin;
+        let overnight = zoned_event(&zone, (day, 22), (next, 2));
+        assert!(!overnight.occurs_on_in(&zone, day - Duration::days(1)));
+        assert!(overnight.occurs_on_in(&zone, day));
+        assert!(overnight.occurs_on_in(&zone, next));
+        assert!(!overnight.occurs_on_in(&zone, next + Duration::days(1)));
+        assert!(!overnight.all_day_intersects_dates(day, next));
+        assert_eq!(overnight.display_start_date_in(&zone), day);
+    }
+
+    #[test]
+    fn timed_event_that_ends_at_midnight_does_not_occur_on_the_next_day() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let next = day + Duration::days(1);
+        let zone = chrono_tz::Europe::Berlin;
+        let evening = zoned_event(&zone, (day, 22), (next, 0));
+        assert!(evening.occurs_on_in(&zone, day));
+        assert!(!evening.occurs_on_in(&zone, next));
+    }
+
+    #[test]
+    fn zero_length_event_at_midnight_occurs_on_its_own_day() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let zone = chrono_tz::Europe::Berlin;
+        let marker = zoned_event(&zone, (day, 0), (day, 0));
+        assert!(!marker.occurs_on_in(&zone, day - Duration::days(1)));
+        assert!(marker.occurs_on_in(&zone, day));
+        assert!(!marker.occurs_on_in(&zone, day + Duration::days(1)));
+    }
+
+    #[test]
+    fn legacy_all_day_event_without_date_metadata_occurs_on_one_day() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let next = day + Duration::days(1);
+        let zone = chrono_tz::Europe::Berlin;
+        let mut legacy = zoned_event(&zone, (day, 0), (next, 0));
+        legacy.all_day = true;
+        assert_eq!(legacy.all_day_date_range(), None);
+        assert!(legacy.occurs_on_in(&zone, day));
+        assert!(!legacy.occurs_on_in(&zone, next));
+    }
+
+    #[test]
+    fn the_zone_decides_the_local_dates_of_a_timed_event() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let berlin = chrono_tz::Europe::Berlin;
+        // 00:00 CEST is 18:00 of the previous day in Santiago (UTC-4).
+        let early = zoned_event(&berlin, (day, 0), (day, 1));
+        let santiago = chrono_tz::America::Santiago;
+        assert_eq!(early.display_start_date_in(&berlin), day);
+        assert_eq!(
+            early.display_start_date_in(&santiago),
+            day - Duration::days(1)
+        );
+        assert!(early.occurs_on_in(&santiago, day - Duration::days(1)));
+        assert!(!early.occurs_on_in(&santiago, day));
+    }
+
+    #[test]
+    fn draft_in_a_given_zone_starts_at_nine_and_stores_the_zone_name() {
+        let zone = chrono_tz::America::Santiago;
+        let date = NaiveDate::from_ymd_opt(2099, 1, 14).unwrap();
+        let draft = EventDraft::new_in(&zone, "work".into(), date);
+        assert_eq!(draft.time_zone, "America/Santiago");
+        let EventTimeInput::Timed { start, end } = draft.time else {
+            panic!("a new draft is timed");
+        };
+        let local_start = start.with_timezone(&zone);
+        assert_eq!(local_start.date_naive(), date);
+        assert_eq!((local_start.hour(), local_start.minute()), (9, 0));
+        assert_eq!(end - start, Duration::hours(1));
+        assert_eq!(
+            EventDraft::new_in(&Utc, "work".into(), date).time_zone,
+            "UTC"
+        );
+    }
+
+    #[test]
+    fn draft_start_on_another_day_is_nine_oclock_also_on_dst_days() {
+        let time_zone = chrono_tz::Europe::Berlin;
+        let now = time_zone.with_ymd_and_hms(2026, 3, 20, 14, 5, 0).unwrap();
+        for (month, day, utc_hour) in [(3, 29, 7), (10, 25, 8)] {
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let start = draft_start(&time_zone, &now, date);
+            assert_eq!(
+                start.with_timezone(&Utc),
+                Utc.with_ymd_and_hms(2026, month, day, utc_hour, 0, 0)
+                    .unwrap(),
+                "{date}"
+            );
+        }
+    }
+
+    #[test]
+    fn draft_start_in_the_spring_gap_rounds_to_the_first_valid_hour() {
+        let time_zone = chrono_tz::Europe::Berlin;
+        // 01:30 CET is 00:30 UTC. One hour later is 03:30 CEST, because 02:00..03:00 is missing.
+        let now = time_zone.with_ymd_and_hms(2026, 3, 29, 1, 30, 0).unwrap();
+        let start = draft_start(&time_zone, &now, now.date_naive());
+        assert_eq!(
+            start.with_timezone(&Utc),
+            Utc.with_ymd_and_hms(2026, 3, 29, 1, 0, 0).unwrap()
+        );
+        assert!(start > now);
+    }
+
+    #[test]
+    fn draft_start_in_the_repeated_autumn_hour_falls_back_to_one_hour_from_now() {
+        let time_zone = chrono_tz::Europe::Berlin;
+        // 01:30 CEST is 23:30 UTC. One hour later is 02:30 CEST, and 02:00 occurs twice.
+        let now = time_zone.from_utc_datetime(&"2026-10-24T23:30:00".parse().unwrap());
+        let start = draft_start(&time_zone, &now, now.date_naive());
+        assert_eq!(start, now + Duration::hours(1));
     }
 }

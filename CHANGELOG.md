@@ -23,6 +23,9 @@ All notable user-facing changes are documented here. This project follows
   `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY`, `CARL_DEBUG_UI` and
   `CARL_DEBUG_PIPELINE_DATE` are removed. The TUI no longer writes diagnostics
   over the screen.
+- The command line uses clap. `carl --help` lists the commands. An unknown
+  argument is now an error with exit code 1 and no longer starts the TUI.
+  `--mock` also works before a command (`carl --mock doctor`).
 
 ### Added
 
@@ -42,6 +45,34 @@ All notable user-facing changes are documented here. This project follows
 - Command output to a closed pipe (`carl doctor | head -1`) ends with exit
   code 0 instead of a panic.
 - Local midnight and new events in a DST gap no longer panic.
+- Quick Add `/alert:` with a non-ASCII unit or a very large count no longer
+  panics. It shows "Invalid alert value".
+- A cache search with a limit of 0 returns no events.
+- A save that you confirm while the discard question is open closes the
+  editor too. Before, the question stayed open over an editor with no form.
+- A pending delete or recurring-scope question keeps its target when another
+  event change completes. Before, its confirm said "Event no longer exists".
+- In the Month view, Tab and Shift-Tab select the events of a cell in the
+  order that the cell shows them.
+- A status message expires after 8 s also when the system clock moves back.
+- An event that ends at 00:00 no longer shows on the next day.
+- A refresh removes a deleted zero-length event at the start of the range.
+- An RSVP or attendee request that EventKit cannot do keeps the message of
+  the helper ("RSVP in Calendar.app").
+- A protocol mismatch names both versions and the fix ("Run `just build` or
+  reinstall carl") instead of Rust debug text.
+- The offline backend reports its Disconnected state to every subscriber.
+- The command palette shows its query line.
+- Small terminals: the month and week views show a short "needs more space"
+  message, and the header drops the brand before it shortens the view tabs.
+- Modals stay between the header and the footer, long bottom hints drop their
+  first items, and the event form scrolls to the selected field.
+- The calendar details keep a space after each label, and the Calendar Manager
+  and the help no longer say "read-only".
+- The help aligns its key column and lists every binding (`gd gw gm ga`,
+  `J`/`K`, `Space`, `[`/`]`, `q`, `Esc`).
+- A drag shows a ghost at the target slot and no internal event ID.
+- The edit form selects the weekday of a weekly event from the mock data.
 
 ## 1.0.5 — 2026-10-01
 

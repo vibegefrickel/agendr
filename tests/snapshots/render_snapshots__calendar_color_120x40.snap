@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+                                                                                                                        
+  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
+                                                                                                                        
+┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
+│ ▶ ● ☑ Work                                       ││ ● Work                                                           │
+│   ● ☑ Personal                                   ││                                                                  │
+│   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
+│   ● ☑ Delete Test                                ││ ID            work                                               │
+│   ● ☑ Shared Calendar                            ││                                                                  │
+│                                                  ││ Permissions                                                      │
+│                                                  ││ Create events allowed                                            │
+│                                                  ││ Modify events allowed                                            │
+│                                                  ││ Metadata      allowed                                            │
+│                                                  ││ Delete        allowed                                            │
+│                                                  ││                                                                  │
+│                                                  ││ Backend capabilities                                             │
+│                           ┌ Change Calendar Color ───────────────────────────────────────┐                           │
+│                           │                                                              │                           │
+│                           │ Color:      #4C8DFF                                          │                           │
+│                           │                                                              │                           │
+│                           │ Use the canonical #RRGGBB value.                             │                           │
+│                           │                                                              │calendar.                  │
+│                           │                                                              │                           │
+│                           └────────────────── Ctrl-S save · Esc cancel ──────────────────┘                           │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  WEEK · 14 Jan · type #RRGGBB · Ctrl-S save · Esc cancel

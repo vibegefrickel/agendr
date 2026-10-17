@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+                                                                                                                        
+  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
+                                                                                                                        
+┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
+│ ▶ ● ☑ Work                                       ││ ● Work                                                           │
+│   ● ☑ Personal                                   ││                                                                  │
+│   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
+│   ● ☑ Delete Test                                ││ ID            work                                               │
+│   ● ☑ Shared Calendar                            ││                                                                  │
+│                                                  ││ Permissions                                                      │
+│                                                  ││ Create events allowed                                            │
+│                                                  ││ Modify events allowed                                            │
+│                                                  ││ Metadata      allowed                                            │
+│                          ┌ Create Calendar ───────────────────────────────────────────────┐                          │
+│                          │                                                                │                          │
+│                          │ Title:      Side project                                       │                          │
+│                          │ Color:      #5E9EFF                                            │                          │
+│                          │ Source:     Select a source                                    │                          │
+│                          │                                                                │                          │
+│                          │ Google Workspace (caldav)                                      │                          │
+│                          │ iCloud (icloud)                                                │                          │
+│                          │ Subscriptions (subscribed)  unavailable                        │alendar.                  │
+│                          │ On My Mac (local)                                              │                          │
+│                          │ Team Exchange (exchange)                                       │                          │
+│                          │                                                                │                          │
+│                          └────── Tab field · ←/→ source · Ctrl-S save · Esc cancel ───────┘                          │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  WEEK · 14 Jan · Tab field · ←→ source · Ctrl-S save · Esc cancel

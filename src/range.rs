@@ -566,4 +566,169 @@ mod tests {
             );
         }
     }
+
+    /// A range request for `[start, end)` without calendar-date intent.
+    fn request(start: DateTime<Utc>, end: DateTime<Utc>) -> RangeRequest {
+        RangeRequest {
+            id: 5,
+            start,
+            end,
+            all_day_range: None,
+            reason: RangeReason::VisibleWeek,
+            priority: RangePriority::Interactive,
+        }
+    }
+
+    /// A loader whose backend fails each call with `reason`.
+    fn offline_loader(cache: &Cache, reason: &str) -> RangeLoader {
+        RangeLoader::new(
+            Arc::new(crate::backend::OfflineBackend::new(reason)),
+            cache.clone(),
+        )
+    }
+
+    #[tokio::test]
+    async fn backend_failure_is_returned_and_records_no_coverage() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let start = "2030-03-01T00:00:00Z".parse().unwrap();
+        let end = "2030-03-08T00:00:00Z".parse().unwrap();
+        let error = offline_loader(&cache, "Helfer fehlt 🙈")
+            .ensure_range(request(start, end))
+            .await
+            .unwrap_err();
+        assert_eq!(error, "calendar service is unavailable: Helfer fehlt 🙈");
+        assert!(!cache.range_is_fetched(start, end).unwrap());
+        assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
+    }
+
+    #[tokio::test]
+    async fn covered_range_loads_from_the_cache_without_the_backend() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let start = "2030-03-01T00:00:00Z".parse().unwrap();
+        let end = "2030-03-08T00:00:00Z".parse().unwrap();
+        RangeLoader::new(Arc::new(MockBackend::seeded()), cache.clone())
+            .ensure_range(request(start, end))
+            .await
+            .unwrap();
+        let offline = offline_loader(&cache, "offline");
+        let snapshot = offline.ensure_range(request(start, end)).await.unwrap();
+        assert!(!snapshot.calendars.is_empty());
+        let inner = request(
+            "2030-03-02T00:00:00Z".parse().unwrap(),
+            "2030-03-03T00:00:00Z".parse().unwrap(),
+        );
+        assert!(offline.ensure_range(inner).await.is_ok());
+        assert!(offline.refresh_range(inner).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let instant: DateTime<Utc> = "2030-03-01T00:00:00Z".parse().unwrap();
+        let offline = offline_loader(&cache, "offline");
+        let snapshot = offline
+            .ensure_range(request(instant, instant))
+            .await
+            .unwrap();
+        assert!(snapshot.events.is_empty());
+        assert!(
+            offline
+                .ensure_range(request(instant + chrono::Duration::days(1), instant))
+                .await
+                .is_ok()
+        );
+        assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
+    }
+
+    #[tokio::test]
+    async fn partial_coverage_fetches_only_the_gaps_and_merges_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let day = chrono::Duration::days(1);
+        let start: DateTime<Utc> = "2030-03-01T00:00:00Z".parse().unwrap();
+        cache
+            .replace_events(start + day, start + day * 2, &[])
+            .unwrap();
+        cache
+            .replace_events(start + day * 3, start + day * 4, &[])
+            .unwrap();
+        RangeLoader::new(Arc::new(MockBackend::seeded()), cache.clone())
+            .ensure_range(request(start, start + day * 5))
+            .await
+            .unwrap();
+        assert!(cache.range_is_fetched(start, start + day * 5).unwrap());
+        assert_eq!(cache.stats().unwrap().fetched_range_count, 1);
+    }
+
+    #[tokio::test]
+    async fn local_dst_day_is_covered_exactly_by_its_utc_bounds() {
+        let berlin = chrono_tz::Europe::Berlin;
+        let day = |date: chrono::NaiveDate| {
+            use chrono::TimeZone as _;
+            berlin
+                .from_local_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
+                .earliest()
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let (start, end) = (day(date), day(date.succ_opt().unwrap()));
+        assert_eq!(end - start, chrono::Duration::hours(25));
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        RangeLoader::new(Arc::new(MockBackend::seeded()), cache.clone())
+            .ensure_range(RangeRequest {
+                all_day_range: Some(CalendarDateRange {
+                    start_date: date,
+                    end_date_exclusive: date.succ_opt().unwrap(),
+                }),
+                ..request(start, end)
+            })
+            .await
+            .unwrap();
+        assert!(cache.range_is_fetched(start, end).unwrap());
+        let second = chrono::Duration::seconds(1);
+        assert_eq!(
+            cache.missing_ranges(start - second, end + second).unwrap(),
+            [
+                DateRange {
+                    start: start - second,
+                    end: start,
+                },
+                DateRange {
+                    start: end,
+                    end: end + second,
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn debug_log_counts_the_cache_before_and_after_a_gap() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let loader = RangeLoader::new(Arc::new(MockBackend::seeded()), cache);
+        let (subscriber, buffer) = capturing_subscriber("carl::range=debug");
+        let guard = tracing::subscriber::set_default(subscriber);
+        loader
+            .refresh_range(request(
+                Utc::now() - chrono::Duration::days(7),
+                Utc::now() + chrono::Duration::days(7),
+            ))
+            .await
+            .unwrap();
+        drop(guard);
+        let log = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("cache_before=Some(0)"), "{log}");
+        assert!(
+            log.lines().any(|line| line.contains("phase=\"cache\"")
+                && line.contains("cache_after=Some(")
+                && line.contains("fetched_range_recorded=true")),
+            "{log}"
+        );
+        assert!(!log.contains("pipeline event"), "{log}");
+    }
 }

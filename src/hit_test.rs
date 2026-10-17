@@ -334,4 +334,122 @@ mod tests {
             CalendarHitTarget::OutsideCalendar
         );
     }
+
+    #[test]
+    fn rect_edges_on_the_right_and_bottom_are_exclusive() {
+        let rect = ScreenRect::new(10, 4, 3, 2);
+        assert!(rect.contains(10, 4));
+        assert!(rect.contains(12, 5));
+        assert!(!rect.contains(13, 5));
+        assert!(!rect.contains(12, 6));
+        assert!(!rect.contains(9, 4));
+        assert!(!ScreenRect::new(10, 4, 0, 0).contains(10, 4));
+        let corner = ScreenRect::new(u16::MAX - 1, u16::MAX - 1, 10, 10);
+        assert!(corner.contains(u16::MAX - 1, u16::MAX - 1));
+        assert!(!corner.contains(u16::MAX, u16::MAX));
+    }
+
+    #[test]
+    fn column_rows_outside_the_all_day_and_timed_areas_hit_nothing() {
+        let mut geometry = timeline(vec![CalendarDayColumn {
+            date: date(10),
+            rect: ScreenRect::new(10, 0, 20, 14),
+        }]);
+        assert_eq!(geometry.hit_test(15, 0), CalendarHitTarget::OutsideCalendar);
+        assert_eq!(
+            geometry.hit_test(15, 12),
+            CalendarHitTarget::OutsideCalendar
+        );
+        geometry.all_day_area = None;
+        assert_eq!(geometry.hit_test(15, 3), CalendarHitTarget::OutsideCalendar);
+        assert_eq!(
+            geometry.hit_test(30, 6),
+            CalendarHitTarget::OutsideCalendar,
+            "x right of the column"
+        );
+    }
+
+    #[test]
+    fn timed_rows_below_the_viewport_hit_nothing() {
+        let mut geometry = timeline(vec![CalendarDayColumn {
+            date: date(10),
+            rect: ScreenRect::new(10, 4, 20, 10),
+        }]);
+        geometry.timed_area = ScreenRect::new(10, 4, 20, 10);
+        assert_eq!(
+            geometry.hit_test(15, 11),
+            CalendarHitTarget::TimedSlot {
+                date: date(10),
+                minute: 8 * 60 + 7 * 30,
+            }
+        );
+        assert_eq!(
+            geometry.hit_test(15, 12),
+            CalendarHitTarget::OutsideCalendar
+        );
+    }
+
+    #[test]
+    fn rows_after_midnight_hit_nothing() {
+        let mut geometry = timeline(vec![CalendarDayColumn {
+            date: date(10),
+            rect: ScreenRect::new(10, 4, 20, 8),
+        }]);
+        geometry.viewport.start_minute = 23 * 60;
+        assert_eq!(
+            geometry.hit_test(15, 5),
+            CalendarHitTarget::TimedSlot {
+                date: date(10),
+                minute: 23 * 60 + 30,
+            }
+        );
+        assert_eq!(geometry.hit_test(15, 6), CalendarHitTarget::OutsideCalendar);
+        assert_eq!(
+            geometry.hit_test(15, 11),
+            CalendarHitTarget::OutsideCalendar
+        );
+    }
+
+    #[test]
+    fn the_last_drawn_timeline_event_wins_an_overlap() {
+        let mut geometry = timeline(vec![CalendarDayColumn {
+            date: date(10),
+            rect: ScreenRect::new(10, 4, 20, 8),
+        }]);
+        geometry.event_regions = vec![
+            CalendarEventRegion {
+                event_id: "below".into(),
+                rect: ScreenRect::new(10, 4, 10, 4),
+            },
+            CalendarEventRegion {
+                event_id: "above".into(),
+                rect: ScreenRect::new(12, 5, 10, 4),
+            },
+        ];
+        assert_eq!(
+            geometry.hit_test(13, 6),
+            CalendarHitTarget::ExistingEvent {
+                event_id: "above".into(),
+            }
+        );
+        assert_eq!(
+            geometry.hit_test(10, 4),
+            CalendarHitTarget::ExistingEvent {
+                event_id: "below".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn month_coordinates_between_cells_hit_nothing() {
+        let geometry = MonthHitGeometry {
+            cells: vec![CalendarMonthCell {
+                date: date(1),
+                rect: ScreenRect::new(0, 1, 10, 3),
+            }],
+            event_regions: Vec::new(),
+        };
+        assert_eq!(geometry.hit_test(5, 0), CalendarHitTarget::OutsideCalendar);
+        assert_eq!(geometry.hit_test(10, 2), CalendarHitTarget::OutsideCalendar);
+    }
 }

@@ -6,6 +6,11 @@
 use futures_util as _;
 // The binary installs the log subscriber. The library only sends events.
 use tracing_subscriber as _;
+// The binary parses the command line. The library has no arguments.
+use clap as _;
+// The snapshot tests live in the binary (`src/cli/`) and in `tests/`, not in the library.
+#[cfg(test)]
+use insta as _;
 
 pub mod app;
 pub mod backend;

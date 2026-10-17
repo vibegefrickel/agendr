@@ -104,9 +104,15 @@ fn decode_message(line: &str) -> Result<IncomingMessage, ProtocolError> {
             .transpose()?
             .unwrap_or("unknown error")
             .to_owned();
-        let calendar_error =
-            serde_json::from_value::<crate::model::CalendarError>(Value::String(code.to_owned()))
-                .ok();
+        // The event methods and the `calendar.*` methods both send `unsupported`. The decoder
+        // keeps the helper message here, and `call_calendar` gives the calendar meaning.
+        let calendar_error = match code {
+            "unsupported" => None,
+            _ => serde_json::from_value::<crate::model::CalendarError>(Value::String(
+                code.to_owned(),
+            ))
+            .ok(),
+        };
         Err(match calendar_error {
             Some(error) => BackendError::Calendar(error),
             None => match code {
@@ -305,6 +311,22 @@ impl EventKitBackend {
         self.resources.reconnect.send_or_drop(());
     }
 
+    /// Calls a `calendar.*` method, where the helper code `unsupported` is a calendar-domain error.
+    async fn call_calendar<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> Result<T, BackendError> {
+        self.call(method, params)
+            .await
+            .map_err(|error| match error {
+                BackendError::Unsupported(_) => {
+                    BackendError::Calendar(crate::model::CalendarError::Unsupported)
+                }
+                other => other,
+            })
+    }
+
     async fn call<T: DeserializeOwned>(
         &self,
         method: &str,
@@ -491,37 +513,37 @@ impl CalendarBackend for EventKitBackend {
         self.call("listCalendars", json!({})).await
     }
     async fn calendar_capabilities(&self) -> Result<CalendarCapabilities, BackendError> {
-        self.call("calendar.capabilities", json!({})).await
+        self.call_calendar("calendar.capabilities", json!({})).await
     }
     async fn calendar_sources(&self) -> Result<Vec<CalendarSource>, BackendError> {
-        self.call("calendar.sources", json!({})).await
+        self.call_calendar("calendar.sources", json!({})).await
     }
     async fn create_calendar(
         &self,
         request: CreateCalendarRequest,
     ) -> Result<CreateCalendarResponse, BackendError> {
-        self.call("calendar.create", json!({ "calendar": request }))
+        self.call_calendar("calendar.create", json!({ "calendar": request }))
             .await
     }
     async fn rename_calendar(
         &self,
         request: RenameCalendarRequest,
     ) -> Result<RenameCalendarResponse, BackendError> {
-        self.call("calendar.rename", json!({ "calendar": request }))
+        self.call_calendar("calendar.rename", json!({ "calendar": request }))
             .await
     }
     async fn set_calendar_color(
         &self,
         request: SetCalendarColorRequest,
     ) -> Result<SetCalendarColorResponse, BackendError> {
-        self.call("calendar.setColor", json!({ "calendar": request }))
+        self.call_calendar("calendar.setColor", json!({ "calendar": request }))
             .await
     }
     async fn delete_calendar(
         &self,
         request: DeleteCalendarRequest,
     ) -> Result<DeleteCalendarResponse, BackendError> {
-        self.call("calendar.delete", json!({ "calendar": request }))
+        self.call_calendar("calendar.delete", json!({ "calendar": request }))
             .await
     }
 
@@ -1119,5 +1141,392 @@ mod tests {
                 matches!(backend.delete_calendar(DeleteCalendarRequest { calendar_id: "calendar-delete-test".into() }).await, Err(BackendError::Calendar(error)) if error == expected)
             );
         }
+    }
+
+    /// Decodes one helper line that must be a response, and returns its result.
+    fn decoded_result(line: &str) -> Result<Value, BackendError> {
+        match decode_message(line) {
+            Ok(IncomingMessage::Response { id, result }) => {
+                assert_eq!(id, 7, "{line}");
+                result
+            }
+            Ok(IncomingMessage::StoreChanged) => panic!("{line}: expected a response"),
+            Err(error) => panic!("{line}: {error}"),
+        }
+    }
+
+    /// Decodes one helper line that must be rejected, and returns the protocol fault.
+    fn decoded_fault(line: &str) -> ProtocolError {
+        match decode_message(line) {
+            Err(error) => error,
+            Ok(_) => panic!("{line}: expected a protocol fault"),
+        }
+    }
+
+    /// A helper error line with the given `code` and JSON `message` field.
+    fn error_line(code: &str, message: &str) -> String {
+        format!(
+            "{{\"protocol\":2,\"id\":7,\"error\":{{\"code\":\"{code}\",\"message\":{message}}}}}"
+        )
+    }
+
+    #[test]
+    fn store_changed_notification_decodes_only_without_response_fields() {
+        assert!(matches!(
+            decode_message("{\"protocol\":2,\"notification\":\"storeChanged\"}"),
+            Ok(IncomingMessage::StoreChanged)
+        ));
+        for line in [
+            "{\"protocol\":2,\"notification\":\"storeChanged\",\"id\":1}",
+            "{\"protocol\":2,\"notification\":\"storeChanged\",\"result\":null}",
+            "{\"protocol\":2,\"notification\":\"storeChanged\",\"error\":{}}",
+            "{\"protocol\":2,\"notification\":\"calendarChanged\"}",
+            "{\"protocol\":2,\"notification\":true}",
+        ] {
+            assert_eq!(
+                decoded_fault(line),
+                ProtocolError::UnknownMessageSchema,
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn message_envelope_needs_an_object_a_protocol_an_id_and_one_outcome() {
+        for (line, expected) in [
+            ("", ProtocolError::MalformedJson),
+            ("{\"protocol\":2,", ProtocolError::MalformedJson),
+            ("[1,2]", ProtocolError::UnknownMessageSchema),
+            (
+                "{\"id\":7,\"result\":[]}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":\"2\",\"id\":7,\"result\":[]}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"result\":[]}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"id\":-7,\"result\":[]}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"id\":7}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"id\":7,\"result\":[],\"error\":{\"code\":\"x\"}}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"id\":7,\"error\":\"denied\"}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":2,\"id\":7,\"error\":{\"message\":\"no code\"}}",
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                &error_line("invalid", "42"),
+                ProtocolError::UnknownMessageSchema,
+            ),
+            (
+                "{\"protocol\":3,\"id\":7,\"result\":[]}",
+                ProtocolError::VersionMismatch {
+                    expected: IPC_PROTOCOL_VERSION,
+                    received: Some(3),
+                },
+            ),
+        ] {
+            assert_eq!(decoded_fault(line), expected, "{line}");
+        }
+    }
+
+    #[test]
+    fn null_result_is_a_successful_response() {
+        assert_eq!(
+            decoded_result("{\"protocol\":2,\"id\":7,\"result\":null}").unwrap(),
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn service_error_codes_map_to_typed_backend_errors_and_keep_the_message() {
+        assert!(matches!(
+            decoded_result(&error_line("permissionDenied", "\"off\"")),
+            Err(BackendError::PermissionDenied)
+        ));
+        assert!(matches!(
+            decoded_result(&error_line("notFound", "\"Termin für Jürgen 🎉\"")),
+            Err(BackendError::NotFound(text)) if text == "Termin für Jürgen 🎉"
+        ));
+        for code in ["invalid", "invalidAlarm"] {
+            assert!(
+                matches!(
+                    decoded_result(&error_line(code, "\"bad alarm\"")),
+                    Err(BackendError::Invalid(text)) if text == "bad alarm"
+                ),
+                "{code}"
+            );
+        }
+        assert!(matches!(
+            decoded_result(&error_line("service", "\"boom\"")),
+            Err(BackendError::Service(text)) if text == "boom"
+        ));
+        assert!(matches!(
+            decoded_result(&error_line("protocolMismatch", "\"v1\"")),
+            Err(BackendError::Service(text)) if text == "v1"
+        ));
+    }
+
+    #[test]
+    fn service_error_without_a_message_reads_unknown_error() {
+        assert!(matches!(
+            decoded_result("{\"protocol\":2,\"id\":7,\"error\":{\"code\":\"service\"}}"),
+            Err(BackendError::Service(text)) if text == "unknown error"
+        ));
+    }
+
+    #[test]
+    fn calendar_domain_error_codes_win_over_the_service_codes() {
+        assert!(matches!(
+            decoded_result(&error_line("read_only", "\"opaque\"")),
+            Err(BackendError::Calendar(
+                crate::model::CalendarError::ReadOnly
+            ))
+        ));
+        assert!(matches!(
+            decoded_result(&error_line("internal", "\"opaque\"")),
+            Err(BackendError::Calendar(
+                crate::model::CalendarError::Internal
+            ))
+        ));
+    }
+
+    #[test]
+    fn unsupported_service_error_keeps_the_helper_message() {
+        assert!(matches!(
+            decoded_result(&error_line("unsupported", "\"RSVP in Calendar.app\"")),
+            Err(BackendError::Unsupported(text)) if text == "RSVP in Calendar.app"
+        ));
+    }
+
+    #[test]
+    fn connection_errors_repeat_for_every_waiting_caller() {
+        assert!(matches!(
+            repeatable_connection_error(&BackendError::HelperExited),
+            BackendError::HelperExited
+        ));
+        assert!(matches!(
+            repeatable_connection_error(&BackendError::Protocol(ProtocolError::MalformedJson)),
+            BackendError::Protocol(ProtocolError::MalformedJson)
+        ));
+        assert!(matches!(
+            repeatable_connection_error(&BackendError::Unavailable("pipe".into())),
+            BackendError::Unavailable(text) if text == "pipe"
+        ));
+    }
+
+    #[test]
+    fn create_payload_rejects_a_zero_length_timed_event() {
+        let mut draft = EventDraft::new(
+            "work".into(),
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        );
+        let instant = "2026-03-29T01:00:00Z".parse().unwrap();
+        draft.time = crate::model::EventTimeInput::Timed {
+            start: instant,
+            end: instant,
+        };
+        assert!(matches!(
+            create_event_payload(&draft),
+            Err(BackendError::Invalid(text)) if text == "invalid event time range"
+        ));
+    }
+
+    #[test]
+    fn legacy_update_payload_flattens_the_time_into_start_end_and_all_day() {
+        let mut draft = EventDraft::new(
+            "work".into(),
+            chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+        );
+        "Zeitumstellung ⏰".clone_into(&mut draft.title);
+        let start: DateTime<Utc> = "2026-10-25T00:30:00Z".parse().unwrap();
+        let end: DateTime<Utc> = "2026-10-25T02:30:00Z".parse().unwrap();
+        draft.time = crate::model::EventTimeInput::Timed { start, end };
+        let payload = legacy_update_event_payload(&draft).unwrap();
+        assert!(payload.get("time").is_none(), "{payload}");
+        assert_eq!(payload["start"], json!(start));
+        assert_eq!(payload["end"], json!(end));
+        assert_eq!(payload["allDay"], json!(false));
+        assert_eq!(payload["title"], json!("Zeitumstellung ⏰"));
+
+        draft.time = crate::model::EventTimeInput::legacy_all_day_unknown(start, end).unwrap();
+        assert_eq!(
+            legacy_update_event_payload(&draft).unwrap()["allDay"],
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn legacy_update_payload_rejects_a_typed_all_day_time() {
+        let mut draft = EventDraft::new(
+            "work".into(),
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        );
+        draft.time = crate::model::EventTimeInput::AllDay {
+            start_date: chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+            end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+        };
+        assert!(matches!(
+            legacy_update_event_payload(&draft),
+            Err(BackendError::Invalid(text)) if text.contains("timeMutation")
+        ));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn store_change_notification_reaches_change_subscribers() {
+        let helper = helper_script(
+            "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":2,\"notification\":\"storeChanged\"}' '{\"protocol\":2,\"id\":1,\"result\":[]}'\nsleep 5",
+        );
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut changes = backend.subscribe_changes();
+        assert!(backend.calendars().await.unwrap().is_empty());
+        assert_eq!(changes.try_recv(), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn service_permission_denial_announces_the_permission_state() {
+        let helper = helper_script(&format!(
+            "IFS= read -r _line\nprintf '%s\\n' '{}'\nsleep 5",
+            error_line("permissionDenied", "\"off\"").replace("\"id\":7", "\"id\":1")
+        ));
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut states = backend.subscribe_backend_state();
+        assert!(matches!(
+            backend.authorization_status().await,
+            Err(BackendError::PermissionDenied)
+        ));
+        assert_eq!(states.try_recv(), Ok(BackendState::PermissionDenied));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn result_of_the_wrong_shape_is_invalid_data_named_after_the_method() {
+        let helper = helper_script(
+            "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":2,\"id\":1,\"result\":{\"not\":\"a list\"}}'\nsleep 5",
+        );
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        assert!(matches!(
+            backend.calendars().await,
+            Err(BackendError::Invalid(text)) if text.starts_with("listCalendars response: ")
+        ));
+        assert_eq!(backend.pending_request_count().await, 0);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn typed_all_day_update_fails_before_any_request_is_sent() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join("requests");
+        let helper = helper_script(&format!("cat > {}", log.display()));
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut draft = EventDraft::new(
+            "work".into(),
+            chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        );
+        draft.time = crate::model::EventTimeInput::AllDay {
+            start_date: chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+            end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+        };
+        let result = backend
+            .update_event(
+                draft,
+                EventSpan::ThisEvent,
+                AlarmMutation::Preserve,
+                EventTimeMutation::ReplaceLegacy,
+            )
+            .await;
+        assert!(matches!(result, Err(BackendError::Invalid(_))));
+        assert_eq!(backend.pending_request_count().await, 0);
+        assert_eq!(fs::read_to_string(&log).unwrap_or_default(), "");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn event_writes_send_the_method_and_the_provider_target() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join("requests");
+        let helper = helper_script(&format!(
+            "for id in 1 2 3; do\n  IFS= read -r line\n  printf '%s\\n' \"$line\" >> {}\n  printf '{{\"protocol\":2,\"id\":%s,\"result\":null}}\\n' \"$id\"\ndone\nsleep 5",
+            log.display()
+        ));
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        backend
+            .respond_to_invitation("event-ü", InvitationResponse::Maybe)
+            .await
+            .unwrap();
+        backend
+            .delete_event(
+                crate::model::EventMutationTarget {
+                    provider_id: "provider-1".into(),
+                    calendar_id: "calendar-1".into(),
+                    occurrence_start: "2026-10-25T01:30:00Z".parse().unwrap(),
+                },
+                EventSpan::FutureEvents,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            backend.request_access().await,
+            Err(BackendError::Invalid(text)) if text.starts_with("requestAccess response: ")
+        ));
+        let requests = fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(requests[0]["method"], "respondInvitation");
+        assert_eq!(
+            requests[0]["params"],
+            json!({"id": "event-ü", "response": "maybe"})
+        );
+        assert_eq!(requests[1]["method"], "deleteEvent");
+        assert_eq!(
+            requests[1]["params"],
+            json!({
+                "id": "provider-1",
+                "calendarId": "calendar-1",
+                "occurrenceStart": "2026-10-25T01:30:00Z",
+                "span": "futureEvents",
+            })
+        );
+        assert!(requests.iter().all(|request| request["protocol"] == 2));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
+        let helper = helper_script("exit 0");
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut states = backend.subscribe_backend_state();
+        // The supervisor waits one second after `Restarting`, so this window has no helper.
+        while tokio::time::timeout(std::time::Duration::from_secs(5), states.recv())
+            .await
+            .unwrap()
+            .unwrap()
+            != BackendState::Restarting
+        {}
+        let result = backend.calendar_capabilities().await;
+        assert!(
+            matches!(&result, Err(BackendError::Unavailable(text)) if text == "calendar service is reconnecting"),
+            "{result:?}"
+        );
+        assert_eq!(backend.pending_request_count().await, 0);
     }
 }

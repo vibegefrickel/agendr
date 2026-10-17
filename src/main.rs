@@ -16,6 +16,8 @@ use carl::{
     terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
     ui,
 };
+use clap::Parser as _;
+use cli::{Cli, Command, ConfigAction};
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture, Event, EventStream},
     execute,
@@ -29,20 +31,28 @@ use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use std::{
     io::{self, IsTerminal as _, Stdout, Write},
     path::PathBuf,
+    process::ExitCode,
     sync::Arc,
 };
 use tokio::sync::mpsc;
 
 #[tokio::main]
-async fn main() -> Result<()> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        return cli::end_on_closed_pipe(cli::print_help());
+async fn main() -> Result<ExitCode> {
+    match Cli::try_parse() {
+        Ok(arguments) => run(arguments).await.map(|()| ExitCode::SUCCESS),
+        Err(error) => cli::finish_parse(&error),
     }
-    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
-        return cli::end_on_closed_pipe(cli::print_version());
-    }
-    if args.as_slice() == ["config", "path"] {
+}
+
+/// Runs the parsed command. Without a command, carl starts the TUI.
+async fn run(arguments: Cli) -> Result<()> {
+    // `config path` answers before the configuration file exists.
+    if matches!(
+        arguments.command,
+        Some(Command::Config {
+            action: ConfigAction::Path
+        })
+    ) {
         return cli::end_on_closed_pipe(cli::print_config_path());
     }
 
@@ -51,9 +61,7 @@ async fn main() -> Result<()> {
     let data_dir =
         std::env::var_os("CARL_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
     // The TUI owns the screen, so only a command logs to a terminal stderr.
-    let is_command = args
-        .first()
-        .is_some_and(|arg| matches!(arg.as_str(), "cache" | "debug-events" | "doctor"));
+    let is_command = arguments.is_logging_command();
     let log_problem = cli::init_logging(&data_dir, is_command && io::stderr().is_terminal());
     if is_command && let Some(problem) = &log_problem {
         cli::print_notice(problem).context("writing the log file notice")?;
@@ -64,28 +72,26 @@ async fn main() -> Result<()> {
         cli::print_notice(cli::CACHE_RECOVERY_NOTICE)
             .context("writing the cache recovery notice")?;
     }
-    if args.first().is_some_and(|arg| arg == "cache") {
-        return cli::end_on_closed_pipe(cli::run_cache_command(
-            args.get(1).map(String::as_str),
-            &cache,
-            &config,
-        ));
+    let use_mock = arguments.use_mock() || config.backend.eq_ignore_ascii_case("mock");
+    match &arguments.command {
+        Some(Command::Cache { action }) => {
+            cli::end_on_closed_pipe(cli::run_cache_command(*action, &cache, &config))
+        }
+        Some(Command::DebugEvents(options)) => {
+            cli::end_on_closed_pipe(cli::run_debug_events(options, &config, &cache, use_mock).await)
+        }
+        Some(Command::Doctor { .. }) => {
+            cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock).await)
+        }
+        // `config path` returned above.
+        Some(Command::Config { .. }) | None => {
+            let notices = StartupNotices {
+                log_problem,
+                cache_recovered: cache_recovery.is_some(),
+            };
+            run_tui(config, cache, notices, use_mock).await
+        }
     }
-    let use_mock =
-        args.iter().any(|arg| arg == "--mock") || config.backend.eq_ignore_ascii_case("mock");
-    if args.first().is_some_and(|arg| arg == "debug-events") {
-        return cli::end_on_closed_pipe(
-            cli::run_debug_events(&args, &config, &cache, use_mock).await,
-        );
-    }
-    if args.first().is_some_and(|arg| arg == "doctor") {
-        return cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock).await);
-    }
-    let notices = StartupNotices {
-        log_problem,
-        cache_recovered: cache_recovery.is_some(),
-    };
-    run_tui(config, cache, notices, use_mock).await
 }
 
 /// The startup problems that the TUI shows in the status line, because it hides stderr.
@@ -179,43 +185,44 @@ async fn event_loop(
         let calendar_geometry =
             ui::calendar_hit_geometry(app, Rect::new(0, 0, size.width, size.height));
         tokio::select! {
-            maybe_event = events.next() => match maybe_event {
-                Some(Ok(Event::Key(key))) => {
-                    if let Some(command) = app.handle_key(key) {
-                        let command = app.begin_mutation_session(command);
-                        app.note_dispatched_mutation(&command);
-                        commands.send_or_drop(command);
-                    }
-                }
-                Some(Ok(Event::Mouse(mouse))) => {
-                    if let Some(action) = app.handle_pointer_with_hit_test(
-                        pointer_event_from_crossterm(mouse),
-                        calendar_geometry.as_ref(),
-                    ) {
+            maybe_event = events.next() => {
+                let command = match maybe_event {
+                    Some(Ok(Event::Key(key))) => app.handle_key(key),
+                    Some(Ok(Event::Mouse(mouse))) => {
+                        let action = app.handle_pointer_with_hit_test(
+                            pointer_event_from_crossterm(mouse),
+                            calendar_geometry.as_ref(),
+                        );
                         // Pointer drag is only another source of the existing
                         // action workflow. No event state is changed until the
                         // worker confirms the normal update request.
-                        app.cancel_drag_session();
-                        if let Some(command) = app.execute_action(action) {
-                            let command = app.begin_mutation_session(command);
-                            app.note_dispatched_mutation(&command);
-                            commands.send_or_drop(command);
-                        }
+                        action.and_then(|action| {
+                            app.cancel_drag_session();
+                            app.execute_action(action)
+                        })
                     }
+                    Some(Ok(Event::FocusLost)) => {
+                        app.handle_pointer(pointer_cancel_from_focus_loss());
+                        None
+                    }
+                    Some(Ok(Event::Resize(_, _))) => {
+                        terminal.terminal.autoresize()?;
+                        None
+                    }
+                    Some(Ok(_)) => None,
+                    Some(Err(error)) => return Err(error.into()),
+                    None => break,
+                };
+                // The key path and the pointer path leave the UI through one dispatch.
+                if let Some(command) = command {
+                    commands.send_or_drop(app.dispatch(command));
                 }
-                Some(Ok(Event::FocusLost)) => {
-                    app.handle_pointer(pointer_cancel_from_focus_loss());
-                }
-                Some(Ok(Event::Resize(_, _))) => terminal.terminal.autoresize()?,
-                Some(Ok(_)) => {}
-                Some(Err(error)) => return Err(error.into()),
-                None => break,
-            },
+            }
             Some(update) = updates.recv() => {
                 let recovered = matches!(
                     update,
                     WorkerUpdate::BackendState(BackendState::Connected)
-                ) && !matches!(app.backend_state, BackendState::Connected);
+                ) && !matches!(app.backend.state, BackendState::Connected);
                 app.apply_update(update);
                 if recovered {
                     commands.send_or_drop(WorkerCommand::RefreshRange(
@@ -300,7 +307,7 @@ impl Drop for TerminalSession {
 #[cfg(test)]
 mod tests {
     use super::{App, StartupNotices, apply_startup_state, cli, enter_screen};
-    use carl::{config::Config, model::Snapshot};
+    use carl::{app::StatusKind, config::Config, model::Snapshot};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
     use std::{cell::Cell, io};
 
@@ -359,9 +366,9 @@ mod tests {
         };
         apply_startup_state(&mut app, notices, None);
 
-        let (text, is_error, _) = app.status.unwrap();
-        assert_eq!(text, cli::CACHE_RECOVERY_NOTICE);
-        assert!(is_error);
+        let status = app.status().unwrap();
+        assert_eq!(status.text, cli::CACHE_RECOVERY_NOTICE);
+        assert_eq!(status.kind, StatusKind::Error);
     }
 
     #[test]
@@ -374,8 +381,8 @@ mod tests {
 
         apply_startup_state(&mut app, notices, None);
 
-        let (text, is_error, _) = app.status.unwrap();
-        assert_eq!(text, "carl cannot write the log file: denied");
-        assert!(is_error);
+        let status = app.status().unwrap();
+        assert_eq!(status.text, "carl cannot write the log file: denied");
+        assert_eq!(status.kind, StatusKind::Error);
     }
 }

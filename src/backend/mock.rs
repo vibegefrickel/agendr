@@ -7,6 +7,7 @@ use crate::model::{
     EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, InvitationResponse,
     InvitationStatus, RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest,
     RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
+    weekday_code,
 };
 use async_trait::async_trait;
 use chrono::{
@@ -45,8 +46,12 @@ impl Default for MockBackend {
 
 impl MockBackend {
     pub fn seeded() -> Self {
+        Self::seeded_at(Local::now().date_naive())
+    }
+
+    /// Seeds the timed events around `today`, so snapshot tests do not depend on the date.
+    pub fn seeded_at(today: NaiveDate) -> Self {
         let calendars = seed_calendars();
-        let today = Local::now().date_naive();
         let make = |id: &str, calendar: &str, title: &str, day: i64, hour: u32, duration: i64| {
             let date = today + Duration::days(day);
             let naive = date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default());
@@ -87,7 +92,7 @@ impl MockBackend {
         standup.recurrence = vec![RecurrenceRule {
             frequency: RecurrenceFrequency::Weekly,
             interval: 1,
-            days_of_week: vec![today.weekday().to_string()],
+            days_of_week: vec![weekday_code(today.weekday()).to_owned()],
             occurrence_count: None,
             end_date: None,
         }];
@@ -709,6 +714,23 @@ fn draft_to_event(draft: EventDraft, id: String) -> Event {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn weekly_stand_up_stores_the_weekday_code_that_the_form_reads() {
+        // 2026-01-14 is a Wednesday.
+        let today = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+        let backend = MockBackend::seeded_at(today);
+        let start = today.and_hms_opt(0, 0, 0).unwrap().and_utc();
+        let events = backend
+            .events(start - Duration::days(1), start + Duration::days(2), &[])
+            .await
+            .unwrap();
+        let standup = events
+            .iter()
+            .find(|event| event.title == "Team stand-up")
+            .unwrap();
+        assert_eq!(standup.recurrence[0].days_of_week, ["WE"]);
+    }
 
     #[tokio::test]
     async fn supports_crud_without_eventkit() {

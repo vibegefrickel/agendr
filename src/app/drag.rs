@@ -1,0 +1,1390 @@
+//! The pointer input, the drag session and the move and resize of events.
+
+use crate::{
+    app::{
+        AgendaAnchor, App, AppCommand, Modal, RecurringMutation, View,
+        event_form::RecurrenceMutationAction, keys::UserAction, worker::EventMutation,
+    },
+    hit_test::{CalendarHitGeometry, CalendarHitTarget},
+    input::{PointerAction, PointerEvent},
+    model::{
+        AlarmMutation, Event, EventDraft, EventSpan, EventTimeInput, EventTimeMutation,
+        RecurrenceMutationScope,
+    },
+};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+
+/// A move target retains the event's temporal identity. Timed values are
+/// instants; all-day values are floating calendar dates with an exclusive end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventMoveTarget {
+    Timed {
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    },
+    AllDay {
+        start_date: NaiveDate,
+        end_date_exclusive: NaiveDate,
+    },
+}
+
+/// Lifecycle of a pointer-independent drag intent. A future pointer adapter
+/// owns gesture recognition; this state only records what is being previewed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DragState {
+    #[default]
+    Idle,
+    Pressed,
+    Dragging,
+    Preview,
+    Dropped,
+}
+
+/// UI-only state for a prospective event move. It never contacts a backend or
+/// changes an event. A completed session yields `UserAction::MoveEvent` for
+/// the normal dispatcher to validate and execute later.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DragSession {
+    pub event_id: Option<String>,
+    pub origin: Option<CalendarHitTarget>,
+    pub current_target: Option<CalendarHitTarget>,
+    pub state: DragState,
+}
+
+/// Presentation data derived from a valid drag preview. Timed previews retain
+/// local-wall-clock display information; all-day previews retain only their
+/// floating calendar-date ranges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DragPreview {
+    Timed {
+        event_id: String,
+        title: String,
+        original_start: DateTime<Utc>,
+        original_end: DateTime<Utc>,
+        proposed_start: DateTime<Utc>,
+        proposed_end: DateTime<Utc>,
+        current_target: CalendarHitTarget,
+    },
+    AllDay {
+        event_id: String,
+        title: String,
+        original_start_date: NaiveDate,
+        original_end_date_exclusive: NaiveDate,
+        proposed_start_date: NaiveDate,
+        proposed_end_date_exclusive: NaiveDate,
+        current_target: CalendarHitTarget,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DragSessionError {
+    NoActiveSession,
+    InvalidOrigin,
+    StaleEvent,
+    ReadOnlyCalendar,
+    LegacyAllDay,
+    InvalidTarget,
+    InvalidLocalTime,
+    OutOfRange,
+}
+
+impl DragSessionError {
+    fn message(self) -> &'static str {
+        match self {
+            Self::NoActiveSession => "No active drag session",
+            Self::InvalidOrigin => "Drag must start on the selected event",
+            Self::StaleEvent => "Event no longer exists",
+            Self::ReadOnlyCalendar => "This calendar is read-only",
+            Self::LegacyAllDay => "Legacy all-day events must be refreshed before moving",
+            Self::InvalidTarget => "Drop target cannot move this event",
+            Self::InvalidLocalTime => "Drop time is ambiguous or invalid in the local time zone",
+            Self::OutOfRange => "Drop target is out of range",
+        }
+    }
+}
+
+impl DragSession {
+    fn start(&mut self, event_id: String, origin: CalendarHitTarget) {
+        self.event_id = Some(event_id);
+        self.origin = Some(origin);
+        self.current_target = None;
+        self.state = DragState::Pressed;
+    }
+
+    fn update(&mut self, target: CalendarHitTarget, preview_is_valid: bool) {
+        self.current_target = Some(target);
+        self.state = if preview_is_valid {
+            DragState::Preview
+        } else {
+            DragState::Dragging
+        };
+    }
+
+    fn cancel(&mut self) {
+        *self = Self::default();
+    }
+}
+
+impl App {
+    /// Accepts provider-neutral pointer input. Press, release, move, and
+    /// cancellation are intentionally inert until a future drag adapter is
+    /// introduced; wheel scrolling preserves existing navigation behavior.
+    pub fn handle_pointer(&mut self, pointer: PointerEvent) -> Option<UserAction> {
+        self.handle_pointer_with_hit_test(pointer, None)
+    }
+
+    /// Connects a provider-neutral pointer event to a snapshot of calendar
+    /// geometry. This starts and previews drags only; a release returns a move
+    /// intent for a caller to dispatch later and never executes it itself.
+    pub fn handle_pointer_with_hit_test(
+        &mut self,
+        pointer: PointerEvent,
+        geometry: Option<&CalendarHitGeometry>,
+    ) -> Option<UserAction> {
+        match pointer.action {
+            PointerAction::Press
+                if pointer.button == Some(crate::input::PointerButton::Primary) =>
+            {
+                let position = pointer.position?;
+                let Some(CalendarHitTarget::ExistingEvent { event_id }) =
+                    geometry.map(|geometry| geometry.hit_test(position.x, position.y))
+                else {
+                    return None;
+                };
+                // Pointer and keyboard focus must resolve the same concrete
+                // occurrence before a drag is considered. A read-only event
+                // can therefore still be selected even when dragging it is
+                // correctly rejected below.
+                self.agenda_anchor = AgendaAnchor::Selection;
+                self.select_visible_event_id(&event_id);
+                self.start_drag_session(
+                    event_id.clone(),
+                    CalendarHitTarget::ExistingEvent { event_id },
+                );
+                None
+            }
+            PointerAction::Move if self.drag_session.event_id.is_some() => {
+                if let (Some(position), Some(geometry)) = (pointer.position, geometry) {
+                    self.update_drag_preview(geometry.hit_test(position.x, position.y));
+                }
+                None
+            }
+            PointerAction::Release if self.drag_session.event_id.is_some() => {
+                if let (Some(position), Some(geometry)) = (pointer.position, geometry) {
+                    self.update_drag_preview(geometry.hit_test(position.x, position.y));
+                }
+                let action = self.drop_drag_session();
+                if action.is_none() {
+                    self.cancel_drag_session();
+                }
+                action
+            }
+            PointerAction::Cancel => {
+                self.cancel_drag_session();
+                None
+            }
+            _ => {
+                self.handle_pointer_navigation(pointer);
+                None
+            }
+        }
+    }
+
+    fn handle_pointer_navigation(&mut self, pointer: PointerEvent) {
+        match pointer.action {
+            PointerAction::Scroll { delta_y, .. }
+                if delta_y > 0 && matches!(self.view, View::Day | View::Week) =>
+            {
+                self.scroll_timeline(60);
+            }
+            PointerAction::Scroll { delta_y, .. }
+                if delta_y < 0 && matches!(self.view, View::Day | View::Week) =>
+            {
+                self.scroll_timeline(-60);
+            }
+            PointerAction::Scroll { delta_y, .. } if delta_y > 0 => self.move_selection(1),
+            PointerAction::Scroll { delta_y, .. } if delta_y < 0 => self.move_selection(-1),
+            _ => {}
+        }
+    }
+
+    /// Starts a UI-only drag session. This records no mutation and makes no
+    /// backend call; the event is checked again when the session is dropped.
+    pub fn start_drag_session(&mut self, event_id: String, origin: CalendarHitTarget) -> bool {
+        let matches_origin = matches!(
+            &origin,
+            CalendarHitTarget::ExistingEvent {
+                event_id: origin_id
+            } if origin_id == &event_id
+        );
+        if !matches_origin {
+            self.set_drag_error(DragSessionError::InvalidOrigin);
+            return false;
+        }
+        if self.drag_event(&event_id).is_err() {
+            return false;
+        }
+        self.drag_session.start(event_id, origin);
+        true
+    }
+
+    /// Updates the target shown by a future pointer adapter. Invalid targets
+    /// remain visible as a dragging state, but can never produce a move intent.
+    pub fn update_drag_preview(&mut self, target: CalendarHitTarget) -> bool {
+        let Some(event_id) = self.drag_session.event_id.clone() else {
+            self.set_drag_error(DragSessionError::NoActiveSession);
+            return false;
+        };
+        let Ok(event) = self.drag_event(&event_id) else {
+            return false;
+        };
+        let valid = Self::drag_move_target(&event, &target).is_ok();
+        self.drag_session.update(target, valid);
+        valid
+    }
+
+    /// Cancels a prospective drag without changing application or event state.
+    pub fn cancel_drag_session(&mut self) {
+        self.drag_session.cancel();
+    }
+
+    /// Returns render-only preview data for a current valid drag. This does
+    /// not update session state, selection, event data, or backend state.
+    pub fn drag_preview(&self) -> Option<DragPreview> {
+        if self.drag_session.state != DragState::Preview {
+            return None;
+        }
+        let event_id = self.drag_session.event_id.as_ref()?;
+        let current_target = self.drag_session.current_target.clone()?;
+        let event = self
+            .visible_events()
+            .into_iter()
+            .find(|event| event.id == *event_id)?;
+        if !self
+            .calendar(&event.calendar_id)
+            .is_some_and(|calendar| calendar.is_writable)
+        {
+            return None;
+        }
+        let target = Self::drag_move_target(event, &current_target).ok()?;
+        match target {
+            EventMoveTarget::Timed { start, end } => Some(DragPreview::Timed {
+                event_id: event.id.clone(),
+                title: event.title.clone(),
+                original_start: event.start,
+                original_end: event.end,
+                proposed_start: start,
+                proposed_end: end,
+                current_target,
+            }),
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => {
+                let (original_start_date, original_end_date_exclusive) =
+                    event.all_day_date_range()?;
+                Some(DragPreview::AllDay {
+                    event_id: event.id.clone(),
+                    title: event.title.clone(),
+                    original_start_date,
+                    original_end_date_exclusive,
+                    proposed_start_date: start_date,
+                    proposed_end_date_exclusive: end_date_exclusive,
+                    current_target,
+                })
+            }
+        }
+    }
+
+    /// Turns the current valid preview into the existing move intent. This is
+    /// intentionally separate from `execute_action`: callers decide when to
+    /// dispatch the returned action through the normal workflow.
+    pub fn drop_drag_session(&mut self) -> Option<UserAction> {
+        let Some(event_id) = self.drag_session.event_id.clone() else {
+            self.set_drag_error(DragSessionError::NoActiveSession);
+            return None;
+        };
+        let Some(target) = self.drag_session.current_target.clone() else {
+            self.set_drag_error(DragSessionError::InvalidTarget);
+            return None;
+        };
+        let event = self.drag_event(&event_id).ok()?;
+        let target = match Self::drag_move_target(&event, &target) {
+            Ok(target) => target,
+            Err(error) => {
+                self.set_drag_error(error);
+                return None;
+            }
+        };
+        self.drag_session.state = DragState::Dropped;
+        Some(UserAction::MoveEvent { event_id, target })
+    }
+
+    fn set_drag_error(&mut self, error: DragSessionError) {
+        self.set_error(error.message());
+    }
+
+    fn drag_event(&mut self, event_id: &str) -> Result<Event, DragSessionError> {
+        let Some(event) = self
+            .visible_events()
+            .into_iter()
+            .find(|event| event.id == event_id)
+            .cloned()
+        else {
+            self.set_drag_error(DragSessionError::StaleEvent);
+            return Err(DragSessionError::StaleEvent);
+        };
+        if !self
+            .calendar(&event.calendar_id)
+            .is_some_and(|calendar| calendar.is_writable)
+        {
+            self.set_drag_error(DragSessionError::ReadOnlyCalendar);
+            return Err(DragSessionError::ReadOnlyCalendar);
+        }
+        if event.all_day && event.all_day_date_range().is_none() {
+            self.set_drag_error(DragSessionError::LegacyAllDay);
+            return Err(DragSessionError::LegacyAllDay);
+        }
+        Ok(event)
+    }
+
+    fn drag_move_target(
+        event: &Event,
+        hit_target: &CalendarHitTarget,
+    ) -> Result<EventMoveTarget, DragSessionError> {
+        if event.all_day {
+            let date = match hit_target {
+                CalendarHitTarget::AllDayRow { date }
+                | CalendarHitTarget::EmptyCalendarCell { date } => *date,
+                _ => return Err(DragSessionError::InvalidTarget),
+            };
+            let (old_start, old_end_exclusive) = event
+                .all_day_date_range()
+                .ok_or(DragSessionError::LegacyAllDay)?;
+            let span = old_end_exclusive.signed_duration_since(old_start);
+            let end_date_exclusive = date
+                .checked_add_signed(span)
+                .ok_or(DragSessionError::OutOfRange)?;
+            return Ok(EventMoveTarget::AllDay {
+                start_date: date,
+                end_date_exclusive,
+            });
+        }
+
+        let CalendarHitTarget::TimedSlot { date, minute } = hit_target else {
+            return Err(DragSessionError::InvalidTarget);
+        };
+        let time = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
+            .ok_or(DragSessionError::InvalidTarget)?;
+        let start = Local
+            .from_local_datetime(&date.and_time(time))
+            .single()
+            .ok_or(DragSessionError::InvalidLocalTime)?
+            .with_timezone(&Utc);
+        Ok(EventMoveTarget::Timed {
+            start,
+            end: start + (event.end - event.start),
+        })
+    }
+
+    pub(super) fn move_selected_event(
+        &mut self,
+        day_delta: i64,
+        minute_delta: i64,
+    ) -> Option<AppCommand> {
+        let Some(event) = self.selected_event_ref().cloned() else {
+            self.set_error("Select an event first");
+            return None;
+        };
+        let target = if event.all_day {
+            let Some((start_date, end_date_exclusive)) = event.all_day_date_range() else {
+                self.set_error("Legacy all-day events must be refreshed before moving");
+                return None;
+            };
+            let Some(start_date) = start_date.checked_add_signed(Duration::days(day_delta)) else {
+                self.set_error("All-day move is out of range");
+                return None;
+            };
+            let Some(end_date_exclusive) =
+                end_date_exclusive.checked_add_signed(Duration::days(day_delta))
+            else {
+                self.set_error("All-day move is out of range");
+                return None;
+            };
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            }
+        } else {
+            let delta = Duration::days(day_delta) + Duration::minutes(minute_delta);
+            EventMoveTarget::Timed {
+                start: event.start + delta,
+                end: event.end + delta,
+            }
+        };
+        self.execute_action(UserAction::MoveEvent {
+            event_id: event.id,
+            target,
+        })
+    }
+
+    pub(super) fn resize_selected_event(&mut self, duration_delta: i64) -> Option<AppCommand> {
+        let Some(event) = self.selected_event_ref().cloned() else {
+            self.set_error("Select an event first");
+            return None;
+        };
+        if event.has_recurrence || event.all_day {
+            self.set_error("Use the event editor for recurring or all-day events");
+            return None;
+        }
+        self.move_selected_event(0, 0)
+            .and_then(|command| match command {
+                AppCommand::Event(EventMutation::Update {
+                    event: mut draft,
+                    span,
+                    recurrence_scope,
+                    alarms,
+                    time_mutation,
+                }) => {
+                    let EventTimeInput::Timed { start, end } = draft.time else {
+                        unreachable!("timed resize creates a timed movement request")
+                    };
+                    let end = end + Duration::minutes(duration_delta);
+                    let Ok(time) = EventTimeInput::timed(start, end) else {
+                        self.set_error("Event duration must remain positive");
+                        return None;
+                    };
+                    draft.time = time;
+                    let mutation = EventMutation::Update {
+                        event: draft,
+                        span,
+                        recurrence_scope,
+                        alarms,
+                        time_mutation,
+                    };
+                    Some(mutation.into())
+                }
+                _ => None,
+            })
+    }
+
+    pub(super) fn begin_move_event(
+        &mut self,
+        event: Event,
+        target: EventMoveTarget,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+    ) -> Option<AppCommand> {
+        if !self
+            .calendar(&event.calendar_id)
+            .is_some_and(|calendar| calendar.is_writable)
+        {
+            self.set_error("This calendar is read-only");
+            return None;
+        }
+        if event.has_recurrence && recurrence_scope.is_none() {
+            self.enter_modal(Modal::RecurringScope(RecurringMutation {
+                event_id: event.id,
+                action: RecurrenceMutationAction::Move(target),
+            }));
+            return None;
+        }
+
+        let (time, time_mutation) = match target {
+            EventMoveTarget::Timed { start, end } => {
+                if event.all_day {
+                    self.set_error("All-day events require a calendar-date move target");
+                    return None;
+                }
+                // `timed` rejects an end at or before the start.
+                let time = EventTimeInput::timed(start, end)
+                    .ok()
+                    .filter(|_| end - start == event.end - event.start);
+                let Some(time) = time else {
+                    self.set_error("Timed moves must preserve event duration");
+                    return None;
+                };
+                (time, EventTimeMutation::ReplaceLegacy)
+            }
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => {
+                let Some((old_start, old_end_exclusive)) = event.all_day_date_range() else {
+                    self.set_error("Legacy all-day events must be refreshed before moving");
+                    return None;
+                };
+                if end_date_exclusive <= start_date
+                    || end_date_exclusive.signed_duration_since(start_date)
+                        != old_end_exclusive.signed_duration_since(old_start)
+                {
+                    self.set_error("All-day moves must preserve the calendar-date span");
+                    return None;
+                }
+                let Ok(time) = EventTimeInput::legacy_all_day_unknown(event.start, event.end)
+                else {
+                    self.set_error("This event has no valid time interval");
+                    return None;
+                };
+                (
+                    time,
+                    EventTimeMutation::ReplaceAllDay {
+                        start_date,
+                        end_date_exclusive,
+                    },
+                )
+            }
+        };
+        let span = match recurrence_scope {
+            Some(RecurrenceMutationScope::FutureEvents) => EventSpan::FutureEvents,
+            _ => EventSpan::ThisEvent,
+        };
+        let mutation = EventMutation::Update {
+            event: EventDraft {
+                id: event.provider_id.clone(),
+                occurrence_id: Some(event.id),
+                occurrence_start: Some(event.start),
+                occurrence_calendar_id: Some(event.calendar_id.clone()),
+                calendar_id: event.calendar_id,
+                title: event.title,
+                time,
+                location: event.location,
+                notes: event.notes,
+                url: event.url,
+                time_zone: event.time_zone,
+                availability: event.availability,
+                attendees: vec![],
+                alarms: event.alarms,
+                recurrence: event.recurrence,
+            },
+            span,
+            recurrence_scope,
+            alarms: AlarmMutation::Preserve,
+            time_mutation,
+        };
+        Some(mutation.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        app::{
+            Mode,
+            test_support::{app_with_mock_events, key},
+            worker::WorkerUpdate,
+        },
+        backend::CalendarBackend,
+        config::Config,
+        model::Snapshot,
+    };
+    use chrono::Timelike;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    fn pointer(
+        x: u16,
+        y: u16,
+        action: PointerAction,
+        button: Option<crate::input::PointerButton>,
+    ) -> PointerEvent {
+        PointerEvent {
+            position: Some(crate::input::PointerPosition { x, y }),
+            button,
+            action,
+        }
+    }
+
+    fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
+        CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
+            day_columns: vec![crate::hit_test::CalendarDayColumn {
+                date: Local::now().date_naive(),
+                rect: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
+            }],
+            all_day_area: None,
+            timed_area: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
+            viewport: crate::layout::TimelineViewport {
+                start_minute: 8 * 60,
+                minutes_per_row: 60,
+                rows: 10,
+            },
+            event_regions: vec![crate::hit_test::CalendarEventRegion {
+                event_id: event_id.into(),
+                rect: crate::hit_test::ScreenRect::new(10, 10, 20, 1),
+            }],
+        })
+    }
+
+    #[tokio::test]
+    async fn trusted_all_day_move_uses_floating_date_identity() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "id": "trusted-reschedule-event",
+            "calendarId": "personal",
+            "title": "Holiday",
+            "start": "2026-09-09T00:00:00Z",
+            "end": "2026-09-10T00:00:00Z",
+            "allDay": true,
+            "allDayStartDate": "2026-09-10",
+            "allDayEndDateExclusive": "2026-09-11",
+        }))
+        .unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events: vec![event],
+                ..Snapshot::default()
+            },
+        );
+        app.view = View::Day;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let Some(AppCommand::Event(EventMutation::Update {
+            time_mutation:
+                EventTimeMutation::ReplaceAllDay {
+                    start_date,
+                    end_date_exclusive,
+                },
+            ..
+        })) = app.move_selected_event(1, 0)
+        else {
+            panic!("trusted all-day movement must generate an update request");
+        };
+        assert_eq!(start_date, NaiveDate::from_ymd_opt(2026, 9, 11).unwrap());
+        assert_eq!(
+            end_date_exclusive,
+            NaiveDate::from_ymd_opt(2026, 9, 12).unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn drag_session_previews_and_returns_a_timed_move_action_without_execution() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let origin = CalendarHitTarget::ExistingEvent {
+            event_id: event.id.clone(),
+        };
+        assert!(app.start_drag_session(event.id.clone(), origin));
+        assert_eq!(app.drag_session.state, DragState::Pressed);
+
+        let target = CalendarHitTarget::TimedSlot {
+            date: event.start.with_timezone(&Local).date_naive(),
+            minute: 15 * 60,
+        };
+        assert!(app.update_drag_preview(target));
+        assert_eq!(app.drag_session.state, DragState::Preview);
+        assert!(matches!(
+            app.drag_preview(),
+            Some(DragPreview::Timed {
+                proposed_start,
+                proposed_end,
+                ..
+            }) if proposed_start.with_timezone(&Local).hour() == 15
+                && proposed_end - proposed_start == event.end - event.start
+        ));
+
+        let Some(UserAction::MoveEvent { event_id, target }) = app.drop_drag_session() else {
+            panic!("a valid preview must produce, but not execute, a move action");
+        };
+        assert_eq!(event_id, event.id);
+        let EventMoveTarget::Timed { start, end } = target else {
+            panic!("timed event must keep a timed move target");
+        };
+        assert_eq!(start.with_timezone(&Local).hour(), 15);
+        assert_eq!(end - start, event.end - event.start);
+        assert_eq!(app.drag_session.state, DragState::Dropped);
+    }
+
+    #[tokio::test]
+    async fn drag_session_can_cancel_and_rejects_invalid_or_stale_drops() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        assert!(app.start_drag_session(
+            event.id.clone(),
+            CalendarHitTarget::ExistingEvent {
+                event_id: event.id.clone(),
+            },
+        ));
+        assert!(!app.update_drag_preview(CalendarHitTarget::OutsideCalendar));
+        assert_eq!(app.drag_session.state, DragState::Dragging);
+        assert!(app.drop_drag_session().is_none());
+
+        app.cancel_drag_session();
+        assert_eq!(app.drag_session, DragSession::default());
+
+        assert!(app.start_drag_session(
+            event.id.clone(),
+            CalendarHitTarget::ExistingEvent {
+                event_id: event.id.clone(),
+            },
+        ));
+        assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+            date: event.start.with_timezone(&Local).date_naive(),
+            minute: 15 * 60,
+        }));
+        app.snapshot.events.clear();
+        assert!(app.drop_drag_session().is_none());
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Event no longer exists")
+        );
+    }
+
+    #[tokio::test]
+    async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
+        let (mut app, _) = app_with_mock_events().await;
+        let start = Local::now().date_naive();
+        let mut event = app.snapshot.events[0].clone();
+        event.id = "drag-all-day".into();
+        event.calendar_id = "personal".into();
+        event.all_day = true;
+        event.all_day_start_date = Some(start);
+        event.all_day_end_date_exclusive = Some(start + Duration::days(3));
+        app.snapshot.events = vec![event];
+        app.view = View::Day;
+        app.active_date = start;
+        let event = app.snapshot.events[0].clone();
+        assert!(app.start_drag_session(
+            event.id.clone(),
+            CalendarHitTarget::ExistingEvent { event_id: event.id },
+        ));
+        assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
+            date: start + Duration::days(5),
+        }));
+        assert!(matches!(
+            app.drag_preview(),
+            Some(DragPreview::AllDay {
+                proposed_start_date,
+                proposed_end_date_exclusive,
+                ..
+            }) if proposed_start_date == start + Duration::days(5)
+                && proposed_end_date_exclusive == start + Duration::days(8)
+        ));
+
+        let Some(UserAction::MoveEvent {
+            target:
+                EventMoveTarget::AllDay {
+                    start_date,
+                    end_date_exclusive,
+                },
+            ..
+        }) = app.drop_drag_session()
+        else {
+            panic!("trusted all-day preview must produce a calendar-date intent");
+        };
+        assert_eq!(start_date, start + Duration::days(5));
+        assert_eq!(end_date_exclusive, start + Duration::days(8));
+    }
+
+    #[tokio::test]
+    async fn pointer_press_move_release_only_produces_a_move_intent() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let snapshot = app.snapshot.events.clone();
+        let geometry = timed_drag_geometry(&event.id);
+
+        assert!(
+            app.handle_pointer_with_hit_test(
+                pointer(
+                    12,
+                    10,
+                    PointerAction::Press,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .is_none()
+        );
+        assert_eq!(app.drag_session.state, DragState::Pressed);
+        assert!(
+            app.handle_pointer_with_hit_test(
+                pointer(12, 17, PointerAction::Move, None),
+                Some(&geometry),
+            )
+            .is_none()
+        );
+        assert_eq!(app.drag_session.state, DragState::Preview);
+
+        let Some(UserAction::MoveEvent { event_id, target }) = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                17,
+                PointerAction::Release,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        ) else {
+            panic!("pointer release must create, but not dispatch, a move intent");
+        };
+        assert_eq!(event_id, event.id);
+        let EventMoveTarget::Timed { start, end } = target else {
+            panic!("timed pointer target must preserve a timed move");
+        };
+        assert_eq!(start.with_timezone(&Local).hour(), 15);
+        assert_eq!(end - start, event.end - event.start);
+        assert_eq!(app.snapshot.events, snapshot);
+        assert_eq!(app.drag_session.state, DragState::Dropped);
+    }
+
+    #[tokio::test]
+    async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_sessions() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let geometry = timed_drag_geometry(&event.id);
+        assert!(
+            app.handle_pointer_with_hit_test(
+                pointer(
+                    1,
+                    1,
+                    PointerAction::Press,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .is_none()
+        );
+        assert_eq!(app.drag_session, DragSession::default());
+
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                10,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        app.snapshot.events.clear();
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(12, 17, PointerAction::Move, None),
+            Some(&geometry),
+        );
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Event no longer exists")
+        );
+        let _ = app.handle_pointer_with_hit_test(PointerEvent::cancel(), Some(&geometry));
+        assert_eq!(app.drag_session, DragSession::default());
+
+        let (mut app, _) = app_with_mock_events().await;
+        let start = Local::now().date_naive();
+        let mut all_day = app.snapshot.events[0].clone();
+        all_day.id = "pointer-all-day".into();
+        all_day.calendar_id = "personal".into();
+        all_day.all_day = true;
+        all_day.all_day_start_date = Some(start);
+        all_day.all_day_end_date_exclusive = Some(start + Duration::days(2));
+        all_day.recurrence.clear();
+        all_day.has_recurrence = false;
+        app.snapshot.events = vec![all_day.clone()];
+        app.view = View::Day;
+        app.active_date = start;
+        let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
+            day_columns: vec![crate::hit_test::CalendarDayColumn {
+                date: start,
+                rect: crate::hit_test::ScreenRect::new(10, 2, 20, 10),
+            }],
+            all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
+            timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
+            viewport: crate::layout::TimelineViewport {
+                start_minute: 8 * 60,
+                minutes_per_row: 60,
+                rows: 7,
+            },
+            event_regions: vec![crate::hit_test::CalendarEventRegion {
+                event_id: all_day.id.clone(),
+                rect: crate::hit_test::ScreenRect::new(10, 4, 5, 1),
+            }],
+        });
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                4,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let Some(UserAction::MoveEvent {
+            target:
+                EventMoveTarget::AllDay {
+                    start_date,
+                    end_date_exclusive,
+                },
+            ..
+        }) = app.handle_pointer_with_hit_test(
+            pointer(
+                20,
+                4,
+                PointerAction::Release,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        )
+        else {
+            panic!("all-day pointer release must preserve a calendar-date move intent");
+        };
+        assert_eq!(start_date, start);
+        assert_eq!(end_date_exclusive, start + Duration::days(2));
+    }
+
+    #[tokio::test]
+    async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let snapshot = app.snapshot.events.clone();
+        let geometry = timed_drag_geometry(&event.id);
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                10,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let action = app
+            .handle_pointer_with_hit_test(
+                pointer(
+                    12,
+                    17,
+                    PointerAction::Release,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .expect("valid pointer release must produce a move action");
+        app.cancel_drag_session();
+        let Some(AppCommand::Event(EventMutation::Update {
+            event: draft,
+            span,
+            recurrence_scope: scope,
+            alarms,
+            time_mutation: mutation,
+        })) = app.execute_action(action)
+        else {
+            panic!("pointer move must enter the existing update workflow");
+        };
+        assert_eq!(span, EventSpan::ThisEvent);
+        assert_eq!(scope, None);
+        assert_eq!(alarms, AlarmMutation::Preserve);
+        assert_eq!(mutation, EventTimeMutation::ReplaceLegacy);
+        assert_eq!(
+            draft
+                .time
+                .as_timed_range()
+                .map(|(start, _)| start.with_timezone(&Local).hour()),
+            Some(15)
+        );
+        assert_eq!(app.drag_session, DragSession::default());
+        assert_eq!(app.snapshot.events, snapshot, "no optimistic pointer move");
+
+        app.apply_update(WorkerUpdate::Error("simulated move failure".into()));
+        assert_eq!(app.drag_session, DragSession::default());
+        assert_eq!(app.snapshot.events, snapshot);
+    }
+
+    #[tokio::test]
+    async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
+        let (mut keyboard, _) = app_with_mock_events().await;
+        keyboard.config.event.move_step_minutes = 60;
+        keyboard.selected_event = 1;
+        let Some(AppCommand::Event(EventMutation::Update {
+            event: keyboard_draft,
+            span: keyboard_span,
+            recurrence_scope: keyboard_scope,
+            alarms: keyboard_alarms,
+            time_mutation: keyboard_time_mutation,
+        })) = keyboard.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT))
+        else {
+            panic!("keyboard move must enter the shared update workflow");
+        };
+
+        let (mut pointer_app, _) = app_with_mock_events().await;
+        let event = pointer_app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let geometry = timed_drag_geometry(&event.id);
+        let _ = pointer_app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                10,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let action = pointer_app
+            .handle_pointer_with_hit_test(
+                pointer(
+                    12,
+                    16,
+                    PointerAction::Release,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .expect("pointer release must produce the same 60-minute move intent");
+        pointer_app.cancel_drag_session();
+        let Some(AppCommand::Event(EventMutation::Update {
+            event: pointer_draft,
+            span: pointer_span,
+            recurrence_scope: pointer_scope,
+            alarms: pointer_alarms,
+            time_mutation: pointer_time_mutation,
+        })) = pointer_app.execute_action(action)
+        else {
+            panic!("pointer move must enter the shared update workflow");
+        };
+
+        assert_eq!(pointer_draft, keyboard_draft);
+        assert_eq!(pointer_span, keyboard_span);
+        assert_eq!(pointer_scope, keyboard_scope);
+        assert_eq!(pointer_alarms, keyboard_alarms);
+        assert_eq!(pointer_time_mutation, keyboard_time_mutation);
+    }
+
+    #[tokio::test]
+    async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety() {
+        let (mut app, _) = app_with_mock_events().await;
+        let start = Local::now().date_naive();
+        let mut all_day = app.snapshot.events[0].clone();
+        all_day.id = "dispatch-all-day".into();
+        all_day.calendar_id = "personal".into();
+        all_day.all_day = true;
+        all_day.all_day_start_date = Some(start);
+        all_day.all_day_end_date_exclusive = Some(start + Duration::days(2));
+        all_day.recurrence.clear();
+        all_day.has_recurrence = false;
+        app.snapshot.events = vec![all_day.clone()];
+        app.view = View::Day;
+        app.active_date = start;
+        let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
+            day_columns: vec![crate::hit_test::CalendarDayColumn {
+                date: start,
+                rect: crate::hit_test::ScreenRect::new(10, 2, 20, 10),
+            }],
+            all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
+            timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
+            viewport: crate::layout::TimelineViewport {
+                start_minute: 8 * 60,
+                minutes_per_row: 60,
+                rows: 7,
+            },
+            event_regions: vec![crate::hit_test::CalendarEventRegion {
+                event_id: all_day.id.clone(),
+                rect: crate::hit_test::ScreenRect::new(10, 4, 5, 1),
+            }],
+        });
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                4,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let action = app
+            .handle_pointer_with_hit_test(
+                pointer(
+                    20,
+                    4,
+                    PointerAction::Release,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .unwrap();
+        app.cancel_drag_session();
+        let Some(AppCommand::Event(EventMutation::Update {
+            time_mutation:
+                EventTimeMutation::ReplaceAllDay {
+                    start_date,
+                    end_date_exclusive,
+                },
+            ..
+        })) = app.execute_action(action)
+        else {
+            panic!("all-day pointer move must use the existing typed update");
+        };
+        assert_eq!(start_date, start);
+        assert_eq!(end_date_exclusive, start + Duration::days(2));
+
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-standup")
+            .unwrap()
+            .clone();
+        let geometry = timed_drag_geometry(&event.id);
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                10,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let action = app
+            .handle_pointer_with_hit_test(
+                pointer(
+                    12,
+                    17,
+                    PointerAction::Release,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .unwrap();
+        app.cancel_drag_session();
+        assert!(app.execute_action(action).is_none());
+        assert_eq!(app.mode(), Mode::RecurringEditScope);
+    }
+
+    #[tokio::test]
+    async fn pointer_press_rejects_a_read_only_calendar_without_a_drag_session() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        app.snapshot
+            .calendars
+            .iter_mut()
+            .find(|calendar| calendar.id == event.calendar_id)
+            .unwrap()
+            .is_writable = false;
+        let geometry = timed_drag_geometry(&event.id);
+        assert!(
+            app.handle_pointer_with_hit_test(
+                pointer(
+                    12,
+                    10,
+                    PointerAction::Press,
+                    Some(crate::input::PointerButton::Primary),
+                ),
+                Some(&geometry),
+            )
+            .is_none()
+        );
+        assert_eq!(app.drag_session, DragSession::default());
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("This calendar is read-only")
+        );
+    }
+
+    #[tokio::test]
+    async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
+        let (mut app, backend) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let target = EventMoveTarget::Timed {
+            start: event.start + Duration::hours(3),
+            end: event.end + Duration::hours(3),
+        };
+        let Some(AppCommand::Event(EventMutation::Update {
+            event: draft,
+            span,
+            recurrence_scope: scope,
+            alarms,
+            time_mutation: mutation,
+        })) = app.execute_action(UserAction::MoveEvent {
+            event_id: event.id.clone(),
+            target,
+        })
+        else {
+            panic!("timed movement must produce an update request");
+        };
+        assert_eq!(
+            draft.time.as_timed_range(),
+            Some((
+                event.start + Duration::hours(3),
+                event.end + Duration::hours(3)
+            ))
+        );
+        assert_eq!(span, EventSpan::ThisEvent);
+        assert_eq!(scope, None);
+        assert_eq!(alarms, AlarmMutation::Preserve);
+        assert_eq!(mutation, EventTimeMutation::ReplaceLegacy);
+
+        backend
+            .update_event(draft, span, alarms, mutation)
+            .await
+            .unwrap();
+        assert_eq!(
+            backend
+                .last_updated_time()
+                .and_then(|time| time.as_timed_range()),
+            Some((
+                event.start + Duration::hours(3),
+                event.end + Duration::hours(3)
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn move_action_rejects_legacy_read_only_and_stale_events() {
+        let (mut app, _) = app_with_mock_events().await;
+        let legacy = Event {
+            all_day: true,
+            all_day_start_date: None,
+            all_day_end_date_exclusive: None,
+            ..app.snapshot.events[1].clone()
+        };
+        app.snapshot.events = vec![legacy.clone()];
+        app.execute_action(UserAction::MoveEvent {
+            event_id: legacy.id.clone(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+            },
+        });
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Legacy all-day events must be refreshed before moving")
+        );
+
+        let (mut app, _) = app_with_mock_events().await;
+        app.snapshot
+            .calendars
+            .iter_mut()
+            .find(|calendar| calendar.id == "work")
+            .unwrap()
+            .is_writable = false;
+        let event = app.snapshot.events[1].clone();
+        app.execute_action(UserAction::MoveEvent {
+            event_id: event.id,
+            target: EventMoveTarget::Timed {
+                start: event.start + Duration::hours(1),
+                end: event.end + Duration::hours(1),
+            },
+        });
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("This calendar is read-only")
+        );
+
+        app.execute_action(UserAction::MoveEvent {
+            event_id: "removed-event".into(),
+            target: EventMoveTarget::Timed {
+                start: Utc::now(),
+                end: Utc::now() + Duration::hours(1),
+            },
+        });
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Event no longer exists")
+        );
+    }
+
+    #[tokio::test]
+    async fn recurring_move_requires_and_uses_an_explicit_scope() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app.snapshot.events[0].clone();
+        app.execute_action(UserAction::MoveEvent {
+            event_id: event.id.clone(),
+            target: EventMoveTarget::Timed {
+                start: event.start + Duration::hours(2),
+                end: event.end + Duration::hours(2),
+            },
+        });
+        assert_eq!(app.mode(), Mode::RecurringEditScope);
+        let Some(AppCommand::Event(EventMutation::Update {
+            span,
+            recurrence_scope: scope,
+            ..
+        })) = app.handle_key(key('2'))
+        else {
+            panic!("future recurring move must produce an update request");
+        };
+        assert_eq!(span, EventSpan::FutureEvents);
+        assert_eq!(scope, Some(RecurrenceMutationScope::FutureEvents));
+    }
+
+    #[tokio::test]
+    async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        // The provider sends `end == start`, but trusted calendar dates.
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "id": "empty-interval-event",
+            "calendarId": "personal",
+            "title": "Broken holiday",
+            "start": "2026-09-10T00:00:00Z",
+            "end": "2026-09-10T00:00:00Z",
+            "allDay": true,
+            "allDayStartDate": "2026-09-10",
+            "allDayEndDateExclusive": "2026-09-11",
+        }))
+        .unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events: vec![event],
+                ..Snapshot::default()
+            },
+        );
+        app.view = View::Day;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let command = app.execute_action(UserAction::MoveEvent {
+            event_id: "empty-interval-event".into(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+            },
+        });
+        assert!(command.is_none());
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("This event has no valid time interval")
+        );
+    }
+}

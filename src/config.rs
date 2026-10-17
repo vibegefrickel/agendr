@@ -187,17 +187,28 @@ impl Config {
     /// `config.toml`, so dotfile-managed setups work on macOS too; otherwise
     /// the platform configuration directory is used.
     pub fn directory() -> PathBuf {
-        let xdg = std::env::var_os("XDG_CONFIG_HOME")
+        Self::directory_in(
+            std::env::var_os("XDG_CONFIG_HOME"),
+            dirs::home_dir(),
+            dirs::config_dir(),
+        )
+    }
+
+    /// Chooses the directory from given base paths, so that tests need no environment change.
+    fn directory_in(
+        xdg_config_home: Option<std::ffi::OsString>,
+        home: Option<PathBuf>,
+        platform: Option<PathBuf>,
+    ) -> PathBuf {
+        let xdg = xdg_config_home
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
-            .or_else(|| dirs::home_dir().map(|home| home.join(".config")))
+            .or_else(|| home.map(|home| home.join(".config")))
             .map(|base| base.join("carl"));
         if let Some(directory) = xdg.filter(|directory| directory.join("config.toml").is_file()) {
             return directory;
         }
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("carl")
+        platform.unwrap_or_else(|| PathBuf::from(".")).join("carl")
     }
 
     pub fn path() -> PathBuf {
@@ -224,14 +235,18 @@ impl Config {
     }
 
     pub fn write_example_if_missing(&self) -> Result<()> {
-        let path = Self::path();
+        self.write_example_at(&Self::path())
+    }
+
+    /// Writes the example to a given path, so that tests never touch the real config file.
+    fn write_example_at(&self, path: &Path) -> Result<()> {
         if path.exists() {
             return Ok(());
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(&path, toml::to_string_pretty(self)?)
+        fs::write(path, toml::to_string_pretty(self)?)
             .with_context(|| format!("writing {}", path.display()))
     }
 
@@ -421,6 +436,177 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("unknown field")
+        );
+    }
+
+    /// Writes `text` as `config.toml` in a new temporary directory and loads it.
+    fn load_text(text: &str) -> Result<Config> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("config.toml");
+        fs::write(&path, text)?;
+        Config::load_from(&path)
+    }
+
+    #[test]
+    fn missing_config_file_gives_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config::load_from(&dir.path().join("absent.toml")).unwrap();
+        assert_eq!(config.default_view, "week");
+        assert_eq!(config.cache.past_days, 365);
+        assert!(config.service_path.is_none());
+    }
+
+    #[test]
+    fn unreadable_config_path_names_the_path_in_the_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = format!("{:#}", Config::load_from(dir.path()).unwrap_err());
+        assert!(error.starts_with("reading "), "{error}");
+    }
+
+    #[test]
+    fn malformed_toml_is_a_parse_error_with_the_path() {
+        let error = format!("{:#}", load_text("default_view = \"week").unwrap_err());
+        assert!(
+            error.starts_with("parsing ") && error.contains("config.toml"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn enumerated_settings_accept_any_ascii_case() {
+        let config = load_text(
+            "theme = \"LIGHT\"\nweek_start = \"Sunday\"\ntime_format = \"12H\"\n\
+             default_view = \"Agenda\"\nbackend = \"Mock\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.week_start, "Sunday");
+        assert_eq!(config.backend, "Mock");
+    }
+
+    #[test]
+    fn rejects_each_invalid_setting_with_its_name() {
+        for (text, name) in [
+            ("theme = \"solarized\"", "theme"),
+            ("backend = \"caldav\"", "backend"),
+            ("week_start = \"\"", "week_start"),
+            (
+                "[event]\ntime_rounding_minutes = 0",
+                "time_rounding_minutes",
+            ),
+            ("[event]\nmove_step_minutes = 0", "move_step_minutes"),
+            (
+                "[event]\ndefault_start_time = \"24:00\"",
+                "default_start_time",
+            ),
+            (
+                "[event]\ndefault_start_time = \"9 Uhr\"",
+                "default_start_time",
+            ),
+            ("[event]\ndefault_start_time = \"\"", "default_start_time"),
+            ("[cache]\npast_days = 3651", "cache.past_days"),
+            ("[cache]\nfuture_days = 3651", "cache.future_days"),
+        ] {
+            let error = format!("{:#}", load_text(text).unwrap_err());
+            assert!(error.contains(name), "{text}: {error}");
+        }
+    }
+
+    #[test]
+    fn accepts_the_limits_of_the_numeric_settings() {
+        let config = load_text(
+            "refresh_seconds = 1\n[cache]\npast_days = 3650\nfuture_days = 0\n\
+             [event]\ndefault_duration_minutes = 65535\ndefault_start_time = \"23:59\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.cache.past_days, 3650);
+        assert_eq!(config.cache.future_days, 0);
+        assert_eq!(config.event.default_duration_minutes, u16::MAX);
+    }
+
+    #[test]
+    fn rejects_numbers_outside_the_field_type() {
+        for text in [
+            "refresh_seconds = -1",
+            "[event]\ndefault_duration_minutes = 65536",
+        ] {
+            let error = format!("{:#}", load_text(text).unwrap_err());
+            assert!(error.starts_with("parsing "), "{text}: {error}");
+        }
+    }
+
+    #[test]
+    fn xdg_directory_with_a_config_file_wins_over_the_platform_directory() {
+        let xdg = tempfile::tempdir().unwrap();
+        fs::create_dir_all(xdg.path().join("carl")).unwrap();
+        fs::write(xdg.path().join("carl/config.toml"), "").unwrap();
+        let directory = Config::directory_in(
+            Some(xdg.path().into()),
+            Some("/home/unused".into()),
+            Some("/platform".into()),
+        );
+        assert_eq!(directory, xdg.path().join("carl"));
+    }
+
+    #[test]
+    fn relative_xdg_directory_is_ignored_in_favor_of_the_home_config_directory() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join(".config/carl")).unwrap();
+        fs::write(home.path().join(".config/carl/config.toml"), "").unwrap();
+        let directory = Config::directory_in(
+            Some("relative/xdg".into()),
+            Some(home.path().into()),
+            Some("/platform".into()),
+        );
+        assert_eq!(directory, home.path().join(".config/carl"));
+    }
+
+    #[test]
+    fn xdg_directory_without_a_config_file_falls_back_to_the_platform_directory() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join(".config/carl")).unwrap();
+        assert_eq!(
+            Config::directory_in(None, Some(home.path().into()), Some("/platform".into())),
+            PathBuf::from("/platform/carl")
+        );
+        assert_eq!(
+            Config::directory_in(None, None, None),
+            PathBuf::from("./carl")
+        );
+    }
+
+    #[test]
+    fn example_config_creates_missing_parents_and_loads_back_as_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Kalender-ü 📅/nested/config.toml");
+        Config::default().write_example_at(&path).unwrap();
+        let config = Config::load_from(&path).unwrap();
+        let defaults = Config::default();
+        assert_eq!(config.default_view, defaults.default_view);
+        assert_eq!(config.colors.band_selected, defaults.colors.band_selected);
+        assert_eq!(config.event.default_start_time, "09:00");
+    }
+
+    #[test]
+    fn example_config_never_overwrites_an_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "default_view = \"day\"\n").unwrap();
+        Config::default().write_example_at(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "default_view = \"day\"\n"
+        );
+    }
+
+    #[test]
+    fn example_config_reports_a_parent_that_is_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        fs::write(&blocker, "").unwrap();
+        assert!(
+            Config::default()
+                .write_example_at(&blocker.join("config.toml"))
+                .is_err()
         );
     }
 }

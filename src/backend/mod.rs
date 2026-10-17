@@ -60,11 +60,20 @@ pub enum ProtocolError {
     MalformedJson,
     #[error("unknown message schema")]
     UnknownMessageSchema,
-    #[error("version mismatch (expected v{expected}, received {received:?})")]
+    #[error("{}", version_mismatch_text(*.expected, *.received))]
     VersionMismatch {
         expected: u64,
         received: Option<u64>,
     },
+}
+
+/// Tells the user which protocol each side speaks and how to repair the install, without Rust debug text.
+fn version_mismatch_text(expected: u64, received: Option<u64>) -> String {
+    let helper = received.map_or_else(
+        || "The helper sends no protocol version.".to_owned(),
+        |received| format!("The helper speaks protocol {received}."),
+    );
+    format!("{helper} carl needs protocol {expected}. Run `just build` or reinstall carl.")
 }
 
 #[async_trait]
@@ -135,18 +144,14 @@ pub trait CalendarBackend: Send + Sync {
 pub struct OfflineBackend {
     reason: String,
     changes: broadcast::Sender<()>,
-    states: broadcast::Sender<BackendState>,
 }
 
 impl OfflineBackend {
     pub fn new(reason: impl Into<String>) -> Self {
         let (changes, _) = broadcast::channel(1);
-        let (states, _) = broadcast::channel(1);
-        states.send_or_drop(BackendState::Disconnected);
         Self {
             reason: reason.into(),
             changes,
-            states,
         }
     }
 
@@ -229,7 +234,239 @@ impl CalendarBackend for OfflineBackend {
     fn subscribe_changes(&self) -> broadcast::Receiver<()> {
         self.changes.subscribe()
     }
+    /// Gives each subscriber its own channel, so that also a late subscriber sees the fixed state.
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState> {
-        self.states.subscribe()
+        // The offline state never changes. The sender drops at the end of this function,
+        // so the receiver reads `Disconnected` once and then `Closed`.
+        let (states, receiver) = broadcast::channel(1);
+        states.send_or_drop(BackendState::Disconnected);
+        receiver
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::InstantRange;
+    use chrono::NaiveDate;
+
+    /// The reason text that each offline call must carry in its error.
+    const REASON: &str = "helper not found: /missing/carl-service";
+
+    /// Asserts that `result` is the `Unavailable` error with the offline reason.
+    fn assert_offline<T: std::fmt::Debug>(operation: &str, result: Result<T, BackendError>) {
+        match result {
+            Err(BackendError::Unavailable(reason)) => assert_eq!(reason, REASON, "{operation}"),
+            other => panic!("{operation}: expected Unavailable, got {other:?}"),
+        }
+    }
+
+    /// A provider target for the event mutations.
+    fn target() -> EventMutationTarget {
+        EventMutationTarget {
+            provider_id: "provider-1".into(),
+            calendar_id: "calendar-1".into(),
+            occurrence_start: "2026-03-29T01:30:00Z".parse().unwrap(),
+        }
+    }
+
+    /// A draft that is valid, so that only the offline state can reject it.
+    fn draft() -> EventDraft {
+        EventDraft::new(
+            "calendar-1".into(),
+            NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn offline_backend_reports_unavailable_with_its_reason_for_every_read() {
+        let backend = OfflineBackend::new(REASON);
+        let start = "2026-03-29T00:00:00Z".parse().unwrap();
+        let end = "2026-03-30T00:00:00Z".parse().unwrap();
+        assert_offline("authorization", backend.authorization_status().await);
+        assert_offline("access", backend.request_access().await);
+        assert_offline("calendars", backend.calendars().await);
+        assert_offline("capabilities", backend.calendar_capabilities().await);
+        assert_offline("sources", backend.calendar_sources().await);
+        assert_offline("events", backend.events(start, end, &[]).await);
+        assert_offline(
+            "fetch_events",
+            backend
+                .fetch_events(
+                    FetchRequest {
+                        instant_range: InstantRange { start, end },
+                        all_day_range: None,
+                    },
+                    &["calendar-1".into()],
+                )
+                .await,
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_backend_reports_unavailable_for_every_calendar_write() {
+        let backend = OfflineBackend::new(REASON);
+        assert_offline(
+            "create",
+            backend
+                .create_calendar(CreateCalendarRequest {
+                    title: "Büro 🗓".into(),
+                    color: "#FF0000".into(),
+                    source_id: "source-1".into(),
+                })
+                .await,
+        );
+        assert_offline(
+            "rename",
+            backend
+                .rename_calendar(RenameCalendarRequest {
+                    calendar_id: "calendar-1".into(),
+                    title: "Grüße".into(),
+                })
+                .await,
+        );
+        assert_offline(
+            "color",
+            backend
+                .set_calendar_color(SetCalendarColorRequest {
+                    calendar_id: "calendar-1".into(),
+                    color: "#00FF00".into(),
+                })
+                .await,
+        );
+        assert_offline(
+            "delete",
+            backend
+                .delete_calendar(DeleteCalendarRequest {
+                    calendar_id: "calendar-1".into(),
+                })
+                .await,
+        );
+    }
+
+    #[tokio::test]
+    async fn offline_backend_reports_unavailable_for_every_event_write() {
+        let backend = OfflineBackend::new(REASON);
+        assert_offline("create", backend.create_event(draft()).await);
+        assert_offline(
+            "update",
+            backend
+                .update_event(
+                    draft(),
+                    EventSpan::FutureEvents,
+                    AlarmMutation::Preserve,
+                    EventTimeMutation::Preserve,
+                )
+                .await,
+        );
+        assert_offline(
+            "delete",
+            backend.delete_event(target(), EventSpan::ThisEvent).await,
+        );
+        for response in [
+            InvitationResponse::Accept,
+            InvitationResponse::Decline,
+            InvitationResponse::Maybe,
+        ] {
+            assert_offline(
+                "invitation",
+                backend.respond_to_invitation("event-1", response).await,
+            );
+        }
+    }
+
+    #[test]
+    fn offline_backend_accepts_an_empty_reason() {
+        let error = OfflineBackend::new("").error();
+        assert_eq!(error.to_string(), "calendar service is unavailable: ");
+    }
+
+    #[test]
+    fn offline_backend_never_announces_a_change() {
+        let backend = OfflineBackend::new(REASON);
+        let mut changes = backend.subscribe_changes();
+        assert_eq!(
+            changes.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        );
+    }
+
+    #[test]
+    fn offline_backend_announces_disconnected_to_a_state_subscriber() {
+        let backend = OfflineBackend::new(REASON);
+        let mut states = backend.subscribe_backend_state();
+        assert_eq!(states.try_recv(), Ok(BackendState::Disconnected));
+        assert_eq!(
+            states.try_recv(),
+            Err(broadcast::error::TryRecvError::Closed)
+        );
+        let mut late = backend.subscribe_backend_state();
+        assert_eq!(late.try_recv(), Ok(BackendState::Disconnected));
+    }
+
+    #[test]
+    fn backend_errors_name_the_failed_part_without_helper_output() {
+        let cases = [
+            (
+                BackendError::Calendar(CalendarError::ReadOnly),
+                "calendar operation rejected: ReadOnly",
+            ),
+            (
+                BackendError::PermissionDenied,
+                "calendar permission was denied",
+            ),
+            (
+                BackendError::NotFound("event-ü".into()),
+                "calendar item was not found: event-ü",
+            ),
+            (
+                BackendError::Invalid("bad".into()),
+                "invalid calendar data: bad",
+            ),
+            (
+                BackendError::Unsupported("span".into()),
+                "operation is not supported by EventKit: span",
+            ),
+            (BackendError::HelperExited, "calendar service helper exited"),
+            (
+                BackendError::Timeout("events".into()),
+                "calendar service timed out: events",
+            ),
+            (
+                BackendError::Protocol(ProtocolError::MalformedJson),
+                "calendar IPC protocol error: malformed JSON response",
+            ),
+            (
+                BackendError::Service("🙈".into()),
+                "calendar service error: 🙈",
+            ),
+        ];
+        for (error, text) in cases {
+            assert_eq!(error.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn protocol_errors_name_both_versions_without_debug_text() {
+        assert_eq!(
+            ProtocolError::UnknownMessageSchema.to_string(),
+            "unknown message schema"
+        );
+        assert_eq!(
+            ProtocolError::VersionMismatch {
+                expected: 2,
+                received: Some(1),
+            }
+            .to_string(),
+            "The helper speaks protocol 1. carl needs protocol 2. Run `just build` or reinstall carl."
+        );
+        assert_eq!(
+            ProtocolError::VersionMismatch {
+                expected: 2,
+                received: None,
+            }
+            .to_string(),
+            "The helper sends no protocol version. carl needs protocol 2. Run `just build` or reinstall carl."
+        );
     }
 }

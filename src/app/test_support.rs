@@ -1,0 +1,152 @@
+//! Test helpers that the tests of several app modules share.
+
+use crate::{
+    app::{
+        App, AppCommand, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm, DeleteFlow,
+        EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand, search::local_midnight,
+    },
+    backend::CalendarBackend,
+    config::Config,
+    model::{AuthorizationStatus, Event, Snapshot},
+};
+use chrono::{Duration, NaiveDate, Utc};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend) {
+    let backend = crate::backend::MockBackend::seeded();
+    let snapshot = Snapshot {
+        calendars: backend.calendars().await.unwrap(),
+        events: backend
+            .events(
+                Utc::now() - Duration::days(7),
+                Utc::now() + Duration::days(7),
+                &[],
+            )
+            .await
+            .unwrap(),
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(Utc::now()),
+    };
+    (App::new(Config::default(), snapshot), backend)
+}
+
+pub(super) fn timeline_event(
+    template: &Event,
+    day: NaiveDate,
+    start: u16,
+    end: u16,
+    title: &str,
+) -> Event {
+    let mut event = template.clone();
+    event.id = format!("viewport-{title}-{start}");
+    event.title = title.into();
+    event.all_day = false;
+    event.all_day_start_date = None;
+    event.all_day_end_date_exclusive = None;
+    event.start = local_midnight(day) + Duration::minutes(i64::from(start));
+    event.end = local_midnight(day) + Duration::minutes(i64::from(end));
+    event
+}
+
+pub(super) fn key(character: char) -> KeyEvent {
+    KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)
+}
+
+/// Dispatches a handler result like the main loop and gives the session of its event change.
+pub(super) fn dispatch_session(app: &mut App, command: impl Into<AppCommand>) -> u64 {
+    let WorkerCommand::MutateEvent { session, .. } = app.dispatch(command.into()) else {
+        panic!("the command must be an event change");
+    };
+    session
+}
+
+/// Gives the event change of a handler result, so that a test can match its fields.
+pub(super) fn event_mutation(command: Option<AppCommand>) -> Option<EventMutation> {
+    match command? {
+        AppCommand::Event(mutation) => Some(mutation),
+        AppCommand::Worker(_) => None,
+    }
+}
+
+/// Read accessors of the modal state, so that the tests need no match per assertion.
+impl App {
+    /// Gives the pending change of the open recurring scope question.
+    pub(super) fn recurring_mutation(&self) -> Option<&RecurringMutation> {
+        match self.modal()? {
+            Modal::RecurringScope(pending) => Some(pending),
+            _ => None,
+        }
+    }
+
+    /// Gives the open delete confirmation.
+    pub(super) fn delete_flow(&self) -> Option<&DeleteFlow> {
+        match self.modal()? {
+            Modal::Delete(flow) => Some(flow),
+            _ => None,
+        }
+    }
+
+    /// Gives the open search or palette.
+    pub(super) fn query_list(&self) -> Option<&QueryList> {
+        match self.modal()? {
+            Modal::Search(list) | Modal::Palette(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// Gives the input line of the open Quick Add or date jump.
+    pub(super) fn input_line(&self) -> Option<&str> {
+        match self.modal()? {
+            Modal::QuickAdd(input) | Modal::DateJump(input) => Some(input),
+            _ => None,
+        }
+    }
+
+    /// Gives the scroll offset of the Details frame, also below another overlay.
+    pub(super) fn detail_scroll(&self) -> Option<u16> {
+        self.modal_stack.iter().rev().find_map(|modal| match modal {
+            Modal::Details { scroll } => Some(*scroll),
+            _ => None,
+        })
+    }
+
+    /// Gives the scroll offset of the open Help overlay.
+    pub(super) fn help_scroll(&self) -> Option<u16> {
+        match self.modal()? {
+            Modal::Help { scroll } => Some(*scroll),
+            _ => None,
+        }
+    }
+
+    /// Gives the open create-calendar form.
+    pub(super) fn calendar_form_mut(&mut self) -> Option<&mut CalendarForm> {
+        match self.modal_mut()? {
+            Modal::CalendarCreate(form) => Some(form),
+            _ => None,
+        }
+    }
+
+    /// Gives the open rename or color form.
+    pub(super) fn calendar_text_form_mut(&mut self) -> Option<&mut CalendarTextForm> {
+        match self.modal_mut()? {
+            Modal::CalendarEdit(form) => Some(form),
+            _ => None,
+        }
+    }
+
+    /// Gives the open calendar delete confirmation.
+    pub(super) fn calendar_delete_confirmation(&self) -> Option<&CalendarDeleteConfirmation> {
+        match self.modal()? {
+            Modal::CalendarDeleteConfirm(confirmation) => Some(confirmation),
+            _ => None,
+        }
+    }
+}
+
+/// Opens the search with `query` as the only overlay, as if the user typed it.
+pub(super) fn open_search(app: &mut App, query: &str) {
+    app.reset_modals_to(Modal::Search(QueryList {
+        query: query.into(),
+        selected: 0,
+    }));
+}

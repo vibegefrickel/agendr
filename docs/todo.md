@@ -67,6 +67,41 @@ test.
 - [x] `calendar_color` (`src/ui.rs`): add a test for `Some("#+1+2+3")`. It gives the accent
       color since `parse_hex_color` rejects a sign.
 
+### Rendering defects (found by the render snapshots, 2026-10-17)
+
+Fix these after the refactor of `app.rs` and `ui.rs`, so that the refactor keeps every snapshot
+unchanged. Each fix updates its snapshot (`just snapshots`).
+
+- [x] Command palette: the query line never shows. `popup_block` has `Padding::uniform(1)` in a
+      3-row area, so the inner height is 0.
+- [x] Month view at 40x12: the content area is empty, with no "too small" message.
+- [x] Week view at 40x12: the "Terminal is too small …" message is cut off. The header tabs
+      show only "A" for Agenda, and "✓ Cached" is missing.
+- [x] Calendar details: no space between label and value ("Backend createsupported").
+- [x] Stale texts: the Calendar Manager says "Read-only information only — no calendar actions
+      are available yet.", and Help says "gc Calendar Manager (read-only)".
+- [x] Help: the key column is not aligned, and the `gd` row names one key for four views.
+- [x] Event details at 80x24: the modal covers the header border, and the bottom hint is cut
+      from the left.
+- [x] Delete Calendar dialog: the bottom border shows an empty title gap.
+- [x] Drag preview: it shows the internal event ID ("(mock-review)"), and the grid shows no
+      ghost at the target slot.
+- [x] Mock data: the weekly stand-up stores `days_of_week` as "Wed". The form expects the
+      codes MO to SU, so the edit form selects no day.
+- [x] At 80x24, the create, edit and help modals are taller than the content area.
+- [x] The time zone is not injectable: `layout.rs` (`item_for_day`), `model.rs` (`occurs_on`,
+      `display_start_date`, `EventDraft::new`) and `parse_date_jump` read `Local`. Pass the zone
+      or the `Clock` in. The `_in(zone, ..)` variants exist now.
+- [ ] Use the zone variants: `Clock::Fixed` needs a zone type, then the App passes it to
+      `item_for_day_in`, `occurs_on_in`, `display_start_date_in` and `EventDraft::new_in`
+      (about 30 call sites in `src/app/`, `src/ui/`, `src/layout/timeline.rs` and
+      `src/cli/debug_events.rs`). Then `tests/render_snapshots.rs` drops its manual
+      `form.time_zone`. `EventDraft::new_in` still reads `Utc::now()`.
+- [ ] `src/app/recurrence_editor.rs` has its own `weekday_code`. Use `crate::model::weekday_code`.
+- [ ] On a day with a DST gap at 00:00, `item_for_day_in` returns `None` (`.earliest()?`).
+- [ ] The drag ghost covers only timed drags in the day and week views. Decide if all-day
+      lanes and month cells also get a ghost.
+
 ### Open decisions
 
 - [ ] The cache recovery notice does not name the quarantine path. `CacheRecovery` knows the
@@ -78,28 +113,69 @@ test.
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 87.3% (2026-10-17, after the diagnostics change, `just coverage`). Add
-      tests to the files with the lowest coverage first:
+- [ ] Line coverage is 92.2% after the refactor and the fixes (2026-10-17, `just coverage`). The split
+      shows the weak spots inside the old `app.rs`. The lowest files:
 
       | File | Lines |
       |---|---|
-      | `src/backend/mod.rs` | 4.1% |
-      | `src/cli/mod.rs` | 57.6% |
-      | `src/terminal_input.rs` | 61.0% |
+      | `src/app/quick_add.rs` | 54.7% |
+      | `src/app/keys.rs` | 70.7% |
       | `src/cli/doctor.rs` | 71.0% |
-      | `src/cli/debug_events.rs` | 75.2% |
-      | `src/main.rs` | 85.1% |
-      | `src/app.rs` | 85.2% |
-      | `src/backend/eventkit.rs` | 87.2% |
+      | `src/cli/debug_events.rs` | 76.2% |
+      | `src/app/event_form.rs` | 76.7% |
+      | `src/app/worker.rs` | 78.8% |
+      | `src/cli/mod.rs` | 82.5% |
+      | `src/app/alarm_editor.rs` | 83.3% |
+
+### Defects found by the coverage tests
+
+Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with the fix.
+
+- [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
+      No subscriber of `subscribe_backend_state` gets the state.
+- [x] `src/backend/eventkit.rs`: the decoder tries `CalendarError` first. The helper code
+      `unsupported` becomes `Calendar(Unsupported)`, and the RSVP message ("RSVP in
+      Calendar.app") is lost. `calendar_delete_failure_codes_round_trip` expects
+      `Calendar(Unsupported)`, so the fix must keep both meanings apart.
+- [x] `src/model.rs`, `Event::occurs_on`: the end of a timed event is inclusive. An event that
+      ends at 00:00 also shows on the next day in the month view.
+- [x] `src/cache.rs`, `replace_events`: it deletes only rows with `ends_at > start`. A
+      zero-length event at the range start stays after the provider deletes it.
+
+### Questions from the coverage tests
+
+- [ ] Quick Add: every word with `:` counts as a time, so "Call re: budget 10:00" fails with
+      "Invalid time: re:". Is this strict rule intended?
+- [ ] Quick Add: `/alert:-5m` gives an alarm 5 minutes after the start. Is a negative count
+      allowed?
+- [ ] `config.theme = "light"` passes validation, but no code reads `theme`.
+- [x] `ProtocolError::VersionMismatch` shows Rust debug text to the user ("received Some(1)").
+- [ ] A calendar-domain `permission_denied` does not set `BackendState::PermissionDenied`. Only
+      the service code `permissionDenied` sets it. Is the split intended?
 
 ## Follow-ups
 
-- [ ] `App` has six independent `bool` flags (`#[expect(clippy::struct_excessive_bools)]`).
+- [x] `App` has six independent `bool` flags (`#[expect(clippy::struct_excessive_bools)]`).
       Model the related ones as enums.
-- [ ] Replace the hand-written argument parsing in `src/main.rs` and `src/cli/` with `clap`,
+- [x] Replace the hand-written argument parsing in `src/main.rs` and `src/cli/` with `clap`,
       as in schnattr.
-- [ ] `src/app.rs` has about 11,500 lines and `src/ui.rs` about 5,000. Split them into
-      modules, as pure code motion.
-- [ ] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
+- [x] `src/app.rs` has about 11,500 lines and `src/ui.rs` about 5,000. Split them into
+      modules, as pure code motion (`src/app/`, `src/ui/`, 2026-10-17).
+- [x] Restructure `App` and `ui`, behavior-preserving, with every render snapshot unchanged:
+  - [x] One `StatusLine` type with `set_notice` and `set_error`. No legacy worker commands. One
+        dispatch path in `main.rs`.
+    - [x] The status expiry uses the wall clock of `Clock`, not a monotonic `Instant`. If the
+          system clock moves back, a status stays visible longer.
+    - [x] `WorkerCommand` has `#[expect(clippy::large_enum_variant)]`. Decide if the
+          `EventMutation` gets a `Box`. It does: `WorkerCommand` is now 72 bytes, not about
+          384. `AppCommand` (376 against 72 bytes) keeps the `expect`, because a handler
+          result lives for one dispatch and a `Box` breaks 23 nested test patterns.
+  - [x] Each form lives with its modal. All mode changes go through the modal stack. The six
+        `bool` flags become enums where they belong together. One path for the calendar forms.
+    - [ ] Question: after a calendar change succeeds, carl jumps to the Calendar Manager from
+          any mode (`apply_calendar_success`). Keep this?
+  - [x] One shared frame and timeline layout for drawing, hit testing and the viewport. Pure
+        geometry moves to `src/layout/`.
+- [x] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
 - [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
       `homebrew-tap` next to this repository, and run `just render` once more.

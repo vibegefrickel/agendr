@@ -153,12 +153,12 @@ fn measures_local_large_dataset_paths() {
         });
         app.cancel_drag_session();
 
-        app.search_query = "audit /location:berlin /recurring:true".into();
+        let query = "audit /location:berlin /recurring:true";
         elapsed(&format!("{count} structured search"), || {
-            assert!(!app.search_results().is_empty());
+            assert!(!app.search_results_for(query).is_empty());
         });
         elapsed(&format!("{count} repeated structured search"), || {
-            assert!(!app.search_results().is_empty());
+            assert!(!app.search_results_for(query).is_empty());
         });
 
         let directory = tempdir().unwrap();

@@ -32,7 +32,7 @@ Supported methods:
 | `calendar.setColor` | Change one calendar's `#RRGGBB` display color |
 | `calendar.delete` | Destructively remove one calendar by stable ID |
 
-Calendar-domain errors use stable snake-case `error.code` values such as `permission_denied`, `not_found`, `unsupported`, `invalid`, `read_only`, and `source_not_found`. The message is informational; clients must branch on the code.
+Calendar-domain errors use stable snake-case `error.code` values such as `permission_denied`, `not_found`, `unsupported`, `invalid`, `read_only`, and `source_not_found`. The message is informational; clients must branch on the code. The Rust client reads `unsupported` by method: from a `calendar.*` method it becomes `CalendarError::Unsupported`; from an event method such as `respondInvitation` it becomes `BackendError::Unsupported` and keeps the helper message for the user.
 
 ## IPC troubleshooting and recovery
 

@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+                                                                                                                        
+  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
+                                                                                                                        
+┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
+│ ▶ ● ☑ Work                                       ││ ● Work                                                           │
+│   ● ☑ Personal                                   ││                                                                  │
+│   ● ☑ Holidays  🔒   ┌ Calendar Details ────────────────────────────────────────────────────────┐                     │
+│   ● ☑ Delete Test   │                                                                          │                     │
+│   ● ☑ Shared Calenda│ Work                                                                     │                     │
+│                     │                                                                          │                     │
+│                     │ Source        Google Workspace                                           │                     │
+│                     │ ID            work                                                       │                     │
+│                     │ Event changes allowed                                                    │                     │
+│                     │ Metadata      allowed                                                    │                     │
+│                     │ Delete        allowed                                                    │                     │
+│                     │                                                                          │                     │
+│                     │ Backend capabilities                                                     │                     │
+│                     │ Create        supported                                                  │                     │
+│                     │ Rename        supported                                                  │                     │
+│                     │ Set color     supported                                                  │                     │
+│                     │ Delete        supported                                                  │                     │
+│                     │                                                                          │ar.                  │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     │                                                                          │                     │
+│                     └────────────────────────── Enter or Esc return ───────────────────────────┘                     │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  WEEK · 14 Jan · Enter / Esc return to Calendar Manager

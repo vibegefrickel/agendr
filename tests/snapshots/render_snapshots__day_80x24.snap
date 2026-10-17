@@ -1,0 +1,28 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, width, height)"
+---
+                                                                                
+  ◉ Carl                    Day  Week  Month  Agenda                  ✓ Cached  
+                                                                                
+┌ Wednesday, January 14, 2026 ─────────────────────────────────────────────────┐
+│                                       Wed 14                                 │
+│ all-day▶ Conference                                                          │
+│                                                                              │
+│        ┄                                                                     │
+│ 07:00  ─                                                                     │
+│        ┄                                                                     │
+│ 08:00  ─                                                                     │
+│        ┄                                                                     │
+│ 09:00  • Team stand-up                                                       │
+│        ┄                                                                     │
+│ 10:00  ─                                                                     │
+│        ━━━━ now                                                              │
+│ 11:00  ─                                                                     │
+│        ┄                                                                     │
+│ 12:00  ─                                                                     │
+│        ┄                                                                     │
+│ 13:00  • Architecture review                                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+────────────────────────────────────────────────────────────────────────────────
+ j/k select · h/l date · PgUp/Dn timeline · n new · / search · : commands · ?…

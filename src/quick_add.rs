@@ -381,15 +381,19 @@ fn is_all_day(value: &str) -> bool {
         "all-day" | "allday" | "ganztägig"
     )
 }
+/// Splits the unit by character, because a byte split panics on a non-ASCII last character.
 fn parse_alarm(value: &str) -> Option<i64> {
-    let (n, u) = value.split_at(value.len().checked_sub(1)?);
-    let n = n.parse::<i64>().ok()?;
-    match u {
-        "m" => Some(n * 60),
-        "h" => Some(n * 3600),
-        "d" => Some(n * 86400),
-        _ => None,
-    }
+    let unit = value.chars().next_back()?;
+    let count = value.strip_suffix(unit)?.parse::<i64>().ok()?;
+    let seconds = match unit {
+        'm' => 60,
+        'h' => 3600,
+        'd' => 86400,
+        _ => return None,
+    };
+    // A product that does not fit into i64 is not a valid alert. No product is i64::MIN,
+    // because each factor has an odd divisor, so the negation at the call site is safe.
+    count.checked_mul(seconds)
 }
 /// The start time when the config holds no valid `default_start_time`.
 // Const evaluation rejects an invalid time at build time.
@@ -565,5 +569,286 @@ mod tests {
         let timed = parse("Meeting tomorrow 14:00 /alert:15m", ctx(&c));
         assert_eq!(timed.status, QuickAddStatus::Ready);
         assert_eq!(timed.draft.unwrap().alarms[0].relative_seconds, Some(-900));
+    }
+
+    /// A writable calendar with the given ID and title.
+    fn calendar(id: &str, title: &str) -> CalendarInfo {
+        CalendarInfo {
+            id: id.into(),
+            title: title.into(),
+            ..calendars().remove(0)
+        }
+    }
+
+    /// The local start of a ready draft.
+    fn local_start(result: QuickAddParseResult) -> NaiveDateTime {
+        let draft = result.draft.unwrap();
+        draft
+            .time
+            .as_timed_range()
+            .unwrap()
+            .0
+            .with_timezone(&Local)
+            .naive_local()
+    }
+
+    /// Asserts that `input` is invalid and gives the expected warning.
+    fn assert_invalid(input: &str, warning: &str) {
+        let c = calendars();
+        let result = parse(input, ctx(&c));
+        assert_eq!(result.status, QuickAddStatus::Invalid, "{input}");
+        assert!(result.draft.is_none(), "{input}");
+        assert_eq!(result.warnings, vec![warning.to_owned()], "{input}");
+    }
+
+    #[test]
+    fn alert_units_are_minutes_hours_and_days_before_the_start() {
+        let c = calendars();
+        for (token, seconds) in [
+            ("/alert:0m", 0),
+            ("/alert:2h", -7200),
+            ("/alert:1d", -86400),
+        ] {
+            let result = parse(&format!("Call tomorrow 10:00 {token}"), ctx(&c));
+            assert_eq!(
+                result.draft.unwrap().alarms[0].relative_seconds,
+                Some(seconds),
+                "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn alert_with_a_non_ascii_unit_is_invalid_instead_of_a_panic() {
+        for token in ["/alert:5ü", "/alert:🔔", "/alert:1ｍ"] {
+            assert_invalid(&format!("Call {token}"), "Invalid alert value");
+        }
+    }
+
+    #[test]
+    fn alert_that_overflows_the_seconds_is_invalid() {
+        assert_invalid("Call /alert:9223372036854775807d", "Invalid alert value");
+        assert_invalid("Call /alert:-9223372036854775808m", "Invalid alert value");
+    }
+
+    #[test]
+    fn alert_without_a_count_or_a_unit_is_invalid() {
+        for token in [
+            "/alert:",
+            "/alert:m",
+            "/alert:15",
+            "/alert:15w",
+            "/alert:1.5h",
+        ] {
+            assert_invalid(&format!("Call {token}"), "Invalid alert value");
+        }
+    }
+
+    #[test]
+    fn repeat_accepts_the_four_frequencies_in_any_case() {
+        let c = calendars();
+        for (value, frequency) in [
+            ("daily", RecurrenceFrequency::Daily),
+            ("WEEKLY", RecurrenceFrequency::Weekly),
+            ("Monthly", RecurrenceFrequency::Monthly),
+            ("yearly", RecurrenceFrequency::Yearly),
+        ] {
+            let result = parse(&format!("Standup /repeat:{value}"), ctx(&c));
+            let rule = &result.draft.unwrap().recurrence[0];
+            assert_eq!(rule.frequency, frequency, "{value}");
+            assert_eq!(rule.interval, 1);
+        }
+        assert_invalid("Standup /repeat:hourly", "Unsupported repeat value");
+    }
+
+    #[test]
+    fn calendar_token_matches_one_title_without_ascii_case() {
+        let c = vec![calendar("work", "Team Büro"), calendar("home", "Zuhause")];
+        let result = parse("Planung #\"team büro\"", ctx(&c));
+        assert_eq!(result.draft.unwrap().calendar_id, "work");
+        let result = parse("Planung #zuhause", ctx(&c));
+        assert_eq!(result.draft.unwrap().calendar_id, "home");
+        assert!(
+            result
+                .recognized_tokens
+                .contains(&"calendar:zuhause".to_owned())
+        );
+    }
+
+    #[test]
+    fn calendar_token_reports_a_missing_or_an_ambiguous_title() {
+        assert_invalid("Planung #Arbeit", "Calendar was not found");
+        let c = vec![calendar("a", "Work"), calendar("b", "WORK")];
+        let result = parse("Planung #work", ctx(&c));
+        assert_eq!(result.status, QuickAddStatus::Ambiguous);
+        assert_eq!(
+            result.warnings,
+            vec!["Calendar “work” is ambiguous".to_owned()]
+        );
+    }
+
+    #[test]
+    fn without_a_writable_calendar_nothing_is_ready() {
+        let mut read_only = calendar("feed", "Feiertage");
+        read_only.permissions.can_create_events = false;
+        let c = vec![read_only];
+        let result = parse("Party tomorrow 20:00", ctx(&c));
+        assert_eq!(result.status, QuickAddStatus::Invalid);
+        assert_eq!(
+            result.warnings,
+            vec!["No writable calendar is available".to_owned()]
+        );
+        assert_eq!(parse("Party", ctx(&[])).status, QuickAddStatus::Invalid);
+    }
+
+    #[test]
+    fn location_token_must_not_be_empty() {
+        assert_invalid("Lunch @", "Location is empty");
+        assert_invalid("Lunch @\"\"", "Location is empty");
+    }
+
+    #[test]
+    fn title_keeps_umlauts_and_emoji_and_single_spaces() {
+        let c = calendars();
+        let result = parse("  Grüße   an  Jürgen 🎂  tomorrow  ", ctx(&c));
+        assert_eq!(result.status, QuickAddStatus::Ready);
+        assert_eq!(result.draft.unwrap().title, "Grüße an Jürgen 🎂");
+        let empty = parse("", ctx(&c));
+        assert_eq!(empty.status, QuickAddStatus::Incomplete);
+        assert_eq!(empty.warnings, vec!["Add an event title".to_owned()]);
+    }
+
+    #[test]
+    fn unterminated_quote_takes_the_rest_of_the_input() {
+        let c = calendars();
+        let result = parse("Lunch @\"Café am Markt 10:00", ctx(&c));
+        assert_eq!(
+            result.recognized_tokens,
+            vec!["location:Café am Markt 10:00".to_owned()]
+        );
+        let draft = result.draft.unwrap();
+        assert_eq!(draft.title, "Lunch");
+        assert_eq!(draft.location, "Café am Markt 10:00");
+    }
+
+    #[test]
+    fn each_second_date_word_is_a_conflict() {
+        for input in [
+            "Trip 2026-09-01 01.09.2026",
+            "Trip today tomorrow",
+            "Trip monday friday",
+            "Trip 2026-09-01 montag",
+        ] {
+            assert_invalid(input, "Conflicting dates");
+        }
+    }
+
+    #[test]
+    fn relative_and_weekday_dates_count_from_the_reference_day() {
+        let c = calendars();
+        // The reference is Saturday 2026-08-22.
+        for (word, day) in [
+            ("yesterday", 21),
+            ("Sonntag", 23),
+            ("sat", 29),
+            ("Samstag", 29),
+            ("mon", 24),
+        ] {
+            let start = local_start(parse(&format!("Run {word} 07:00"), ctx(&c)));
+            assert_eq!(
+                start.date(),
+                NaiveDate::from_ymd_opt(2026, 8, day).unwrap(),
+                "{word}"
+            );
+        }
+    }
+
+    #[test]
+    fn time_range_must_end_after_its_start_and_stay_alone() {
+        assert_invalid("Shift 22:00-06:00", "End time must be after start time");
+        assert_invalid("Shift 10:00-10:00", "End time must be after start time");
+        assert_invalid("Shift 08:00-09:00 10:00-11:00", "Conflicting times");
+        assert_invalid("Shift 08:00-9x", "Invalid time: 08:00-9x");
+        assert_invalid("Shift 24:00", "Invalid time: 24:00");
+    }
+
+    #[test]
+    fn time_range_accepts_an_en_dash() {
+        let c = calendars();
+        let draft = parse("Shift tomorrow 08:00–09:15", ctx(&c)).draft.unwrap();
+        let (start, end) = draft.time.as_timed_range().unwrap();
+        assert_eq!(end - start, Duration::minutes(75));
+    }
+
+    #[test]
+    fn missing_time_uses_the_configured_start_and_duration_on_the_selected_date() {
+        let c = calendars();
+        let event = EventConfig {
+            default_start_time: "07:45".into(),
+            default_duration_minutes: 30,
+            ..EventConfig::default()
+        };
+        let context = QuickAddContext {
+            event: &event,
+            ..ctx(&c)
+        };
+        let draft = parse("Yoga", context).draft.unwrap();
+        let (start, end) = draft.time.as_timed_range().unwrap();
+        assert_eq!(
+            start.with_timezone(&Local).naive_local(),
+            NaiveDate::from_ymd_opt(2026, 9, 20)
+                .unwrap()
+                .and_hms_opt(7, 45, 0)
+                .unwrap()
+        );
+        assert_eq!(end - start, Duration::minutes(30));
+    }
+
+    #[test]
+    fn invalid_configured_start_falls_back_to_nine_oclock() {
+        let c = calendars();
+        let event = EventConfig {
+            default_start_time: "neun".into(),
+            ..EventConfig::default()
+        };
+        let context = QuickAddContext {
+            event: &event,
+            ..ctx(&c)
+        };
+        assert_eq!(
+            local_start(parse("Yoga", context)).time(),
+            NaiveTime::from_hms_opt(9, 0, 0).unwrap()
+        );
+    }
+
+    #[test]
+    fn all_day_words_in_three_spellings_give_one_calendar_day() {
+        let c = calendars();
+        for word in ["ALL-DAY", "allday", "ganztägig"] {
+            let draft = parse(&format!("Urlaub {word}"), ctx(&c)).draft.unwrap();
+            assert_eq!(
+                draft.time.as_all_day_range(),
+                Some((
+                    NaiveDate::from_ymd_opt(2026, 9, 20).unwrap(),
+                    NaiveDate::from_ymd_opt(2026, 9, 21).unwrap(),
+                )),
+                "{word}"
+            );
+        }
+    }
+
+    #[test]
+    fn all_day_on_the_last_representable_date_is_out_of_range() {
+        let c = calendars();
+        let context = QuickAddContext {
+            selected_date: NaiveDate::MAX,
+            ..ctx(&c)
+        };
+        let result = parse("Ende all-day", context);
+        assert_eq!(result.status, QuickAddStatus::Invalid);
+        assert_eq!(
+            result.warnings,
+            vec!["All-day end date is out of range".to_owned()]
+        );
     }
 }

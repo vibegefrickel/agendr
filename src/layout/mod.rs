@@ -1,10 +1,32 @@
-//! Pure calendar geometry used by the Day and Week renderers.
+//! Pure calendar geometry for the renderer, the mouse hit testing and the viewport sync.
 //!
-//! The module deliberately contains no Ratatui code. That keeps overlap and
-//! clipping behaviour deterministic, cheap to test, and independent of a
-//! terminal's current size.
+//! This module draws nothing. The root holds the minute geometry of a day without Ratatui
+//! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
+//! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
+//!
+//! - `frame` splits the screen into the header, the content, the sidebar and the footer.
+//! - `timeline` lays out the Day and Week grid and its event segments.
+//! - `month` lays out the month grid and the row budget of a cell.
+//! - `agenda` gives the rows of the agenda list.
+//! - `hit_geometry` builds the mouse targets from these layouts.
 
-use chrono::{DateTime, Duration, Local, NaiveDate, Timelike, Utc};
+mod agenda;
+mod frame;
+mod hit_geometry;
+mod month;
+mod timeline;
+
+#[cfg(test)]
+pub(crate) use agenda::agenda_event_rows;
+pub(crate) use agenda::{AgendaRow, AgendaRows};
+pub(crate) use frame::{FrameLayout, content_inner};
+pub use hit_geometry::calendar_hit_geometry;
+pub(crate) use month::{MonthCellLayout, month_grid_layout, month_row_budget};
+pub(crate) use timeline::{
+    LongEventVisualRun, TimelineLayout, long_event_visual_runs, timed_items, timeline_segments,
+};
+
+use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Timelike, Utc};
 
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
 
@@ -66,34 +88,45 @@ pub fn item_for_day(
     all_day: bool,
     day: NaiveDate,
 ) -> Option<TimelineItem> {
+    item_for_day_in(&Local, event_index, start, end, all_day, day)
+}
+
+/// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not depend on the machine.
+pub fn item_for_day_in<Tz: TimeZone>(
+    zone: &Tz,
+    event_index: usize,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    all_day: bool,
+    day: NaiveDate,
+) -> Option<TimelineItem> {
     if all_day || end <= start {
         return None;
     }
-    let day_start = day
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(Local)
+    let day_start = zone
+        .from_local_datetime(&day.and_hms_opt(0, 0, 0)?)
         .earliest()?
         .with_timezone(&Utc);
     let next_day = day + Duration::days(1);
-    let day_end = next_day
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(Local)
+    let day_end = zone
+        .from_local_datetime(&next_day.and_hms_opt(0, 0, 0)?)
         .earliest()?
         .with_timezone(&Utc);
     if end <= day_start || start >= day_end {
         return None;
     }
-    let local_start = start.max(day_start).with_timezone(&Local);
-    let local_end = end.min(day_end).with_timezone(&Local);
+    let local_start = start.max(day_start).with_timezone(zone);
+    let local_end = end.min(day_end).with_timezone(zone);
     let start_minute = if start <= day_start {
         0
     } else {
-        (local_start.hour() * 60 + local_start.minute()) as u16
+        u16::try_from(local_start.hour() * 60 + local_start.minute()).unwrap_or(MINUTES_PER_DAY)
     };
     let end_minute = if end >= day_end {
         MINUTES_PER_DAY
     } else {
-        (local_end.hour() * 60 + local_end.minute()).min(u32::from(MINUTES_PER_DAY)) as u16
+        u16::try_from(local_end.hour() * 60 + local_end.minute())
+            .map_or(MINUTES_PER_DAY, |minute| minute.min(MINUTES_PER_DAY))
     };
     (end_minute > start_minute).then_some(TimelineItem {
         event_index,
@@ -133,11 +166,11 @@ pub fn layout_overlaps(items: &[TimelineItem]) -> Vec<PositionedItem> {
                 event_index: item.event_index,
                 start_minute: item.start_minute,
                 end_minute: item.end_minute,
-                column: column as u16,
+                column: u16::try_from(column).unwrap_or(u16::MAX),
                 columns: 0,
             });
         }
-        let columns = column_ends.len() as u16;
+        let columns = u16::try_from(column_ends.len()).unwrap_or(u16::MAX);
         for positioned in &mut output[position_start..] {
             positioned.columns = columns;
         }
@@ -232,6 +265,34 @@ mod tests {
     }
 
     #[test]
+    fn the_zone_decides_the_day_and_the_minutes_of_a_timed_item() {
+        let start: DateTime<Utc> = "2026-01-14T23:00:00Z".parse().unwrap();
+        let end = start + Duration::hours(2);
+        let day = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+        let next = day + Duration::days(1);
+        let item = |zone: &chrono_tz::Tz, date| {
+            item_for_day_in(zone, 3, start, end, false, date)
+                .map(|item| (item.start_minute, item.end_minute))
+        };
+        assert_eq!(item(&chrono_tz::UTC, day), Some((23 * 60, MINUTES_PER_DAY)));
+        assert_eq!(item(&chrono_tz::UTC, next), Some((0, 60)));
+        // 23:00 UTC is 00:00 CET of the next day in Berlin.
+        assert_eq!(item(&chrono_tz::Europe::Berlin, day), None);
+        assert_eq!(item(&chrono_tz::Europe::Berlin, next), Some((0, 2 * 60)));
+    }
+
+    #[test]
+    fn a_timed_item_on_the_spring_dst_day_uses_the_wall_clock_minutes() {
+        let zone = chrono_tz::Europe::Berlin;
+        let day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+        // 01:00 CET is 00:00 UTC, and 04:00 CEST is 02:00 UTC.
+        let start: DateTime<Utc> = "2026-03-29T00:00:00Z".parse().unwrap();
+        let end: DateTime<Utc> = "2026-03-29T02:00:00Z".parse().unwrap();
+        let item = item_for_day_in(&zone, 0, start, end, false, day).unwrap();
+        assert_eq!((item.start_minute, item.end_minute), (60, 4 * 60));
+    }
+
+    #[test]
     fn handles_nested_and_chained_overlaps() {
         let layout = layout_overlaps(&[
             item(0, 9 * 60, 10 * 60),
@@ -242,5 +303,15 @@ mod tests {
         assert_eq!(layout.len(), 4);
         assert_eq!(layout.iter().map(|item| item.columns).max(), Some(3));
         assert_eq!(layout[3].columns, 3);
+    }
+
+    #[test]
+    fn all_day_and_empty_events_get_no_timeline_item() {
+        let day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+        let start: DateTime<Utc> = "2026-03-29T08:00:00Z".parse().unwrap();
+        let end = start + Duration::hours(1);
+        assert!(item_for_day(0, start, end, true, day).is_none());
+        assert!(item_for_day(0, start, start, false, day).is_none());
+        assert!(item_for_day(0, end, start, false, day).is_none());
     }
 }

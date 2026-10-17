@@ -463,8 +463,10 @@ impl Cache {
     ) -> Result<()> {
         self.with_connection(|conn| {
             let transaction = conn.transaction()?;
+            // A zero-length event at the range start does not satisfy `ends_at > start`.
+            // The `starts_at >= start` term removes it too.
             transaction.execute(
-                "DELETE FROM events WHERE starts_at < ?2 AND ends_at > ?1",
+                "DELETE FROM events WHERE starts_at < ?2 AND (ends_at > ?1 OR starts_at >= ?1)",
                 params![start.to_rfc3339(), end.to_rfc3339()]
             )?;
             for event in events {
@@ -635,7 +637,8 @@ impl Cache {
             .split_whitespace()
             .map(str::to_lowercase)
             .collect::<Vec<_>>();
-        if words.is_empty() {
+        // The loop checks the limit only after a match, so a zero limit returns here.
+        if words.is_empty() || limit == 0 {
             return Ok(vec![]);
         }
         self.with_connection(|conn| {
@@ -1132,5 +1135,386 @@ mod tests {
         // Replaying the same broad authoritative response is idempotent.
         cache.replace_events(start, end, &events).unwrap();
         assert_eq!(cache.stats().unwrap().event_count as usize, events.len());
+    }
+
+    /// A new cache in a temporary directory; the directory lives as long as the cache test.
+    fn temporary_cache() -> (tempfile::TempDir, Cache) {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::open(dir.path().join("cache.db")).unwrap();
+        (dir, cache)
+    }
+
+    /// The UTC bounds of one local calendar day in `time_zone`.
+    fn local_day<Tz: chrono::TimeZone>(
+        time_zone: &Tz,
+        date: NaiveDate,
+    ) -> (DateTime<Utc>, DateTime<Utc>) {
+        let midnight = |day: NaiveDate| {
+            time_zone
+                .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
+                .earliest()
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        (midnight(date), midnight(date.succ_opt().unwrap()))
+    }
+
+    /// An event with its own ID between two UTC instants.
+    fn event_between(id: &str, title: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Event {
+        Event {
+            id: id.into(),
+            start,
+            end,
+            ..event(title)
+        }
+    }
+
+    #[test]
+    fn search_with_a_zero_limit_or_an_empty_query_finds_nothing() {
+        let (_dir, cache) = temporary_cache();
+        cache
+            .replace_events(
+                "2026-08-21T00:00:00Z".parse().unwrap(),
+                "2026-08-22T00:00:00Z".parse().unwrap(),
+                &[event("Review")],
+            )
+            .unwrap();
+        assert!(cache.search("review", 0).unwrap().is_empty());
+        assert!(cache.search("", 10).unwrap().is_empty());
+        assert!(cache.search(" \t\n", 10).unwrap().is_empty());
+        assert_eq!(cache.search("review", 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn search_matches_every_word_without_case_also_for_umlauts() {
+        let (_dir, cache) = temporary_cache();
+        let start: DateTime<Utc> = "2026-08-21T09:00:00Z".parse().unwrap();
+        let mut greeting = event_between(
+            "greeting",
+            "Grüße an JÜRGEN 🎂",
+            start,
+            start + chrono::Duration::hours(1),
+        );
+        greeting.attendees = vec![crate::model::Attendee {
+            name: "Örs".into(),
+            email: "Oers@Example.org".into(),
+            ..crate::model::Attendee::default()
+        }];
+        let other = event_between(
+            "other",
+            "Grüße an Anna",
+            start + chrono::Duration::hours(2),
+            start + chrono::Duration::hours(3),
+        );
+        cache
+            .replace_events(start, start + chrono::Duration::days(1), &[greeting, other])
+            .unwrap();
+        let ids = |query: &str| {
+            cache
+                .search(query, 10)
+                .unwrap()
+                .into_iter()
+                .map(|event| event.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("GRÜSSE"), Vec::<String>::new());
+        assert_eq!(ids("grüße"), ["greeting", "other"]);
+        assert_eq!(ids("jürgen 🎂"), ["greeting"]);
+        assert_eq!(ids("oers@example.org örs"), ["greeting"]);
+        assert_eq!(ids("jürgen anna"), Vec::<String>::new());
+        assert_eq!(cache.search("grüße", 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn empty_or_reversed_ranges_are_never_fetched_and_never_missing() {
+        let (_dir, cache) = temporary_cache();
+        let instant: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
+        cache
+            .replace_events(instant, instant + chrono::Duration::days(1), &[])
+            .unwrap();
+        assert!(!cache.range_is_fetched(instant, instant).unwrap());
+        assert!(
+            !cache
+                .range_is_fetched(instant + chrono::Duration::hours(1), instant)
+                .unwrap()
+        );
+        assert!(cache.missing_ranges(instant, instant).unwrap().is_empty());
+        assert!(
+            cache
+                .missing_ranges(instant + chrono::Duration::hours(1), instant)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn coverage_is_half_open_at_both_ends() {
+        let (_dir, cache) = temporary_cache();
+        let start: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
+        let end = start + chrono::Duration::days(1);
+        cache.replace_events(start, end, &[]).unwrap();
+        assert!(cache.range_is_fetched(start, end).unwrap());
+        let second = chrono::Duration::seconds(1);
+        assert!(!cache.range_is_fetched(start - second, end).unwrap());
+        assert!(!cache.range_is_fetched(start, end + second).unwrap());
+        assert_eq!(
+            cache.missing_ranges(start - second, end + second).unwrap(),
+            [
+                DateRange {
+                    start: start - second,
+                    end: start,
+                },
+                DateRange {
+                    start: end,
+                    end: end + second,
+                },
+            ]
+        );
+        assert_eq!(
+            cache.missing_ranges(end, end + second).unwrap(),
+            [DateRange {
+                start: end,
+                end: end + second,
+            }]
+        );
+    }
+
+    #[test]
+    fn local_dst_days_are_covered_by_their_23_and_25_hour_utc_bounds() {
+        let berlin = chrono_tz::Europe::Berlin;
+        let (_dir, cache) = temporary_cache();
+        let spring = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 3, 29).unwrap());
+        let autumn = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 10, 25).unwrap());
+        assert_eq!(spring.1 - spring.0, chrono::Duration::hours(23));
+        assert_eq!(autumn.1 - autumn.0, chrono::Duration::hours(25));
+        // 02:30 CET exists only after the clocks go back, at 01:30 UTC.
+        let repeated: DateTime<Utc> = "2026-10-25T01:30:00Z".parse().unwrap();
+        let late = event_between(
+            "repeated-hour",
+            "Zweites 02:30",
+            repeated,
+            repeated + chrono::Duration::minutes(30),
+        );
+        cache.replace_events(autumn.0, autumn.1, &[late]).unwrap();
+        cache.replace_events(spring.0, spring.1, &[]).unwrap();
+        assert!(cache.range_is_fetched(autumn.0, autumn.1).unwrap());
+        assert!(cache.range_is_fetched(spring.0, spring.1).unwrap());
+        let previous = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 10, 24).unwrap());
+        assert_eq!(previous.1, autumn.0);
+        assert_eq!(
+            cache.missing_ranges(previous.0, autumn.1).unwrap(),
+            [DateRange {
+                start: previous.0,
+                end: previous.1,
+            }]
+        );
+        assert_eq!(
+            cache
+                .events_intersecting_diagnostic_day(
+                    autumn.0,
+                    autumn.1,
+                    NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                    NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
+                )
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn refresh_removes_a_deleted_zero_length_event_at_the_range_start() {
+        let (_dir, cache) = temporary_cache();
+        let start: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
+        let end = start + chrono::Duration::days(1);
+        let marker = event_between("marker", "Meilenstein", start, start);
+        cache.replace_events(start, end, &[marker]).unwrap();
+        assert_eq!(cache.load_snapshot().unwrap().events.len(), 1);
+        cache.replace_events(start, end, &[]).unwrap();
+        assert!(cache.load_snapshot().unwrap().events.is_empty());
+    }
+
+    #[test]
+    fn prune_counts_the_removed_events_and_drops_outside_coverage() {
+        let (_dir, cache) = temporary_cache();
+        let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
+        let day = chrono::Duration::days(1);
+        let events = (0..5)
+            .map(|index| {
+                let event_start = start + day * index;
+                event_between(
+                    &format!("event-{index}"),
+                    "Tag",
+                    event_start,
+                    event_start + chrono::Duration::hours(1),
+                )
+            })
+            .collect::<Vec<_>>();
+        cache
+            .replace_events(start, start + day * 5, &events)
+            .unwrap();
+        cache
+            .replace_events(start + day * 10, start + day * 11, &[])
+            .unwrap();
+        let removed = cache.prune_outside(start + day, start + day * 3).unwrap();
+        assert_eq!(removed, 3);
+        assert_eq!(cache.load_snapshot().unwrap().events.len(), 2);
+        assert_eq!(cache.stats().unwrap().fetched_range_count, 1);
+        assert!(
+            !cache
+                .range_is_fetched(start + day * 10, start + day * 11)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn empty_cache_stats_report_the_current_schema_and_no_events() {
+        let (_dir, cache) = temporary_cache();
+        let stats = cache.stats().unwrap();
+        assert_eq!(stats.event_count, 0);
+        assert_eq!(stats.calendar_count, 0);
+        assert_eq!(stats.oldest_event, None);
+        assert_eq!(stats.newest_event, None);
+        assert_eq!(stats.schema_version, CACHE_SCHEMA_VERSION);
+        assert!(stats.bytes > 0);
+        assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+        cache.vacuum().unwrap();
+        assert!(cache.path().ends_with("cache.db"));
+    }
+
+    #[test]
+    fn authorization_round_trips_and_defaults_to_not_determined() {
+        let (_dir, cache) = temporary_cache();
+        let snapshot = cache.load_snapshot().unwrap();
+        assert_eq!(snapshot.authorization, AuthorizationStatus::NotDetermined);
+        assert_eq!(snapshot.updated_at, None);
+        cache
+            .save_authorization(AuthorizationStatus::FullAccess)
+            .unwrap();
+        assert_eq!(
+            cache.load_snapshot().unwrap().authorization,
+            AuthorizationStatus::FullAccess
+        );
+    }
+
+    #[test]
+    fn unreadable_metadata_values_fall_back_to_the_defaults() {
+        let (_dir, cache) = temporary_cache();
+        cache
+            .with_connection(|conn| {
+                conn.execute_batch(
+                    "INSERT INTO metadata(key,value) VALUES('authorization','\"sometimes\"');
+                     INSERT INTO metadata(key,value) VALUES('updated_at','gestern');",
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let snapshot = cache.load_snapshot().unwrap();
+        assert_eq!(snapshot.authorization, AuthorizationStatus::NotDetermined);
+        assert_eq!(snapshot.updated_at, None);
+    }
+
+    #[test]
+    fn unreadable_event_row_fails_the_snapshot_instead_of_dropping_it() {
+        let (_dir, cache) = temporary_cache();
+        cache
+            .with_connection(|conn| {
+                conn.execute_batch(
+                    "INSERT INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
+                     VALUES('broken','cal-1','x','2026','2026','x','{not json');",
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(cache.load_snapshot().is_err());
+        assert!(cache.search("x", 10).is_err());
+    }
+
+    #[test]
+    fn visibility_change_for_an_unknown_calendar_changes_nothing() {
+        let (_dir, cache) = temporary_cache();
+        cache.set_calendar_enabled("missing", false).unwrap();
+        assert!(cache.load_snapshot().unwrap().calendars.is_empty());
+    }
+
+    #[test]
+    fn opening_below_a_regular_file_is_an_error_without_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "").unwrap();
+        assert!(Cache::open_with_recovery(blocker.join("cache.db")).is_err());
+        assert!(Cache::open(blocker.join("cache.db")).is_err());
+    }
+
+    #[test]
+    fn healthy_cache_with_live_companions_opens_and_leaves_no_probe_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.sqlite3");
+        let cache = Cache::open(&path).unwrap();
+        cache
+            .replace_events(
+                "2026-08-21T00:00:00Z".parse().unwrap(),
+                "2026-08-22T00:00:00Z".parse().unwrap(),
+                &[event("Live")],
+            )
+            .unwrap();
+        // An open connection keeps the -wal and -shm files on disk.
+        let holder = Connection::open(&path).unwrap();
+        holder
+            .query_row("SELECT COUNT(*) FROM events", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap();
+        assert!(PathBuf::from(format!("{}-wal", path.display())).exists());
+        let (reopened, recovery) = Cache::open_with_recovery(&path).unwrap();
+        drop(holder);
+        assert_eq!(recovery, None);
+        assert_eq!(reopened.load_snapshot().unwrap().events.len(), 1);
+        let leftovers = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.contains("recovery-probe"))
+            .collect::<Vec<_>>();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[test]
+    fn corrupt_cache_without_companions_moves_one_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Kalender ü.sqlite3");
+        std::fs::write(&path, "kein SQLite 🙈").unwrap();
+        let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+        let recovery = recovery.unwrap();
+        assert_eq!(recovery.quarantined_paths.len(), 1);
+        assert!(
+            recovery.quarantined_paths[0]
+                .to_string_lossy()
+                .contains("Kalender ü.sqlite3.corrupt.")
+        );
+        assert_eq!(
+            std::fs::read_to_string(&recovery.quarantined_paths[0]).unwrap(),
+            "kein SQLite 🙈"
+        );
+        assert_eq!(cache.stats().unwrap().event_count, 0);
+    }
+
+    #[test]
+    fn only_sqlite_corruption_messages_count_as_corruption() {
+        for text in [
+            "file is not a database",
+            "Database Disk Image Is Malformed",
+            "opening cache: database corruption at page 4",
+        ] {
+            assert!(
+                is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+                "{text}"
+            );
+        }
+        for text in ["permission denied", "disk I/O error", "database is locked"] {
+            assert!(
+                !is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+                "{text}"
+            );
+        }
     }
 }

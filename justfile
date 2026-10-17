@@ -38,6 +38,14 @@ test *ARGS: swift-debug
     export CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service"; \
     if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
 
+# Re-render the insta snapshots (tests/snapshots) and accept them; cargo-insta is optional.
+snapshots: swift-debug
+    if command -v cargo-insta >/dev/null; then cargo insta test --release --accept; else INSTA_UPDATE=always cargo test --release; fi
+
+# Lint of the Swift helper (swift-format, configuration in .swift-format).
+swift-lint:
+    swift format lint --strict --recursive {{service_dir}}/Sources {{service_dir}}/Package.swift
+
 # Line coverage summary per file (needs cargo-llvm-cov: `brew install cargo-llvm-cov`).
 coverage: swift-debug
     CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service" cargo llvm-cov --release --all-targets --summary-only
@@ -63,7 +71,7 @@ outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
 # The full gate.
-check: fmt-check lint test doc deny
+check: fmt-check lint swift-lint test doc deny
 
 # Release build of both parts; the helper is staged beside target/release/carl.
 build:
