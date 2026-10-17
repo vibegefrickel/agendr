@@ -57,14 +57,31 @@ repository development build locations.
 
 ### Opt-in diagnostics
 
-Diagnostic environment variables are disabled by default. `CARL_DEBUG`
-logs cache refresh lifecycle ranges; `CARL_DEBUG_PIPELINE` logs
-provider/cache counts and the helper path; `CARL_DEBUG_IDENTITY` logs
-duplicate occurrence-identity diagnostics; and `CARL_DEBUG_UI` logs
-Agenda row construction. `CARL_DEBUG_PIPELINE_DATE=YYYY-MM-DD` narrows
-pipeline event output to one day. The identity and UI diagnostics can include
-event titles and identifiers, so use them only in a private support session
-and remove them from shared logs.
+carl writes diagnostics to `carl.log` in the data directory
+(`~/Library/Application Support/carl/` or `CARL_DATA_DIR`). At 10 MB, the log moves to
+`carl.log.1`, and carl starts a new file. Only the owner can read the files. The TUI never
+writes diagnostics to the terminal. When the commands `doctor`, `cache` and `debug-events` run
+in a terminal, they also write the log lines to stderr. If the log file does not open, carl
+starts without it and shows the reason.
+
+Without `CARL_LOG`, carl logs warnings and errors only. `CARL_LOG` takes
+[`EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)
+directives:
+
+```sh
+CARL_LOG=debug just run --mock               # all counts, no event titles
+CARL_LOG=trace carl                          # also the lines with event titles
+CARL_LOG=carl::range=trace carl              # the fetch-to-cache pipeline and the identity audit
+CARL_LOG=carl::range::identity=debug carl    # the occurrence identity counts only
+CARL_LOG=carl::app=debug carl                # the cache refresh lifecycle
+CARL_LOG=carl::ui=trace carl                 # the agenda row construction
+CARL_LOG='carl::range[pipeline{date=2026-10-17}]=trace' carl   # the pipeline events of one day
+```
+
+The `date` field is the UTC start date of the event. The targets are `carl::app`,
+`carl::range::pipeline`, `carl::range::identity`, `carl::ui` and `carl::backend::eventkit`
+(the helper start). Lines at `trace` can contain event titles and identifiers. Use them only in
+a private support session, and remove them from shared logs.
 
 To explore the UI without touching Calendar data:
 

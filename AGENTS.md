@@ -63,7 +63,9 @@ Files at run time:
 - Config: `~/.config/carl/config.toml` if that file exists. Else
   `~/Library/Application Support/carl/config.toml`. `carl config path` shows the active file.
 - Cache: `~/Library/Application Support/carl/cache.sqlite3` (SQLite WAL, schema v3).
-- Overrides for tests and packaging: `CARL_CONFIG`, `CARL_DATA_DIR`, `CARL_SERVICE`.
+- Log: `carl.log` in the data directory. At 10 MB, it moves to `carl.log.1`. The files are
+  owner-only (0600). `CARL_LOG` sets the `EnvFilter`, and the default is `warn`.
+- Overrides for tests and packaging: `CARL_CONFIG`, `CARL_DATA_DIR`, `CARL_SERVICE`, `CARL_LOG`.
 
 ### Release (maintainer only)
 
@@ -122,8 +124,10 @@ that sets `CARL_SERVICE`.
 - **No `unwrap` or `expect` outside tests.** clippy enforces this. A panic in the TUI leaves the
   terminal in raw mode.
 - **No `println!` or `eprintln!` while the TUI runs.** Output to stdout or stderr damages the
-  screen. Command-line output lives in the command functions, behind one module-level
-  `#![expect(clippy::print_stdout, reason = "command-line output")]`.
+  screen. Command-line output goes through `CommandOutput` (`src/cli/output.rs`). A closed
+  stdout then ends a command with exit code 0.
+- **Diagnostics use the `tracing` macros.** Event titles go only to `trace`. Per-frame lines
+  go only to `trace`, because a log write on the UI thread makes rendering wait.
 - **Channel sends use `SendOrDrop::send_or_drop`** (`src/channel.rs`). That module is the one
   place that says why a failed send needs no handling. Do not write `let _ = tx.send(..)`.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
@@ -161,7 +165,11 @@ that sets `CARL_SERVICE`.
 
 ```
 src/main.rs            process entry: argument dispatch, the terminal session, the event loop
-src/cli.rs             command-line commands: doctor, cache, config path, debug-events
+src/cli/mod.rs         command-line commands (cache, config path, help), logging setup
+src/cli/doctor.rs      `carl doctor`
+src/cli/debug_events.rs  `carl debug-events`
+src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
+src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
 src/lib.rs             the library: module list
 src/app.rs             App state, key handling, editor forms, the background worker
 src/ui.rs              all rendering (day, week, month, agenda, modals, palette, footer)

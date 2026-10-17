@@ -18,6 +18,11 @@ All notable user-facing changes are documented here. This project follows
   Codeberg release flow with a Homebrew formula and `install.sh`. The GitHub
   release workflow and the upstream release documents are removed.
 - Dependencies: ratatui 0.30, rusqlite 0.40, toml 1, dirs 7.
+- Diagnostics go to `carl.log` in the data directory (capped at 10 MB, with
+  `carl.log.1`). `CARL_LOG` sets the filter. The variables `CARL_DEBUG`,
+  `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY`, `CARL_DEBUG_UI` and
+  `CARL_DEBUG_PIPELINE_DATE` are removed. The TUI no longer writes diagnostics
+  over the screen.
 
 ### Added
 
@@ -25,6 +30,18 @@ All notable user-facing changes are documented here. This project follows
   text, accent, borders, selection, today tint, timeline grid, all-day bands)
   can be overridden with a `#rrggbb` value. Keys are optional and validated at
   startup; the defaults reproduce the previous hard-coded dark palette exactly.
+
+### Fixed
+
+- Calendar rename, color change and delete errors name the right action.
+- Errors of the calendar capabilities, the calendar sources and the cache
+  reach the status line instead of silent drops.
+- Hex colors accept only `#` and six hex digits (`#+f+f+f` was valid).
+- A palette from `[colors]` can no longer be lost to the defaults.
+- A failed terminal setup restores the terminal.
+- Command output to a closed pipe (`carl doctor | head -1`) ends with exit
+  code 0 instead of a panic.
+- Local midnight and new events in a DST gap no longer panic.
 
 ## 1.0.5 — 2026-10-01
 

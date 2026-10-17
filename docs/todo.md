@@ -17,7 +17,7 @@ item is still open unless it says otherwise.
 - [x] When `cache.load_snapshot()` fails during a delete, carl drops the cache error. The user
       sees "event provider identity is unavailable" instead.
 - [x] `format_recurrence` has no caller. Delete it.
-- [ ] `cached_interval` drops a `load_snapshot` error with `.ok()`. An update then refreshes
+- [x] `cached_interval` drops a `load_snapshot` error with `.ok()`. An update then refreshes
       only the new interval of the event. The old slot can stay stale until the next sync, and
       the user sees no message.
 
@@ -41,13 +41,13 @@ item is still open unless it says otherwise.
 - [x] Command output to a closed pipe panics with "failed printing to stdout: Broken pipe"
       (`carl debug-events … | head`). Stop quietly with exit code 0 instead.
 - [x] The cache recovery notice exists twice: once for stderr and once for the TUI.
-- [ ] The `eprintln!` of the cache recovery notice panics when stderr is a closed pipe.
-- [ ] The cache recovery notice says "has been quarantined" and "will be reloaded". Rewrite it
+- [x] The `eprintln!` of the cache recovery notice panics when stderr is a closed pipe.
+- [x] The cache recovery notice says "has been quarantined" and "will be reloaded". Rewrite it
       in STE, and update `tests/cache_recovery.rs` with it.
 
 ### Diagnostics
 
-- [ ] `CARL_DEBUG`, `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY` and `CARL_DEBUG_UI` write to
+- [x] `CARL_DEBUG`, `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY` and `CARL_DEBUG_UI` write to
       stderr while the TUI owns the screen. The output damages the display. Move them to
       `tracing` with a capped log file, as schnattr does (`log_file.rs`).
 
@@ -64,8 +64,13 @@ test.
 - [x] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
 - [x] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
 - [x] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
-- [ ] `calendar_color` (`src/ui.rs`): add a test for `Some("#+1+2+3")`. It gives the accent
+- [x] `calendar_color` (`src/ui.rs`): add a test for `Some("#+1+2+3")`. It gives the accent
       color since `parse_hex_color` rejects a sign.
+
+### Open decisions
+
+- [ ] The cache recovery notice does not name the quarantine path. `CacheRecovery` knows the
+      paths (`quarantined_paths`). Decide if the notice shows them.
 
 ## Tests
 
