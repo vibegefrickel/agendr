@@ -3,11 +3,3 @@
 [profile.default]
 # A test that hangs is a failure, not a stuck gate.
 slow-timeout = { period = "30s", terminate-after = 4 }
-
-# The PTY tests drive the real binary through `script` and wait with fixed delays between keys.
-# Under the load of the other tests those delays become too short, so each PTY test runs alone.
-# docs/todo.md: replace the delays with waits for the screen, then drop this override.
-[[profile.default.overrides]]
-filter = "binary(pty_smoke)"
-threads-required = "num-test-threads"
-slow-timeout = { period = "10s", terminate-after = 3 }
