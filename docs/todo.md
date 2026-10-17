@@ -10,17 +10,20 @@ item is still open unless it says otherwise.
 
 ### Application state (`src/app.rs`)
 
-- [ ] `refresh_calendar_metadata` always says "Calendar created, but …". Rename, color change
+- [x] `refresh_calendar_metadata` always says "Calendar created, but …". Rename, color change
       and delete show the same text.
-- [ ] `synchronize` ignores the errors of `calendar_capabilities()` and `calendar_sources()`.
+- [x] `synchronize` ignores the errors of `calendar_capabilities()` and `calendar_sources()`.
       The user sees no message.
-- [ ] When `cache.load_snapshot()` fails during a delete, carl drops the cache error. The user
+- [x] When `cache.load_snapshot()` fails during a delete, carl drops the cache error. The user
       sees "event provider identity is unavailable" instead.
-- [ ] `format_recurrence` has no caller. Delete it.
+- [x] `format_recurrence` has no caller. Delete it.
+- [ ] `cached_interval` drops a `load_snapshot` error with `.ok()`. An update then refreshes
+      only the new interval of the event. The old slot can stay stale until the next sync, and
+      the user sees no message.
 
 ### Colors (`src/app.rs`, `src/config.rs`, `src/backend/mock.rs`)
 
-- [ ] Three separate hex color checks exist. All three accept a `+`, because
+- [x] Three separate hex color checks exist. All three accept a `+`, because
       `u8::from_str_radix` and `u32::from_str_radix` accept a leading sign. `#+f+f+f` parses
       as (15, 15, 15). Use one function that accepts only `#` and six ASCII hex digits.
 
@@ -50,13 +53,13 @@ item is still open unless it says otherwise.
 These paths panicked before. They now return an error or use a fallback. Each one needs a
 test.
 
-- [ ] `local_midnight` (`src/app.rs`): local midnight in a DST gap (America/Santiago,
+- [x] `local_midnight` (`src/app.rs`): local midnight in a DST gap (America/Santiago,
       Asia/Beirut, America/Havana on the change day).
-- [ ] An all-day move of a provider event with `end <= start` (`src/app.rs`). It now shows
+- [x] An all-day move of a provider event with `end <= start` (`src/app.rs`). It now shows
       "This event has no valid time interval".
 - [ ] `EventDraft::new` (`src/model.rs`): the next full hour in a DST gap.
 - [ ] `local_day_range` (`src/cli/debug_events.rs`): local midnight in a DST gap.
-- [ ] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
+- [x] Mock seeding (`src/backend/mock.rs`): a fixture hour in a DST gap or overlap.
 - [ ] `calendar_color` (`src/ui.rs`): a non-ASCII color value such as `"#1ä234"`.
 
 ## Tests
