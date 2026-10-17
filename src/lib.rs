@@ -4,6 +4,8 @@
 
 // The binary reads terminal events as a stream; the library itself needs no futures adapter.
 use futures_util as _;
+// The binary installs the log subscriber. The library only sends events.
+use tracing_subscriber as _;
 
 pub mod app;
 pub mod backend;

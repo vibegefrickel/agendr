@@ -208,10 +208,6 @@ impl EventKitBackend {
         });
     }
 
-    #[expect(
-        clippy::print_stderr,
-        reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
-    )]
     async fn start_connection(resources: &Arc<ConnectionResources>) -> Result<(), BackendError> {
         let _guard = resources.spawn_lock.lock().await;
         if resources.writer.lock().await.is_some() {
@@ -226,19 +222,19 @@ impl EventKitBackend {
             .map_err(|e| {
                 BackendError::Unavailable(format!("starting {}: {e}", resources.service.display()))
             })?;
-        if std::env::var_os("CARL_DEBUG_PIPELINE").is_some() {
+        if tracing::enabled!(tracing::Level::DEBUG) {
             let metadata = std::fs::metadata(&resources.service).ok();
             let modified = metadata
                 .and_then(|value| value.modified().ok())
                 .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
                 .map_or_else(|| "unavailable".into(), |value| value.as_secs().to_string());
-            eprintln!(
-                "carl pipeline helper path={} mtime_unix={} parent_pid={} child_pid={} protocol=v{}",
-                resources.service.display(),
-                modified,
-                std::process::id(),
-                child.id().unwrap_or(0),
-                IPC_PROTOCOL_VERSION
+            tracing::debug!(
+                path = %resources.service.display(),
+                mtime_unix = %modified,
+                parent_pid = std::process::id(),
+                child_pid = child.id().unwrap_or(0),
+                protocol = IPC_PROTOCOL_VERSION,
+                "helper started"
             );
         }
         let writer = child

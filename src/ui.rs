@@ -2574,10 +2574,8 @@ fn drag_target_label(target: &crate::hit_test::CalendarHitTarget) -> String {
     }
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "opt-in CARL_DEBUG_UI diagnostics; they move to tracing (docs/todo.md)"
-)]
+/// The agenda events are `trace` events: the rows contain event titles, and the counts come with
+/// each frame.
 fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block(Line::from(Span::styled(
         format!(" {} ", date_title(app)),
@@ -2600,7 +2598,6 @@ fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let mut previous_date = None;
     let today = Local::now().date_naive();
     let mut items = Vec::new();
-    let debug_ui = std::env::var_os("CARL_DEBUG_UI").is_some();
     let mut grouped_rows = 0usize;
     let mut event_list_indices = vec![None; events.len()];
     let end_date = app.view_range().1.with_timezone(&Local).date_naive();
@@ -2613,13 +2610,7 @@ fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 -1 => "Yesterday".to_owned(),
                 _ => date.format("%A, %-d %B").to_string(),
             };
-            if debug_ui {
-                eprintln!(
-                    "agenda row={} type=date_header date={} selected=false",
-                    items.len(),
-                    date
-                );
-            }
+            tracing::trace!(row = items.len(), %date, "agenda date header");
             items.push(ListItem::new(Line::from(Span::styled(
                 format!(" {relative}"),
                 Style::default()
@@ -2632,17 +2623,15 @@ fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
         let calendar = app.calendar(&event.calendar_id);
         let row_index = items.len();
         event_list_indices[event_index].get_or_insert(row_index);
-        if debug_ui {
-            eprintln!(
-                "agenda row={} type=event date={} event_index={} event_id={:?} title={:?} selected={}",
-                row_index,
-                date,
-                event_index,
-                event.id,
-                event.title,
-                event_index == app.selected_event,
-            );
-        }
+        tracing::trace!(
+            row = row_index,
+            %date,
+            event_index,
+            event_id = ?event.id,
+            title = ?event.title,
+            selected = event_index == app.selected_event,
+            "agenda event row"
+        );
         items.push(ListItem::new(Line::from(vec![
             Span::styled(
                 if event.all_day {
@@ -2673,15 +2662,13 @@ fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
             ),
         ])));
     }
-    if debug_ui {
-        eprintln!(
-            "agenda render: input_events={} grouped_rows={} rendered_rows={} viewport_rows={}",
-            events.len(),
-            grouped_rows,
-            items.len(),
-            block.inner(area).height,
-        );
-    }
+    tracing::trace!(
+        input_events = events.len(),
+        grouped_rows,
+        rendered_rows = items.len(),
+        viewport_rows = block.inner(area).height,
+        "agenda render"
+    );
     let viewport_rows = block.inner(area).height;
     let total_rows = items.len();
     let list = List::new(items)
@@ -2694,19 +2681,16 @@ fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .flatten()
         .filter(|row| !app.agenda_today_anchor || *row < usize::from(viewport_rows));
     let mut state = ListState::default().with_selected(selected_list_index);
-    if debug_ui {
-        eprintln!(
-            "agenda state: selected_event={} selected_list_index={selected_list_index:?} offset_before={} total_rows={} viewport_rows={}",
-            app.selected_event,
-            state.offset(),
-            total_rows,
-            viewport_rows,
-        );
-    }
+    tracing::trace!(
+        selected_event = app.selected_event,
+        ?selected_list_index,
+        offset_before = state.offset(),
+        total_rows,
+        viewport_rows,
+        "agenda state"
+    );
     frame.render_stateful_widget(list, area, &mut state);
-    if debug_ui {
-        eprintln!("agenda state: offset_after={}", state.offset());
-    }
+    tracing::trace!(offset_after = state.offset(), "agenda state");
 }
 
 /// Each overlapping local date gets a presentation row, retaining the index
@@ -4957,6 +4941,54 @@ mod tests {
         );
     }
 
+    /// Draws one agenda frame under the `CARL_LOG` directives and returns the log text.
+    async fn agenda_frame_log(directives: &str) -> String {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let mut app = august_27_mixed_event_app().await;
+        app.view = View::Agenda;
+        let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let writer = std::sync::Arc::clone(&buffer);
+        let subscriber = tracing_subscriber::registry()
+            .with(tracing_subscriber::EnvFilter::new(directives))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(move || SharedBuffer(std::sync::Arc::clone(&writer))),
+            );
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        tracing::subscriber::with_default(subscriber, || {
+            terminal.draw(|frame| draw(frame, &app)).unwrap();
+        });
+        String::from_utf8(buffer.lock().unwrap().clone()).unwrap()
+    }
+
+    /// A log writer that keeps the text for the assertions.
+    struct SharedBuffer(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SharedBuffer {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_agenda_frame_logs_nothing_at_debug_and_its_rows_at_trace() {
+        let log = agenda_frame_log("debug").await;
+        assert_eq!(log, "");
+        let log = agenda_frame_log("trace").await;
+        for line in ["agenda render", "agenda state", "agenda event row"] {
+            assert!(log.contains(line), "{line}: {log}");
+        }
+    }
+
     #[tokio::test]
     async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
         let mut app = august_27_mixed_event_app().await;
@@ -5264,6 +5296,11 @@ mod tests {
             calendar_color(Some("#336699")),
             Color::Rgb(0x33, 0x66, 0x99)
         );
+    }
+
+    #[test]
+    fn calendar_color_rejects_signed_hex_parts_and_uses_accent() {
+        assert_eq!(calendar_color(Some("#+1+2+3")), palette().accent);
     }
 
     #[test]

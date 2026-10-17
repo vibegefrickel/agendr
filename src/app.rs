@@ -6100,8 +6100,12 @@ pub fn spawn_worker(
                     // changed event or calendar identity. A refresh must therefore
                     // override existing fetched coverage; ordinary EnsureRange
                     // would otherwise consider a stale complete range loaded.
-                    cache_lifecycle_log(
-                        "eventkit_change received; changed_identity=unavailable refresh=scheduled delay=750ms coverage=overridden",
+                    tracing::debug!(
+                        changed_identity = "unavailable",
+                        refresh = "scheduled",
+                        delay_ms = 750,
+                        coverage = "overridden",
+                        "cache eventkit_change received"
                     );
                     // EventKit often emits a burst for one logical edit. Coalesce it
                     // without delaying input or an explicit refresh command.
@@ -6117,7 +6121,7 @@ pub fn spawn_worker(
                     }
                 } => {
                     pending_change_refresh = None;
-                    cache_lifecycle_log("eventkit_change refresh=started scope=cache-window");
+                    tracing::debug!(refresh = "started", scope = "cache-window", "cache eventkit_change");
                     worker.synchronize().await;
                 }
                 _ = interval.tick() => worker.synchronize().await,
@@ -6129,6 +6133,9 @@ pub fn spawn_worker(
 }
 
 /// Owns the worker task state, so each command handler is a short method.
+/// A half-open `[start, end)` event interval in UTC.
+type Interval = (DateTime<Utc>, DateTime<Utc>);
+
 struct WorkerTask {
     backend: Arc<dyn CalendarBackend>,
     cache: Cache,
@@ -6381,12 +6388,20 @@ impl WorkerTask {
             Ok(updated) => {
                 let effect = MutationEffect::Updated {
                     event_id: updated.id.clone(),
-                    before_interval: before.unwrap_or((updated.start, updated.end)),
+                    before_interval: before
+                        .as_ref()
+                        .ok()
+                        .copied()
+                        .flatten()
+                        .unwrap_or((updated.start, updated.end)),
                     after_interval: (updated.start, updated.end),
                     recurrence_scope,
                 };
                 self.updates
                     .send_or_drop(WorkerUpdate::MutationSucceeded(effect.clone()));
+                if let Err(error) = &before {
+                    self.report_unread_slot(error);
+                }
                 refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
             Err(error) => {
@@ -6419,12 +6434,20 @@ impl WorkerTask {
             Ok(updated) => {
                 let effect = MutationEffect::Updated {
                     event_id: updated.id.clone(),
-                    before_interval: before.unwrap_or((updated.start, updated.end)),
+                    before_interval: before
+                        .as_ref()
+                        .ok()
+                        .copied()
+                        .flatten()
+                        .unwrap_or((updated.start, updated.end)),
                     after_interval: (updated.start, updated.end),
                     recurrence_scope,
                 };
                 self.updates
                     .send_or_drop(WorkerUpdate::MutationSucceededFor(session, effect.clone()));
+                if let Err(error) = &before {
+                    self.report_unread_slot(error);
+                }
                 refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
             Err(error) => {
@@ -6437,14 +6460,27 @@ impl WorkerTask {
     }
 
     /// The pre-update interval lets the refresh cover the slot the event leaves.
-    fn cached_interval(&self, id: Option<&str>) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
-        id.and_then(|id| {
-            self.cache
-                .load_snapshot()
-                .ok()
-                .and_then(|snapshot| snapshot.events.into_iter().find(|item| item.id == id))
-        })
-        .map(|item| (item.start, item.end))
+    fn cached_interval(&self, id: Option<&str>) -> Result<Option<Interval>, String> {
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let snapshot = self
+            .cache
+            .load_snapshot()
+            .map_err(|error| error.to_string())?;
+        Ok(snapshot
+            .events
+            .into_iter()
+            .find(|item| item.id == id)
+            .map(|item| (item.start, item.end)))
+    }
+
+    /// Runs after the success update, because the success status replaces an earlier error.
+    fn report_unread_slot(&self, error: &str) {
+        tracing::warn!(%error, "the cache read before an event update failed");
+        self.updates.send_or_drop(WorkerUpdate::Error(format!(
+            "Event saved, but its old time slot stays stale until the next sync: {error}"
+        )));
     }
 
     /// Both delete commands resolve the provider target from the cache in the same way.
@@ -6581,16 +6617,6 @@ impl WorkerTask {
                     .send_or_drop(WorkerUpdate::Error(format!("Could not open link: {error}")));
             }
         }
-    }
-}
-
-#[expect(
-    clippy::print_stderr,
-    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
-)]
-fn cache_lifecycle_log(message: &str) {
-    if std::env::var_os("CARL_DEBUG").is_some() {
-        eprintln!("carl cache {message}");
     }
 }
 
@@ -6793,11 +6819,12 @@ async fn synchronize(
         let now = Utc::now();
         let start = now - Duration::days(i64::from(cache_past_days));
         let end = now + Duration::days(i64::from(cache_future_days));
-        cache_lifecycle_log(&format!(
-            "refresh=authoritative range=[{}, {}) fetched_ranges=overridden",
-            start.to_rfc3339(),
-            end.to_rfc3339()
-        ));
+        tracing::debug!(
+            range_start = %start.to_rfc3339(),
+            range_end = %end.to_rfc3339(),
+            fetched_ranges = "overridden",
+            "cache refresh authoritative"
+        );
         let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
         let snapshot = loader
             .refresh_range(RangeRequest {
@@ -6810,7 +6837,7 @@ async fn synchronize(
             })
             .await?;
         updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
-        cache_lifecycle_log("refresh=completed snapshot=updated");
+        tracing::debug!(snapshot = "updated", "cache refresh completed");
         Ok::<(), String>(())
     }.await;
     if let Err(error) = result {
@@ -11482,6 +11509,63 @@ mod tests {
             "{failure}"
         );
         assert!(!failure.contains("provider identity"), "{failure}");
+    }
+
+    #[tokio::test]
+    async fn update_with_an_unreadable_cache_saves_and_keeps_the_error_in_the_status() {
+        let (worker, mut receiver, directory) = failing_metadata_worker(false);
+        worker.synchronize().await;
+        // A corrupt row makes `load_snapshot` fail. The refresh after the save replaces the row.
+        rusqlite::Connection::open(directory.path().join("cache.db"))
+            .unwrap()
+            .execute(
+                "UPDATE events SET raw_json = 'not json' WHERE id = 'mock-review'",
+                [],
+            )
+            .unwrap();
+        let mut draft = EventDraft::new("work".into(), Local::now().date_naive());
+        draft.id = Some("mock-review".into());
+        draft.occurrence_id = Some("mock-review".into());
+        draft.title = "Architecture review changed".into();
+        let mut app = App::new(Config::default(), Snapshot::default());
+        let Some(WorkerCommand::UpdateWithSession { session, .. }) =
+            Some(app.begin_mutation_session(WorkerCommand::Update(
+                draft.clone(),
+                EventSpan::ThisEvent,
+                None,
+                AlarmMutation::Preserve,
+                EventTimeMutation::Preserve,
+            )))
+        else {
+            panic!("an update command gets a session");
+        };
+        while receiver.try_recv().is_ok() {}
+        worker
+            .update_event_for(
+                session,
+                draft,
+                EventSpan::ThisEvent,
+                None,
+                AlarmMutation::Preserve,
+                EventTimeMutation::Preserve,
+            )
+            .await;
+        let updates = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+        assert!(
+            updates
+                .iter()
+                .any(|update| matches!(update, WorkerUpdate::MutationSucceededFor(id, _) if *id == session)),
+            "{updates:?}"
+        );
+        for update in updates {
+            app.apply_update(update);
+        }
+        let (text, is_error, _) = app.status.unwrap();
+        assert!(
+            text.starts_with("Event saved, but its old time slot stays stale until the next sync"),
+            "{text}"
+        );
+        assert!(is_error);
     }
 
     #[test]

@@ -14,8 +14,14 @@ use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+use tracing::Level;
 
 static PIPELINE_TRACE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+/// The log target of the fetch-to-cache pipeline counts and events.
+const PIPELINE: &str = "carl::range::pipeline";
+/// The log target of the occurrence identity audit.
+const IDENTITY: &str = "carl::range::identity";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RangeReason {
@@ -108,7 +114,9 @@ impl RangeLoader {
             .collect::<Vec<_>>();
         for gap in gaps {
             let trace = PIPELINE_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let pipeline_debug = std::env::var_os("CARL_DEBUG_PIPELINE").is_some();
+            // The counts need extra cache reads, so carl reads only for an enabled log.
+            let pipeline_debug = tracing::enabled!(target: PIPELINE, Level::DEBUG);
+            let identity_debug = tracing::enabled!(target: IDENTITY, Level::DEBUG);
             let cache_before = if pipeline_debug {
                 self.cache
                     .load_snapshot()
@@ -131,35 +139,32 @@ impl RangeLoader {
                 )
                 .await
                 .map_err(|error| error.to_string())?;
-            pipeline_log(
+            let diagnostics = GapDiagnostics {
                 trace,
-                "backend",
-                gap.start,
-                gap.end,
-                &events,
+                start: gap.start,
+                end: gap.end,
+                events: &events,
                 cache_before,
-                None,
-            );
-            cache_identity_log("before", gap.start, gap.end, &events, None);
+            };
+            pipeline_log(&diagnostics, "backend", None);
+            cache_identity_log(&diagnostics, "before", None);
             self.cache
                 .replace_events(gap.start, gap.end, &events)
                 .map_err(|error| error.to_string())?;
-            if std::env::var_os("CARL_DEBUG_IDENTITY").is_some() || pipeline_debug {
+            let persisted = if identity_debug || pipeline_debug {
                 let snapshot = self
                     .cache
                     .load_snapshot()
                     .map_err(|error| error.to_string())?;
-                cache_identity_log("after", gap.start, gap.end, &events, Some(&snapshot.events));
-                pipeline_log(
-                    trace,
-                    "cache",
-                    gap.start,
-                    gap.end,
-                    &events,
-                    cache_before,
-                    Some(&snapshot.events),
-                );
+                Some(snapshot.events)
+            } else {
+                None
+            };
+            if let Some(persisted) = &persisted {
+                cache_identity_log(&diagnostics, "after", Some(persisted));
             }
+            // A date directive enables only the event lines, so they run without the counts.
+            pipeline_log(&diagnostics, "cache", persisted.as_deref());
         }
         self.cache
             .load_snapshot()
@@ -167,109 +172,101 @@ impl RangeLoader {
     }
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
-)]
-fn pipeline_log(
+/// One fetched gap, so that the pipeline and identity logs share their facts.
+struct GapDiagnostics<'a> {
     trace: u64,
-    phase: &str,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
-    events: &[Event],
+    events: &'a [Event],
     cache_before: Option<usize>,
-    persisted: Option<&[Event]>,
-) {
-    if std::env::var_os("CARL_DEBUG_PIPELINE").is_none() {
-        return;
-    }
-    let unique = events
-        .iter()
-        .map(|event| &event.id)
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
-    let recurring = events.iter().filter(|event| event.has_recurrence).count();
-    eprintln!(
-        "carl pipeline trace={trace} phase={phase} requested=[{}, {}) backend_events={} backend_unique_ids={} recurring_events={} cache_before={} cache_after={} cache_write_mode=replace fetched_range_recorded={}",
-        start.to_rfc3339(),
-        end.to_rfc3339(),
-        events.len(),
-        unique,
-        recurring,
-        cache_before.map_or_else(|| "unavailable".into(), |count| count.to_string()),
-        persisted.map_or_else(|| "pending".into(), |items| items.len().to_string()),
-        if phase == "cache" { "true" } else { "false" }
-    );
-    let date = std::env::var("CARL_DEBUG_PIPELINE_DATE")
-        .ok()
-        .and_then(|value| value.parse::<chrono::NaiveDate>().ok());
-    if let Some(date) = date {
-        for event in events
+}
+
+/// Logs the counts of one gap at `debug`. The lines with event titles are `trace` events in a
+/// `pipeline` span with the UTC start date, so that a filter can select one day.
+fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Option<&[Event]>) {
+    if tracing::enabled!(target: PIPELINE, Level::DEBUG) {
+        let unique = gap
+            .events
             .iter()
-            .filter(|event| event.start.date_naive() == date)
-        {
-            eprintln!(
-                "carl pipeline trace={trace} phase={phase} event title={:?} id={} provider_id={} series_id={} start={} calendar_id={}",
-                event.title,
-                event.id,
-                event.provider_id.as_deref().unwrap_or("unavailable"),
-                event.series_id.as_deref().unwrap_or("unavailable"),
-                event.start.to_rfc3339(),
-                event.calendar_id
-            );
-        }
+            .map(|event| &event.id)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        tracing::debug!(
+            target: PIPELINE,
+            trace = gap.trace,
+            phase,
+            requested_start = %gap.start.to_rfc3339(),
+            requested_end = %gap.end.to_rfc3339(),
+            backend_events = gap.events.len(),
+            backend_unique_ids = unique,
+            recurring_events = gap.events.iter().filter(|event| event.has_recurrence).count(),
+            cache_before = ?gap.cache_before,
+            cache_after = ?persisted.map(<[Event]>::len),
+            cache_write_mode = "replace",
+            fetched_range_recorded = phase == "cache",
+            "pipeline gap"
+        );
+    }
+    for event in gap.events {
+        tracing::trace_span!(target: PIPELINE, "pipeline", date = %event.start.date_naive())
+            .in_scope(|| {
+                tracing::trace!(
+                    target: PIPELINE,
+                    trace = gap.trace,
+                    phase,
+                    title = ?event.title,
+                    id = %event.id,
+                    provider_id = event.provider_id.as_deref().unwrap_or("unavailable"),
+                    series_id = event.series_id.as_deref().unwrap_or("unavailable"),
+                    start = %event.start.to_rfc3339(),
+                    calendar_id = %event.calendar_id,
+                    "pipeline event"
+                );
+            });
     }
 }
 
-/// Opt-in persistence diagnostic for recurring-occurrence identity audits.
-/// It deliberately reports only provider-derived IDs and canonical transport
-/// instants; it neither changes fetch coverage nor cache behavior.
-#[expect(
-    clippy::print_stderr,
-    reason = "opt-in CARL_DEBUG diagnostics; they move to tracing (docs/todo.md)"
-)]
-fn cache_identity_log(
-    phase: &str,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    incoming: &[Event],
-    persisted: Option<&[Event]>,
-) {
-    if std::env::var_os("CARL_DEBUG_IDENTITY").is_none() {
+/// Persistence diagnostic for audits of recurring-occurrence identity. It reports only the
+/// provider IDs and the transport instants at `debug`, and the titles only at `trace`. It does
+/// not change the fetch coverage or the cache.
+fn cache_identity_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Option<&[Event]>) {
+    if !tracing::enabled!(target: IDENTITY, Level::DEBUG) {
         return;
     }
     let mut by_id = std::collections::BTreeMap::<&str, Vec<&Event>>::new();
-    for event in incoming {
+    for event in gap.events {
         by_id.entry(&event.id).or_default().push(event);
     }
-    eprintln!(
-        "carl identity phase={phase} range=[{}, {}) incoming_events={} unique_ids={}",
-        start.to_rfc3339(),
-        end.to_rfc3339(),
-        incoming.len(),
-        by_id.len(),
+    tracing::debug!(
+        target: IDENTITY,
+        phase,
+        range_start = %gap.start.to_rfc3339(),
+        range_end = %gap.end.to_rfc3339(),
+        incoming_events = gap.events.len(),
+        unique_ids = by_id.len(),
+        "identity gap"
     );
     for (id, occurrences) in by_id.iter().filter(|(_, events)| events.len() > 1) {
-        eprintln!(
-            "carl identity duplicate id={id} occurrences={}",
-            occurrences.len()
-        );
+        tracing::debug!(target: IDENTITY, id, occurrences = occurrences.len(), "identity duplicate");
         for event in occurrences {
-            eprintln!(
-                "  start={} end={} provider_id={} series_id={} calendar={} title={}",
-                event.start.to_rfc3339(),
-                event.end.to_rfc3339(),
-                event.provider_id.as_deref().unwrap_or("unavailable"),
-                event.series_id.as_deref().unwrap_or("unavailable"),
-                event.calendar_id,
-                event.title.replace(['\n', '\r'], " "),
+            tracing::trace!(
+                target: IDENTITY,
+                id,
+                start = %event.start.to_rfc3339(),
+                end = %event.end.to_rfc3339(),
+                provider_id = event.provider_id.as_deref().unwrap_or("unavailable"),
+                series_id = event.series_id.as_deref().unwrap_or("unavailable"),
+                calendar = %event.calendar_id,
+                title = %event.title.replace(['\n', '\r'], " "),
+                "identity duplicate occurrence"
             );
         }
     }
     let Some(persisted) = persisted else {
         return;
     };
-    let surviving = incoming
+    let surviving = gap
+        .events
         .iter()
         .filter(|candidate| {
             persisted.iter().any(|event| {
@@ -279,10 +276,12 @@ fn cache_identity_log(
             })
         })
         .count();
-    eprintln!(
-        "carl identity phase=after incoming_occurrences_surviving={} incoming_occurrences_missing={}",
-        surviving,
-        incoming.len().saturating_sub(surviving),
+    tracing::debug!(
+        target: IDENTITY,
+        phase,
+        incoming_occurrences_surviving = surviving,
+        incoming_occurrences_missing = gap.events.len().saturating_sub(surviving),
+        "identity survival"
     );
 }
 
@@ -395,5 +394,176 @@ mod tests {
             .unwrap();
         assert_eq!(snapshot.events.len(), 8);
         assert_eq!(cache.load_snapshot().unwrap().events.len(), 8);
+    }
+
+    /// Collects the log text of a test subscriber.
+    struct CapturedWriter(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for CapturedWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A subscriber with the `CARL_LOG` directives, and the buffer that gets its log text.
+    fn capturing_subscriber(
+        directives: &str,
+    ) -> (
+        impl tracing::Subscriber + Send + Sync,
+        Arc<std::sync::Mutex<Vec<u8>>>,
+    ) {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let buffer = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let writer = Arc::clone(&buffer);
+        let subscriber = tracing_subscriber::registry()
+            .with(tracing_subscriber::EnvFilter::new(directives))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(move || CapturedWriter(Arc::clone(&writer))),
+            );
+        (subscriber, buffer)
+    }
+
+    /// Runs `log` under the `CARL_LOG` directives and returns what the log file gets.
+    fn captured_log(directives: &str, log: impl FnOnce()) -> String {
+        let (subscriber, buffer) = capturing_subscriber(directives);
+        tracing::subscriber::with_default(subscriber, log);
+        String::from_utf8(buffer.lock().unwrap().clone()).unwrap()
+    }
+
+    /// Two occurrences with the same ID on two days, so that each log line has a reason.
+    async fn two_days_of_events() -> Vec<Event> {
+        let template = MockBackend::seeded()
+            .events(
+                Utc::now() - chrono::Duration::days(7),
+                Utc::now() + chrono::Duration::days(7),
+                &[],
+            )
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|event| !event.all_day)
+            .unwrap();
+        [
+            ("Selected day", "2026-10-17T09:00:00Z"),
+            ("Other day", "2026-10-18T09:00:00Z"),
+        ]
+        .into_iter()
+        .map(|(title, start)| {
+            let mut event = template.clone();
+            "duplicate".clone_into(&mut event.id);
+            title.clone_into(&mut event.title);
+            event.start = start.parse().unwrap();
+            event.end = event.start + chrono::Duration::hours(1);
+            event
+        })
+        .collect()
+    }
+
+    /// Writes both phases of the pipeline and identity logs for `events`.
+    fn log_both_phases(events: &[Event]) {
+        let diagnostics = GapDiagnostics {
+            trace: 1,
+            start: "2026-10-17T00:00:00Z".parse().unwrap(),
+            end: "2026-10-19T00:00:00Z".parse().unwrap(),
+            events,
+            cache_before: Some(0),
+        };
+        pipeline_log(&diagnostics, "backend", None);
+        cache_identity_log(&diagnostics, "before", None);
+        cache_identity_log(&diagnostics, "after", Some(events));
+        pipeline_log(&diagnostics, "cache", Some(events));
+    }
+
+    #[tokio::test]
+    async fn a_date_directive_logs_only_the_pipeline_events_of_that_day() {
+        let events = two_days_of_events().await;
+        let log = captured_log("carl::range[pipeline{date=2026-10-17}]=trace", || {
+            log_both_phases(&events);
+        });
+        assert!(log.contains("\"Selected day\""), "{log}");
+        assert!(!log.contains("Other day"), "{log}");
+        assert!(!log.contains("pipeline gap"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn the_counts_come_at_debug_and_the_titles_only_at_trace() {
+        let events = two_days_of_events().await;
+        for directives in ["warn", "info"] {
+            let log = captured_log(directives, || log_both_phases(&events));
+            assert_eq!(log, "", "{directives}");
+        }
+        let log = captured_log("debug", || log_both_phases(&events));
+        for line in [
+            "pipeline gap",
+            "identity gap",
+            "identity duplicate",
+            "identity survival",
+        ] {
+            assert!(log.contains(line), "{line}: {log}");
+        }
+        assert!(
+            !log.contains("Selected day") && !log.contains("Other day"),
+            "{log}"
+        );
+        let log = captured_log("carl::range=trace", || log_both_phases(&events));
+        assert!(log.contains("identity duplicate occurrence"), "{log}");
+        assert!(
+            log.contains("Selected day") && log.contains("Other day"),
+            "{log}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_date_directive_alone_logs_the_events_of_both_load_phases() {
+        let backend = Arc::new(MockBackend::seeded());
+        let start = Utc::now() - chrono::Duration::days(7);
+        let end = Utc::now() + chrono::Duration::days(7);
+        let selected = backend
+            .events(start, end, &[])
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|event| !event.all_day)
+            .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let loader = RangeLoader::new(backend, cache);
+        let (subscriber, buffer) = capturing_subscriber(&format!(
+            "carl::range[pipeline{{date={}}}]=trace",
+            selected.start.date_naive()
+        ));
+        // The test runtime has one thread, so the default subscriber covers each `await`.
+        let guard = tracing::subscriber::set_default(subscriber);
+        loader
+            .refresh_range(RangeRequest {
+                id: 4,
+                start,
+                end,
+                all_day_range: None,
+                reason: RangeReason::BackgroundRefresh,
+                priority: RangePriority::Background,
+            })
+            .await
+            .unwrap();
+        drop(guard);
+        let log = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
+        let title = format!("title={:?}", selected.title);
+        for phase in ["phase=\"backend\"", "phase=\"cache\""] {
+            assert!(
+                log.lines()
+                    .any(|line| line.contains(phase) && line.contains(&title)),
+                "{phase} {title}: {log}"
+            );
+        }
     }
 }

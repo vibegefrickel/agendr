@@ -4,6 +4,7 @@
 )]
 
 mod cli;
+mod log_file;
 
 use anyhow::{Context, Result};
 use carl::{
@@ -26,7 +27,7 @@ use crossterm::{
 use futures_util::StreamExt;
 use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use std::{
-    io::{self, Stdout, Write},
+    io::{self, IsTerminal as _, Stdout, Write},
     path::PathBuf,
     sync::Arc,
 };
@@ -49,10 +50,19 @@ async fn main() -> Result<()> {
     ui::install_palette(ui::Palette::from_config(&config.colors));
     let data_dir =
         std::env::var_os("CARL_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
+    // The TUI owns the screen, so only a command logs to a terminal stderr.
+    let is_command = args
+        .first()
+        .is_some_and(|arg| matches!(arg.as_str(), "cache" | "debug-events" | "doctor"));
+    let log_problem = cli::init_logging(&data_dir, is_command && io::stderr().is_terminal());
+    if is_command && let Some(problem) = &log_problem {
+        cli::print_notice(problem).context("writing the log file notice")?;
+    }
     let (cache, cache_recovery) = Cache::open_with_recovery(data_dir.join("cache.sqlite3"))
         .context("opening local calendar cache")?;
     if cache_recovery.is_some() {
-        cli::print_cache_recovery_notice();
+        cli::print_notice(cli::CACHE_RECOVERY_NOTICE)
+            .context("writing the cache recovery notice")?;
     }
     if args.first().is_some_and(|arg| arg == "cache") {
         return cli::end_on_closed_pipe(cli::run_cache_command(
@@ -71,14 +81,24 @@ async fn main() -> Result<()> {
     if args.first().is_some_and(|arg| arg == "doctor") {
         return cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock).await);
     }
-    run_tui(config, cache, cache_recovery.is_some(), use_mock).await
+    let notices = StartupNotices {
+        log_problem,
+        cache_recovered: cache_recovery.is_some(),
+    };
+    run_tui(config, cache, notices, use_mock).await
+}
+
+/// The startup problems that the TUI shows in the status line, because it hides stderr.
+struct StartupNotices {
+    log_problem: Option<String>,
+    cache_recovered: bool,
 }
 
 /// Starts the interactive calendar after every subcommand had its chance.
 async fn run_tui(
     config: Config,
     cache: Cache,
-    cache_recovered: bool,
+    notices: StartupNotices,
     use_mock: bool,
 ) -> Result<()> {
     config
@@ -91,7 +111,7 @@ async fn run_tui(
     let cache_past_days = config.cache.past_days;
     let cache_future_days = config.cache.future_days;
     let mut app = App::new(config, snapshot);
-    apply_startup_state(&mut app, cache_recovered, startup_error);
+    apply_startup_state(&mut app, notices, startup_error);
     let (commands, updates) = spawn_worker(
         backend,
         cache,
@@ -103,9 +123,13 @@ async fn run_tui(
     event_loop(&mut app, &mut terminal, &commands, updates).await
 }
 
-/// Shows the startup problems in the status line, because the TUI hides stderr.
-fn apply_startup_state(app: &mut App, cache_recovered: bool, startup_error: Option<String>) {
-    if cache_recovered {
+/// Shows the startup problems in the status line, because the TUI hides stderr. The status line
+/// shows one text, so the backend error comes last.
+fn apply_startup_state(app: &mut App, notices: StartupNotices, startup_error: Option<String>) {
+    if let Some(problem) = notices.log_problem {
+        app.apply_update(WorkerUpdate::Error(problem));
+    }
+    if notices.cache_recovered {
         app.apply_update(WorkerUpdate::Error(cli::CACHE_RECOVERY_NOTICE.into()));
     }
     if let Some(error) = startup_error {
@@ -275,7 +299,7 @@ impl Drop for TerminalSession {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, apply_startup_state, cli, enter_screen};
+    use super::{App, StartupNotices, apply_startup_state, cli, enter_screen};
     use carl::{config::Config, model::Snapshot};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
     use std::{cell::Cell, io};
@@ -329,10 +353,29 @@ mod tests {
     fn the_tui_shows_the_same_cache_recovery_notice_as_stderr() {
         let mut app = App::new(Config::default(), Snapshot::default());
 
-        apply_startup_state(&mut app, true, None);
+        let notices = StartupNotices {
+            log_problem: Some("carl cannot write the log file".into()),
+            cache_recovered: true,
+        };
+        apply_startup_state(&mut app, notices, None);
 
         let (text, is_error, _) = app.status.unwrap();
         assert_eq!(text, cli::CACHE_RECOVERY_NOTICE);
+        assert!(is_error);
+    }
+
+    #[test]
+    fn the_tui_shows_a_log_file_problem_in_the_status_line() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        let notices = StartupNotices {
+            log_problem: Some("carl cannot write the log file: denied".into()),
+            cache_recovered: false,
+        };
+
+        apply_startup_state(&mut app, notices, None);
+
+        let (text, is_error, _) = app.status.unwrap();
+        assert_eq!(text, "carl cannot write the log file: denied");
         assert!(is_error);
     }
 }

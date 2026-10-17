@@ -167,11 +167,26 @@ impl Session {
     /// Starts carl through `script -F`. Without `-F`, `script` flushes the transcript only every
     /// 30 seconds, and the transcript stays empty while carl runs.
     fn start(directory: TempDir, config: &str, arguments: &[&str]) -> Self {
+        Self::start_with_log_filter(directory, config, arguments, None)
+    }
+
+    /// Starts carl as `start` does. `log_filter` is the `CARL_LOG` value, `None` removes it.
+    fn start_with_log_filter(
+        directory: TempDir,
+        config: &str,
+        arguments: &[&str],
+        log_filter: Option<&str>,
+    ) -> Self {
         let transcript = directory.path().join("terminal.log");
         let config_path = directory.path().join("config.toml");
         let data = directory.path().join("data");
         std::fs::write(&config_path, config).unwrap();
-        let mut child = Command::new("script")
+        let mut command = Command::new("script");
+        match log_filter {
+            Some(filter) => command.env("CARL_LOG", filter),
+            None => command.env_remove("CARL_LOG"),
+        };
+        let mut child = command
             .arg("-q")
             .arg("-F")
             .arg(&transcript)
@@ -352,6 +367,44 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseudo_terminal() {
+    let mut session = Session::start_with_log_filter(
+        tempdir().unwrap(),
+        "backend = \"mock\"\n",
+        &["--mock"],
+        Some("trace"),
+    );
+    session.wait_for("Team stand-up").await;
+    // The agenda view sends the agenda events, and the startup sync sends the pipeline events.
+    session.press(b"ga", "Agenda from").await;
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+
+    let log = std::fs::read_to_string(session.data.join("carl.log")).unwrap();
+    for line in ["agenda render", "agenda event row", "pipeline gap"] {
+        assert!(log.contains(line), "{line} is not in the log:\n{log}");
+    }
+    // The transcript holds each byte that carl wrote to the terminal, stdout and stderr.
+    let transcript =
+        String::from_utf8_lossy(&std::fs::read(&session.transcript).unwrap()).into_owned();
+    for line in ["agenda render", "pipeline", "TRACE", "DEBUG"] {
+        assert!(!transcript.contains(line), "{line} is on the terminal");
+    }
+}
+
+#[tokio::test]
+async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
+    let directory = tempdir().unwrap();
+    // A directory in the place of the log file makes the open fail.
+    std::fs::create_dir_all(directory.path().join("data").join("carl.log")).unwrap();
+    let mut session = Session::start(directory, "backend = \"mock\"\n", &["--mock"]);
+    session.wait_for("carl cannot write the log file").await;
+    session.wait_for("Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
