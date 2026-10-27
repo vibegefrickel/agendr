@@ -22,7 +22,7 @@ use calendar_manager::{
     draw_calendar_create_form, draw_calendar_delete_confirm, draw_calendar_edit_form,
     draw_calendar_manager, draw_calendar_manager_details,
 };
-use chrome::{draw_footer, draw_header, draw_sidebar};
+use chrome::{draw_footer, draw_sidebar};
 use modals::{
     draw_date_jump, draw_delete, draw_details, draw_discard_confirm, draw_form, draw_help,
     draw_palette, draw_quick_add, draw_recurring_scope, draw_search,
@@ -37,7 +37,6 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
         frame.area(),
     );
     let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
-    draw_header(frame, app, layout.header);
     if let Some(sidebar) = layout.sidebar {
         draw_sidebar(frame, app, sidebar);
     }

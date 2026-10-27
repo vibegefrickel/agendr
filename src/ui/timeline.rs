@@ -1,7 +1,6 @@
 use super::modals::draw_drag_preview;
 use super::text::{
-    TOO_SMALL_HINT, content_block, date_title, draw_empty, hour_text, time_text,
-    truncate_display_width,
+    TOO_SMALL_HINT, content_block, draw_empty, hour_text, time_text, truncate_display_width,
 };
 use super::theme::{
     calendar_color, event_style, long_event_style, palette, selection_border_style,
@@ -18,7 +17,6 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
-    text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
 use unicode_width::UnicodeWidthChar;
@@ -31,12 +29,7 @@ pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
 
 /// Paints the view block, then the grid from the layout that the hit testing also uses.
 fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let block = content_block(Line::from(Span::styled(
-        format!(" {} ", date_title(app)),
-        Style::default()
-            .fg(palette().text)
-            .add_modifier(Modifier::BOLD),
-    )));
+    let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let events = app.visible_events();
@@ -468,7 +461,7 @@ mod tests {
         app.view = View::Day;
         assert_eq!(app.visible_events().len(), 8);
 
-        let mut terminal = Terminal::new(TestBackend::new(120, 16)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 11)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(rendered(&terminal).contains("more"));
     }
@@ -1051,31 +1044,21 @@ mod tests {
         app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
+        // The day header row of the grid names the visible days. A status can hide the footer.
+        let first_day = |app: &App| {
+            let start = app.view_range().0.with_timezone(&Local);
+            format!("{} {}", start.format("%a"), start.day())
+        };
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let before = date_title(&app);
-        assert!(
-            terminal
-                .backend()
-                .buffer()
-                .content
-                .iter()
-                .map(ratatui::buffer::Cell::symbol)
-                .collect::<String>()
-                .contains(&before)
-        );
+        let before = first_day(&app);
+        assert!(rendered(&terminal).contains(&before));
 
         app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
-        let after = date_title(&app);
+        let after = first_day(&app);
         assert_ne!(before, after);
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let rendered = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(rendered.contains(&after), "{rendered:?}");
+        let screen = rendered(&terminal);
+        assert!(screen.contains(&after), "{screen:?}");
     }
 
     #[tokio::test]

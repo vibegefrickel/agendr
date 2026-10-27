@@ -2,43 +2,43 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
- Calendars ────────────────┐┌ Jan 14 – Jan 20, 2026 ───────────────────────────────────────────────────────────────────┐
-Google Workspace           ││           Wed 14     Thu 15      Fri 16     Sat 17      Sun 18     Mon 19      Tue 20    │
-● Work [x]                 ││ all-day▶ Conference▶ Conferen…                                                           │
-                           ││                                                                                          │
-iCloud                     ││ 04:00  ─           ─          ─           ─          ─           ─          ─            │
-● Personal [x]             ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 05:00  ─           ─          ─           ─          ─           ─          ─            │
-Subscriptions              ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-● Holidays  🔒  [x]         ││ 06:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-On My Mac                  ││ 07:00  ─           ─          ─           ─          ─           ─          ─            │
-● Delete Test [x]          ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 08:00  ─           ─          ─           ─          ─           ─          ─            │
-Team Exchange              ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-● Shared Calendar [x]      ││ 09:00  • Team stan…─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 10:00  ─           • Project …─           ─          ─           ─          ─            │
-                           ││        ━━━━ now    ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 11:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 12:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 13:00  • Architect…─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 14:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 15:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 16:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 17:00  ─           ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-                           ││ 18:00  • Gym       ─          ─           ─          ─           ─          ─            │
-                           ││        ┄           ┄          ┄           ┄          ┄           ┄          ┄            │
-───────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────┘
+Calendars                  │           Wed 14      Thu 15      Fri 16     Sat 17      Sun 18      Mon 19      Tue 20    
+Google Workspace           │ all-day▶ Conference▶ Conference                                                            
+● Work [x]                 │                                                                                            
+                           │ 03:00  ─           ─           ─           ─          ─           ─           ─            
+iCloud                     │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+● Personal [x]             │ 04:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+Subscriptions              │ 05:00  ─           ─           ─           ─          ─           ─           ─            
+● Holidays  🔒  [x]         │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 06:00  ─           ─           ─           ─          ─           ─           ─            
+On My Mac                  │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+● Delete Test [x]          │ 07:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+Team Exchange              │ 08:00  ─           ─           ─           ─          ─           ─           ─            
+● Shared Calendar [x]      │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 09:00  • Team stan…─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 10:00  ─           • Project p…─           ─          ─           ─           ─            
+                           │        ━━━━ now    ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 11:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 12:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 13:00  • Architect…─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 14:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 15:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 16:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 17:00  ─           ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 18:00  • Gym       ─           ─           ─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 19:00  ─           ─           • Dinner wi…─          ─           ─           ─            
+                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 20:00  ─           ─           ─           ─          ─           ─           ─            
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · 14 Jan · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? help
+  WEEK · Jan 14 – Jan 20, 2026 · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? he… ✓ Cached

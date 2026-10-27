@@ -2,43 +2,43 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
- Calendars ────────────────┐┌ Wednesday, January 14, 2026 ─────────────────────────────────────────────────────────────┐
-Google Workspace           ││                                             Wed 14                                       │
-● Work [x]                 ││ all-day▶ Conference                                                                      │
-                           ││                                                                                          │
-iCloud                     ││ 04:00  ─                                                                                 │
-● Personal [x]             ││        ┄                                                                                 │
-                           ││ 05:00  ─                                                                                 │
-Subscriptions              ││        ┄                                                                                 │
-● Holidays  🔒  [x]         ││ 06:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-On My Mac                  ││ 07:00  ─                                                                                 │
-● Delete Test [x]          ││        ┄                                                                                 │
-                           ││ 08:00  ─                                                                                 │
-Team Exchange              ││        ┄                                                                                 │
-● Shared Calendar [x]      ││ 09:00  • Team stand-up                                                                   │
-                           ││        ┄                                                                                 │
-                           ││ 10:00  ─                                                                                 │
-                           ││        ━━━━ now                                                                          │
-                           ││ 11:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 12:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 13:00  • Architecture review                                                             │
-                           ││        ┄                                                                                 │
-                           ││ 14:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 15:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 16:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 17:00  ─                                                                                 │
-                           ││        ┄                                                                                 │
-                           ││ 18:00  • Gym                                                                             │
-                           ││        ┄                                                                                 │
-───────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────────┘
+Calendars                  │                                              Wed 14                                        
+Google Workspace           │ all-day▶ Conference                                                                        
+● Work [x]                 │                                                                                            
+                           │ 03:00  ─                                                                                   
+iCloud                     │        ┄                                                                                   
+● Personal [x]             │ 04:00  ─                                                                                   
+                           │        ┄                                                                                   
+Subscriptions              │ 05:00  ─                                                                                   
+● Holidays  🔒  [x]         │        ┄                                                                                   
+                           │ 06:00  ─                                                                                   
+On My Mac                  │        ┄                                                                                   
+● Delete Test [x]          │ 07:00  ─                                                                                   
+                           │        ┄                                                                                   
+Team Exchange              │ 08:00  ─                                                                                   
+● Shared Calendar [x]      │        ┄                                                                                   
+                           │ 09:00  • Team stand-up                                                                     
+                           │        ┄                                                                                   
+                           │ 10:00  ─                                                                                   
+                           │        ━━━━ now                                                                            
+                           │ 11:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 12:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 13:00  • Architecture review                                                               
+                           │        ┄                                                                                   
+                           │ 14:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 15:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 16:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 17:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 18:00  • Gym                                                                               
+                           │        ┄                                                                                   
+                           │ 19:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 20:00  ─                                                                                   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  DAY · 14 Jan · j/k select · h/l date · PgUp/Dn timeline · n new · / search · : commands · ? help
+  DAY · Wednesday, January 14, 2026 · j/k select · h/l date · PgUp/Dn timeline · n new · / search · : command… ✓ Cached

@@ -2,9 +2,6 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
 │ ▶ ● ☑ Work                                       ││ ● Work                                                           │
 │   ● ☑ Personal                                   ││                                                                  │
@@ -18,12 +15,15 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Delete        allowed                                            │
 │                                                  ││                                                                  │
 │                                                  ││ Backend capabilities                                             │
+│                                                  ││ Create        supported                                          │
+│                                                  ││ Rename        supported                                          │
+│                                                  ││ Set color     supported                                          │
 │                           ┌ Change Calendar Color ───────────────────────────────────────┐                           │
 │                           │                                                              │                           │
-│                           │ Color:      #4C8DFF                                          │                           │
+│                           │ Color:      #4C8DFF                                          │calendar.                  │
 │                           │                                                              │                           │
 │                           │ Use the canonical #RRGGBB value.                             │                           │
-│                           │                                                              │calendar.                  │
+│                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           └────────────────── Ctrl-S save · Esc cancel ──────────────────┘                           │
 │                                                  ││                                                                  │
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · 14 Jan · type #RRGGBB · Ctrl-S save · Esc cancel
+  WEEK · Jan 14 – Jan 20, 2026 · type #RRGGBB · Ctrl-S save · Esc cancel                                       ✓ Cached

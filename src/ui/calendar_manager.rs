@@ -1,6 +1,7 @@
 use super::key_hints::SELECT_HINT;
 use super::text::{
-    centered, centered_fixed, content_block, detail_line, draw_empty, fit_into, popup_block,
+    bordered_content_block, centered, centered_fixed, detail_line, draw_empty, fit_into,
+    popup_block,
 };
 use super::theme::{calendar_color, palette, permission_color};
 use crate::{
@@ -60,7 +61,7 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
     } else {
         Layout::vertical([Constraint::Percentage(48), Constraint::Percentage(52)]).split(area)
     };
-    let list_block = content_block(Line::from(Span::styled(
+    let list_block = bordered_content_block(Line::from(Span::styled(
         " Calendar Manager ",
         Style::default()
             .fg(palette().accent)
@@ -115,7 +116,7 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
         frame.render_widget(List::new(items), list_area);
     }
 
-    let details_block = content_block(Line::from(Span::styled(
+    let details_block = bordered_content_block(Line::from(Span::styled(
         " Selected Calendar ",
         Style::default()
             .fg(palette().accent)

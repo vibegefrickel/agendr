@@ -381,7 +381,8 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
     );
     session.wait_for("Team stand-up").await;
     // The agenda view sends the agenda events, and the startup sync sends the pipeline events.
-    session.press(b"ga", "Agenda from").await;
+    // The dot before the title shows only in the agenda rows, not in the Week grid.
+    session.press(b"ga", "● Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 
@@ -412,8 +413,8 @@ async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_searches_cached_events_opens_details_and_returns_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // The first Enter jumps to the cached result; the second opens details.
-    session.press(b"/Team\r", "Agenda from").await;
+    // The first Enter jumps to the cached result in the agenda; the second opens details.
+    session.press(b"/Team\r", "● Team stand-up").await;
     let details = session.press(b"\r", "Event Details").await;
     assert!(details.contains("Video call"), "{details}");
     session.press_until_gone(b"\x1b", "Event Details").await;
@@ -439,7 +440,7 @@ async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // Skip the recurring stand-up in the agenda, open a normal event's details,
     // open its editor, cancel back to details, close details, and quit.
-    session.press(b"ga", "Agenda from").await;
+    session.press(b"ga", "● Team stand-up").await;
     session.press(b"j", "▶  13:00").await;
     let details = session.press(b"\r", "Event Details").await;
     assert!(details.contains("Architecture review"), "{details}");
@@ -667,8 +668,9 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
         helper.display().to_string()
     );
     let mut session = Session::start(directory, &config, &[]);
-    // The first frame comes after raw mode. Without demo events, the header is the signal.
-    session.wait_for("Carl").await;
+    // The first frame comes after raw mode. Without demo events, the day header row of the
+    // default Week view is the signal. A status replaces the footer, so the footer is no signal.
+    session.wait_for("Mon ").await;
     // The first helper process exits during the worker's authorization call.
     // The supervisor starts a second helper after its 1s retry delay.
     poll_until("a second helper start", || {

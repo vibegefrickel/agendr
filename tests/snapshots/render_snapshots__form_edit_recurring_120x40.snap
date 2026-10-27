@@ -2,43 +2,43 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
-┌ Wednesda┌ Edit Event ──────────────────────────────────────────────────────────────────────────────────────┐─────────┐
-│         │                                                                                                  │         │
-│ all-day │ Title:          Team stand-up                                                                    │         │
-│         │ Calendar:       Work                                                                             │         │
-│ 04:00  ─│ Start:          2026-01-14 09:00                                                                 │         │
-│        ┄│ End:            2026-01-14 09:30                                                                 │         │
-│ 05:00  ─│ All day:        no                                                                               │         │
-│        ┄│ Location:       Video call                                                                       │         │
-│ 06:00  ─│ Notes:                                                                                           │         │
-│        ┄│ URL:                                                                                             │         │
-│ 07:00  ─│ Alerts:         > 15m before                                                                     │         │
-│        ┄│ Repeat:         Weekly                                                                           │         │
-│ 08:00  ─│ Interval:       1                                                                                │         │
-│        ┄│ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │         │
-│ 09:00  ▶│ Ends:           Never                                                                            │         │
-│        ┄│ Time zone:      Europe/Berlin                                                                    │         │
-│ 10:00  ─│ Availability:   busy                                                                             │         │
-│        ━│ Repeat summary: Repeats every week on Wednesday                                                  │         │
-│ 11:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 12:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 13:00  •│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 14:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 15:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 16:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 17:00  ─│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-│ 18:00  •│                                                                                                  │         │
-│        ┄│                                                                                                  │         │
-└─────────└─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘─────────┘
+                                                            Wed 14                                                      
+ all-day Conference                                                                                                     
+          ┌ Edit Event ──────────────────────────────────────────────────────────────────────────────────────┐          
+ 03:00  ─ │                                                                                                  │          
+        ┄ │ Title:          Team stand-up                                                                    │          
+ 04:00  ─ │ Calendar:       Work                                                                             │          
+        ┄ │ Start:          2026-01-14 09:00                                                                 │          
+ 05:00  ─ │ End:            2026-01-14 09:30                                                                 │          
+        ┄ │ All day:        no                                                                               │          
+ 06:00  ─ │ Location:       Video call                                                                       │          
+        ┄ │ Notes:                                                                                           │          
+ 07:00  ─ │ URL:                                                                                             │          
+        ┄ │ Alerts:         > 15m before                                                                     │          
+ 08:00  ─ │ Repeat:         Weekly                                                                           │          
+        ┄ │ Interval:       1                                                                                │          
+ 09:00  ▶ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
+        ┄ │ Ends:           Never                                                                            │          
+ 10:00  ─ │ Time zone:      Europe/Berlin                                                                    │          
+        ━━│ Availability:   busy                                                                             │          
+ 11:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
+        ┄ │                                                                                                  │          
+ 12:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 13:00  • │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 14:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 15:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 16:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 17:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 18:00  • │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 19:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 20:00  ─ └─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  DAY · 14 Jan · Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel
+  DAY · Wednesday, January 14, 2026 · Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel                   ✓ Cached

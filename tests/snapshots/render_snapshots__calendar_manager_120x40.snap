@@ -2,9 +2,6 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
 │ ▶ ● ☑ Work                                       ││ ● Work                                                           │
 │   ● ☑ Personal                                   ││                                                                  │
@@ -39,6 +36,9 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
+│                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · 14 Jan ·  j/k select  c create  e rename  C color  d delete  Enter details  Esc return
+  WEEK · Jan 14 – Jan 20, 2026 ·  j/k select  c create  e rename  C color  d delete  Enter details  Esc retur… ✓ Cached

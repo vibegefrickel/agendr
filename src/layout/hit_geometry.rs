@@ -132,7 +132,8 @@ mod tests {
     #[tokio::test]
     async fn a_grid_that_shows_the_too_small_message_has_no_mouse_targets() {
         let mut app = dense_day_app(3, false).await;
-        let small = Rect::new(0, 0, 40, 12);
+        // The body has 7 rows, so that the month grid is too small.
+        let small = Rect::new(0, 0, 40, 9);
         app.view = View::Week;
         assert!(calendar_hit_geometry(&app, small).is_none());
         app.view = View::Month;

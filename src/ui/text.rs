@@ -16,7 +16,15 @@ pub(super) fn display_width(text: &str) -> usize {
         .sum()
 }
 
-pub(super) fn content_block(title: Line<'static>) -> Block<'static> {
+/// Gives the borderless view block, so that the grid fills the content area up to the separator.
+pub(super) fn content_block() -> Block<'static> {
+    Block::default()
+        .style(Style::default().bg(palette().bg))
+        .padding(Padding::horizontal(1))
+}
+
+/// Gives a bordered pane with a title for the Calendar Manager.
+pub(super) fn bordered_content_block(title: Line<'static>) -> Block<'static> {
     Block::default()
         .title(title)
         .borders(Borders::ALL)
@@ -116,7 +124,7 @@ pub(super) fn fit_hint(hint: &str, width: usize) -> String {
     truncate_display_width(&format!(" {} ", items.join(" · ")), width)
 }
 
-/// Moves a popup that overlaps the header or the footer into `bounds`, and shortens it to fit.
+/// Moves a popup that overlaps the edges of the body into `bounds`, and shortens it to fit.
 pub(super) fn fit_into(popup: Rect, bounds: Rect) -> Rect {
     if popup.y >= bounds.y && popup.bottom() <= bounds.bottom() {
         return popup;
@@ -337,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn a_popup_that_covers_the_header_or_the_footer_moves_into_the_body() {
+    fn a_popup_that_crosses_the_edges_of_the_body_moves_into_the_body() {
         let body = Rect::new(0, 3, 80, 19);
         assert_eq!(
             super::fit_into(Rect::new(11, 2, 57, 19), body),
@@ -374,7 +382,7 @@ mod tests {
         ] {
             assert_eq!(
                 crate::layout::content_inner(area),
-                super::content_block(Line::default()).inner(area),
+                super::content_block().inner(area),
                 "{area:?}"
             );
         }

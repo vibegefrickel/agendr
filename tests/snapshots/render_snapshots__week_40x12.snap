@@ -3,14 +3,14 @@ source: tests/render_snapshots.rs
 expression: "render(&mut app, width, height)"
 ---
                                         
-   Day  Week  Month  Agenda   ✓ Cached  
                                         
-┌ Jan 14 – Jan 20, 2026 ───────────────┐
-│                                      │
-│    The time grid needs more space    │
-│       Resize to at least 80×24       │
-│                                      │
-│                                      │
-└──────────────────────────────────────┘
+                                        
+                                        
+     The time grid needs more space     
+        Resize to at least 80×24        
+                                        
+                                        
+                                        
+                                        
 ────────────────────────────────────────
- h/l day · j/k week · PgUp/Dn timelin…
+ h/l day · j/k week · PgUp/Dn… ✓ Cached

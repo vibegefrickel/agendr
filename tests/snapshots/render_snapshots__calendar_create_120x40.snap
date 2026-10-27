@@ -2,9 +2,6 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
 │ ▶ ● ☑ Work                                       ││ ● Work                                                           │
 │   ● ☑ Personal                                   ││                                                                  │
@@ -15,15 +12,18 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Create events allowed                                            │
 │                                                  ││ Modify events allowed                                            │
 │                                                  ││ Metadata      allowed                                            │
+│                                                  ││ Delete        allowed                                            │
+│                                                  ││                                                                  │
+│                                                  ││ Backend capabilities                                             │
 │                          ┌ Create Calendar ───────────────────────────────────────────────┐                          │
 │                          │                                                                │                          │
 │                          │ Title:      Side project                                       │                          │
 │                          │ Color:      #5E9EFF                                            │                          │
 │                          │ Source:     Select a source                                    │                          │
-│                          │                                                                │                          │
+│                          │                                                                │alendar.                  │
 │                          │ Google Workspace (caldav)                                      │                          │
 │                          │ iCloud (icloud)                                                │                          │
-│                          │ Subscriptions (subscribed)  unavailable                        │alendar.                  │
+│                          │ Subscriptions (subscribed)  unavailable                        │                          │
 │                          │ On My Mac (local)                                              │                          │
 │                          │ Team Exchange (exchange)                                       │                          │
 │                          │                                                                │                          │
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · 14 Jan · Tab field · ←→ source · Ctrl-S save · Esc cancel
+  WEEK · Jan 14 – Jan 20, 2026 · Tab field · ←→ source · Ctrl-S save · Esc cancel                              ✓ Cached

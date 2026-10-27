@@ -2,15 +2,15 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, width, height)"
 ---
+                    Wed 14              
+ all-day▶ Conference                    
                                         
-   Day  Week  Month  Agenda   ✓ Cached  
-                                        
-┌ Wednesday, January 14, 2026 ─────────┐
-│                   Wed 14             │
-│ all-day▶ Conference                  │
-│                                      │
-│        ┄                             │
-│ 09:00  • Team stand-up               │
-└──────────────────────────────────────┘
+        ┄                               
+ 08:00  ─                               
+        ┄                               
+ 09:00  • Team stand-up                 
+        ┄                               
+ 10:00  ─                               
+        ━━━━ now                        
 ────────────────────────────────────────
- j/k select · h/l date · PgUp/Dn time…
+ j/k select · h/l date · PgUp… ✓ Cached

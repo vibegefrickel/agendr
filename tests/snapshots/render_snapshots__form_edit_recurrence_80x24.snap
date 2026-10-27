@@ -2,27 +2,27 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
-                                                                                
-  ◉ Carl                    Day  Week  Month  Agenda                  ✓ Cached  
-                                                                                
-┌ Wedn┌ Edit Event ─────────────────────────────────────────────────────┐──────┐
-│     │ Title:          Team stand-up                                   │      │
-│ all-│ Calendar:       Work                                            │      │
-│     │ Start:          2026-01-14 09:00                                │      │
-│     │ End:            2026-01-14 09:30                                │      │
-│ 07:0│ All day:        no                                              │      │
-│     │ Location:       Video call                                      │      │
-│ 08:0│ Notes:                                                          │      │
-│     │ URL:                                                            │      │
-│ 09:0│ Alerts:         > 15m before                                    │      │
-│     │ Repeat:         Weekly                                          │      │
-│ 10:0│ Interval:       1                                               │      │
-│     │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun            │      │
-│ 11:0│ Ends:           Never                                           │      │
-│     │ Time zone:      Europe/Berlin                                   │      │
-│ 12:0│ Availability:   busy                                            │      │
-│     │ Repeat summary: Repeats every week on Wednesday                 │      │
-│ 13:0│                                                                 │      │
-└─────└────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────┘──────┘
+      ┌ Edit Event ─────────────────────────────────────────────────────┐       
+ all-d│                                                                 │       
+      │ Title:          Team stand-up                                   │       
+      │ Calendar:       Work                                            │       
+ 06:00│ Start:          2026-01-14 09:00                                │       
+      │ End:            2026-01-14 09:30                                │       
+ 07:00│ All day:        no                                              │       
+      │ Location:       Video call                                      │       
+ 08:00│ Notes:                                                          │       
+      │ URL:                                                            │       
+ 09:00│ Alerts:         > 15m before                                    │       
+      │ Repeat:         Weekly                                          │       
+ 10:00│ Interval:       1                                               │       
+      │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun            │       
+ 11:00│ Ends:           Never                                           │       
+      │ Time zone:      Europe/Berlin                                   │       
+ 12:00│ Availability:   busy                                            │       
+      │ Repeat summary: Repeats every week on Wednesday                 │       
+ 13:00│                                                                 │       
+      │                                                                 │       
+ 14:00│                                                                 │       
+      └────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────┘       
 ────────────────────────────────────────────────────────────────────────────────
- Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel
+ Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel                ✓ Cached

@@ -1,7 +1,5 @@
 use super::modals::draw_drag_preview;
-use super::text::{
-    TOO_SMALL_HINT, content_block, date_title, draw_empty, time_text, truncate_display_width,
-};
+use super::text::{TOO_SMALL_HINT, content_block, draw_empty, time_text, truncate_display_width};
 use super::theme::{calendar_color, palette};
 use crate::{
     app::App,
@@ -13,7 +11,6 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
-    text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
 };
 
@@ -51,12 +48,7 @@ fn month_event_label(
 }
 
 pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let block = content_block(Line::from(Span::styled(
-        format!(" {} ", date_title(app)),
-        Style::default()
-            .fg(palette().text)
-            .add_modifier(Modifier::BOLD),
-    )));
+    let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let Some(layout) = month_grid_layout(app, area) else {
@@ -267,7 +259,7 @@ mod tests {
         app.view = View::Month;
         assert_eq!(app.visible_events().len(), 10);
 
-        let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 19)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = rendered(&terminal);
         assert!(
@@ -280,7 +272,7 @@ mod tests {
     async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
         let mut app = dense_day_app(10, false).await;
         app.view = View::Month;
-        let area = Rect::new(0, 0, 120, 40);
+        let area = Rect::new(0, 0, 120, 35);
         let Some(CalendarHitGeometry::Month(geometry)) = calendar_hit_geometry(&app, area) else {
             panic!("month geometry must be available");
         };
@@ -312,7 +304,7 @@ mod tests {
             Some(hidden_id)
         );
 
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 35)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let rendered = rendered(&terminal);
         assert!(rendered.contains("+8 more"), "{rendered:?}");

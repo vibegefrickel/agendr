@@ -1,4 +1,4 @@
-use super::text::{content_block, date_title, draw_empty, time_text};
+use super::text::{content_block, draw_empty, time_text};
 use super::theme::{calendar_color, palette};
 use crate::{
     app::{AgendaAnchor, App},
@@ -16,12 +16,7 @@ use ratatui::{
 /// The agenda events are `trace` events: the rows contain event titles, and the counts come with
 /// each frame.
 pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let block = content_block(Line::from(Span::styled(
-        format!(" {} ", date_title(app)),
-        Style::default()
-            .fg(palette().text)
-            .add_modifier(Modifier::BOLD),
-    )));
+    let block = content_block();
     let events = app.visible_events();
     if events.is_empty() {
         let inner = block.inner(area);
@@ -142,6 +137,7 @@ mod tests {
                 agenda_frame_log, august_27_mixed_event_app, dense_day_app, fixture_local_utc,
                 rendered,
             },
+            text::date_title,
         },
     };
     use chrono::{Duration, NaiveDate};
@@ -181,7 +177,7 @@ mod tests {
                 .draw(|frame| draw_agenda(frame, &app, area))
                 .unwrap();
             let text = rendered(&terminal);
-            assert!(text.contains("Agenda from October 1, 2026"), "{text}");
+            assert_eq!(date_title(&app), "Agenda from October 1, 2026");
             assert!(text.contains("October appointment 0"), "{text}");
             assert!(text.contains("↳ cont."), "{text}");
         }

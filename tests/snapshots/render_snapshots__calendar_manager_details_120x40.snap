@@ -2,15 +2,15 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                                                                                        
-  ◉ Carl                                        Day  Week  Month  Agenda                                      ✓ Cached  
-                                                                                                                        
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
 │ ▶ ● ☑ Work                                       ││ ● Work                                                           │
 │   ● ☑ Personal                                   ││                                                                  │
-│   ● ☑ Holidays  🔒   ┌ Calendar Details ────────────────────────────────────────────────────────┐                     │
-│   ● ☑ Delete Test   │                                                                          │                     │
-│   ● ☑ Shared Calenda│ Work                                                                     │                     │
+│   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
+│   ● ☑ Delete Test                                ││ ID            work                                               │
+│   ● ☑ Shared Calendar                            ││                                                                  │
+│                     ┌ Calendar Details ────────────────────────────────────────────────────────┐                     │
+│                     │                                                                          │                     │
+│                     │ Work                                                                     │                     │
 │                     │                                                                          │                     │
 │                     │ Source        Google Workspace                                           │                     │
 │                     │ ID            work                                                       │                     │
@@ -20,10 +20,10 @@ expression: "render(&mut app, 120, 40)"
 │                     │                                                                          │                     │
 │                     │ Backend capabilities                                                     │                     │
 │                     │ Create        supported                                                  │                     │
-│                     │ Rename        supported                                                  │                     │
+│                     │ Rename        supported                                                  │ar.                  │
 │                     │ Set color     supported                                                  │                     │
 │                     │ Delete        supported                                                  │                     │
-│                     │                                                                          │ar.                  │
+│                     │                                                                          │                     │
 │                     │                                                                          │                     │
 │                     │                                                                          │                     │
 │                     │                                                                          │                     │
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · 14 Jan · Enter / Esc return to Calendar Manager
+  WEEK · Jan 14 – Jan 20, 2026 · Enter / Esc return to Calendar Manager                                        ✓ Cached
