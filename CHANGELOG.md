@@ -26,6 +26,12 @@ All notable user-facing changes are documented here. This project follows
 - The command line uses clap. `carl --help` lists the commands. An unknown
   argument is now an error with exit code 1 and no longer starts the TUI.
   `--mock` also works before a command (`carl --mock doctor`).
+- The header bar with the brand, the view tabs and the sync state is removed.
+  The views have no border and start at the top row. The status line shows
+  the view and its date range (from 98 columns), the calendar count (from 122
+  columns) and the sync state at its right end. The sidebar shows its title
+  as its first line and only a right separator. The keys and the command
+  palette still switch the view.
 
 ### Added
 
