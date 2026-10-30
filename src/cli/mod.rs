@@ -36,9 +36,22 @@ pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     })
 }
 
-/// The notice for a quarantined cache. The stderr line and the TUI status show this text.
-pub(crate) const CACHE_RECOVERY_NOTICE: &str = "carl found a corrupt cache and moved it to \
-     quarantine. carl reloads the calendar data from EventKit.";
+/// The notice for a quarantined cache. The stderr line and the TUI status show this text. It
+/// names the quarantined files, so that the user can find them.
+pub(crate) fn cache_recovery_notice(quarantined_paths: &[std::path::PathBuf]) -> String {
+    let mut notice = String::from("carl found a corrupt cache and moved it to quarantine");
+    if !quarantined_paths.is_empty() {
+        let paths = quarantined_paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        notice.push_str(": ");
+        notice.push_str(&paths);
+    }
+    notice.push_str(". carl reloads the calendar data from EventKit.");
+    notice
+}
 
 /// The environment variable with the log filter, in the `EnvFilter` directive syntax.
 const LOG_FILTER_VARIABLE: &str = "CARL_LOG";
@@ -162,7 +175,7 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
 
 #[cfg(test)]
 mod tests {
-    use super::{CACHE_RECOVERY_NOTICE, log_filter, write_notice};
+    use super::{cache_recovery_notice, log_filter, write_notice};
     use std::io::{self, Write};
     use tracing_subscriber::filter::LevelFilter;
 
@@ -209,19 +222,30 @@ mod tests {
 
     #[test]
     fn a_notice_ignores_only_a_closed_stderr() {
-        let notice = CACHE_RECOVERY_NOTICE;
-        assert!(write_notice(&mut FailingWriter(io::ErrorKind::BrokenPipe), notice).is_ok());
-        assert!(write_notice(&mut FailingWriter(io::ErrorKind::PermissionDenied), notice).is_err());
+        let notice = cache_recovery_notice(&[]);
+        assert!(write_notice(&mut FailingWriter(io::ErrorKind::BrokenPipe), &notice).is_ok());
+        assert!(
+            write_notice(&mut FailingWriter(io::ErrorKind::PermissionDenied), &notice).is_err()
+        );
         let mut stderr = Vec::new();
-        write_notice(&mut stderr, notice).unwrap();
-        assert_eq!(stderr, format!("{CACHE_RECOVERY_NOTICE}\n").into_bytes());
+        write_notice(&mut stderr, &notice).unwrap();
+        assert_eq!(stderr, format!("{notice}\n").into_bytes());
     }
 
     #[test]
-    fn the_cache_recovery_notice_uses_no_perfect_or_future_tense() {
+    fn the_cache_recovery_notice_names_the_quarantined_files_in_simple_tenses() {
+        let notice = cache_recovery_notice(&[
+            std::path::PathBuf::from("/tmp/cache.sqlite3.corrupt-1"),
+            std::path::PathBuf::from("/tmp/cache.sqlite3-wal.corrupt-1"),
+        ]);
         for phrase in ["has been", "will be", "was corrupted"] {
-            assert!(!CACHE_RECOVERY_NOTICE.contains(phrase), "{phrase}");
+            assert!(!notice.contains(phrase), "{phrase}");
         }
-        assert!(CACHE_RECOVERY_NOTICE.contains("quarantine"));
+        assert_eq!(
+            notice,
+            "carl found a corrupt cache and moved it to quarantine: /tmp/cache.sqlite3.corrupt-1, \
+             /tmp/cache.sqlite3-wal.corrupt-1. carl reloads the calendar data from EventKit."
+        );
+        assert!(cache_recovery_notice(&[]).starts_with("carl found a corrupt cache"));
     }
 }

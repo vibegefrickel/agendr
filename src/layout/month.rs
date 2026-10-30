@@ -36,7 +36,7 @@ pub(crate) struct MonthGridLayout {
     /// The inner area of the view block.
     pub(crate) inner: Rect,
     /// The week number column, if the config shows week numbers.
-    pub(crate) week_number_column: Option<Rect>,
+    pub(crate) week_number_column: Rect,
     /// The seven day columns, from the first weekday to the last.
     pub(crate) day_columns: Vec<Rect>,
     /// The six weeks of cells, row by row.
@@ -50,13 +50,9 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
     if inner.width < 28 || inner.height < 8 {
         return None;
     }
-    let mut constraints = Vec::new();
-    if app.config.show_week_numbers {
-        constraints.push(Constraint::Length(4));
-    }
+    let mut constraints = vec![Constraint::Length(4)];
     constraints.extend([Constraint::Ratio(1, 7); 7]);
     let columns = Layout::horizontal(constraints).split(inner);
-    let day_column_start = usize::from(app.config.show_week_numbers);
     let first = app.active_date.with_day(1)?;
     let offset = if app.config.week_start.eq_ignore_ascii_case("sunday") {
         first.weekday().num_days_from_sunday()
@@ -70,9 +66,9 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
             let column = usize::from(cell_index % 7);
             let row = cell_index / 7;
             let rect = Rect::new(
-                columns[column + day_column_start].x,
+                columns[column + 1].x,
                 inner.y + 1 + row * row_height,
-                columns[column + day_column_start].width,
+                columns[column + 1].width,
                 row_height,
             );
             MonthCellLayout {
@@ -91,8 +87,8 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
         .collect();
     Some(MonthGridLayout {
         inner,
-        week_number_column: app.config.show_week_numbers.then_some(columns[0]),
-        day_columns: columns[day_column_start..].to_vec(),
+        week_number_column: columns[0],
+        day_columns: columns[1..].to_vec(),
         cells,
     })
 }

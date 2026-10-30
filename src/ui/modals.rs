@@ -3,7 +3,7 @@ use super::text::{
     centered, centered_fixed, detail_line, display_width, fit_into, format_alarm, popup_block,
     popup_padding, time_text, wrap_words,
 };
-use super::theme::{calendar_color, palette};
+use super::theme::{calendar_color, palette, selection_style};
 use crate::{
     app::{
         App, DeleteFlow, DragPreview, EditorMode, EventForm, PaletteCommand, QueryList,
@@ -107,7 +107,6 @@ pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect)
     frame.render_widget(Clear, area);
     frame.render_widget(
         Paragraph::new(lines)
-            .style(Style::default().bg(palette().panel))
             .block(
                 Block::default()
                     .title(" Drag preview ")
@@ -400,8 +399,7 @@ pub(super) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, 
             Block::default()
                 .title(" Global Search ")
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(palette().accent))
-                .style(Style::default().bg(palette().panel)),
+                .border_style(Style::default().fg(palette().accent)),
         ),
         rows[0],
     );
@@ -459,10 +457,9 @@ pub(super) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, 
             Block::default()
                 .title(format!(" {} results ", results.len()))
                 .borders(Borders::LEFT | Borders::RIGHT | Borders::BOTTOM)
-                .border_style(Style::default().fg(palette().border))
-                .style(Style::default().bg(palette().panel)),
+                .border_style(Style::default().fg(palette().border)),
         )
-        .highlight_style(Style::default().bg(palette().highlight))
+        .highlight_style(selection_style())
         .highlight_symbol("▶ ");
     let mut state = ListState::default().with_selected(if results.is_empty() {
         None
@@ -545,11 +542,10 @@ pub(super) fn draw_palette(
         .block(
             Block::default()
                 .borders(Borders::LEFT | Borders::RIGHT | Borders::BOTTOM)
-                .border_style(Style::default().fg(palette().accent))
-                .style(Style::default().bg(palette().panel)),
+                .border_style(Style::default().fg(palette().accent)),
         )
         .highlight_symbol("▶ ")
-        .highlight_style(Style::default().bg(palette().highlight));
+        .highlight_style(selection_style());
     let mut state = ListState::default().with_selected(if commands.is_empty() {
         None
     } else {
@@ -646,11 +642,11 @@ pub(super) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventForm, body
         );
         let value = form.value_of(field, &app.snapshot.calendars);
         frame.render_widget(
-            Paragraph::new(value).style(Style::default().fg(palette().text).bg(if selected {
-                palette().selection
+            Paragraph::new(value).style(if selected {
+                selection_style()
             } else {
-                palette().panel
-            })),
+                Style::default().fg(palette().text)
+            }),
             columns[1],
         );
     }

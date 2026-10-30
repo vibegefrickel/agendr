@@ -3,7 +3,7 @@ use super::text::{
     bordered_content_block, centered, centered_fixed, detail_line, draw_empty, fit_into,
     popup_block,
 };
-use super::theme::{calendar_color, palette, permission_color};
+use super::theme::{calendar_color, palette, permission_color, selection_style};
 use crate::{
     app::{
         App, CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
@@ -287,11 +287,11 @@ pub(super) fn draw_calendar_create_form(
         );
         let value = form.value_of(field, &app.calendar_sources);
         frame.render_widget(
-            Paragraph::new(value).style(Style::default().fg(palette().text).bg(if selected {
-                palette().selection
+            Paragraph::new(value).style(if selected {
+                selection_style()
             } else {
-                palette().panel
-            })),
+                Style::default().fg(palette().text)
+            }),
             columns[1],
         );
     }
@@ -367,8 +367,7 @@ pub(super) fn draw_calendar_edit_form(
         columns[0],
     );
     frame.render_widget(
-        Paragraph::new(form.value.clone())
-            .style(Style::default().fg(palette().text).bg(palette().selection)),
+        Paragraph::new(form.value.clone()).style(selection_style()),
         columns[1],
     );
     let hint = match form.attribute {

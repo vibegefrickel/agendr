@@ -2,37 +2,30 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                            Wed 14                                                      
+ W03                                                        Wed 14                                                      
  all-day Conference                                                                                                     
                                                                                                                         
- 03:00  ─                                                                                                               
-        ┄                                                                                                               
- 04:00  ─                                                                                                               
-        ┄                                                                                                               
- 05:00  ─                                                                                                               
-        ┄                                                                                                               
- 06:00  ─                                                                                                               
         ┄                                                                                                               
  07:00  ─                                                                                                               
         ┄                                                                                                               
  08:00  ─                                                                                                               
         ┄                                                                                                               
- 09:00  ▶ Team stand-up           ┌ Delete recurring event ──────────────────────────┐                                  
+ 09:00  ▶ Team stand-up                                                                                                 
+        ┄                                                                                                               
+ 10:00  ─                                                                                                               
+        ━━━━ now                                                                                                        
+ 11:00  ─                                                                                                               
+        ┄                                                                                                               
+ 12:00  ─                                                                                                               
+        ┄                         ┌ Delete recurring event ──────────────────────────┐                                  
+ 13:00  • Architecture review     │                                                  │                                  
+        ┄                         │                1  This occurrence                │                                  
+ 14:00  ─                         │             2  This and future events            │                                  
         ┄                         │                                                  │                                  
- 10:00  ─                         │                1  This occurrence                │                                  
-        ━━━━ now                  │             2  This and future events            │                                  
- 11:00  ─                         │                                                  │                                  
-        ┄                         │                    Esc  Cancel                   │                                  
- 12:00  ─                         │                                                  │                                  
+ 15:00  ─                         │                    Esc  Cancel                   │                                  
         ┄                         │                                                  │                                  
- 13:00  • Architecture review     └──────────────────────────────────────────────────┘                                  
-        ┄                                                                                                               
- 14:00  ─                                                                                                               
-        ┄                                                                                                               
- 15:00  ─                                                                                                               
-        ┄                                                                                                               
- 16:00  ─                                                                                                               
-        ┄                                                                                                               
+ 16:00  ─                         │                                                  │                                  
+        ┄                         └──────────────────────────────────────────────────┘                                  
  17:00  ─                                                                                                               
         ┄                                                                                                               
  18:00  • Gym                                                                                                           
@@ -40,5 +33,12 @@ expression: "render(&mut app, 120, 40)"
  19:00  ─                                                                                                               
         ┄                                                                                                               
  20:00  ─                                                                                                               
+        ┄                                                                                                               
+ 21:00  ─                                                                                                               
+        ┄                                                                                                               
+ 22:00  ─                                                                                                               
+        ┄                                                                                                               
+ 23:00  ─                                                                                                               
+        ┄                                                                                                               
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   DAY · Wednesday, January 14, 2026 · 1 this occurrence · 2 this and future · Esc cancel                       ✓ Cached

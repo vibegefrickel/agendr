@@ -2,16 +2,9 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, width, height)"
 ---
-                                                            Wed 14                                                      
+ W03                                                        Wed 14                                                      
  all-day▶ Conference                                                                                                    
                                                                                                                         
- 03:00  ─                                                                                                               
-        ┄                                                                                                               
- 04:00  ─                                                                                                               
-        ┄                                                                                                               
- 05:00  ─                                                                                                               
-        ┄                                                                                                               
- 06:00  ─                                                                                                               
         ┄                                                                                                               
  07:00  ─                                                                                                               
         ┄                                                                                                               
@@ -40,5 +33,12 @@ expression: "render(&mut app, width, height)"
  19:00  ─                                                                                                               
         ┄                                                                                                               
  20:00  ─                                                                                                               
+        ┄                                                                                                               
+ 21:00  ─                                                                                                               
+        ┄                                                                                                               
+ 22:00  ─                                                                                                               
+        ┄                                                                                                               
+ 23:00  ─                                                                                                               
+        ┄                                                                                                               
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   DAY · Wednesday, January 14, 2026 · j/k select · h/l date · PgUp/Dn timeline · n new · / search · : command… ✓ Cached

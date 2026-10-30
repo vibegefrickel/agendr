@@ -1,80 +1,61 @@
-use crate::config::{ColorsConfig, parse_hex_color};
-use ratatui::style::{Color, Modifier, Style};
-use std::sync::{LazyLock, OnceLock};
+//! The fixed palette. It uses the ANSI colors, so that the terminal theme sets the look.
 
-/// Resolved UI colours. Built once from `[colors]` in the configuration and
-/// shared by every renderer through [`palette`].
+use crate::model::parse_hex_color;
+use ratatui::style::{Color, Modifier, Style};
+
+/// The color roles of the interface. Every value is an ANSI color or `Reset`, which the
+/// terminal theme defines.
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
-    pub bg: Color,
-    pub panel: Color,
+    /// Primary text: the terminal foreground.
     pub text: Color,
+    /// Secondary text.
     pub muted: Color,
+    /// Focus: today, the cursor borders and the popup borders.
     pub accent: Color,
+    /// Positive state: granted permissions, enabled calendars, notices.
     pub success: Color,
+    /// Errors and destructive confirmations.
     pub error: Color,
+    /// Block borders.
     pub border: Color,
+    /// Subtle separators: the footer rule and the month grid. Dimmer than the text.
     pub border_muted: Color,
-    pub selection: Color,
-    pub highlight: Color,
-    pub today: Color,
+    /// Hour and half-hour rules in the timeline.
     pub grid: Color,
-    pub band: Color,
-    pub band_selected: Color,
 }
 
-impl Palette {
-    /// Converts validated configuration colours. Values that fail to parse
-    /// fall back to the built-in default for that key, so rendering never
-    /// panics on a malformed palette.
-    pub fn from_config(colors: &ColorsConfig) -> Self {
-        let defaults = ColorsConfig::default();
-        let pick = |value: &str, fallback: &str| {
-            // The built-in defaults are valid hex, so `Color::Reset` is unreachable.
-            parse_hex_color(value)
-                .or_else(|| parse_hex_color(fallback))
-                .map_or(Color::Reset, |(red, green, blue)| {
-                    Color::Rgb(red, green, blue)
-                })
-        };
-        Self {
-            bg: pick(&colors.bg, &defaults.bg),
-            panel: pick(&colors.panel, &defaults.panel),
-            text: pick(&colors.text, &defaults.text),
-            muted: pick(&colors.muted, &defaults.muted),
-            accent: pick(&colors.accent, &defaults.accent),
-            success: pick(&colors.success, &defaults.success),
-            error: pick(&colors.error, &defaults.error),
-            border: pick(&colors.border, &defaults.border),
-            border_muted: pick(&colors.border_muted, &defaults.border_muted),
-            selection: pick(&colors.selection, &defaults.selection),
-            highlight: pick(&colors.highlight, &defaults.highlight),
-            today: pick(&colors.today, &defaults.today),
-            grid: pick(&colors.grid, &defaults.grid),
-            band: pick(&colors.band, &defaults.band),
-            band_selected: pick(&colors.band_selected, &defaults.band_selected),
-        }
-    }
-}
+/// The one palette of the process.
+const PALETTE: Palette = Palette {
+    text: Color::Reset,
+    muted: Color::DarkGray,
+    accent: Color::Blue,
+    success: Color::Green,
+    error: Color::Red,
+    border: Color::Reset,
+    border_muted: Color::DarkGray,
+    grid: Color::Reset,
+};
 
-static PALETTE: OnceLock<Palette> = OnceLock::new();
-
-static DEFAULT_PALETTE: LazyLock<Palette> =
-    LazyLock::new(|| Palette::from_config(&ColorsConfig::default()));
-
-/// Installs the palette for this process. Only the first call takes effect;
-/// later calls are ignored so tests and renderers see one stable palette.
-#[expect(
-    clippy::let_underscore_must_use,
-    reason = "main installs the palette once; a later call keeps the first palette by design"
-)]
-pub fn install_palette(palette: Palette) {
-    let _ = PALETTE.set(palette);
-}
-
-/// The active palette, or the built-in defaults when none was installed.
+/// The palette that every renderer shares.
 pub fn palette() -> &'static Palette {
-    PALETTE.get().unwrap_or(&DEFAULT_PALETTE)
+    &PALETTE
+}
+
+/// The style of a selected row, the active date and the highlighted list item. `REVERSED`
+/// swaps the terminal colors, so the row is visible in every terminal theme.
+pub(super) fn selection_style() -> Style {
+    Style::default()
+        .fg(palette().text)
+        .add_modifier(Modifier::REVERSED)
+}
+
+/// The style of today, the drag preview and the selected all-day band: the accent as the
+/// background, the terminal background as the text.
+pub(super) fn accent_style() -> Style {
+    Style::default()
+        .fg(palette().accent)
+        .add_modifier(Modifier::REVERSED | Modifier::BOLD)
 }
 
 pub(super) fn permission_color(allowed: bool) -> Color {
@@ -85,27 +66,25 @@ pub(super) fn permission_color(allowed: bool) -> Color {
     }
 }
 
+/// The style of a timed event block: readable text on the calendar color.
 pub(super) fn event_style(color: Color, selected: bool) -> Style {
-    let foreground = readable_foreground(color);
+    let style = match readable_foreground(color) {
+        Some(foreground) => Style::default().fg(foreground).bg(color),
+        None => Style::default().fg(color).add_modifier(Modifier::REVERSED),
+    };
     if selected {
-        Style::default()
-            .fg(foreground)
-            .bg(color)
-            .add_modifier(Modifier::BOLD)
+        style.add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(foreground).bg(color)
+        style
     }
 }
 
+/// The style of an all-day or multi-day band.
 pub(super) fn long_event_style(selected: bool) -> Style {
-    let band = palette().band;
     if selected {
-        Style::default()
-            .fg(palette().text)
-            .bg(palette().band_selected)
-            .add_modifier(Modifier::BOLD)
+        accent_style()
     } else {
-        Style::default().fg(palette().muted).bg(band)
+        Style::default().fg(palette().text).bg(Color::DarkGray)
     }
 }
 
@@ -126,16 +105,17 @@ pub(super) fn calendar_color(hex: Option<&str>) -> Color {
         })
 }
 
-fn readable_foreground(color: Color) -> Color {
+/// The text color that reads on an RGB background. An ANSI color has no known brightness.
+fn readable_foreground(color: Color) -> Option<Color> {
     let Color::Rgb(red, green, blue) = color else {
-        return palette().bg;
+        return None;
     };
     let luminance = (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000;
-    if luminance > 155 {
-        palette().bg
+    Some(if luminance > 155 {
+        Color::Black
     } else {
-        palette().text
-    }
+        Color::White
+    })
 }
 
 #[cfg(test)]
@@ -143,9 +123,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn palette_returns_default_without_initializing_palette() {
-        let _ = palette();
-        assert!(PALETTE.get().is_none());
+    fn the_palette_uses_only_ansi_colors_and_reset() {
+        let palette = palette();
+        for color in [
+            palette.text,
+            palette.muted,
+            palette.accent,
+            palette.success,
+            palette.error,
+            palette.border,
+            palette.border_muted,
+            palette.grid,
+        ] {
+            assert!(
+                !matches!(color, Color::Rgb(..) | Color::Indexed(_)),
+                "{color:?} is not a terminal color"
+            );
+        }
+        assert_eq!(palette.text, Color::Reset);
+        assert_eq!(palette.border, Color::Reset);
+        assert_eq!(palette.border_muted, Color::DarkGray);
+    }
+
+    #[test]
+    fn selection_and_accent_styles_reverse_the_terminal_colors() {
+        assert!(selection_style().add_modifier.contains(Modifier::REVERSED));
+        assert_eq!(selection_style().bg, None);
+        assert!(accent_style().add_modifier.contains(Modifier::REVERSED));
+        assert_eq!(accent_style().fg, Some(palette().accent));
+    }
+
+    #[test]
+    fn event_style_reads_on_bright_and_dark_calendar_colors() {
+        let bright = event_style(Color::Rgb(0xff, 0xff, 0xff), false);
+        assert_eq!(bright.fg, Some(Color::Black));
+        let dark = event_style(Color::Rgb(0x10, 0x10, 0x10), true);
+        assert_eq!(dark.fg, Some(Color::White));
+        assert!(dark.add_modifier.contains(Modifier::BOLD));
+        let ansi = event_style(Color::Blue, false);
+        assert!(ansi.add_modifier.contains(Modifier::REVERSED));
+        assert_eq!(ansi.bg, None);
     }
 
     #[test]

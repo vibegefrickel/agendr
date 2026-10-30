@@ -18,9 +18,7 @@ pub(super) fn display_width(text: &str) -> usize {
 
 /// Gives the borderless view block, so that the grid fills the content area up to the separator.
 pub(super) fn content_block() -> Block<'static> {
-    Block::default()
-        .style(Style::default().bg(palette().bg))
-        .padding(Padding::horizontal(1))
+    Block::default().padding(Padding::horizontal(1))
 }
 
 /// Gives a bordered pane with a title for the Calendar Manager.
@@ -29,7 +27,6 @@ pub(super) fn bordered_content_block(title: Line<'static>) -> Block<'static> {
         .title(title)
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette().border))
-        .style(Style::default().bg(palette().bg))
         .padding(Padding::horizontal(1))
 }
 
@@ -97,7 +94,7 @@ pub(super) fn popup_block(title: &str, bottom: &str, area: Rect) -> Block<'stati
         .title(title.to_owned())
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette().accent))
-        .style(Style::default().fg(palette().text).bg(palette().panel))
+        .style(Style::default().fg(palette().text))
         .padding(Padding::uniform(1));
     // A blank hint draws no title gap in the bottom border.
     if !bottom.trim().is_empty() {

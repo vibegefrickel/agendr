@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -8,17 +9,15 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    pub theme: String,
     pub week_start: String,
     pub time_format: String,
     pub default_view: String,
-    pub show_week_numbers: bool,
     pub refresh_seconds: u64,
     pub backend: String,
     pub service_path: Option<PathBuf>,
     pub event: EventConfig,
     pub cache: CacheConfig,
-    pub colors: ColorsConfig,
+    pub timeline: TimelineConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,117 +29,50 @@ pub struct EventConfig {
     pub move_step_minutes: u16,
 }
 
+/// The hours of the Day and Week timeline, like "Day starts at" and "Day ends at" in
+/// Calendar.app. The window between them fits onto the screen. The rest of the day scrolls.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TimelineConfig {
+    /// The first visible hour, "HH:MM".
+    pub day_start: String,
+    /// The hour where the fitted window ends, "HH:MM".
+    pub day_end: String,
+}
+
+impl Default for TimelineConfig {
+    fn default() -> Self {
+        Self {
+            day_start: "08:00".into(),
+            day_end: "21:00".into(),
+        }
+    }
+}
+
+impl TimelineConfig {
+    /// The minute of the day where the timeline starts. The validation keeps the value parsable.
+    pub fn day_start_minute(&self) -> u16 {
+        clock_minute(&self.day_start).unwrap_or(8 * 60)
+    }
+
+    /// The minutes between the day start and the day end, which the grid fits onto the screen.
+    pub fn window_minutes(&self) -> u16 {
+        let end = clock_minute(&self.day_end).unwrap_or(21 * 60);
+        end.saturating_sub(self.day_start_minute()).max(60)
+    }
+}
+
+/// Parses "HH:MM" into the minute of the day.
+pub fn clock_minute(value: &str) -> Option<u16> {
+    let time = chrono::NaiveTime::parse_from_str(value, "%H:%M").ok()?;
+    u16::try_from(time.hour() * 60 + time.minute()).ok()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CacheConfig {
     pub past_days: u32,
     pub future_days: u32,
-}
-
-/// UI palette as `#rrggbb` strings. Every key is optional; omitted keys keep
-/// the built-in dark defaults, so a partial `[colors]` table is enough to
-/// re-theme the application.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ColorsConfig {
-    /// Base background of every view.
-    pub bg: String,
-    /// Background of panels, sidebars, and popups.
-    pub panel: String,
-    /// Primary foreground text.
-    pub text: String,
-    /// Secondary / de-emphasised text.
-    pub muted: String,
-    /// Focus colour: active tab, selected day, cursor borders.
-    pub accent: String,
-    /// Positive state: granted permissions, enabled calendars, status chips.
-    pub success: String,
-    /// Errors and destructive confirmations.
-    pub error: String,
-    /// Regular block borders.
-    pub border: String,
-    /// Subtle separators: footer rule, month grid cell borders.
-    pub border_muted: String,
-    /// Background of the selected form row or active date cell.
-    pub selection: String,
-    /// Background of the highlighted row in lists and the command palette.
-    pub highlight: String,
-    /// Background tint of today's column in the timeline.
-    pub today: String,
-    /// Hour and half-hour rules in the timeline.
-    pub grid: String,
-    /// Background band for all-day / multi-day events.
-    pub band: String,
-    /// Background of the selected all-day / multi-day event.
-    pub band_selected: String,
-}
-
-impl Default for ColorsConfig {
-    fn default() -> Self {
-        Self {
-            bg: "#0f1116".into(),
-            panel: "#181b22".into(),
-            text: "#e7eaf0".into(),
-            muted: "#80899a".into(),
-            accent: "#5e9eff".into(),
-            success: "#50cd82".into(),
-            error: "#ff5b56".into(),
-            border: "#303540".into(),
-            border_muted: "#2d313b".into(),
-            selection: "#262b35".into(),
-            highlight: "#2a2f3a".into(),
-            today: "#141b28".into(),
-            grid: "#2b2f39".into(),
-            band: "#1e222b".into(),
-            band_selected: "#323b4a".into(),
-        }
-    }
-}
-
-impl ColorsConfig {
-    fn entries(&self) -> [(&'static str, &str); 15] {
-        [
-            ("bg", &self.bg),
-            ("panel", &self.panel),
-            ("text", &self.text),
-            ("muted", &self.muted),
-            ("accent", &self.accent),
-            ("success", &self.success),
-            ("error", &self.error),
-            ("border", &self.border),
-            ("border_muted", &self.border_muted),
-            ("selection", &self.selection),
-            ("highlight", &self.highlight),
-            ("today", &self.today),
-            ("grid", &self.grid),
-            ("band", &self.band),
-            ("band_selected", &self.band_selected),
-        ]
-    }
-
-    fn validate(&self) -> Result<()> {
-        for (key, value) in self.entries() {
-            anyhow::ensure!(
-                parse_hex_color(value).is_some(),
-                "colors.{key} must be a \"#rrggbb\" hex colour, got {value:?}"
-            );
-        }
-        Ok(())
-    }
-}
-
-/// Parses `#rrggbb` (case-insensitive) into an RGB triple; the one color rule of carl.
-pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
-    let hex = value.strip_prefix('#')?;
-    // `from_str_radix` accepts a leading sign, so each byte must be a hex digit.
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let component = |range| {
-        hex.get(range)
-            .and_then(|part| u8::from_str_radix(part, 16).ok())
-    };
-    Some((component(0..2)?, component(2..4)?, component(4..6)?))
 }
 
 impl Default for CacheConfig {
@@ -166,17 +98,15 @@ impl Default for EventConfig {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme: "dark".into(),
             week_start: "monday".into(),
             time_format: "24h".into(),
             default_view: "week".into(),
-            show_week_numbers: true,
             refresh_seconds: 60,
             backend: "eventkit".into(),
             service_path: None,
             event: EventConfig::default(),
             cache: CacheConfig::default(),
-            colors: ColorsConfig::default(),
+            timeline: TimelineConfig::default(),
         }
     }
 }
@@ -258,10 +188,6 @@ impl Config {
 
     fn validate(&self) -> Result<()> {
         anyhow::ensure!(
-            matches!(self.theme.to_ascii_lowercase().as_str(), "dark" | "light"),
-            "theme must be either \"dark\" or \"light\""
-        );
-        anyhow::ensure!(
             matches!(
                 self.week_start.to_ascii_lowercase().as_str(),
                 "monday" | "sunday"
@@ -308,6 +234,14 @@ impl Config {
         let valid_time =
             chrono::NaiveTime::parse_from_str(&self.event.default_start_time, "%H:%M").is_ok();
         anyhow::ensure!(valid_time, "event.default_start_time must use HH:MM");
+        let day_start = clock_minute(&self.timeline.day_start);
+        anyhow::ensure!(day_start.is_some(), "timeline.day_start must use HH:MM");
+        let day_end = clock_minute(&self.timeline.day_end);
+        anyhow::ensure!(day_end.is_some(), "timeline.day_end must use HH:MM");
+        anyhow::ensure!(
+            day_end > day_start,
+            "timeline.day_end must be later than timeline.day_start"
+        );
         anyhow::ensure!(
             self.cache.past_days <= 3650,
             "cache.past_days must not exceed 3650"
@@ -316,7 +250,6 @@ impl Config {
             self.cache.future_days <= 3650,
             "cache.future_days must not exceed 3650"
         );
-        self.colors.validate()?;
         Ok(())
     }
 }
@@ -334,52 +267,6 @@ mod tests {
         assert_eq!(config.default_view, "agenda");
         assert_eq!(config.refresh_seconds, 10);
         assert_eq!(config.time_format, "24h");
-    }
-
-    #[test]
-    fn merges_partial_colors_with_defaults_and_rejects_invalid_hex() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        fs::write(&path, "[colors]\naccent = \"#EA9875\"\n").unwrap();
-        let config = Config::load_from(&path).unwrap();
-        assert_eq!(config.colors.accent, "#EA9875");
-        assert_eq!(config.colors.bg, ColorsConfig::default().bg);
-        assert_eq!(
-            parse_hex_color(&config.colors.accent),
-            Some((0xea, 0x98, 0x75))
-        );
-
-        fs::write(&path, "[colors]\nbg = \"red\"\n").unwrap();
-        let error = format!("{:#}", Config::load_from(&path).unwrap_err());
-        assert!(error.contains("colors.bg"), "{error}");
-
-        fs::write(&path, "[colors]\nunknown_colour = \"#000000\"\n").unwrap();
-        assert!(
-            Config::load_from(&path)
-                .unwrap_err()
-                .to_string()
-                .contains("unknown field")
-        );
-    }
-
-    #[test]
-    fn parse_hex_color_accepts_only_hash_and_six_hex_digits() {
-        assert_eq!(parse_hex_color("#0aFf10"), Some((0x0a, 0xff, 0x10)));
-        for invalid in [
-            "#+f+f+f", "#-1-1-1", "#+0ff00", "0aff10", "#0aff1", "#0aff100", "#0aff1g", "#1ä234",
-            "##0aff1", " #0aff10", "",
-        ] {
-            assert_eq!(parse_hex_color(invalid), None, "{invalid:?}");
-        }
-    }
-
-    #[test]
-    fn rejects_signed_hex_colors_in_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        fs::write(&path, "[colors]\naccent = \"#+f+f+f\"\n").unwrap();
-        let error = format!("{:#}", Config::load_from(&path).unwrap_err());
-        assert!(error.contains("colors.accent"), "{error}");
     }
 
     #[test]
@@ -475,7 +362,7 @@ mod tests {
     #[test]
     fn enumerated_settings_accept_any_ascii_case() {
         let config = load_text(
-            "theme = \"LIGHT\"\nweek_start = \"Sunday\"\ntime_format = \"12H\"\n\
+            "week_start = \"Sunday\"\ntime_format = \"12H\"\n\
              default_view = \"Agenda\"\nbackend = \"Mock\"\n",
         )
         .unwrap();
@@ -484,9 +371,18 @@ mod tests {
     }
 
     #[test]
+    fn the_timeline_window_defaults_to_eight_until_twenty_one() {
+        let timeline = Config::default().timeline;
+        assert_eq!(timeline.day_start_minute(), 8 * 60);
+        assert_eq!(timeline.window_minutes(), 13 * 60);
+        let config = load_text("[timeline]\nday_start = \"06:30\"\nday_end = \"18:00\"\n").unwrap();
+        assert_eq!(config.timeline.day_start_minute(), 6 * 60 + 30);
+        assert_eq!(config.timeline.window_minutes(), 11 * 60 + 30);
+    }
+
+    #[test]
     fn rejects_each_invalid_setting_with_its_name() {
         for (text, name) in [
-            ("theme = \"solarized\"", "theme"),
             ("backend = \"caldav\"", "backend"),
             ("week_start = \"\"", "week_start"),
             (
@@ -505,6 +401,12 @@ mod tests {
             ("[event]\ndefault_start_time = \"\"", "default_start_time"),
             ("[cache]\npast_days = 3651", "cache.past_days"),
             ("[cache]\nfuture_days = 3651", "cache.future_days"),
+            ("[timeline]\nday_start = \"25:00\"", "timeline.day_start"),
+            ("[timeline]\nday_end = \"evening\"", "timeline.day_end"),
+            (
+                "[timeline]\nday_start = \"21:00\"\nday_end = \"08:00\"",
+                "timeline.day_end",
+            ),
         ] {
             let error = format!("{:#}", load_text(text).unwrap_err());
             assert!(error.contains(name), "{text}: {error}");
@@ -582,7 +484,7 @@ mod tests {
         let config = Config::load_from(&path).unwrap();
         let defaults = Config::default();
         assert_eq!(config.default_view, defaults.default_view);
-        assert_eq!(config.colors.band_selected, defaults.colors.band_selected);
+        assert_eq!(config.week_start, defaults.week_start);
         assert_eq!(config.event.default_start_time, "09:00");
     }
 

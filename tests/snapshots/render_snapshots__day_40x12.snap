@@ -2,15 +2,15 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, width, height)"
 ---
-                    Wed 14              
+ W03                Wed 14              
  all-day▶ Conference                    
                                         
-        ┄                               
  08:00  ─                               
-        ┄                               
  09:00  • Team stand-up                 
-        ┄                               
- 10:00  ─                               
-        ━━━━ now                        
+ 10:00  ━━━━ now                        
+ 11:00  ─                               
+ 12:00  ─                               
+ 13:00  • Architecture review           
+ 14:00  ─                               
 ────────────────────────────────────────
  j/k select · h/l date · PgUp… ✓ Cached

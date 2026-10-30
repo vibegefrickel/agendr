@@ -1,5 +1,5 @@
 use super::text::{content_block, draw_empty, time_text};
-use super::theme::{calendar_color, palette};
+use super::theme::{calendar_color, palette, selection_style};
 use crate::{
     app::{AgendaAnchor, App},
     layout::{AgendaRow, AgendaRows},
@@ -107,7 +107,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let total_rows = items.len();
     let list = List::new(items)
         .block(block)
-        .highlight_style(Style::default().bg(palette().highlight))
+        .highlight_style(selection_style())
         .highlight_symbol("▶");
     let selected_list_index = agenda.first_row_of(app.selected_event).filter(|row| {
         app.agenda_anchor != AgendaAnchor::Today || *row < usize::from(viewport_rows)

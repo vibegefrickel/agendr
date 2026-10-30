@@ -653,7 +653,7 @@ impl CalendarBackend for MockBackend {
 
 /// Accept a `#RRGGBB` color with the rule of the config file.
 fn is_hex_color(color: &str) -> bool {
-    crate::config::parse_hex_color(color).is_some()
+    crate::model::parse_hex_color(color).is_some()
 }
 
 fn draft_to_event(draft: EventDraft, id: String) -> Event {

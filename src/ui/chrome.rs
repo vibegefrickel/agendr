@@ -45,13 +45,11 @@ pub(super) fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
     // its one-row buffer first so a shorter hint cannot leave stale glyphs.
     frame.render_widget(Clear, area);
     frame.render_widget(
-        Paragraph::new(line)
-            .style(Style::default().bg(palette().panel))
-            .block(
-                Block::default()
-                    .borders(Borders::TOP)
-                    .border_style(Style::default().fg(palette().border_muted)),
-            ),
+        Paragraph::new(line).block(
+            Block::default()
+                .borders(Borders::TOP)
+                .border_style(Style::default().fg(palette().border_muted)),
+        ),
         area,
     );
 }
@@ -184,8 +182,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             palette().accent
         } else {
             palette().border
-        }))
-        .style(Style::default().bg(palette().panel));
+        }));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let mut lines = vec![Line::from(Span::styled(
@@ -244,12 +241,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             ),
         ]));
     }
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(Wrap { trim: true })
-            .style(Style::default().bg(palette().panel)),
-        inner,
-    );
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
 }
 
 #[cfg(test)]

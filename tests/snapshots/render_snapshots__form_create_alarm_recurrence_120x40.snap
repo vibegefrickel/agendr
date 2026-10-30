@@ -2,33 +2,26 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-             Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
           ┌ Create Event ────────────────────────────────────────────────────────────────────────────────────┐          
- 03:00  ─ │                                                                                                  │          
-        ┄ │ Title:          Design sync                                                                      │          
- 04:00  ─ │ Calendar:       Work                                                                             │          
-        ┄ │ Start:          2026-01-14 10:30                                                                 │          
- 05:00  ─ │ End:            2026-01-14 11:30                                                                 │          
-        ┄ │ All day:        no                                                                               │          
- 06:00  ─ │ Location:                                                                                        │          
-        ┄ │ Notes:                                                                                           │          
- 07:00  ─ │ URL:                                                                                             │          
-        ┄ │ Alerts:         15m before · > At event time                                                     │          
- 08:00  ─ │ Repeat:         Weekly                                                                           │          
-        ┄ │ Interval:       1                                                                                │          
- 09:00  • │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
-        ┄ │ Ends:           Never                                                                            │          
- 10:00  ─ │ Time zone:      Europe/Berlin                                                                    │          
-        ━━│ Availability:   busy                                                                             │          
- 11:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
         ┄ │                                                                                                  │          
- 12:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 13:00  • │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 14:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
+ 07:00  ─ │ Title:          Design sync                                                                      │          
+        ┄ │ Calendar:       Work                                                                             │          
+ 08:00  ─ │ Start:          2026-01-14 10:30                                                                 │          
+        ┄ │ End:            2026-01-14 11:30                                                                 │          
+ 09:00  • │ All day:        no                                                                               │          
+        ┄ │ Location:                                                                                        │          
+ 10:00  ─ │ Notes:                                                                                           │          
+        ━━│ URL:                                                                                             │          
+ 11:00  ─ │ Alerts:         15m before · > At event time                                                     │          
+        ┄ │ Repeat:         Weekly                                                                           │          
+ 12:00  ─ │ Interval:       1                                                                                │          
+        ┄ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
+ 13:00  • │ Ends:           Never                                                                            │          
+        ┄ │ Time zone:      Europe/Berlin                                                                    │          
+ 14:00  ─ │ Availability:   busy                                                                             │          
+        ┄ │ Repeat summary: Repeats every week on Wednesday                                                  │          
  15:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  16:00  ─ │                                                                                                  │          
@@ -39,6 +32,13 @@ expression: "render(&mut app, 120, 40)"
         ┄ │                                                                                                  │          
  19:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
- 20:00  ─ └─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘          
+ 20:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 21:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 22:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 23:00  ─ │                                                                                                  │          
+        ┄ └─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   WEEK · Jan 14 – Jan 20, 2026 · Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel                        ✓ Cached

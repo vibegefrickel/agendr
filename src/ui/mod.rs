@@ -11,7 +11,7 @@ mod theme;
 mod timeline;
 
 pub use crate::layout::calendar_hit_geometry;
-pub use theme::{Palette, install_palette, palette};
+pub use theme::{Palette, palette};
 
 use crate::{
     app::{AgendaAnchor, App, Modal, RecurrenceMutationAction, View},
@@ -28,14 +28,10 @@ use modals::{
     draw_palette, draw_quick_add, draw_recurring_scope, draw_search,
 };
 use month::draw_month;
-use ratatui::{Frame, layout::Rect, style::Style, widgets::Block};
+use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
-    frame.render_widget(
-        Block::default().style(Style::default().bg(palette().bg)),
-        frame.area(),
-    );
     let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
     if let Some(sidebar) = layout.sidebar {
         draw_sidebar(frame, app, sidebar);
@@ -88,9 +84,9 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 }
 
 /// Gives the application the actual viewport height before rendering.
-/// This is intentionally the only layout-to-state bridge: it selects which
-/// rows are initially visible and clears Agenda focus that would defeat Today,
-/// while timeline rectangles remain pure geometry.
+/// This is intentionally the only layout-to-state bridge: it clears Agenda focus that would
+/// defeat Today and puts an automatic timeline at the day start, while timeline rectangles
+/// remain pure geometry.
 pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
     if app.view == View::Agenda && app.agenda_anchor == AgendaAnchor::Today {
@@ -103,13 +99,17 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
     if !matches!(app.view, View::Day | View::Week) || app.mode().is_calendar_manager() {
         return;
     }
-    let events = app.visible_events();
-    let Some(grid_rows) =
-        TimelineLayout::new(app, layout.content, &events).map(|timeline| timeline.grid_height)
-    else {
-        return;
+    app.refresh_auto_timeline_viewport();
+    // The layout moves the start up when midnight leaves spare rows. The state follows the
+    // view, so that the next scroll moves the view at once.
+    let effective_start = {
+        let events = app.visible_events();
+        TimelineLayout::new(app, layout.content, &events)
+            .map(|timeline| timeline.viewport.start_minute)
     };
-    app.refresh_auto_timeline_viewport(grid_rows);
+    if let Some(start_minute) = effective_start {
+        app.timeline_start_minute = start_minute;
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +125,7 @@ mod tests {
     async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
         let mut app = dense_day_app(10, false).await;
         app.view = View::Day;
+        test_support::pin_half_hour_rows(&mut app);
         assert_eq!(app.snapshot.events.len(), 10);
         assert_eq!(app.visible_events().len(), 10);
 
@@ -148,19 +149,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn auto_timeline_viewport_uses_the_rendered_grid_height_and_keeps_manual_scroll() {
+    async fn auto_timeline_viewport_starts_at_the_day_start_and_keeps_manual_scroll() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Day;
+        app.timeline_start_minute = 0;
         sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
-        assert!(
-            (7 * 60..=9 * 60).contains(&app.timeline_start_minute),
-            "auto start={} should expose the working cluster",
-            app.timeline_start_minute
-        );
+        assert_eq!(app.timeline_start_minute, 8 * 60);
 
-        app.scroll_timeline(6 * 60);
+        app.scroll_timeline(60);
         let manual = app.timeline_start_minute;
         sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
         assert_eq!(app.timeline_start_minute, manual);
+
+        // A scroll past the end stops where midnight is the last row, in the state too.
+        app.scroll_timeline(13 * 60);
+        sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
+        assert!(
+            app.timeline_start_minute < 22 * 60,
+            "{}",
+            app.timeline_start_minute
+        );
+        let clamped = app.timeline_start_minute;
+        sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
+        assert_eq!(app.timeline_start_minute, clamped);
     }
 }

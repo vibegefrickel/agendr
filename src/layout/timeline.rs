@@ -12,8 +12,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 /// An event of this length or longer paints as a quiet background.
 const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
 
-/// The minutes that one terminal row of the timed grid covers.
-const TIMELINE_MINUTES_PER_ROW: u16 = 30;
+/// The possible minutes of one grid row, from the finest zoom to the coarsest.
+const ROW_STEPS: [u16; 5] = [10, 15, 20, 30, 60];
 
 /// The columns of the time label left of the day columns.
 const TIME_LABEL_COLUMNS: u16 = 7;
@@ -255,13 +255,28 @@ fn append_partitioned_segments(
     }
 }
 
-/// Fits the visible minute window to the grid height, aligned to the row step.
-fn timeline_viewport(timeline_start_minute: u16, grid_height: u16) -> TimelineViewport {
-    // A 60-minute row collapses 09:00–09:30 and 09:45–10:00 into one paint
-    // row. Keep half-hour precision on compact terminals; vertical scrolling
-    // reveals the rest of the local day instead of overwriting appointments.
-    let minutes_per_row = TIMELINE_MINUTES_PER_ROW;
+/// Zooms the grid so that the configured window fits the grid height, aligned to the row step.
+fn timeline_viewport(
+    timeline_start_minute: u16,
+    grid_height: u16,
+    window_minutes: u16,
+) -> TimelineViewport {
+    // The finest step whose rows for the window fit. A compact terminal keeps 60-minute rows
+    // and scrolls through the rest of the day.
+    let minutes_per_row = ROW_STEPS
+        .into_iter()
+        .find(|step| window_minutes.div_ceil(*step) <= grid_height)
+        .unwrap_or(60);
     let start_minute = (timeline_start_minute / minutes_per_row) * minutes_per_row;
+    // When the rows up to midnight leave spare rows, the grid starts earlier and fills them.
+    let rows_to_midnight = MINUTES_PER_DAY.saturating_sub(start_minute) / minutes_per_row;
+    let start_minute = if rows_to_midnight < grid_height {
+        let latest_start =
+            MINUTES_PER_DAY.saturating_sub(grid_height.saturating_mul(minutes_per_row));
+        (latest_start / minutes_per_row) * minutes_per_row
+    } else {
+        start_minute
+    };
     TimelineViewport {
         start_minute,
         minutes_per_row,
@@ -337,8 +352,6 @@ pub(crate) struct TimelineLayout {
     pub(crate) all_day_rows: u16,
     /// The first row of the timed grid.
     pub(crate) grid_y: u16,
-    /// The rows of the timed grid that the terminal has space for.
-    pub(crate) grid_height: u16,
     /// The minute window of the timed grid.
     pub(crate) viewport: TimelineViewport,
 }
@@ -396,8 +409,11 @@ impl TimelineLayout {
             all_day_overflow,
             all_day_rows,
             grid_y,
-            grid_height,
-            viewport: timeline_viewport(app.timeline_start_minute, grid_height),
+            viewport: timeline_viewport(
+                app.timeline_start_minute,
+                grid_height,
+                app.config.timeline.window_minutes(),
+            ),
         })
     }
 
@@ -506,7 +522,8 @@ mod tests {
         let mut app = crate::ui::test_support::dense_day_app(0, false).await;
         app.view = View::Week;
         app.timeline_start_minute = 8 * 60;
-        let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 35), &[]).unwrap();
+        // 33 rows give a grid of 32 half-hour rows: 08:00 to midnight without spare rows.
+        let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
         let day = layout.days[1];
         let at = |time| crate::ui::test_support::fixture_local_time(day, time);
         let rects = layout.range_rects(at("15:00"), at("16:00"));
@@ -517,11 +534,47 @@ mod tests {
 
     #[test]
     fn the_viewport_aligns_to_the_row_step_and_stops_at_midnight() {
-        let viewport = timeline_viewport(8 * 60 + 15, 40);
+        let viewport = timeline_viewport(8 * 60 + 15, 26, 13 * 60);
         assert_eq!(viewport.start_minute, 8 * 60);
         assert_eq!(viewport.minutes_per_row, 30);
-        assert_eq!(viewport.rows, 32);
-        assert_eq!(timeline_viewport(0, 10).rows, 10);
+        assert_eq!(viewport.rows, 26);
+        assert_eq!(timeline_viewport(0, 10, 13 * 60).rows, 10);
+    }
+
+    #[test]
+    fn the_grid_starts_earlier_when_midnight_leaves_spare_rows() {
+        // 08:00 to midnight is 32 half-hour rows. A 35-row grid starts at 06:30 instead.
+        let viewport = timeline_viewport(8 * 60, 35, 13 * 60);
+        assert_eq!(viewport.start_minute, 6 * 60 + 30);
+        assert_eq!(viewport.rows, 35);
+        // A scroll to the end stops where midnight is the last row.
+        let end = timeline_viewport(22 * 60, 26, 13 * 60);
+        assert_eq!(end.start_minute, 11 * 60);
+        assert_eq!(end.rows, 26);
+        // A grid taller than the day starts at midnight and shows the whole day.
+        let tall = timeline_viewport(8 * 60, 200, 13 * 60);
+        assert_eq!(tall.minutes_per_row, 10);
+        assert_eq!(tall.start_minute, 0);
+        assert_eq!(tall.rows, 144);
+    }
+
+    #[test]
+    fn the_row_step_zooms_in_until_the_window_fits_the_grid() {
+        // 13 hours in 10 rows do not fit: the coarsest step stays, and the day scrolls.
+        assert_eq!(timeline_viewport(0, 10, 13 * 60).minutes_per_row, 60);
+        assert_eq!(timeline_viewport(0, 26, 13 * 60).minutes_per_row, 30);
+        assert_eq!(timeline_viewport(0, 40, 13 * 60).minutes_per_row, 20);
+        assert_eq!(timeline_viewport(0, 60, 13 * 60).minutes_per_row, 15);
+        assert_eq!(timeline_viewport(0, 80, 13 * 60).minutes_per_row, 10);
+        // The start snaps to the step of the zoom.
+        assert_eq!(
+            timeline_viewport(8 * 60 + 15, 40, 13 * 60).start_minute,
+            8 * 60
+        );
+        assert_eq!(
+            timeline_viewport(8 * 60 + 15, 80, 13 * 60).start_minute,
+            8 * 60 + 10
+        );
     }
 
     #[test]

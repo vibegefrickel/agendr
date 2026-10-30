@@ -3,7 +3,8 @@ use super::text::{
     TOO_SMALL_HINT, content_block, draw_empty, hour_text, time_text, truncate_display_width,
 };
 use super::theme::{
-    calendar_color, event_style, long_event_style, palette, selection_border_style,
+    accent_style, calendar_color, event_style, long_event_style, palette, selection_border_style,
+    selection_style,
 };
 use crate::{
     app::{App, DragPreview},
@@ -63,10 +64,7 @@ fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     else {
         return;
     };
-    let style = Style::default()
-        .fg(palette().accent)
-        .bg(palette().selection)
-        .add_modifier(Modifier::BOLD);
+    let style = accent_style();
     for rect in layout.range_rects(proposed_start, proposed_end) {
         frame.render_widget(Clear, rect);
         frame.render_widget(Block::default().style(style), rect);
@@ -84,37 +82,33 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
 }
 
 /// Paints the headers before the grid rows, so the today band stays under the grid lines.
+/// The corner above the time labels shows the ISO week of the first day.
 fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
+    if let Some(first_day) = layout.days.first() {
+        let label_column = layout.label_column();
+        frame.render_widget(
+            Paragraph::new(format!("W{:02}", first_day.iso_week().week()))
+                .style(Style::default().fg(palette().muted)),
+            Rect::new(label_column.x, layout.inner.y, label_column.width, 1),
+        );
+    }
     for (index, day) in layout.days.iter().enumerate() {
         let is_today = *day == app.clock.today();
         let is_selected = *day == app.active_date;
         frame.render_widget(
             Paragraph::new(format!("{} {}", day.format("%a"), day.day()))
                 .alignment(Alignment::Center)
-                .style(
+                .style(if is_today {
+                    accent_style()
+                } else if is_selected {
+                    selection_style().add_modifier(Modifier::BOLD)
+                } else {
                     Style::default()
-                        .fg(if is_today {
-                            palette().bg
-                        } else {
-                            palette().text
-                        })
-                        .bg(if is_today {
-                            palette().accent
-                        } else if is_selected {
-                            palette().selection
-                        } else {
-                            palette().bg
-                        })
-                        .add_modifier(Modifier::BOLD),
-                ),
+                        .fg(palette().text)
+                        .add_modifier(Modifier::BOLD)
+                }),
             layout.day_header(index),
         );
-        if is_today {
-            frame.render_widget(
-                Block::default().style(Style::default().bg(palette().today)),
-                layout.day_cell(index),
-            );
-        }
     }
 }
 
@@ -552,6 +546,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
+        let mut app = august_27_mixed_event_app().await;
+        // August 27, 2026 is a Thursday in ISO week 35.
+        app.view = View::Day;
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("W35"), "{contents}");
+
+        app.view = View::Week;
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("W35"), "{contents}");
+    }
+
+    #[tokio::test]
     async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Day;
@@ -572,6 +582,7 @@ mod tests {
     async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_identity() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Day;
+        crate::ui::test_support::pin_half_hour_rows(&mut app);
         let area = Rect::new(0, 0, 160, 60);
         let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
             panic!("day geometry must be available");
@@ -654,6 +665,8 @@ mod tests {
     async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Week;
+        // The labels of this test expect the 07:00 start of the old automatic viewport.
+        app.timeline_start_minute = 7 * 60;
         let selected_id = app
             .visible_events()
             .iter()
@@ -777,6 +790,7 @@ mod tests {
     async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Day;
+        crate::ui::test_support::pin_half_hour_rows(&mut app);
         let area = Rect::new(0, 0, 160, 60);
         let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
             panic!("day geometry must be available");
@@ -917,8 +931,9 @@ mod tests {
         let buffer = terminal.backend().buffer();
         // Day presentation has exactly one dedicated rail strip immediately
         // after the time axis. Its rails are continuous runs, while normal
-        // appointments retain their original main-content geometry.
-        assert_eq!(buffer[(geometry.timed_area.x, maxim_top)].symbol(), "↑");
+        // appointments retain their original main-content geometry. The grid
+        // shows the whole day, so the rail of Maxim starts with its top corner.
+        assert_eq!(buffer[(geometry.timed_area.x, maxim_top)].symbol(), "┌");
         assert_eq!(buffer[(geometry.timed_area.x, maxim_top + 1)].symbol(), "│");
         assert_eq!(buffer[(geometry.timed_area.x + 1, sven_top)].symbol(), "┌");
         assert!(qnap_segment.rect.x >= geometry.timed_area.x + 2);
@@ -949,6 +964,22 @@ mod tests {
         app.view = View::Day;
     }
 
+    #[tokio::test]
+    async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
+        let mut app = august_27_mixed_event_app().await;
+        app.view = View::Day;
+        // Nine grid rows of one hour each. A start at 12:00 keeps midnight below the grid, so
+        // the layout does not move the start up, and the morning events are above the view.
+        app.scroll_timeline(12 * 60);
+        let mut terminal = Terminal::new(TestBackend::new(160, 14)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(
+            contents.contains('↑'),
+            "a clipped Day rail needs a continuous-run start marker: {contents:?}"
+        );
+    }
+
     /// Keeps the text assertions on the rendered August 27 Day buffer out of the long test body.
     fn assert_august_27_day_contents(contents: &str) {
         for title in [
@@ -968,10 +999,6 @@ mod tests {
         assert!(
             contents.contains("Maxim Granitskiy-Vacation"),
             "long-event title must remain discoverable: {contents:?}"
-        );
-        assert!(
-            contents.contains('↑'),
-            "a clipped Day rail needs a continuous-run start marker: {contents:?}"
         );
         assert!(
             contents.contains("┌Sven Olde Daalhuis-Homeoffice  08:00–17:00"),
@@ -996,15 +1023,14 @@ mod tests {
     async fn compact_timeline_keeps_qnap_and_dev_on_separate_painted_rows() {
         let mut app = august_27_mixed_event_app().await;
         app.view = View::Day;
-        // This height used to choose 60-minute rows, quantizing both short
-        // appointments into one terminal row. A compact terminal now scrolls
-        // through 30-minute rows instead of merging their labels.
+        // At this height the 13-hour window fits in 30-minute rows. The day
+        // starts at 08:00, and the rest of the day scrolls.
         let area = Rect::new(0, 0, 160, 35);
         let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
             panic!("day geometry must be available");
         };
         assert_eq!(geometry.viewport.minutes_per_row, 30);
-        assert_eq!(geometry.viewport.start_minute, 7 * 60);
+        assert_eq!(geometry.viewport.start_minute, 8 * 60);
 
         let find_region = |title: &str| {
             let event = app

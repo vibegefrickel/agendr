@@ -899,6 +899,37 @@ impl Default for Snapshot {
     }
 }
 
+/// Parses a calendar color `#rrggbb`. Calendar colors come from the calendars and the
+/// Calendar Manager, not from the configuration.
+pub fn parse_hex_color(value: &str) -> Option<(u8, u8, u8)> {
+    let hex = value.strip_prefix('#')?;
+    // `from_str_radix` accepts a leading sign, so each byte must be a hex digit.
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let component = |range| {
+        hex.get(range)
+            .and_then(|part| u8::from_str_radix(part, 16).ok())
+    };
+    Some((component(0..2)?, component(2..4)?, component(4..6)?))
+}
+
+#[cfg(test)]
+mod hex_color_tests {
+    use super::parse_hex_color;
+
+    #[test]
+    fn parse_hex_color_accepts_only_hash_and_six_hex_digits() {
+        assert_eq!(parse_hex_color("#0aFf10"), Some((0x0a, 0xff, 0x10)));
+        for invalid in [
+            "#+f+f+f", "#-1-1-1", "#+0ff00", "0aff10", "#0aff1", "#0aff100", "#0aff1g", "#1ä234",
+            "##0aff1", " #0aff10", "",
+        ] {
+            assert_eq!(parse_hex_color(invalid), None, "{invalid:?}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

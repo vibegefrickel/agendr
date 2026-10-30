@@ -4,7 +4,7 @@
 //! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
 //! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
 //!
-//! - `frame` splits the screen into the header, the content, the sidebar and the footer.
+//! - `frame` splits the screen into the content, the sidebar and the footer.
 //! - `timeline` lays out the Day and Week grid and its event segments.
 //! - `month` lays out the month grid and the row budget of a cell.
 //! - `agenda` gives the rows of the agenda list.
@@ -26,7 +26,7 @@ pub(crate) use timeline::{
     LongEventVisualRun, TimelineLayout, long_event_visual_runs, timed_items, timeline_segments,
 };
 
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
 
@@ -91,6 +91,20 @@ pub fn item_for_day(
     item_for_day_in(&Local, event_index, start, end, all_day, day)
 }
 
+/// Gives the first instant of `date` in `zone`, so that a DST gap at midnight does not lose the day.
+pub(crate) fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) -> DateTime<Utc> {
+    let naive = date.and_time(NaiveTime::MIN);
+    // A DST gap at midnight skips 00:00. Known midnight gaps last one hour,
+    // so 01:00 local is then the first valid instant of the day.
+    zone.from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| {
+            zone.from_local_datetime(&(naive + Duration::hours(1)))
+                .earliest()
+        })
+        .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
+}
+
 /// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not depend on the machine.
 pub fn item_for_day_in<Tz: TimeZone>(
     zone: &Tz,
@@ -103,25 +117,16 @@ pub fn item_for_day_in<Tz: TimeZone>(
     if all_day || end <= start {
         return None;
     }
-    let day_start = zone
-        .from_local_datetime(&day.and_hms_opt(0, 0, 0)?)
-        .earliest()?
-        .with_timezone(&Utc);
-    let next_day = day + Duration::days(1);
-    let day_end = zone
-        .from_local_datetime(&next_day.and_hms_opt(0, 0, 0)?)
-        .earliest()?
-        .with_timezone(&Utc);
+    let day_start = local_midnight_in(zone, day);
+    let day_end = local_midnight_in(zone, day + Duration::days(1));
     if end <= day_start || start >= day_end {
         return None;
     }
     let local_start = start.max(day_start).with_timezone(zone);
     let local_end = end.min(day_end).with_timezone(zone);
-    let start_minute = if start <= day_start {
-        0
-    } else {
-        u16::try_from(local_start.hour() * 60 + local_start.minute()).unwrap_or(MINUTES_PER_DAY)
-    };
+    // After a DST gap at 00:00, the day starts at 01:00 local, not at minute 0.
+    let start_minute =
+        u16::try_from(local_start.hour() * 60 + local_start.minute()).unwrap_or(MINUTES_PER_DAY);
     let end_minute = if end >= day_end {
         MINUTES_PER_DAY
     } else {
@@ -189,6 +194,71 @@ mod tests {
             start_minute: start,
             end_minute: end,
         }
+    }
+
+    #[test]
+    fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
+        let zone = chrono_tz::America::Santiago;
+        // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
+        let before = NaiveDate::from_ymd_opt(2024, 9, 7).unwrap();
+        let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
+        let local = |date: NaiveDate, hour| {
+            zone.from_local_datetime(&date.and_hms_opt(hour, 0, 0).unwrap())
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        // 22:00 to 23:00 on the day before the gap.
+        let evening = item_for_day_in(
+            &zone,
+            0,
+            local(before, 22),
+            local(before, 23),
+            false,
+            before,
+        );
+        assert_eq!(evening, Some(item(0, 22 * 60, 23 * 60)));
+        // 02:00 to 03:00 on the change day.
+        let morning = item_for_day_in(
+            &zone,
+            1,
+            local(change_day, 2),
+            local(change_day, 3),
+            false,
+            change_day,
+        );
+        assert_eq!(morning, Some(item(1, 2 * 60, 3 * 60)));
+        // 22:00 to 02:00 over the gap starts at 01:00, the first valid hour of the change day.
+        let overnight = item_for_day_in(
+            &zone,
+            2,
+            local(before, 22),
+            local(change_day, 2),
+            false,
+            change_day,
+        );
+        assert_eq!(overnight, Some(item(2, 60, 2 * 60)));
+    }
+
+    #[test]
+    fn local_midnight_in_a_dst_gap_uses_the_first_valid_hour() {
+        let zone = chrono_tz::America::Santiago;
+        // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
+        let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
+        assert!(
+            zone.from_local_datetime(&change_day.and_time(NaiveTime::MIN))
+                .earliest()
+                .is_none()
+        );
+        // 01:00 local is UTC-3 on the change day.
+        assert_eq!(
+            local_midnight_in(&zone, change_day),
+            Utc.with_ymd_and_hms(2024, 9, 8, 4, 0, 0).unwrap()
+        );
+        // A normal day keeps 00:00 local (UTC-3 in the southern summer).
+        assert_eq!(
+            local_midnight_in(&zone, NaiveDate::from_ymd_opt(2024, 12, 1).unwrap()),
+            Utc.with_ymd_and_hms(2024, 12, 1, 3, 0, 0).unwrap()
+        );
     }
 
     #[test]

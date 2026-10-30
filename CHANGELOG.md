@@ -32,21 +32,36 @@ All notable user-facing changes are documented here. This project follows
   columns) and the sync state at its right end. The sidebar shows its title
   as its first line and only a right separator. The keys and the command
   palette still switch the view.
-
-### Added
-
-- `[colors]` configuration table: every interface colour (background, panels,
-  text, accent, borders, selection, today tint, timeline grid, all-day bands)
-  can be overridden with a `#rrggbb` value. Keys are optional and validated at
-  startup; the defaults reproduce the previous hard-coded dark palette exactly.
+- carl uses the ANSI colors of the terminal. The views, the sidebar, the status
+  line and the popups show the terminal background. The lines use the terminal
+  foreground. The selection, today and the all-day bands reverse the terminal
+  colors. The `theme` key is removed, and there is no `[colors]` table. A
+  configuration with `theme` stops at startup and names the key. Calendar
+  colors still come from the calendars.
+- Week numbers always show. The month grid keeps its week column, and the Day
+  and Week views show the ISO week in the corner above the time labels. The
+  `show_week_numbers` key is removed. A configuration that still has it stops
+  at startup and names the key.
+- The Day and Week views fit the hours between `timeline.day_start` and
+  `timeline.day_end` (08:00 to 21:00 by default) onto the screen, like "Day
+  starts at" and "Day ends at" in Calendar.app. The row height zooms between
+  10 and 60 minutes per row. The timeline starts at the day start, or earlier
+  when the rows up to midnight leave spare rows. The smart focus on the
+  densest cluster of events is removed. PgUp and PgDn scroll through the rest
+  of the day.
 
 ### Fixed
 
+- Quick Add: a title word with a colon, such as "re:", is no longer an invalid
+  time. Only a word that starts with a digit is a time.
+- Quick Add: `/alert:-5m` is invalid instead of an alarm after the start.
+- A calendar error with the code `permission_denied` sets the backend state
+  to permission denied, like the service code.
+- The cache recovery notice names the quarantined files.
 - Calendar rename, color change and delete errors name the right action.
 - Errors of the calendar capabilities, the calendar sources and the cache
   reach the status line instead of silent drops.
 - Hex colors accept only `#` and six hex digits (`#+f+f+f` was valid).
-- A palette from `[colors]` can no longer be lost to the defaults.
 - A failed terminal setup restores the terminal.
 - Command output to a closed pipe (`carl doctor | head -1`) ends with exit
   code 0 instead of a panic.
@@ -70,9 +85,9 @@ All notable user-facing changes are documented here. This project follows
 - The offline backend reports its Disconnected state to every subscriber.
 - The command palette shows its query line.
 - Small terminals: the month and week views show a short "needs more space"
-  message, and the header drops the brand before it shortens the view tabs.
-- Modals stay between the header and the footer, long bottom hints drop their
-  first items, and the event form scrolls to the selected field.
+  message.
+- Modals stay above the footer, long bottom hints drop their first items, and
+  the event form scrolls to the selected field.
 - The calendar details keep a space after each label, and the Calendar Manager
   and the help no longer say "read-only".
 - The help aligns its key column and lists every binding (`gd gw gm ga`,

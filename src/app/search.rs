@@ -2,9 +2,10 @@
 
 use crate::{
     app::{App, Modal},
+    layout::local_midnight_in,
     model::Event,
 };
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
 
 impl App {
     /// Gives the results for the query of the open search, or no results without a search.
@@ -210,20 +211,6 @@ pub(super) fn local_midnight(date: NaiveDate) -> DateTime<Utc> {
     local_midnight_in(&Local, date)
 }
 
-/// Takes the time zone as a parameter, so tests can use a DST gap at midnight.
-fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) -> DateTime<Utc> {
-    let naive = date.and_time(NaiveTime::MIN);
-    // A DST gap at midnight skips 00:00. Known midnight gaps last one hour,
-    // so 01:00 local is then the first valid instant of the day.
-    zone.from_local_datetime(&naive)
-        .earliest()
-        .or_else(|| {
-            zone.from_local_datetime(&(naive + Duration::hours(1)))
-                .earliest()
-        })
-        .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
-}
-
 /// Date filters retain their legacy start-date behavior for timed and old
 /// all-day payloads. Trusted all-day metadata instead matches the event's
 /// calendar-date coverage, without deriving a date through `Local`.
@@ -257,6 +244,7 @@ mod tests {
         config::Config,
         model::Snapshot,
     };
+    use chrono::TimeZone;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     #[test]
@@ -466,27 +454,5 @@ mod tests {
             event.display_start_date(),
         ));
         assert!(event.has_recurrence);
-    }
-
-    #[test]
-    fn local_midnight_in_a_dst_gap_uses_the_first_valid_hour() {
-        let zone = chrono_tz::America::Santiago;
-        // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
-        let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
-        assert!(
-            zone.from_local_datetime(&change_day.and_time(NaiveTime::MIN))
-                .earliest()
-                .is_none()
-        );
-        // 01:00 local is UTC-3 on the change day.
-        assert_eq!(
-            local_midnight_in(&zone, change_day),
-            Utc.with_ymd_and_hms(2024, 9, 8, 4, 0, 0).unwrap()
-        );
-        // A normal day keeps 00:00 local (UTC-3 in the southern summer).
-        assert_eq!(
-            local_midnight_in(&zone, NaiveDate::from_ymd_opt(2024, 12, 1).unwrap()),
-            Utc.with_ymd_and_hms(2024, 12, 1, 3, 0, 0).unwrap()
-        );
     }
 }

@@ -236,6 +236,7 @@ impl App {
 
     fn new_at(config: Config, snapshot: Snapshot, active_date: NaiveDate) -> Self {
         let view = View::from_config(&config.default_view);
+        let timeline_start_minute = config.timeline.day_start_minute();
         Self {
             config,
             snapshot,
@@ -248,7 +249,7 @@ impl App {
             calendar_capabilities: CalendarCapabilities::default(),
             calendar_sources: vec![],
             sidebar_visible: false,
-            timeline_start_minute: 7 * 60,
+            timeline_start_minute,
             timeline_viewport_owner: TimelineViewportOwner::Auto,
             drag_session: DragSession::default(),
             mutation_state: MutationState::Idle,

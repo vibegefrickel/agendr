@@ -1,6 +1,6 @@
 //! The recurrence editor of the event form.
 
-use crate::model::{RecurrenceFrequency, RecurrenceRule};
+use crate::model::{RecurrenceFrequency, RecurrenceRule, weekday_code};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use std::fmt;
 
@@ -336,18 +336,6 @@ impl RecurrenceEditorState {
     }
 }
 
-fn weekday_code(day: chrono::Weekday) -> &'static str {
-    match day {
-        chrono::Weekday::Mon => "MO",
-        chrono::Weekday::Tue => "TU",
-        chrono::Weekday::Wed => "WE",
-        chrono::Weekday::Thu => "TH",
-        chrono::Weekday::Fri => "FR",
-        chrono::Weekday::Sat => "SA",
-        chrono::Weekday::Sun => "SU",
-    }
-}
-
 pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
     let text = text.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("none") {
@@ -452,6 +440,20 @@ mod tests {
         assert_eq!(rule.frequency, RecurrenceFrequency::Weekly);
         assert_eq!(rule.interval, 2);
         assert_eq!(rule.days_of_week, ["TU", "TH"]);
+    }
+
+    #[test]
+    fn weekly_mode_selects_the_weekday_of_the_event() {
+        let mut state = RecurrenceEditorState::None;
+        // 2026-10-14 is a Wednesday. None -> Daily -> Weekly.
+        let wednesday = NaiveDate::from_ymd_opt(2026, 10, 14).unwrap();
+        state.cycle_mode(1, wednesday);
+        state.cycle_mode(1, wednesday);
+        let RecurrenceEditorState::Structured(data) = state else {
+            panic!("weekly mode is structured");
+        };
+        assert_eq!(data.rule.frequency, RecurrenceFrequency::Weekly);
+        assert_eq!(data.rule.days_of_week, vec!["WE".to_owned()]);
     }
 
     #[test]

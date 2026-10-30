@@ -153,6 +153,7 @@ mod tests {
         all_day.all_day_end_date_exclusive = Some(app.active_date + Duration::days(1));
         app.snapshot.events.push(all_day);
         app.view = View::Day;
+        crate::ui::test_support::pin_half_hour_rows(&mut app);
 
         let Some(CalendarHitGeometry::Day(geometry)) =
             calendar_hit_geometry(&app, Rect::new(0, 0, 160, 60))

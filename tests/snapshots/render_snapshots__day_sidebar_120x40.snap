@@ -2,28 +2,21 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-Calendars                  │                                              Wed 14                                        
+Calendars                  │ W03                                          Wed 14                                        
 Google Workspace           │ all-day▶ Conference                                                                        
 ● Work [x]                 │                                                                                            
-                           │ 03:00  ─                                                                                   
-iCloud                     │        ┄                                                                                   
-● Personal [x]             │ 04:00  ─                                                                                   
                            │        ┄                                                                                   
-Subscriptions              │ 05:00  ─                                                                                   
-● Holidays  🔒  [x]         │        ┄                                                                                   
-                           │ 06:00  ─                                                                                   
-On My Mac                  │        ┄                                                                                   
-● Delete Test [x]          │ 07:00  ─                                                                                   
+iCloud                     │ 07:00  ─                                                                                   
+● Personal [x]             │        ┄                                                                                   
+                           │ 08:00  ─                                                                                   
+Subscriptions              │        ┄                                                                                   
+● Holidays  🔒  [x]         │ 09:00  • Team stand-up                                                                     
                            │        ┄                                                                                   
-Team Exchange              │ 08:00  ─                                                                                   
-● Shared Calendar [x]      │        ┄                                                                                   
-                           │ 09:00  • Team stand-up                                                                     
-                           │        ┄                                                                                   
-                           │ 10:00  ─                                                                                   
-                           │        ━━━━ now                                                                            
+On My Mac                  │ 10:00  ─                                                                                   
+● Delete Test [x]          │        ━━━━ now                                                                            
                            │ 11:00  ─                                                                                   
-                           │        ┄                                                                                   
-                           │ 12:00  ─                                                                                   
+Team Exchange              │        ┄                                                                                   
+● Shared Calendar [x]      │ 12:00  ─                                                                                   
                            │        ┄                                                                                   
                            │ 13:00  • Architecture review                                                               
                            │        ┄                                                                                   
@@ -40,5 +33,12 @@ Team Exchange              │ 08:00  ─
                            │ 19:00  ─                                                                                   
                            │        ┄                                                                                   
                            │ 20:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 21:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 22:00  ─                                                                                   
+                           │        ┄                                                                                   
+                           │ 23:00  ─                                                                                   
+                           │        ┄                                                                                   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   DAY · Wednesday, January 14, 2026 · j/k select · h/l date · PgUp/Dn timeline · n new · / search · : command… ✓ Cached

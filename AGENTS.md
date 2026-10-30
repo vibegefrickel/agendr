@@ -198,7 +198,7 @@ src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to
 src/app/keys.rs        key handling per mode, UserAction, the action dispatcher
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
 src/app/drag.rs        mouse drag, move and resize of events
-src/app/timeline.rs    the timeline viewport (scroll, the smart start minute)
+src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/quick_add.rs   Quick Add in the App (the parser is src/quick_add.rs)
@@ -207,14 +207,14 @@ src/app/event_form.rs  the event editor, delete and recurring-scope flows
 src/app/alarm_editor.rs, src/app/recurrence_editor.rs  the alarm and recurrence editors
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
-src/ui/theme.rs        Palette, colors, styles
+src/ui/theme.rs        the fixed ANSI palette and the shared styles
 src/ui/timeline.rs, src/ui/month.rs, src/ui/agenda.rs  the four views
-src/ui/chrome.rs       header, footer, sidebar
+src/ui/chrome.rs       footer (the status line), sidebar
 src/ui/calendar_manager.rs  the Calendar Manager view and its modals
 src/ui/modals.rs       Quick Add, details, search, palette, date jump, form, confirms, help
 src/ui/text.rs         text width, truncation, centered areas, popup blocks
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
-src/layout/frame.rs    FrameLayout: header, content, sidebar, footer and body (the popup bounds)
+src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
 src/layout/timeline.rs TimelineLayout: days, all-day lanes, grid rows, the timeline segments
 src/layout/month.rs, src/layout/agenda.rs  the month grid and the agenda rows
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
@@ -225,7 +225,7 @@ src/quick_add.rs       offline Quick Add parser (`a`)
 src/range.rs           loads EventKit ranges into the cache
 src/cache.rs           the SQLite cache: schema, migrations, recovery, stats
 src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
-src/config.rs          config.toml, defaults, validation, the [colors] palette
+src/config.rs          config.toml, defaults, validation
 src/model.rs           calendars, events, recurrence, alarms, requests
 src/backend/mod.rs     CalendarBackend trait, BackendError, OfflineBackend
 src/backend/eventkit.rs  the IPC client of the Swift helper, helper path search

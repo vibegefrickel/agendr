@@ -2,28 +2,21 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-                                                            Wed 14                                                      
+ W03                                                        Wed 14                                                      
  all-day Conference                                                                                                     
                                                                                                                         
- 03:00  ─                                                                                                               
-        ┄        ┌ Event Details ─────────────────────────────────────────────────────────────────────┐                 
- 04:00  ─        │                                                                                    │                 
-        ┄        │ Team stand-up                                                                      │                 
- 05:00  ─        │                                                                                    │                 
-        ┄        │ Calendar      Work                                                                 │                 
- 06:00  ─        │ Date          Wednesday, 14 January 2026                                           │                 
-        ┄        │ Time          09:00–09:30                                                          │                 
- 07:00  ─        │ Location      Video call                                                           │                 
-        ┄        │ Reminders     15 minute(s) before                                                  │                 
- 08:00  ─        │ Repeat        Repeats every week on Wednesday                                      │                 
-        ┄        │ Availability  busy                                                                 │                 
- 09:00  ▶ Team st│                                                                                    │                 
+        ┄                                                                                                               
+ 07:00  ─        ┌ Event Details ─────────────────────────────────────────────────────────────────────┐                 
         ┄        │                                                                                    │                 
- 10:00  ─        │                                                                                    │                 
-        ━━━━ now │                                                                                    │                 
- 11:00  ─        │                                                                                    │                 
+ 08:00  ─        │ Team stand-up                                                                      │                 
         ┄        │                                                                                    │                 
- 12:00  ─        │                                                                                    │                 
+ 09:00  ▶ Team st│ Calendar      Work                                                                 │                 
+        ┄        │ Date          Wednesday, 14 January 2026                                           │                 
+ 10:00  ─        │ Time          09:00–09:30                                                          │                 
+        ━━━━ now │ Location      Video call                                                           │                 
+ 11:00  ─        │ Reminders     15 minute(s) before                                                  │                 
+        ┄        │ Repeat        Repeats every week on Wednesday                                      │                 
+ 12:00  ─        │ Availability  busy                                                                 │                 
         ┄        │                                                                                    │                 
  13:00  • Archite│                                                                                    │                 
         ┄        │                                                                                    │                 
@@ -37,8 +30,15 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │                 
  18:00  • Gym    │                                                                                    │                 
         ┄        │                                                                                    │                 
- 19:00  ─        └── e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ──┘                 
+ 19:00  ─        │                                                                                    │                 
+        ┄        │                                                                                    │                 
+ 20:00  ─        │                                                                                    │                 
+        ┄        │                                                                                    │                 
+ 21:00  ─        │                                                                                    │                 
+        ┄        │                                                                                    │                 
+ 22:00  ─        │                                                                                    │                 
+        ┄        └── e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ──┘                 
+ 23:00  ─                                                                                                               
         ┄                                                                                                               
- 20:00  ─                                                                                                               
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   DAY · Wednesday, January 14, 2026 · Esc close · e edit · D duplicate · d delete · o open link/location       ✓ Cached

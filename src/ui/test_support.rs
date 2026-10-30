@@ -74,6 +74,15 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
     app
 }
 
+/// Pins a fixture to the 30-minute rows that the geometry tests encode. The window is longer
+/// than the grid of a 60-row terminal, so the zoom keeps 30-minute rows. Such a grid shows the
+/// whole day from midnight.
+pub(crate) fn pin_half_hour_rows(app: &mut App) {
+    app.config.timeline.day_start = "00:00".into();
+    app.config.timeline.day_end = "23:30".into();
+    app.timeline_start_minute = 0;
+}
+
 pub(crate) async fn august_27_mixed_event_app() -> App {
     let mut app = dense_day_app(7, false).await;
     let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();

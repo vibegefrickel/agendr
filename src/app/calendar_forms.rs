@@ -362,7 +362,7 @@ impl CalendarForm {
 
 /// Shares the `#RRGGBB` check between the create and the color forms.
 fn is_hex_color(color: &str) -> bool {
-    crate::config::parse_hex_color(color).is_some()
+    crate::model::parse_hex_color(color).is_some()
 }
 
 /// The four calendar changes, so that one handler applies the worker result of each.

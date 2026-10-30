@@ -2,43 +2,43 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-             Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
                                                                                                                         
- 03:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄        ┌ Keyboard Shortcuts ────────────────────────────────────────────────────────────────┐┄                
- 04:00  ─        │                                                                                    │─                
-        ┄        │ Navigation                                                                         │┄                
- 05:00  ─        │ Day/Agenda: j/k or ↑/↓ select an event                                             │─                
-        ┄        │ Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event                                │┄                
- 06:00  ─        │ Week: h/l or ←/→ day · j/k week                                                    │─                
-        ┄        │ gg / t        Today                                                                │┄                
- 07:00  ─        │ gd gw gm ga   Day / week / month / agenda view                                     │─                
-        ┄        │ H/L           Previous / next period                                               │┄                
- 08:00  ─        │                                                                                    │─                
-        ┄        │ Events                                                                             │┄                
- 09:00  • Team st│ n             New event                                                            │─                
-        ┄        │ a             Quick Add                                                            │┄                
- 10:00  ─        │ e             Edit selected event                                                  │─                
-        ━━━━ now │ D             Duplicate selected event                                             │┄                
- 11:00  ─        │ d             Delete selected event                                                │─                
-        ┄        │ u / Ctrl-R    Undo / redo confirmed action                                         │┄                
- 12:00  ─        │ Enter         Event details                                                        │─                
-        ┄        │ Alt-h/l       Move selected event by one day                                       │┄                
- 13:00  • Archite│ Alt-j/k       Move selected timed event by the time step                           │─                
-        ┄        │ J/K           Make selected timed event longer / shorter                           │┄                
- 14:00  ─        │                                                                                    │─                
-        ┄        │ Search, timeline & calendars                                                       │┄                
- 15:00  ─        │ /             Search events                                                        │─                
-        ┄        │ :             Command palette                                                      │┄                
- 16:00  ─        │ PgUp/PgDn     Scroll the Day and Week timeline                                     │─                
-        ┄        │ c             Calendar sidebar                                                     │┄                
- 17:00  ─        │ Space         Show or hide the selected calendar in the sidebar                    │─                
-        ┄        │ [ / ]         Select the previous / next calendar in the sidebar                   │┄                
- 18:00  • Gym    │ gc            Calendar Manager: create, rename, color, delete                      │─                
-        ┄        │                                                                                    │┄                
- 19:00  ─        └────────────────────── j/k scroll · PgUp/PgDn · ? / Esc close ──────────────────────┘─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 20:00  ─               ─               ─               ─              ─               ─               ─                
+ 07:00  ─        ┌ Keyboard Shortcuts ────────────────────────────────────────────────────────────────┐─                
+        ┄        │                                                                                    │┄                
+ 08:00  ─        │ Navigation                                                                         │─                
+        ┄        │ Day/Agenda: j/k or ↑/↓ select an event                                             │┄                
+ 09:00  • Team st│ Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event                                │─                
+        ┄        │ Week: h/l or ←/→ day · j/k week                                                    │┄                
+ 10:00  ─        │ gg / t        Today                                                                │─                
+        ━━━━ now │ gd gw gm ga   Day / week / month / agenda view                                     │┄                
+ 11:00  ─        │ H/L           Previous / next period                                               │─                
+        ┄        │                                                                                    │┄                
+ 12:00  ─        │ Events                                                                             │─                
+        ┄        │ n             New event                                                            │┄                
+ 13:00  • Archite│ a             Quick Add                                                            │─                
+        ┄        │ e             Edit selected event                                                  │┄                
+ 14:00  ─        │ D             Duplicate selected event                                             │─                
+        ┄        │ d             Delete selected event                                                │┄                
+ 15:00  ─        │ u / Ctrl-R    Undo / redo confirmed action                                         │─                
+        ┄        │ Enter         Event details                                                        │┄                
+ 16:00  ─        │ Alt-h/l       Move selected event by one day                                       │─                
+        ┄        │ Alt-j/k       Move selected timed event by the time step                           │┄                
+ 17:00  ─        │ J/K           Make selected timed event longer / shorter                           │─                
+        ┄        │                                                                                    │┄                
+ 18:00  • Gym    │ Search, timeline & calendars                                                       │─                
+        ┄        │ /             Search events                                                        │┄                
+ 19:00  ─        │ :             Command palette                                                      │─                
+        ┄        │ PgUp/PgDn     Scroll the Day and Week timeline                                     │┄                
+ 20:00  ─        │ c             Calendar sidebar                                                     │─                
+        ┄        │ Space         Show or hide the selected calendar in the sidebar                    │┄                
+ 21:00  ─        │ [ / ]         Select the previous / next calendar in the sidebar                   │─                
+        ┄        │ gc            Calendar Manager: create, rename, color, delete                      │┄                
+ 22:00  ─        │                                                                                    │─                
+        ┄        └────────────────────── j/k scroll · PgUp/PgDn · ? / Esc close ──────────────────────┘┄                
+ 23:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   WEEK · Jan 14 – Jan 20, 2026 · j/k scroll · PgUp/PgDn page · Home/End · Esc close                            ✓ Cached

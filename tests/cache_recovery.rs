@@ -61,10 +61,16 @@ fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("Status: healthy"));
-    assert!(String::from_utf8_lossy(&output.stderr).contains(
-        "carl found a corrupt cache and moved it to quarantine. carl reloads the calendar data \
-         from EventKit."
-    ));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("carl found a corrupt cache and moved it to quarantine: "),
+        "{stderr}"
+    );
+    assert!(stderr.contains(&data.display().to_string()), "{stderr}");
+    assert!(
+        stderr.contains(". carl reloads the calendar data from EventKit."),
+        "{stderr}"
+    );
     assert!(cache.is_file());
     assert!(data.read_dir().unwrap().any(|entry| {
         entry

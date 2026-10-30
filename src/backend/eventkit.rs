@@ -1,10 +1,11 @@
 use super::{BackendError, BackendState, CalendarBackend, ProtocolError};
 use crate::channel::SendOrDrop as _;
 use crate::model::{
-    AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
-    CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse,
-    Event, EventDraft, EventSpan, EventTimeMutation, InvitationResponse, RenameCalendarRequest,
-    RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse,
+    AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarError, CalendarInfo,
+    CalendarSource, CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
+    DeleteCalendarResponse, Event, EventDraft, EventSpan, EventTimeMutation, InvitationResponse,
+    RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
+    SetCalendarColorResponse,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -108,10 +109,7 @@ fn decode_message(line: &str) -> Result<IncomingMessage, ProtocolError> {
         // keeps the helper message here, and `call_calendar` gives the calendar meaning.
         let calendar_error = match code {
             "unsupported" => None,
-            _ => serde_json::from_value::<crate::model::CalendarError>(Value::String(
-                code.to_owned(),
-            ))
-            .ok(),
+            _ => serde_json::from_value::<CalendarError>(Value::String(code.to_owned())).ok(),
         };
         Err(match calendar_error {
             Some(error) => BackendError::Calendar(error),
@@ -320,9 +318,7 @@ impl EventKitBackend {
         self.call(method, params)
             .await
             .map_err(|error| match error {
-                BackendError::Unsupported(_) => {
-                    BackendError::Calendar(crate::model::CalendarError::Unsupported)
-                }
+                BackendError::Unsupported(_) => BackendError::Calendar(CalendarError::Unsupported),
                 other => other,
             })
     }
@@ -365,7 +361,11 @@ impl EventKitBackend {
         let value = match tokio::time::timeout(std::time::Duration::from_secs(30), receive).await {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
-                if matches!(&result, Err(BackendError::PermissionDenied)) {
+                if matches!(
+                    &result,
+                    Err(BackendError::PermissionDenied
+                        | BackendError::Calendar(CalendarError::PermissionDenied))
+                ) {
                     self.resources
                         .states
                         .send_or_drop(BackendState::PermissionDenied);
@@ -810,9 +810,7 @@ mod tests {
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         assert!(matches!(
             backend.calendar_sources().await,
-            Err(BackendError::Calendar(
-                crate::model::CalendarError::PermissionDenied
-            ))
+            Err(BackendError::Calendar(CalendarError::PermissionDenied))
         ));
     }
 
@@ -982,16 +980,10 @@ mod tests {
     #[tokio::test]
     async fn calendar_create_failure_codes_round_trip() {
         for (code, expected) in [
-            ("invalid_title", crate::model::CalendarError::InvalidTitle),
-            ("invalid_color", crate::model::CalendarError::InvalidColor),
-            (
-                "source_not_found",
-                crate::model::CalendarError::SourceNotFound,
-            ),
-            (
-                "permission_denied",
-                crate::model::CalendarError::PermissionDenied,
-            ),
+            ("invalid_title", CalendarError::InvalidTitle),
+            ("invalid_color", CalendarError::InvalidColor),
+            ("source_not_found", CalendarError::SourceNotFound),
+            ("permission_denied", CalendarError::PermissionDenied),
         ] {
             let helper = helper_script(&format!(
                 "IFS= read -r _line\nprintf '{{\"protocol\":2,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
@@ -1040,16 +1032,13 @@ mod tests {
     #[tokio::test]
     async fn calendar_rename_failure_codes_round_trip() {
         for (code, expected) in [
-            ("invalid_title", crate::model::CalendarError::InvalidTitle),
-            ("not_found", crate::model::CalendarError::NotFound),
+            ("invalid_title", CalendarError::InvalidTitle),
+            ("not_found", CalendarError::NotFound),
             (
                 "cannot_modify_metadata",
-                crate::model::CalendarError::CannotModifyMetadata,
+                CalendarError::CannotModifyMetadata,
             ),
-            (
-                "permission_denied",
-                crate::model::CalendarError::PermissionDenied,
-            ),
+            ("permission_denied", CalendarError::PermissionDenied),
         ] {
             let helper = helper_script(&format!(
                 "IFS= read -r _line\nprintf '{{\"protocol\":2,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
@@ -1084,16 +1073,13 @@ mod tests {
     #[tokio::test]
     async fn calendar_set_color_failure_codes_round_trip() {
         for (code, expected) in [
-            ("invalid_color", crate::model::CalendarError::InvalidColor),
-            ("not_found", crate::model::CalendarError::NotFound),
+            ("invalid_color", CalendarError::InvalidColor),
+            ("not_found", CalendarError::NotFound),
             (
                 "cannot_modify_metadata",
-                crate::model::CalendarError::CannotModifyMetadata,
+                CalendarError::CannotModifyMetadata,
             ),
-            (
-                "permission_denied",
-                crate::model::CalendarError::PermissionDenied,
-            ),
+            ("permission_denied", CalendarError::PermissionDenied),
         ] {
             let helper = helper_script(&format!(
                 "IFS= read -r _line\nprintf '{{\"protocol\":2,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
@@ -1125,13 +1111,10 @@ mod tests {
     #[tokio::test]
     async fn calendar_delete_failure_codes_round_trip() {
         for (code, expected) in [
-            ("not_found", crate::model::CalendarError::NotFound),
-            ("cannot_delete", crate::model::CalendarError::CannotDelete),
-            (
-                "permission_denied",
-                crate::model::CalendarError::PermissionDenied,
-            ),
-            ("unsupported", crate::model::CalendarError::Unsupported),
+            ("not_found", CalendarError::NotFound),
+            ("cannot_delete", CalendarError::CannotDelete),
+            ("permission_denied", CalendarError::PermissionDenied),
+            ("unsupported", CalendarError::Unsupported),
         ] {
             let helper = helper_script(&format!(
                 "IFS= read -r _line\nprintf '{{\"protocol\":2,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
@@ -1294,15 +1277,11 @@ mod tests {
     fn calendar_domain_error_codes_win_over_the_service_codes() {
         assert!(matches!(
             decoded_result(&error_line("read_only", "\"opaque\"")),
-            Err(BackendError::Calendar(
-                crate::model::CalendarError::ReadOnly
-            ))
+            Err(BackendError::Calendar(CalendarError::ReadOnly))
         ));
         assert!(matches!(
             decoded_result(&error_line("internal", "\"opaque\"")),
-            Err(BackendError::Calendar(
-                crate::model::CalendarError::Internal
-            ))
+            Err(BackendError::Calendar(CalendarError::Internal))
         ));
     }
 
@@ -1411,6 +1390,21 @@ mod tests {
         assert!(matches!(
             backend.authorization_status().await,
             Err(BackendError::PermissionDenied)
+        ));
+        assert_eq!(states.try_recv(), Ok(BackendState::PermissionDenied));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn calendar_permission_denial_announces_the_permission_state() {
+        let helper = helper_script(
+            "IFS= read -r _line\nprintf '{\"protocol\":2,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'\nsleep 5",
+        );
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut states = backend.subscribe_backend_state();
+        assert!(matches!(
+            backend.calendar_sources().await,
+            Err(BackendError::Calendar(CalendarError::PermissionDenied))
         ));
         assert_eq!(states.try_recv(), Ok(BackendState::PermissionDenied));
     }

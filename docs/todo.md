@@ -97,15 +97,16 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
       (about 30 call sites in `src/app/`, `src/ui/`, `src/layout/timeline.rs` and
       `src/cli/debug_events.rs`). Then `tests/render_snapshots.rs` drops its manual
       `form.time_zone`. `EventDraft::new_in` still reads `Utc::now()`.
-- [ ] `src/app/recurrence_editor.rs` has its own `weekday_code`. Use `crate::model::weekday_code`.
-- [ ] On a day with a DST gap at 00:00, `item_for_day_in` returns `None` (`.earliest()?`).
+- [x] `src/app/recurrence_editor.rs` has its own `weekday_code`. Use `crate::model::weekday_code`.
+- [x] On a day with a DST gap at 00:00, `item_for_day_in` returns `None` (`.earliest()?`).
+      The day before the gap lost its events too, because its end was `None`.
 - [ ] The drag ghost covers only timed drags in the day and week views. Decide if all-day
       lanes and month cells also get a ghost.
 
 ### Open decisions
 
-- [ ] The cache recovery notice does not name the quarantine path. `CacheRecovery` knows the
-      paths (`quarantined_paths`). Decide if the notice shows them.
+- [x] The cache recovery notice does not name the quarantine path. `CacheRecovery` knows the
+      paths (`quarantined_paths`). Decision: the notice names them.
 
 ## Tests
 
@@ -144,14 +145,15 @@ Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with 
 
 ### Questions from the coverage tests
 
-- [ ] Quick Add: every word with `:` counts as a time, so "Call re: budget 10:00" fails with
-      "Invalid time: re:". Is this strict rule intended?
-- [ ] Quick Add: `/alert:-5m` gives an alarm 5 minutes after the start. Is a negative count
-      allowed?
-- [ ] `config.theme = "light"` passes validation, but no code reads `theme`.
+- [x] Quick Add: every word with `:` counts as a time, so "Call re: budget 10:00" fails with
+      "Invalid time: re:". Decision: only a word that starts with a digit is a time.
+- [x] Quick Add: `/alert:-5m` gives an alarm 5 minutes after the start. Decision: a negative
+      count is invalid.
+- [x] `config.theme = "light"` passes validation, but no code reads `theme`. Decision: carl
+      has no themes. It uses the colors of the terminal (see Follow-ups).
 - [x] `ProtocolError::VersionMismatch` shows Rust debug text to the user ("received Some(1)").
-- [ ] A calendar-domain `permission_denied` does not set `BackendState::PermissionDenied`. Only
-      the service code `permissionDenied` sets it. Is the split intended?
+- [x] A calendar-domain `permission_denied` does not set `BackendState::PermissionDenied`. Only
+      the service code `permissionDenied` sets it. Decision: both set it.
 
 ## Follow-ups
 
@@ -177,5 +179,16 @@ Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with 
   - [x] One shared frame and timeline layout for drawing, hit testing and the viewport. Pure
         geometry moves to `src/layout/`.
 - [x] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
+- [ ] Use the terminal colors, not themes:
+  - [x] Remove the `theme` key from `Config`, the validation, the tests and `README.md`.
+  - [x] Change the default `Palette` (`src/ui/theme.rs`) from RGB values to the ANSI colors
+        and `Color::Reset`, so that the terminal color scheme sets the look.
+  - [ ] Select the ANSI color for each `Palette` role together with the maintainer, in the
+        live app. Then update the render snapshots (`just snapshots`).
+  - [x] Decide if the `[colors]` table stays as an override. It is removed. Only the
+        calendars have colors.
+- [x] Timeline: when the rows from `timeline.day_start` to midnight fit with rows to spare,
+      the rows below midnight stay blank (three rows at 120x40). Decision: the grid starts
+      earlier in that case.
 - [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
       `homebrew-tap` next to this repository, and run `just render` once more.

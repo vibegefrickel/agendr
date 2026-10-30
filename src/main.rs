@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use carl::{
     app::{App, WorkerCommand, WorkerUpdate, spawn_worker},
     backend::{BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend},
-    cache::Cache,
+    cache::{Cache, CacheRecovery},
     channel::SendOrDrop as _,
     config::Config,
     terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
@@ -57,7 +57,6 @@ async fn run(arguments: Cli) -> Result<()> {
     }
 
     let config = Config::load().context("loading configuration")?;
-    ui::install_palette(ui::Palette::from_config(&config.colors));
     let data_dir =
         std::env::var_os("CARL_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
     // The TUI owns the screen, so only a command logs to a terminal stderr.
@@ -68,8 +67,8 @@ async fn run(arguments: Cli) -> Result<()> {
     }
     let (cache, cache_recovery) = Cache::open_with_recovery(data_dir.join("cache.sqlite3"))
         .context("opening local calendar cache")?;
-    if cache_recovery.is_some() {
-        cli::print_notice(cli::CACHE_RECOVERY_NOTICE)
+    if let Some(recovery) = &cache_recovery {
+        cli::print_notice(&cli::cache_recovery_notice(&recovery.quarantined_paths))
             .context("writing the cache recovery notice")?;
     }
     let use_mock = arguments.use_mock() || config.backend.eq_ignore_ascii_case("mock");
@@ -87,7 +86,7 @@ async fn run(arguments: Cli) -> Result<()> {
         Some(Command::Config { .. }) | None => {
             let notices = StartupNotices {
                 log_problem,
-                cache_recovered: cache_recovery.is_some(),
+                cache_recovery,
             };
             run_tui(config, cache, notices, use_mock).await
         }
@@ -97,7 +96,7 @@ async fn run(arguments: Cli) -> Result<()> {
 /// The startup problems that the TUI shows in the status line, because it hides stderr.
 struct StartupNotices {
     log_problem: Option<String>,
-    cache_recovered: bool,
+    cache_recovery: Option<CacheRecovery>,
 }
 
 /// Starts the interactive calendar after every subcommand had its chance.
@@ -135,8 +134,10 @@ fn apply_startup_state(app: &mut App, notices: StartupNotices, startup_error: Op
     if let Some(problem) = notices.log_problem {
         app.apply_update(WorkerUpdate::Error(problem));
     }
-    if notices.cache_recovered {
-        app.apply_update(WorkerUpdate::Error(cli::CACHE_RECOVERY_NOTICE.into()));
+    if let Some(recovery) = notices.cache_recovery {
+        app.apply_update(WorkerUpdate::Error(cli::cache_recovery_notice(
+            &recovery.quarantined_paths,
+        )));
     }
     if let Some(error) = startup_error {
         app.apply_update(WorkerUpdate::Error(error));
@@ -307,9 +308,9 @@ impl Drop for TerminalSession {
 #[cfg(test)]
 mod tests {
     use super::{App, StartupNotices, apply_startup_state, cli, enter_screen};
-    use carl::{app::StatusKind, config::Config, model::Snapshot};
+    use carl::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
-    use std::{cell::Cell, io};
+    use std::{cell::Cell, io, path::PathBuf};
 
     /// The escape sequences that leave the alternate screen and stop mouse capture.
     fn restore_sequence() -> Vec<u8> {
@@ -362,12 +363,18 @@ mod tests {
 
         let notices = StartupNotices {
             log_problem: Some("carl cannot write the log file".into()),
-            cache_recovered: true,
+            cache_recovery: Some(CacheRecovery {
+                quarantined_paths: vec![PathBuf::from("/tmp/cache.sqlite3.corrupt-1")],
+            }),
         };
         apply_startup_state(&mut app, notices, None);
 
         let status = app.status().unwrap();
-        assert_eq!(status.text, cli::CACHE_RECOVERY_NOTICE);
+        assert_eq!(
+            status.text,
+            cli::cache_recovery_notice(&[PathBuf::from("/tmp/cache.sqlite3.corrupt-1")])
+        );
+        assert!(status.text.contains("/tmp/cache.sqlite3.corrupt-1"));
         assert_eq!(status.kind, StatusKind::Error);
     }
 
@@ -376,7 +383,7 @@ mod tests {
         let mut app = App::new(Config::default(), Snapshot::default());
         let notices = StartupNotices {
             log_problem: Some("carl cannot write the log file: denied".into()),
-            cache_recovered: false,
+            cache_recovery: None,
         };
 
         apply_startup_state(&mut app, notices, None);

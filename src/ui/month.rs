@@ -1,6 +1,6 @@
 use super::modals::draw_drag_preview;
 use super::text::{TOO_SMALL_HINT, content_block, draw_empty, time_text, truncate_display_width};
-use super::theme::{calendar_color, palette};
+use super::theme::{accent_style, calendar_color, event_style, palette, selection_style};
 use crate::{
     app::App,
     layout::{MonthCellLayout, month_grid_layout, month_row_budget},
@@ -65,14 +65,13 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     } else {
         ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     };
-    if let Some(week_column) = layout.week_number_column {
-        frame.render_widget(
-            Paragraph::new("Wk")
-                .alignment(Alignment::Center)
-                .style(Style::default().fg(palette().muted)),
-            Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
-        );
-    }
+    let week_column = layout.week_number_column;
+    frame.render_widget(
+        Paragraph::new("Wk")
+            .alignment(Alignment::Center)
+            .style(Style::default().fg(palette().muted)),
+        Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
+    );
     for (index, name) in day_names.iter().enumerate() {
         frame.render_widget(
             Paragraph::new(*name)
@@ -91,9 +90,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .filter(|event| event.occurs_on(app.active_date))
         .map(|event| event.id.as_str());
     for (cell_index, cell) in layout.cells.iter().enumerate() {
-        if let Some(week_column) = layout.week_number_column
-            && cell_index % 7 == 0
-        {
+        if cell_index % 7 == 0 {
             frame.render_widget(
                 Paragraph::new(format!("{:02}", cell.date.iso_week().week()))
                     .alignment(Alignment::Center)
@@ -123,7 +120,6 @@ fn draw_month_cell(
     // shorter replacement label can never leave a stale glyph behind.
     frame.render_widget(
         Block::default()
-            .style(Style::default().bg(palette().bg))
             .borders(Borders::TOP | Borders::LEFT)
             .border_style(Style::default().fg(palette().border_muted)),
         cell.rect,
@@ -171,28 +167,15 @@ fn draw_month_cell(
             &date_header,
             usize::from(cell.content.width),
         ))
-        .style(
-            Style::default()
-                .fg(if today {
-                    palette().bg
-                } else if in_month {
-                    palette().text
-                } else {
-                    palette().muted
-                })
-                .bg(if today {
-                    palette().accent
-                } else if active_date {
-                    palette().selection
-                } else {
-                    palette().bg
-                })
-                .add_modifier(if today || active_date {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
-        ),
+        .style(if today {
+            accent_style()
+        } else if active_date {
+            selection_style().add_modifier(Modifier::BOLD)
+        } else if in_month {
+            Style::default().fg(palette().text)
+        } else {
+            Style::default().fg(palette().muted)
+        }),
         Rect::new(cell.content.x, cell.content.y, cell.content.width, 1),
     );
     for (line, event) in events.iter().take(shown_count).enumerate() {
@@ -206,16 +189,11 @@ fn draw_month_cell(
                 selected,
                 cell.content.width,
             ))
-            .style(
-                Style::default()
-                    .fg(if selected { palette().bg } else { color })
-                    .bg(if selected { color } else { palette().bg })
-                    .add_modifier(if selected {
-                        Modifier::BOLD
-                    } else {
-                        Modifier::empty()
-                    }),
-            ),
+            .style(if selected {
+                event_style(color, true)
+            } else {
+                Style::default().fg(color)
+            }),
             cell.event_row(line),
         );
     }
@@ -448,7 +426,9 @@ mod tests {
         terminal.draw(|frame| draw(frame, &today_app)).unwrap();
         let today_cell = &terminal.backend().buffer()[(today.rect.x + 1, today.rect.y + 1)];
         assert_eq!(today_cell.symbol(), "▶");
-        assert_eq!(today_cell.bg, palette().accent);
+        // Today reverses the accent, so the accent is the background in every terminal theme.
+        assert_eq!(today_cell.fg, palette().accent);
+        assert!(today_cell.modifier.contains(Modifier::REVERSED));
     }
 
     #[tokio::test]

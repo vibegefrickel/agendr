@@ -133,11 +133,9 @@ The usage description is embedded directly in the Swift command-line executable.
 The configuration file is `~/.config/carl/config.toml` (or `$XDG_CONFIG_HOME/carl/config.toml`) when that file exists; otherwise the platform configuration directory is used and a default file is created there (`~/Library/Application Support/carl/config.toml` on macOS). `carl config path` prints the active location.
 
 ```toml
-theme = "dark"
 week_start = "monday"
 time_format = "24h"
 default_view = "week"
-show_week_numbers = true
 refresh_seconds = 60
 backend = "eventkit"
 
@@ -151,37 +149,29 @@ move_step_minutes = 15
 past_days = 365
 future_days = 730
 
-[colors]
-bg = "#0f1116"
-panel = "#181b22"
-text = "#e7eaf0"
-muted = "#80899a"
-accent = "#5e9eff"
-success = "#50cd82"
-error = "#ff5b56"
-border = "#303540"
-border_muted = "#2d313b"
-selection = "#262b35"
-highlight = "#2a2f3a"
-today = "#141b28"
-grid = "#2b2f39"
-band = "#1e222b"
-band_selected = "#323b4a"
+[timeline]
+day_start = "08:00"
+day_end = "21:00"
 ```
+
+`[timeline]` sets the hours that the Day and Week views fit onto the screen, like
+"Day starts at" and "Day ends at" in Calendar.app. The row height adapts between
+10 and 60 minutes per row, so the window fills the grid. If the rows up to
+midnight leave spare rows, the grid starts earlier. The rest of the day scrolls
+with PgUp and PgDn.
 
 Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `CARL_CONFIG`, `CARL_SERVICE`, and `CARL_DATA_DIR` are useful overrides for packaging and test isolation.
 
 Configuration is validated strictly before startup: unknown keys and invalid
 values report their exact field instead of silently falling back. Supported
-values are `dark` / `light` for `theme`, `monday` / `sunday` for `week_start`,
+values are `monday` / `sunday` for `week_start`,
 `12h` / `24h` for `time_format`, `day` / `week` / `month` / `agenda` for
 `default_view`, and `eventkit` / `mock` for `backend`.
 
-`[colors]` re-themes the whole interface. Every key takes a `#rrggbb` value and
-every key is optional, so a partial table such as `[colors]\naccent = "#ea9875"`
-keeps the remaining built-in colours. Calendar colours still come from the
-calendars themselves; the palette only covers chrome, text, and selection
-states. Invalid values are rejected at startup with the offending key.
+carl uses the ANSI colors of the terminal: the terminal foreground and background,
+blue for the focus, green for success, red for errors and the dim color for
+secondary text. The terminal theme sets the look. Calendar colours come from the
+calendars themselves.
 
 New events use the selected event time when one is active; otherwise they use the configured day default or a rounded current time. `D` duplicates an event into the editor while deliberately dropping recurrence and attendee state. Fast move/resize shortcuts are limited to non-recurring writable events, so a series is never changed silently.
 

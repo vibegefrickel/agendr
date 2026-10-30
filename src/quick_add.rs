@@ -368,8 +368,14 @@ fn parse_weekday(value: &str, today: NaiveDate) -> Option<NaiveDate> {
 fn parse_time(value: &str) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(value, "%H:%M").ok()
 }
+/// A time word starts with a digit, so that "re:" in a title stays a word.
 fn looks_like_time(value: &str) -> bool {
-    value.contains(':') && !value.contains("//")
+    value.contains(':')
+        && !value.contains("//")
+        && value
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_digit())
 }
 fn parse_range(value: &str) -> Option<(NaiveTime, NaiveTime)> {
     let (a, b) = value.split_once('-').or_else(|| value.split_once('–'))?;
@@ -382,9 +388,10 @@ fn is_all_day(value: &str) -> bool {
     )
 }
 /// Splits the unit by character, because a byte split panics on a non-ASCII last character.
+/// The count is unsigned, because an alert after the start is not an alert.
 fn parse_alarm(value: &str) -> Option<i64> {
     let unit = value.chars().next_back()?;
-    let count = value.strip_suffix(unit)?.parse::<i64>().ok()?;
+    let count = i64::from(value.strip_suffix(unit)?.parse::<u32>().ok()?);
     let seconds = match unit {
         'm' => 60,
         'h' => 3600,
@@ -599,6 +606,21 @@ mod tests {
         assert_eq!(result.status, QuickAddStatus::Invalid, "{input}");
         assert!(result.draft.is_none(), "{input}");
         assert_eq!(result.warnings, vec![warning.to_owned()], "{input}");
+    }
+
+    #[test]
+    fn a_word_with_a_colon_that_is_no_time_stays_in_the_title() {
+        let c = calendars();
+        let result = parse("Call re: budget tomorrow 10:00", ctx(&c));
+        assert_eq!(result.warnings, Vec::<String>::new());
+        let draft = result.draft.expect("a title word with a colon is no time");
+        assert_eq!(draft.title, "Call re: budget");
+        assert_invalid("Shift 9:3x", "Invalid time: 9:3x");
+    }
+
+    #[test]
+    fn a_negative_alert_count_is_invalid() {
+        assert_invalid("Call tomorrow 10:00 /alert:-5m", "Invalid alert value");
     }
 
     #[test]

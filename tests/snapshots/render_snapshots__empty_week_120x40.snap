@@ -2,10 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-             Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
- 04:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 05:00  ─               ─               ─               ─              ─               ─               ─                
+ W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  06:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -40,5 +37,8 @@ expression: "render(&mut app, 120, 40)"
  21:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  22:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 23:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   WEEK · Jan 14 – Jan 20, 2026 · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? he… ✓ Cached

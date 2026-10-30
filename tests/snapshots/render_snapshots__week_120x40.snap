@@ -2,16 +2,9 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, width, height)"
 ---
-             Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
                                                                                                                         
- 03:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 04:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 05:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 06:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  07:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -40,5 +33,12 @@ expression: "render(&mut app, width, height)"
  19:00  ─               ─               • Dinner with f…─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  20:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 21:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 22:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 23:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   WEEK · Jan 14 – Jan 20, 2026 · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? he… ✓ Cached
