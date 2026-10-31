@@ -4,7 +4,7 @@ use crate::{
     app::{App, View},
     config::clock_minute,
 };
-use chrono::{Local, Timelike};
+use chrono::Timelike;
 
 /// Who currently owns the Day/Week timeline position.  Automatic positioning
 /// is deliberately opt-in at navigation boundaries; a backend redraw must
@@ -40,13 +40,14 @@ impl App {
     }
 
     pub fn suggested_start_minute(&self) -> u16 {
+        let zone = self.clock.zone();
         self.selected_event_ref()
             .filter(|event| {
-                !event.all_day && event.start.with_timezone(&Local).date_naive() == self.active_date
+                !event.all_day && event.start.with_timezone(&zone).date_naive() == self.active_date
             })
             .map_or_else(
                 || {
-                    let now = self.clock.now();
+                    let now = self.clock.zoned_now();
                     if self.active_date == now.date_naive() {
                         round_minute(
                             (now.hour() * 60 + now.minute()) as u16,
@@ -57,7 +58,7 @@ impl App {
                     }
                 },
                 |event| {
-                    let time = event.start.with_timezone(&Local);
+                    let time = event.start.with_timezone(&zone);
                     (time.hour() * 60 + time.minute()) as u16
                 },
             )

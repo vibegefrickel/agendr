@@ -1,11 +1,10 @@
 //! The search query, the ranking of the search results and the date jump.
 
 use crate::{
-    app::{App, Modal},
-    layout::local_midnight_in,
+    app::{App, ClockZone, Modal},
     model::Event,
 };
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc};
+use chrono::{Datelike, Duration, NaiveDate};
 
 impl App {
     /// Gives the results for the query of the open search, or no results without a search.
@@ -22,6 +21,7 @@ impl App {
         if query.is_empty() {
             return vec![];
         }
+        let zone = self.clock.zone();
         let mut events = self
             .snapshot
             .events
@@ -42,7 +42,7 @@ impl App {
                         event,
                         query.from,
                         query.to,
-                        event.display_start_date(),
+                        event.display_start_date_in(&zone),
                     )
                     && query.attendee.as_ref().is_none_or(|filter| {
                         let attendee_text = normalized_search_text(
@@ -66,7 +66,7 @@ impl App {
                     })
             })
             .collect::<Vec<_>>();
-        events.sort_by_key(|event| search_rank(event, &query, self.active_date));
+        events.sort_by_key(|event| search_rank(event, &query, self.active_date, zone));
         events
     }
 }
@@ -164,7 +164,9 @@ fn search_rank(
     event: &Event,
     query: &SearchQuery,
     active_date: NaiveDate,
+    zone: ClockZone,
 ) -> (u8, i64, NaiveDate, String) {
+    let start_date = event.display_start_date_in(&zone);
     let text = query.terms.join(" ");
     let title = normalized_search_text(&event.title);
     let field_rank = if text.is_empty() {
@@ -180,8 +182,8 @@ fn search_rank(
     };
     (
         field_rank,
-        (event.display_start_date() - active_date).num_days().abs(),
-        event.display_start_date(),
+        (start_date - active_date).num_days().abs(),
+        start_date,
         event.id.clone(),
     )
 }
@@ -207,13 +209,9 @@ fn search_tokens(input: &str) -> Vec<String> {
     tokens
 }
 
-pub(super) fn local_midnight(date: NaiveDate) -> DateTime<Utc> {
-    local_midnight_in(&Local, date)
-}
-
 /// Date filters retain their legacy start-date behavior for timed and old
 /// all-day payloads. Trusted all-day metadata instead matches the event's
-/// calendar-date coverage, without deriving a date through `Local`.
+/// calendar-date coverage, without deriving a date through a time zone.
 fn event_matches_search_dates(
     event: &Event,
     from: Option<NaiveDate>,
@@ -244,12 +242,14 @@ mod tests {
         config::Config,
         model::Snapshot,
     };
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     #[test]
     fn a_date_jump_reads_today_from_the_app_clock() {
-        let end_of_year = Local.with_ymd_and_hms(2026, 12, 31, 23, 30, 0).unwrap();
+        let end_of_year = chrono_tz::Europe::Berlin
+            .with_ymd_and_hms(2026, 12, 31, 23, 30, 0)
+            .unwrap();
         let app = App::with_clock(
             Config::default(),
             Snapshot::default(),
@@ -439,19 +439,19 @@ mod tests {
             &event,
             Some(date(10)),
             Some(date(12)),
-            event.display_start_date(),
+            event.display_start_date_in(&Utc),
         ));
         assert!(event_matches_search_dates(
             &event,
             Some(date(12)),
             Some(date(12)),
-            event.display_start_date(),
+            event.display_start_date_in(&Utc),
         ));
         assert!(!event_matches_search_dates(
             &event,
             Some(date(13)),
             Some(date(13)),
-            event.display_start_date(),
+            event.display_start_date_in(&Utc),
         ));
         assert!(event.has_recurrence);
     }

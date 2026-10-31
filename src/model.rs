@@ -402,23 +402,14 @@ impl Event {
             })
     }
 
-    /// Date used by read-only grouping and details. Trusted all-day metadata
-    /// must never be reinterpreted through either `Local` or `time_zone`.
-    pub fn display_start_date(&self) -> NaiveDate {
-        self.display_start_date_in(&Local)
-    }
-
-    /// Gives the start date in `zone`, so that tests and a fixed clock do not depend on the machine.
+    /// Gives the start date in `zone` for read-only grouping and details, so that tests and a
+    /// fixed clock do not depend on the machine. Trusted all-day metadata is never
+    /// reinterpreted through `zone` or `time_zone`.
     pub fn display_start_date_in<Tz: TimeZone>(&self, zone: &Tz) -> NaiveDate {
         self.all_day_date_range().map_or_else(
             || self.start.with_timezone(zone).date_naive(),
             |(start, _)| start,
         )
-    }
-
-    /// Tells if the event shows on `date` in the zone of the machine.
-    pub fn occurs_on(&self, date: NaiveDate) -> bool {
-        self.occurs_on_in(&Local, date)
     }
 
     /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.
@@ -714,14 +705,20 @@ impl NamedTimeZone for Utc {
 }
 
 impl EventDraft {
-    /// Builds a one-hour draft on `date` in the zone of the machine.
+    /// Builds a one-hour draft on `date` in the zone of the machine at the current instant.
     pub fn new(calendar_id: String, date: NaiveDate) -> Self {
-        Self::new_in(&Local, calendar_id, date)
+        Self::new_in(&Local, Utc::now(), calendar_id, date)
     }
 
-    /// Builds a one-hour draft on `date` in `zone`, so that tests and a fixed clock do not depend on the machine.
-    pub fn new_in<Tz: NamedTimeZone>(zone: &Tz, calendar_id: String, date: NaiveDate) -> Self {
-        let now = Utc::now().with_timezone(zone);
+    /// Builds a one-hour draft on `date` in `zone` at the instant `now`, so that tests and a
+    /// fixed clock do not depend on the machine or the wall clock.
+    pub fn new_in<Tz: NamedTimeZone>(
+        zone: &Tz,
+        now: DateTime<Utc>,
+        calendar_id: String,
+        date: NaiveDate,
+    ) -> Self {
+        let now = now.with_timezone(zone);
         let start_local = draft_start(zone, &now, date);
         Self {
             id: None,
@@ -984,11 +981,13 @@ mod tests {
         let event: Event =
             serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-13")).unwrap();
         let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
-        assert!(!event.occurs_on(date(9)));
-        assert!(event.occurs_on(date(10)));
-        assert!(event.occurs_on(date(11)));
-        assert!(event.occurs_on(date(12)));
-        assert!(!event.occurs_on(date(13)));
+        // Pago Pago (UTC-11) moves the date of a morning UTC instant back by one day.
+        let zone = chrono_tz::Pacific::Pago_Pago;
+        assert!(!event.occurs_on_in(&zone, date(9)));
+        assert!(event.occurs_on_in(&zone, date(10)));
+        assert!(event.occurs_on_in(&zone, date(11)));
+        assert!(event.occurs_on_in(&zone, date(12)));
+        assert!(!event.occurs_on_in(&zone, date(13)));
         assert!(event.all_day_intersects_dates(date(10), date(13)));
         assert!(!event.all_day_intersects_dates(date(9), date(10)));
         assert!(event.all_day_intersects_dates(date(10), date(11)));
@@ -999,11 +998,11 @@ mod tests {
         alternate_legacy_instants.start = "2026-09-10T04:00:00Z".parse().unwrap();
         alternate_legacy_instants.end = "2026-09-13T03:59:59Z".parse().unwrap();
         assert_eq!(
-            alternate_legacy_instants.display_start_date(),
+            alternate_legacy_instants.display_start_date_in(&zone),
             date(10),
             "trusted dates, not compatibility timestamps, define read-side identity"
         );
-        assert!(alternate_legacy_instants.occurs_on(date(12)));
+        assert!(alternate_legacy_instants.occurs_on_in(&zone, date(12)));
 
         let dst_start = NaiveDate::from_ymd_opt(2026, 3, 28).unwrap();
         let dst_end = NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
@@ -1025,9 +1024,14 @@ mod tests {
         invalid.start = "2026-09-09T22:00:00Z".parse().unwrap();
         invalid.end = "2026-09-10T22:00:00Z".parse().unwrap();
         assert_eq!(invalid.all_day_date_range(), None);
+        // 22:00 UTC is 00:00 of the next day in Berlin.
         assert_eq!(
-            invalid.display_start_date(),
-            invalid.start.with_timezone(&Local).date_naive()
+            invalid.display_start_date_in(&chrono_tz::Europe::Berlin),
+            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap()
+        );
+        assert_eq!(
+            invalid.display_start_date_in(&Utc),
+            NaiveDate::from_ymd_opt(2026, 9, 9).unwrap()
         );
     }
 
@@ -1555,7 +1559,8 @@ mod tests {
     fn draft_in_a_given_zone_starts_at_nine_and_stores_the_zone_name() {
         let zone = chrono_tz::America::Santiago;
         let date = NaiveDate::from_ymd_opt(2099, 1, 14).unwrap();
-        let draft = EventDraft::new_in(&zone, "work".into(), date);
+        let now = Utc.with_ymd_and_hms(2098, 6, 1, 12, 0, 0).unwrap();
+        let draft = EventDraft::new_in(&zone, now, "work".into(), date);
         assert_eq!(draft.time_zone, "America/Santiago");
         let EventTimeInput::Timed { start, end } = draft.time else {
             panic!("a new draft is timed");
@@ -1565,9 +1570,22 @@ mod tests {
         assert_eq!((local_start.hour(), local_start.minute()), (9, 0));
         assert_eq!(end - start, Duration::hours(1));
         assert_eq!(
-            EventDraft::new_in(&Utc, "work".into(), date).time_zone,
+            EventDraft::new_in(&Utc, now, "work".into(), date).time_zone,
             "UTC"
         );
+    }
+
+    #[test]
+    fn draft_today_starts_at_the_next_hour_after_the_given_instant() {
+        let zone = chrono_tz::Asia::Tokyo;
+        let now = Utc.with_ymd_and_hms(2026, 10, 31, 23, 20, 0).unwrap();
+        let today = now.with_timezone(&zone).date_naive();
+        let EventTimeInput::Timed { start, .. } =
+            EventDraft::new_in(&zone, now, "work".into(), today).time
+        else {
+            panic!("a new draft is timed");
+        };
+        assert_eq!(start, Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap());
     }
 
     #[test]

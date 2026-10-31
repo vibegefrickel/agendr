@@ -6,7 +6,7 @@ use super::key_hints::{
 use super::text::{date_title, display_width, truncate_display_width};
 use super::theme::{calendar_color, palette};
 use crate::app::{App, Mode, PaletteCommand, View, VisibleStatus};
-use chrono::Local;
+
 use ratatui::{
     Frame,
     layout::Rect,
@@ -25,10 +25,7 @@ fn sync_text(app: &App) -> &'static str {
     if app.backend.syncing {
         "↻ Syncing…"
     } else if let Some(updated) = app.snapshot.updated_at {
-        let age = app
-            .clock
-            .now()
-            .signed_duration_since(updated.with_timezone(&Local));
+        let age = app.clock.zoned_now().signed_duration_since(updated);
         if age.num_minutes() < 1 {
             "✓ Updated now"
         } else {
@@ -324,7 +321,14 @@ mod tests {
         assert!(footer_hint(&app).contains("Space visibility"));
         app.enter_modal(Modal::Details { scroll: 0 });
         assert!(footer_hint(&app).contains("D duplicate"));
-        let form = EventForm::new(0, &app.snapshot.calendars, app.active_date, 9 * 60, 60);
+        let form = EventForm::new(
+            0,
+            &app.snapshot.calendars,
+            app.active_date,
+            9 * 60,
+            60,
+            app.clock,
+        );
         app.enter_modal(Modal::Form(Box::new(form)));
         assert!(footer_hint(&app).contains("Ctrl-S save"));
         app.enter_modal(Modal::Search(QueryList::default()));

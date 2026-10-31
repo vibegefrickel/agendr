@@ -2,6 +2,7 @@
 //! values to the UI.
 
 use crate::{
+    app::Clock,
     backend::{BackendError, BackendState, CalendarBackend},
     cache::Cache,
     channel::SendOrDrop as _,
@@ -133,9 +134,12 @@ impl MutationEffect {
     }
 }
 
+/// Starts the background worker. `clock` gives the center of the cache window, so that the
+/// worker and the UI agree on the current time.
 pub fn spawn_worker(
     backend: Arc<dyn CalendarBackend>,
     cache: Cache,
+    clock: Clock,
     refresh_seconds: u64,
     cache_past_days: u32,
     cache_future_days: u32,
@@ -149,6 +153,7 @@ pub fn spawn_worker(
         backend,
         cache,
         updates: updates_tx,
+        clock,
         cache_past_days,
         cache_future_days,
     };
@@ -211,6 +216,7 @@ struct WorkerTask {
     backend: Arc<dyn CalendarBackend>,
     cache: Cache,
     updates: mpsc::UnboundedSender<WorkerUpdate>,
+    clock: Clock,
     cache_past_days: u32,
     cache_future_days: u32,
 }
@@ -222,10 +228,16 @@ impl WorkerTask {
             &self.backend,
             &self.cache,
             &self.updates,
+            self.now(),
             self.cache_past_days,
             self.cache_future_days,
         )
         .await;
+    }
+
+    /// Reads the current instant from the app clock, so that a fixed clock controls the worker.
+    fn now(&self) -> DateTime<Utc> {
+        self.clock.zoned_now().with_timezone(&Utc)
     }
 
     /// Routes one UI command; the select loop stays free of handler bodies.
@@ -552,7 +564,7 @@ impl WorkerTask {
                         session,
                         effect: MutationEffect::Deleted {
                             event_id: id,
-                            interval: (Utc::now(), Utc::now() + Duration::days(1)),
+                            interval: (self.now(), self.now() + Duration::days(1)),
                             recurrence_scope,
                         },
                     });
@@ -763,6 +775,7 @@ async fn synchronize(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
+    now: DateTime<Utc>,
     cache_past_days: u32,
     cache_future_days: u32,
 ) {
@@ -783,7 +796,6 @@ async fn synchronize(
             });
         }
         load_calendar_metadata(backend, updates).await;
-        let now = Utc::now();
         let start = now - Duration::days(i64::from(cache_past_days));
         let end = now + Duration::days(i64::from(cache_future_days));
         tracing::debug!(
@@ -817,7 +829,6 @@ async fn synchronize(
 mod tests {
     use super::*;
     use crate::{app::App, config::Config, model::Event};
-    use chrono::Local;
 
     #[test]
     fn the_boxed_event_change_keeps_the_worker_command_small() {
@@ -856,6 +867,7 @@ mod tests {
         let (commands, mut updates) = spawn_worker(
             Arc::<crate::backend::MockBackend>::clone(&backend),
             cache.clone(),
+            Clock::System,
             3600,
             1,
             1,
@@ -1114,6 +1126,7 @@ mod tests {
             }),
             cache,
             updates,
+            clock: Clock::System,
             cache_past_days: 1,
             cache_future_days: 1,
         };
@@ -1244,7 +1257,7 @@ mod tests {
                 [],
             )
             .unwrap();
-        let mut draft = EventDraft::new("work".into(), Local::now().date_naive());
+        let mut draft = EventDraft::new("work".into(), Clock::System.today());
         draft.id = Some("mock-review".into());
         draft.occurrence_id = Some("mock-review".into());
         draft.title = "Architecture review changed".into();

@@ -526,7 +526,7 @@ fn relative_alarm_label(relative_seconds: i64) -> String {
 }
 
 /// Absolute alarms stay canonical UTC instants. Event start/end fields are
-/// local wall-clock strings resolved with `Local` in `parse_local`; future
+/// wall-clock strings resolved in the zone of the app clock in `parse_local`; future
 /// absolute-alarm controls must explicitly choose a time zone and resolve DST
 /// gaps/overlaps before producing this value.
 fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -> String {

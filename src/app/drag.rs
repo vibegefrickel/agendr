@@ -2,7 +2,7 @@
 
 use crate::{
     app::{
-        AgendaAnchor, App, AppCommand, Modal, RecurringMutation, View,
+        AgendaAnchor, App, AppCommand, ClockZone, Modal, RecurringMutation, View,
         event_form::RecurrenceMutationAction, keys::UserAction, worker::EventMutation,
     },
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
@@ -12,7 +12,7 @@ use crate::{
         RecurrenceMutationScope,
     },
 };
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 
 /// A move target retains the event's temporal identity. Timed values are
 /// instants; all-day values are floating calendar dates with an exclusive end.
@@ -238,7 +238,7 @@ impl App {
         let Ok(event) = self.drag_event(&event_id) else {
             return false;
         };
-        let valid = Self::drag_move_target(&event, &target).is_ok();
+        let valid = Self::drag_move_target(self.clock.zone(), &event, &target).is_ok();
         self.drag_session.update(target, valid);
         valid
     }
@@ -266,7 +266,7 @@ impl App {
         {
             return None;
         }
-        let target = Self::drag_move_target(event, &current_target).ok()?;
+        let target = Self::drag_move_target(self.clock.zone(), event, &current_target).ok()?;
         match target {
             EventMoveTarget::Timed { start, end } => Some(DragPreview::Timed {
                 event_id: event.id.clone(),
@@ -309,7 +309,7 @@ impl App {
             return None;
         };
         let event = self.drag_event(&event_id).ok()?;
-        let target = match Self::drag_move_target(&event, &target) {
+        let target = match Self::drag_move_target(self.clock.zone(), &event, &target) {
             Ok(target) => target,
             Err(error) => {
                 self.set_drag_error(error);
@@ -349,6 +349,7 @@ impl App {
     }
 
     fn drag_move_target(
+        zone: ClockZone,
         event: &Event,
         hit_target: &CalendarHitTarget,
     ) -> Result<EventMoveTarget, DragSessionError> {
@@ -376,7 +377,7 @@ impl App {
         };
         let time = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
             .ok_or(DragSessionError::InvalidTarget)?;
-        let start = Local
+        let start = zone
             .from_local_datetime(&date.and_time(time))
             .single()
             .ok_or(DragSessionError::InvalidLocalTime)?
@@ -570,7 +571,7 @@ mod tests {
     use super::*;
     use crate::{
         app::{
-            Mode,
+            Clock, Mode,
             test_support::{app_with_mock_events, key},
             worker::WorkerUpdate,
         },
@@ -597,7 +598,7 @@ mod tests {
     fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
         CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
             day_columns: vec![crate::hit_test::CalendarDayColumn {
-                date: Local::now().date_naive(),
+                date: Clock::System.today(),
                 rect: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
             }],
             all_day_area: None,
@@ -674,7 +675,7 @@ mod tests {
         assert_eq!(app.drag_session.state, DragState::Pressed);
 
         let target = CalendarHitTarget::TimedSlot {
-            date: event.start.with_timezone(&Local).date_naive(),
+            date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
             minute: 15 * 60,
         };
         assert!(app.update_drag_preview(target));
@@ -685,7 +686,7 @@ mod tests {
                 proposed_start,
                 proposed_end,
                 ..
-            }) if proposed_start.with_timezone(&Local).hour() == 15
+            }) if proposed_start.with_timezone(&ClockZone::Machine).hour() == 15
                 && proposed_end - proposed_start == event.end - event.start
         ));
 
@@ -696,7 +697,7 @@ mod tests {
         let EventMoveTarget::Timed { start, end } = target else {
             panic!("timed event must keep a timed move target");
         };
-        assert_eq!(start.with_timezone(&Local).hour(), 15);
+        assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 15);
         assert_eq!(end - start, event.end - event.start);
         assert_eq!(app.drag_session.state, DragState::Dropped);
     }
@@ -731,7 +732,7 @@ mod tests {
             },
         ));
         assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-            date: event.start.with_timezone(&Local).date_naive(),
+            date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
             minute: 15 * 60,
         }));
         app.snapshot.events.clear();
@@ -745,7 +746,7 @@ mod tests {
     #[tokio::test]
     async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
         let (mut app, _) = app_with_mock_events().await;
-        let start = Local::now().date_naive();
+        let start = Clock::System.today();
         let mut event = app.snapshot.events[0].clone();
         event.id = "drag-all-day".into();
         event.calendar_id = "personal".into();
@@ -838,7 +839,7 @@ mod tests {
         let EventMoveTarget::Timed { start, end } = target else {
             panic!("timed pointer target must preserve a timed move");
         };
-        assert_eq!(start.with_timezone(&Local).hour(), 15);
+        assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 15);
         assert_eq!(end - start, event.end - event.start);
         assert_eq!(app.snapshot.events, snapshot);
         assert_eq!(app.drag_session.state, DragState::Dropped);
@@ -891,7 +892,7 @@ mod tests {
         assert_eq!(app.drag_session, DragSession::default());
 
         let (mut app, _) = app_with_mock_events().await;
-        let start = Local::now().date_naive();
+        let start = Clock::System.today();
         let mut all_day = app.snapshot.events[0].clone();
         all_day.id = "pointer-all-day".into();
         all_day.calendar_id = "personal".into();
@@ -1003,7 +1004,7 @@ mod tests {
             draft
                 .time
                 .as_timed_range()
-                .map(|(start, _)| start.with_timezone(&Local).hour()),
+                .map(|(start, _)| start.with_timezone(&ClockZone::Machine).hour()),
             Some(15)
         );
         assert_eq!(app.drag_session, DragSession::default());
@@ -1081,7 +1082,7 @@ mod tests {
     #[tokio::test]
     async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety() {
         let (mut app, _) = app_with_mock_events().await;
-        let start = Local::now().date_naive();
+        let start = Clock::System.today();
         let mut all_day = app.snapshot.events[0].clone();
         all_day.id = "dispatch-all-day".into();
         all_day.calendar_id = "personal".into();

@@ -2,10 +2,10 @@
 //! shows instead of the key hints.
 
 use crate::{
-    app::{App, Clock, VisibleRangeState},
+    app::{App, Clock, ClockZone, VisibleRangeState},
     backend::BackendState,
 };
-use chrono::{DateTime, Local, TimeDelta};
+use chrono::{DateTime, TimeDelta};
 use std::time::Instant;
 
 /// A status text disappears from the footer after this time.
@@ -28,7 +28,7 @@ pub struct StatusLine {
     /// The kind selects the color and the priority.
     pub kind: StatusKind,
     /// The time from `App::clock` when the app wrote the status.
-    pub since: DateTime<Local>,
+    pub since: DateTime<ClockZone>,
     /// The monotonic mark of the write. Only `Clock::System` sets it.
     started: Option<Instant>,
 }
@@ -40,7 +40,7 @@ impl StatusLine {
         match (clock, self.started) {
             (Clock::System, Some(started)) => TimeDelta::from_std(started.elapsed())
                 .is_ok_and(|elapsed| elapsed < STATUS_LIFETIME),
-            _ => clock.now().signed_duration_since(self.since) < STATUS_LIFETIME,
+            _ => clock.zoned_now().signed_duration_since(self.since) < STATUS_LIFETIME,
         }
     }
 }
@@ -98,7 +98,7 @@ impl App {
         self.status = Some(StatusLine {
             text,
             kind,
-            since: self.clock.now(),
+            since: self.clock.zoned_now(),
             started: self.clock.monotonic(),
         });
     }
@@ -136,7 +136,9 @@ mod tests {
 
     /// Builds an app on a fixed clock, so that a test can move the time.
     fn app_at(seconds: i64) -> App {
-        let start = Local.with_ymd_and_hms(2026, 9, 15, 10, 0, 0).unwrap();
+        let start = chrono_tz::Europe::Berlin
+            .with_ymd_and_hms(2026, 9, 15, 10, 0, 0)
+            .unwrap();
         let mut app = App::with_clock(
             Config::default(),
             Snapshot::default(),
@@ -179,7 +181,7 @@ mod tests {
         );
         let status = app.status.as_mut().unwrap();
         // After the write, the wall clock moves back by 1 h and the monotonic clock runs 9 s.
-        status.since = Local::now() + TimeDelta::hours(1);
+        status.since = Clock::System.zoned_now() + TimeDelta::hours(1);
         status.started = Instant::now().checked_sub(Duration::from_secs(9));
         assert!(
             status.started.is_some(),

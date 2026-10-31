@@ -1,6 +1,6 @@
 use super::theme::palette;
-use crate::app::{App, View};
-use chrono::{DateTime, Duration, Local};
+use crate::app::{App, ClockZone, View};
+use chrono::{DateTime, Duration};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -37,9 +37,9 @@ pub(super) fn date_title(app: &App) -> String {
             let (start, end) = app.view_range();
             format!(
                 "{} – {}",
-                start.with_timezone(&Local).format("%b %-d"),
+                start.with_timezone(&app.clock.zone()).format("%b %-d"),
                 (end - Duration::seconds(1))
-                    .with_timezone(&Local)
+                    .with_timezone(&app.clock.zone())
                     .format("%b %-d, %Y")
             )
         }
@@ -202,7 +202,7 @@ pub(super) fn detail_line(label: &str, value: &str, color: Color) -> Line<'stati
     ])
 }
 
-pub(super) fn format_alarm(alarm: &crate::model::Alarm) -> String {
+pub(super) fn format_alarm(alarm: &crate::model::Alarm, zone: ClockZone) -> String {
     if let Some(seconds) = alarm.relative_seconds {
         let seconds = seconds.abs();
         if seconds % 86400 == 0 {
@@ -215,12 +215,12 @@ pub(super) fn format_alarm(alarm: &crate::model::Alarm) -> String {
     } else {
         alarm
             .absolute_date
-            .map(|d| d.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string())
+            .map(|d| d.with_timezone(&zone).format("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_default()
     }
 }
 
-pub(super) fn time_text(app: &App, time: &DateTime<Local>) -> String {
+pub(super) fn time_text(app: &App, time: &DateTime<ClockZone>) -> String {
     if app.config.time_format.eq_ignore_ascii_case("12h") {
         time.format("%-I:%M %p").to_string()
     } else {

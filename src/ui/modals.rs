@@ -11,7 +11,7 @@ use crate::{
     },
     model::EventSpan,
 };
-use chrono::Local;
+
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Rect},
@@ -48,10 +48,10 @@ pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect)
             current_target,
             ..
         } => {
-            let original_start = original_start.with_timezone(&Local);
-            let original_end = original_end.with_timezone(&Local);
-            let proposed_start = proposed_start.with_timezone(&Local);
-            let proposed_end = proposed_end.with_timezone(&Local);
+            let original_start = original_start.with_timezone(&app.clock.zone());
+            let original_end = original_end.with_timezone(&app.clock.zone());
+            let proposed_start = proposed_start.with_timezone(&app.clock.zone());
+            let proposed_end = proposed_end.with_timezone(&app.clock.zone());
             vec![
                 Line::from(Span::styled(
                     title,
@@ -180,8 +180,8 @@ pub(super) fn draw_quick_add(frame: &mut Frame<'_>, app: &App, input: &str, body
             .map_or("—", |calendar| calendar.title.as_str());
         let (date, time) = match &draft.time {
             crate::model::EventTimeInput::Timed { start, end } => {
-                let start = start.with_timezone(&Local);
-                let end = end.with_timezone(&Local);
+                let start = start.with_timezone(&app.clock.zone());
+                let end = end.with_timezone(&app.clock.zone());
                 (
                     start.format("%a %d %b %Y").to_string(),
                     format!("{} – {}", start.format("%H:%M"), end.format("%H:%M")),
@@ -249,8 +249,8 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: 
         return;
     };
     let calendar = app.calendar(&event.calendar_id);
-    let local_start = event.start.with_timezone(&Local);
-    let local_end = event.end.with_timezone(&Local);
+    let local_start = event.start.with_timezone(&app.clock.zone());
+    let local_end = event.end.with_timezone(&app.clock.zone());
     let time = if event.all_day {
         "All day".to_owned()
     } else {
@@ -276,7 +276,7 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: 
         detail_line(
             "Date",
             &event
-                .display_start_date()
+                .display_start_date_in(&app.clock.zone())
                 .format("%A, %-d %B %Y")
                 .to_string(),
             palette().text,
@@ -338,7 +338,7 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: 
             &event
                 .alarms
                 .iter()
-                .map(format_alarm)
+                .map(|alarm| format_alarm(alarm, app.clock.zone()))
                 .collect::<Vec<_>>()
                 .join(", "),
             palette().text,
@@ -421,7 +421,7 @@ pub(super) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, 
             } else {
                 event
                     .start
-                    .with_timezone(&Local)
+                    .with_timezone(&app.clock.zone())
                     .format(if app.config.time_format.eq_ignore_ascii_case("12h") {
                         "%Y-%m-%d %I:%M %p"
                     } else {
@@ -876,6 +876,7 @@ fn help_lines(width: usize) -> Vec<Line<'static>> {
 
 #[cfg(test)]
 mod tests {
+    use crate::app::{Clock, ClockZone};
     use crate::{
         app::{App, View},
         backend::CalendarBackend,
@@ -884,7 +885,7 @@ mod tests {
         model::{AuthorizationStatus, Snapshot},
         ui::draw,
     };
-    use chrono::{Duration, Local, Utc};
+    use chrono::{Duration, Utc};
     use ratatui::{Terminal, backend::TestBackend};
 
     #[tokio::test]
@@ -970,7 +971,7 @@ mod tests {
             },
         ));
         assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-            date: event.start.with_timezone(&Local).date_naive(),
+            date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
             minute: 15 * 60,
         }));
 
@@ -1006,7 +1007,7 @@ mod tests {
     async fn all_day_drag_preview_renders_floating_date_ranges() {
         let backend = crate::backend::MockBackend::seeded();
         let calendars = backend.calendars().await.unwrap();
-        let start = Local::now().date_naive();
+        let start = Clock::System.today();
         let mut event = backend
             .events(
                 Utc::now() - Duration::days(7),

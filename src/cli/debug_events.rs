@@ -3,17 +3,17 @@
 use super::{DebugEventsArgs, output::CommandOutput};
 use anyhow::{Context, Result};
 use carl::{
-    app::{App, View},
+    app::{App, Clock, ClockZone, View},
     backend::{CalendarBackend, EventKitBackend, MockBackend},
     cache::Cache,
     config::Config,
     hit_test::{CalendarHitGeometry, ScreenRect},
-    layout::{PositionedItem, item_for_day, layout_overlaps},
+    layout::{PositionedItem, item_for_day_in, layout_overlaps},
     model::{CalendarInfo, Event as CalendarEvent, FetchRequest, InstantRange},
     range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
     ui,
 };
-use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use ratatui::layout::Rect;
 use std::{
     collections::BTreeMap,
@@ -24,6 +24,9 @@ use std::{
 /// The diagnosed local day, kept together so each report layer filters the same way.
 #[derive(Clone, Copy)]
 struct DiagnosticDay {
+    /// The clock of the diagnostic. Its zone gives the day range, the printed times and the
+    /// zone of the app layers, so that the report and the TUI layers use one zone.
+    clock: Clock,
     date: NaiveDate,
     next_date: NaiveDate,
     start: DateTime<Utc>,
@@ -87,11 +90,6 @@ pub(crate) async fn run(
     .await
 }
 
-/// Uses the local time zone, because the diagnostic shows the days that the TUI shows.
-fn local_day_range(date: NaiveDate) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
-    day_range_in(&Local, date)
-}
-
 /// Takes the time zone as a parameter, so a test can use a zone with a DST gap at midnight.
 fn day_range_in<Zone: TimeZone>(
     zone: &Zone,
@@ -134,6 +132,7 @@ fn print_event_diagnostic(
     out: &mut impl Write,
     events: &[CalendarEvent],
     calendars: &[CalendarInfo],
+    zone: ClockZone,
 ) -> io::Result<()> {
     for event in events {
         let calendar = calendars
@@ -163,12 +162,9 @@ fn print_event_diagnostic(
             event_kind(event),
             all_day_range,
             event.start.to_rfc3339(),
-            event
-                .start
-                .with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M %Z"),
+            event.start.with_timezone(&zone).format("%Y-%m-%d %H:%M %Z"),
             event.end.to_rfc3339(),
-            event.end.with_timezone(&Local).format("%Y-%m-%d %H:%M %Z"),
+            event.end.with_timezone(&zone).format("%Y-%m-%d %H:%M %Z"),
             recurrence,
         )?;
     }
@@ -184,11 +180,15 @@ async fn run_debug_events(
     use_mock: bool,
     refresh_cache: bool,
 ) -> Result<()> {
-    let (start, end) = local_day_range(date)?;
-    let (provider_start, _) = local_day_range(provider_start_date)?;
-    let (_, provider_end) = local_day_range(provider_end_date)?;
+    // The system clock, because the diagnostic shows the days that the TUI shows.
+    let clock = Clock::System;
+    let zone = clock.zone();
+    let (start, end) = day_range_in(&zone, date)?;
+    let (provider_start, _) = day_range_in(&zone, provider_start_date)?;
+    let (_, provider_end) = day_range_in(&zone, provider_end_date)?;
     let next_date = date.succ_opt().context("debug date has no successor")?;
     let day = DiagnosticDay {
+        clock,
         date,
         next_date,
         start,
@@ -231,7 +231,7 @@ fn print_local_layers(
         .iter()
         .filter(|event| day.contains(event))
         .count();
-    let mut day_app = App::new(config.clone(), snapshot.clone());
+    let mut day_app = App::with_clock(config.clone(), snapshot.clone(), day.clock);
     day_app.view = View::Day;
     day_app.active_date = date;
     let visible_day = day_app.visible_events();
@@ -239,12 +239,21 @@ fn print_local_layers(
         .iter()
         .enumerate()
         .filter(|(_, event)| !event.all_day)
-        .filter_map(|(index, event)| item_for_day(index, event.start, event.end, false, date))
+        .filter_map(|(index, event)| {
+            item_for_day_in(
+                &day.clock.zone(),
+                index,
+                event.start,
+                event.end,
+                false,
+                date,
+            )
+        })
         .collect::<Vec<_>>();
     let timeline_items = layout_overlaps(&day_items);
     let (timed_rectangles, all_day_rectangles, timeline_rectangles) =
         renderer_rectangles(&day_app, &visible_day, &timeline_items);
-    let mut agenda_app = App::new(config.clone(), snapshot);
+    let mut agenda_app = App::with_clock(config.clone(), snapshot, day.clock);
     agenda_app.view = View::Agenda;
     agenda_app.active_date = date;
     let agenda_day = agenda_app
@@ -304,7 +313,12 @@ fn print_local_layers(
     print_timeline_rectangles(out, &timeline_rectangles)?;
 
     writeln!(out, "\nCached events touching {date}:")?;
-    print_event_diagnostic(out, &cache_rows, &day_app.snapshot.calendars)?;
+    print_event_diagnostic(
+        out,
+        &cache_rows,
+        &day_app.snapshot.calendars,
+        day.clock.zone(),
+    )?;
     Ok(())
 }
 
@@ -480,7 +494,7 @@ async fn print_provider_layers(
         .collect::<Vec<_>>();
     print_provider_identities(out, &provider_events, provider)?;
     writeln!(out, "\nEventKit events touching {date}:")?;
-    print_event_diagnostic(out, &provider_day, &calendars)?;
+    print_event_diagnostic(out, &provider_day, &calendars, day.clock.zone())?;
     Ok(true)
 }
 

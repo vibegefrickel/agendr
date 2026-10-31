@@ -306,11 +306,12 @@ impl App {
             KeyCode::Esc => self.leave_modal(),
             KeyCode::Enter => {
                 let open_details = key.modifiers.contains(KeyModifiers::SHIFT);
-                if let Some((date, id)) = self
-                    .search_results()
-                    .get(selected)
-                    .map(|event| (event.display_start_date(), event.id.clone()))
-                {
+                if let Some((date, id)) = self.search_results().get(selected).map(|event| {
+                    (
+                        event.display_start_date_in(&self.clock.zone()),
+                        event.id.clone(),
+                    )
+                }) {
                     self.active_date = date;
                     self.view = View::Agenda;
                     if !self.select_visible_event_id(&id) {

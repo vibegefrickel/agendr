@@ -26,7 +26,7 @@ pub(crate) use timeline::{
     LongEventVisualRun, TimelineLayout, long_event_visual_runs, timed_items, timeline_segments,
 };
 
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
 
@@ -79,18 +79,6 @@ impl TimelineViewport {
     }
 }
 
-/// Clips a timed event to one local calendar day. All-day events are handled
-/// separately by the renderer and return `None` here.
-pub fn item_for_day(
-    event_index: usize,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    all_day: bool,
-    day: NaiveDate,
-) -> Option<TimelineItem> {
-    item_for_day_in(&Local, event_index, start, end, all_day, day)
-}
-
 /// Gives the first instant of `date` in `zone`, so that a DST gap at midnight does not lose the day.
 pub(crate) fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) -> DateTime<Utc> {
     let naive = date.and_time(NaiveTime::MIN);
@@ -105,7 +93,9 @@ pub(crate) fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) ->
         .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
 }
 
-/// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not depend on the machine.
+/// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not
+/// depend on the machine. All-day events are handled separately by the renderer and return
+/// `None` here.
 pub fn item_for_day_in<Tz: TimeZone>(
     zone: &Tz,
     event_index: usize,
@@ -295,21 +285,21 @@ mod tests {
 
     #[test]
     fn clips_timed_events_across_midnight_for_each_day() {
-        let day = Local::now().date_naive();
-        let start = day
-            .and_hms_opt(22, 0, 0)
-            .unwrap()
-            .and_local_timezone(Local)
+        let zone = chrono_tz::Europe::Berlin;
+        let day = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
+        let start = zone
+            .from_local_datetime(&day.and_hms_opt(22, 0, 0).unwrap())
             .single()
             .unwrap()
             .with_timezone(&Utc);
-        let end = (day + Duration::days(1))
-            .and_hms_opt(2, 0, 0)
-            .unwrap()
-            .and_local_timezone(Local)
+        let end = zone
+            .from_local_datetime(&(day + Duration::days(1)).and_hms_opt(2, 0, 0).unwrap())
             .single()
             .unwrap()
             .with_timezone(&Utc);
+        let item_for_day = |event_index, start, end, all_day, day| {
+            item_for_day_in(&zone, event_index, start, end, all_day, day)
+        };
         assert_eq!(
             item_for_day(1, start, end, false, day)
                 .unwrap()
@@ -380,8 +370,8 @@ mod tests {
         let day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
         let start: DateTime<Utc> = "2026-03-29T08:00:00Z".parse().unwrap();
         let end = start + Duration::hours(1);
-        assert!(item_for_day(0, start, end, true, day).is_none());
-        assert!(item_for_day(0, start, start, false, day).is_none());
-        assert!(item_for_day(0, end, start, false, day).is_none());
+        assert!(item_for_day_in(&Utc, 0, start, end, true, day).is_none());
+        assert!(item_for_day_in(&Utc, 0, start, start, false, day).is_none());
+        assert!(item_for_day_in(&Utc, 0, end, start, false, day).is_none());
     }
 }

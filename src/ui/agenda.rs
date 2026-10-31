@@ -4,7 +4,7 @@ use crate::{
     app::{AgendaAnchor, App},
     layout::{AgendaRow, AgendaRows},
 };
-use chrono::Local;
+
 use ratatui::{
     Frame,
     layout::Rect,
@@ -70,12 +70,12 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
             Span::styled(
                 if event.all_day {
                     "  All day  ".to_owned()
-                } else if event.display_start_date() < date {
+                } else if event.display_start_date_in(&app.clock.zone()) < date {
                     "  ↳ cont.  ".to_owned()
                 } else {
                     format!(
                         "  {:<9}",
-                        time_text(app, &event.start.with_timezone(&Local))
+                        time_text(app, &event.start.with_timezone(&app.clock.zone()))
                     )
                 },
                 Style::default().fg(palette().muted),
@@ -296,7 +296,12 @@ mod tests {
             assert_eq!(app.selected_event_ref().unwrap().id, selected_id);
         }
         let visible = app.visible_events();
-        let rows = agenda_event_rows(&visible, anchor, tomorrow.succ_opt().unwrap());
+        let rows = agenda_event_rows(
+            app.clock.zone(),
+            &visible,
+            anchor,
+            tomorrow.succ_opt().unwrap(),
+        );
         let tuesday_ids = rows
             .iter()
             .filter(|(date, _)| *date == tomorrow)

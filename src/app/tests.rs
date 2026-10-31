@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 #[test]
 fn a_fixed_clock_sets_the_start_date_and_the_today_key() {
     let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
-    let instant = Local
+    let instant = chrono_tz::Europe::Berlin
         .from_local_datetime(&date.and_hms_opt(10, 30, 0).unwrap())
         .single()
         .unwrap();
@@ -22,11 +22,83 @@ fn a_fixed_clock_sets_the_start_date_and_the_today_key() {
         Clock::Fixed(instant),
     );
     assert_eq!(app.active_date, date);
-    assert_eq!(app.clock.now(), instant);
+    assert_eq!(app.clock.zoned_now(), instant);
     app.active_date = date + Duration::days(40);
     app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
     assert_eq!(app.active_date, date);
     assert_eq!(Clock::default(), Clock::System);
+}
+
+#[tokio::test]
+async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_form() {
+    // 12:00 UTC is 02:00 on 1 November in Kiritimati (UTC+14) and 01:00 on 31 October in
+    // Pago Pago (UTC-11). At most one of the two zones is the zone of the machine.
+    let instant = Utc.with_ymd_and_hms(2026, 10, 31, 12, 0, 0).unwrap();
+    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    // 09:30 to 11:30 UTC crosses midnight in both zones, on other dates in each zone.
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "late-call",
+        "calendarId": "work",
+        "title": "Late call",
+        "start": "2026-10-31T09:30:00Z",
+        "end": "2026-10-31T11:30:00Z",
+        "allDay": false,
+    }))
+    .unwrap();
+    let mut calendars = crate::backend::MockBackend::seeded()
+        .calendars()
+        .await
+        .unwrap();
+    for calendar in &mut calendars {
+        calendar.enabled = true;
+    }
+    let cases = [
+        (
+            chrono_tz::Pacific::Kiritimati,
+            date(11, 1),
+            [date(10, 31), date(11, 1)],
+        ),
+        (
+            chrono_tz::Pacific::Pago_Pago,
+            date(10, 31),
+            [date(10, 30), date(10, 31)],
+        ),
+    ];
+    for (zone, today, event_days) in cases {
+        let snapshot = Snapshot {
+            calendars: calendars.clone(),
+            events: vec![event.clone()],
+            ..Snapshot::default()
+        };
+        let mut app = App::with_clock(
+            Config::default(),
+            snapshot,
+            Clock::Fixed(instant.with_timezone(&zone)),
+        );
+        assert_eq!(app.clock.today(), today, "{zone}");
+        assert_eq!(app.active_date, today, "{zone}");
+        let zone_of_app = app.clock.zone();
+        let shown_on = |day| event.occurs_on_in(&zone_of_app, day);
+        assert!(!shown_on(event_days[0] - Duration::days(1)), "{zone}");
+        assert!(shown_on(event_days[0]) && shown_on(event_days[1]), "{zone}");
+        assert!(!shown_on(event_days[1] + Duration::days(1)), "{zone}");
+        assert_eq!(app.month_cell_events(event_days[1]).len(), 1, "{zone}");
+
+        // The form takes its start from `suggested_start_minute` and its zone name from the
+        // draft of `EventDraft::new_in`. The model test
+        // `draft_today_starts_at_the_next_hour_after_the_given_instant` covers the `now` argument.
+        app.begin_new_form();
+        let clock = app.clock;
+        let form = app.event_form_mut().unwrap();
+        form.title = "Draft".into();
+        assert_eq!(form.time_zone, zone.name(), "{zone}");
+        let (draft, _, _) = form.to_draft(&calendars, clock).unwrap();
+        let (start, _) = draft.time.as_timed_range().unwrap();
+        assert_eq!(
+            start, instant,
+            "{zone}: a new form starts at the current hour"
+        );
+    }
 }
 
 #[tokio::test]
@@ -35,7 +107,7 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
     let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
     let mut future = app.snapshot.events[0].clone();
     future.all_day = false;
-    future.start = local_midnight(today + Duration::days(20));
+    future.start = local_midnight_in(&ClockZone::Machine, today + Duration::days(20));
     future.end = future.start + Duration::hours(1);
     app.snapshot.events = vec![future];
     app.view = View::Agenda;
@@ -64,11 +136,11 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
     let mut past = app.snapshot.events[0].clone();
     past.id = "past".into();
     past.all_day = false;
-    past.start = local_midnight(historical);
-    past.end = local_midnight(historical + Duration::days(1));
+    past.start = local_midnight_in(&ClockZone::Machine, historical);
+    past.end = local_midnight_in(&ClockZone::Machine, historical + Duration::days(1));
     let mut ongoing = past.clone();
     ongoing.id = "ongoing".into();
-    ongoing.end = local_midnight(today + Duration::days(2));
+    ongoing.end = local_midnight_in(&ClockZone::Machine, today + Duration::days(2));
     app.snapshot.events = vec![past, ongoing];
     for view in [View::Day, View::Week, View::Month, View::Agenda] {
         app.view = view;
@@ -353,7 +425,7 @@ async fn day_navigation_keeps_j_and_k_as_event_selection() {
     second.id = "day-selection-second".into();
     second.start += Duration::minutes(1);
     second.end += Duration::minutes(1);
-    app.active_date = second.start.with_timezone(&Local).date_naive();
+    app.active_date = second.start.with_timezone(&ClockZone::Machine).date_naive();
     app.view = View::Day;
     app.snapshot.events.push(second);
     app.selected_event = 0;
@@ -381,7 +453,7 @@ async fn month_tab_cycles_events_on_the_active_date_for_details_and_actions() {
     second.end += Duration::hours(1);
     app.snapshot.events = vec![first.clone(), second.clone()];
     app.view = View::Month;
-    app.active_date = first.start.with_timezone(&Local).date_naive();
+    app.active_date = first.start.with_timezone(&ClockZone::Machine).date_naive();
     app.selected_event = usize::MAX;
 
     assert!(
@@ -453,11 +525,11 @@ fn month_visible_range_covers_the_rendered_six_week_grid() {
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
     let (start, end) = app.view_range();
     assert_eq!(
-        start.with_timezone(&Local).date_naive(),
+        start.with_timezone(&ClockZone::Machine).date_naive(),
         NaiveDate::from_ymd_opt(2026, 8, 31).unwrap()
     );
     assert_eq!(
-        end.with_timezone(&Local).date_naive(),
+        end.with_timezone(&ClockZone::Machine).date_naive(),
         NaiveDate::from_ymd_opt(2026, 10, 12).unwrap()
     );
 }
@@ -593,11 +665,17 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
     long_running.all_day = false;
     long_running.all_day_start_date = None;
     long_running.all_day_end_date_exclusive = None;
-    long_running.start = local_midnight(NaiveDate::from_ymd_opt(2026, 7, 20).unwrap());
-    long_running.end = local_midnight(NaiveDate::from_ymd_opt(2026, 9, 2).unwrap());
+    long_running.start = local_midnight_in(
+        &ClockZone::Machine,
+        NaiveDate::from_ymd_opt(2026, 7, 20).unwrap(),
+    );
+    long_running.end = local_midnight_in(
+        &ClockZone::Machine,
+        NaiveDate::from_ymd_opt(2026, 9, 2).unwrap(),
+    );
     let mut other = long_running.clone();
     other.id = "august-neighbour".into();
-    other.start = local_midnight(today) + Duration::hours(9);
+    other.start = local_midnight_in(&ClockZone::Machine, today) + Duration::hours(9);
     other.end = other.start + Duration::hours(1);
 
     let snapshot = Snapshot {
@@ -731,7 +809,7 @@ async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() 
 async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
     let (mut app, _) = app_with_mock_events().await;
     app.view = View::Day;
-    let date = app.snapshot.events[0].display_start_date();
+    let date = app.snapshot.events[0].display_start_date_in(&app.clock.zone());
     app.active_date = date;
     let mut selected = app.snapshot.events[0].clone();
     selected.id = "selected-to-remove".into();

@@ -13,7 +13,7 @@ use crate::{
     },
     model::Event,
 };
-use chrono::{Datelike, Local, Timelike};
+use chrono::{Datelike, Timelike};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -200,7 +200,7 @@ fn draw_timeline_events(
 ) {
     let viewport = layout.viewport;
     let compact_week_labels = compact_week_labels(layout);
-    let now = app.clock.now();
+    let now = app.clock.zoned_now();
     let mut labeled_long_events = std::collections::HashSet::new();
     for (day_index, day) in layout.days.iter().enumerate() {
         let cell = layout.day_cell(day_index);
@@ -217,7 +217,7 @@ fn draw_timeline_events(
                 );
             }
         }
-        let items = timed_items(events, *day);
+        let items = timed_items(app.clock.zone(), events, *day);
         let segments = timeline_segments(events, &items, cell, viewport);
         draw_long_event_runs(
             frame,
@@ -243,8 +243,8 @@ fn draw_timeline_events(
                 format!(
                     "{selection_prefix}{}\n{}–{}",
                     event.title,
-                    time_text(app, &event.start.with_timezone(&Local)),
-                    time_text(app, &event.end.with_timezone(&Local))
+                    time_text(app, &event.start.with_timezone(&app.clock.zone())),
+                    time_text(app, &event.end.with_timezone(&app.clock.zone()))
                 )
             } else if rect.height == 2 {
                 format!("{selection_prefix}{}", event.title)
@@ -331,8 +331,8 @@ fn draw_long_event_runs(
                     " {}{}  {}–{}",
                     if selected { "▶ " } else { "" },
                     event.title,
-                    time_text(app, &event.start.with_timezone(&Local)),
-                    time_text(app, &event.end.with_timezone(&Local))
+                    time_text(app, &event.start.with_timezone(&app.clock.zone())),
+                    time_text(app, &event.end.with_timezone(&app.clock.zone()))
                 );
                 frame.render_widget(
                     Paragraph::new(label).wrap(Wrap { trim: true }).style(style),
@@ -351,8 +351,8 @@ fn draw_long_event_runs(
                 if selected { "▶ " } else { "" },
                 continuation,
                 event.title,
-                time_text(app, &event.start.with_timezone(&Local)),
-                time_text(app, &event.end.with_timezone(&Local))
+                time_text(app, &event.start.with_timezone(&app.clock.zone())),
+                time_text(app, &event.end.with_timezone(&app.clock.zone()))
             );
             frame.render_widget(
                 Paragraph::new(fit_timeline_label(&label, run.rect.width))
@@ -434,11 +434,11 @@ fn compact_week_timeline_label(label: &str, width: u16, height: u16, long: bool)
 mod tests {
     use super::*;
     use crate::{
-        app::View,
+        app::{ClockZone, View},
         backend::CalendarBackend,
         config::Config,
         hit_test::{CalendarHitGeometry, CalendarHitTarget},
-        layout::item_for_day,
+        layout::item_for_day_in,
         model::{AuthorizationStatus, Snapshot},
         ui::{
             calendar_hit_geometry, draw,
@@ -851,7 +851,14 @@ mod tests {
             .enumerate()
             .filter(|(_, event)| !event.all_day)
             .filter_map(|(event_index, event)| {
-                item_for_day(event_index, event.start, event.end, false, app.active_date)
+                item_for_day_in(
+                    &ClockZone::Machine,
+                    event_index,
+                    event.start,
+                    event.end,
+                    false,
+                    app.active_date,
+                )
             })
             .collect::<Vec<_>>();
         let cell = Rect::new(
@@ -1072,7 +1079,7 @@ mod tests {
 
         // The day header row of the grid names the visible days. A status can hide the footer.
         let first_day = |app: &App| {
-            let start = app.view_range().0.with_timezone(&Local);
+            let start = app.view_range().0.with_timezone(&ClockZone::Machine);
             format!("{} {}", start.format("%a"), start.day())
         };
         terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -1122,7 +1129,7 @@ mod tests {
             },
         );
         app.view = View::Week;
-        app.active_date = base.start.with_timezone(&Local).date_naive();
+        app.active_date = base.start.with_timezone(&ClockZone::Machine).date_naive();
 
         let mut terminal = Terminal::new(TestBackend::new(160, 48)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();

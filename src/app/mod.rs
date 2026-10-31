@@ -3,6 +3,7 @@
 
 mod alarm_editor;
 mod calendar_forms;
+mod clock;
 mod dispatch;
 mod drag;
 mod event_form;
@@ -26,6 +27,7 @@ pub use calendar_forms::{
     CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
     CalendarTextForm,
 };
+pub use clock::{Clock, ClockOffset, ClockZone};
 pub use dispatch::AppCommand;
 pub use drag::{DragPreview, DragSession, DragState, EventMoveTarget};
 pub use event_form::{
@@ -45,53 +47,16 @@ pub use timeline::TimelineViewportOwner;
 pub use worker::{EventMutation, MutationEffect, WorkerCommand, WorkerUpdate, spawn_worker};
 
 use crate::{
-    app::{
-        calendar_forms::CalendarChange, history::PendingHistory, keys::KeyPrefix,
-        search::local_midnight,
-    },
+    app::{calendar_forms::CalendarChange, history::PendingHistory, keys::KeyPrefix},
     backend::BackendState,
     config::Config,
+    layout::local_midnight_in,
     model::{
         CalendarCapabilities, CalendarDateRange, CalendarInfo, CalendarSource, Event, Snapshot,
     },
     range::{RangePriority, RangeReason, RangeRequest},
 };
-use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, Utc};
-use std::time::Instant;
-
-/// The time source of the app. A fixed instant makes renders and tests independent of the wall clock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Clock {
-    /// The system clock.
-    #[default]
-    System,
-    /// One fixed instant that never moves.
-    Fixed(DateTime<Local>),
-}
-
-impl Clock {
-    /// Gives the current local time, so every reader of the time uses the same source.
-    pub fn now(self) -> DateTime<Local> {
-        match self {
-            Self::System => Local::now(),
-            Self::Fixed(instant) => instant,
-        }
-    }
-
-    /// Gives the current local date, so the today marker and the today keys agree.
-    pub fn today(self) -> NaiveDate {
-        self.now().date_naive()
-    }
-
-    /// Gives a monotonic mark on the system clock only, so that a wall clock jump cannot
-    /// extend a timeout and a fixed clock stays deterministic.
-    pub fn monotonic(self) -> Option<Instant> {
-        match self {
-            Self::System => Some(Instant::now()),
-            Self::Fixed(_) => None,
-        }
-    }
-}
+use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, Utc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -399,7 +364,7 @@ impl App {
             request_id: id,
             range,
             error: error.clone(),
-            timestamp: Utc::now(),
+            timestamp: self.clock.zoned_now().with_timezone(&Utc),
         });
         self.set_error(error);
     }
@@ -518,7 +483,7 @@ impl App {
                 // Month actions must target an event from the active calendar
                 // date, never a stale selection carried from another cell.
                 .filter(|event| {
-                    !matches!(self.view, View::Month) || event.occurs_on(self.active_date)
+                    !matches!(self.view, View::Month) || event.occurs_on_in(&self.clock.zone(), self.active_date)
                 }),
         }
     }
@@ -584,7 +549,11 @@ impl App {
 
     pub fn view_range(&self) -> (DateTime<Utc>, DateTime<Utc>) {
         let (start_date, end_date) = self.view_date_range();
-        (local_midnight(start_date), local_midnight(end_date))
+        let zone = self.clock.zone();
+        (
+            local_midnight_in(&zone, start_date),
+            local_midnight_in(&zone, end_date),
+        )
     }
 
     fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
@@ -650,6 +619,7 @@ impl App {
 
     /// Gives the Month cell and the Tab selection one order: multi-day, all-day, then timed.
     pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
+        let zone = self.clock.zone();
         let mut events = self
             .snapshot
             .events
@@ -657,7 +627,7 @@ impl App {
             .filter(|event| {
                 self.calendar(&event.calendar_id)
                     .is_some_and(|calendar| calendar.enabled)
-                    && event.occurs_on(date)
+                    && event.occurs_on_in(&zone, date)
             })
             .collect::<Vec<_>>();
         events.sort_by(|left, right| {
@@ -666,8 +636,8 @@ impl App {
                     .all_day_date_range()
                     .is_some_and(|(start, end)| end > start + Duration::days(1))
                     || (!event.all_day
-                        && event.start.with_timezone(&Local).date_naive()
-                            != event.end.with_timezone(&Local).date_naive());
+                        && event.start.with_timezone(&zone).date_naive()
+                            != event.end.with_timezone(&zone).date_naive());
                 match (multi_day, event.all_day) {
                     (true, _) => 0,
                     (false, true) => 1,
@@ -762,7 +732,7 @@ impl App {
         if self.agenda_anchor == AgendaAnchor::Today
             && self
                 .selected_event_ref()
-                .is_some_and(|event| !event.occurs_on(today))
+                .is_some_and(|event| !event.occurs_on_in(&self.clock.zone(), today))
         {
             self.clear_event_selection();
         }

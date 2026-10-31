@@ -220,7 +220,7 @@ impl App {
             source_view: self.view,
             source_active_date: self.active_date,
             occurrence_id: event.id.clone(),
-            occurrence_local_date: event.display_start_date(),
+            occurrence_local_date: event.display_start_date_in(&self.clock.zone()),
             provider_id: event.provider_id.clone(),
             calendar_id: event.calendar_id.clone(),
             canonical_occurrence_start: event.start,

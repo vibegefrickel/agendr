@@ -1,12 +1,12 @@
 //! The Day and Week grid: the all-day lanes, the timed grid, the rows, the days and the event
 //! segments.
 
-use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day};
+use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day_in};
 use crate::{
-    app::{App, View},
+    app::{App, ClockZone, View},
     model::Event,
 };
-use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// An event of this length or longer paints as a quiet background.
@@ -306,13 +306,13 @@ fn all_day_lane_layout(total_lanes: usize, inner_height: u16) -> (u16, usize) {
 }
 
 /// Clips the timed events to one day, so that the painter and the hit testing get the same items.
-pub(crate) fn timed_items(events: &[&Event], day: NaiveDate) -> Vec<TimelineItem> {
+pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) -> Vec<TimelineItem> {
     events
         .iter()
         .enumerate()
         .filter(|(_, event)| !event.all_day)
         .filter_map(|(event_index, event)| {
-            item_for_day(event_index, event.start, event.end, false, day)
+            item_for_day_in(&zone, event_index, event.start, event.end, false, day)
         })
         .collect()
 }
@@ -322,7 +322,11 @@ fn timeline_days(app: &App) -> Option<Vec<NaiveDate>> {
     match app.view {
         View::Day => Some(vec![app.active_date]),
         View::Week => {
-            let first = app.view_range().0.with_timezone(&Local).date_naive();
+            let first = app
+                .view_range()
+                .0
+                .with_timezone(&app.clock.zone())
+                .date_naive();
             Some(
                 (0..7)
                     .map(|offset| first + Duration::days(offset))
@@ -354,12 +358,15 @@ pub(crate) struct TimelineLayout {
     pub(crate) grid_y: u16,
     /// The minute window of the timed grid.
     pub(crate) viewport: TimelineViewport,
+    /// The zone of the app clock. It clips the timed events to the days.
+    pub(crate) zone: ClockZone,
 }
 
 impl TimelineLayout {
     /// Lays out the timeline of the Day or the Week view, if the view has a usable grid height.
     pub(crate) fn new(app: &App, content: Rect, events: &[&Event]) -> Option<Self> {
         let days = timeline_days(app)?;
+        let zone = app.clock.zone();
         let inner = content_inner(content);
         if days.is_empty() || inner.height < MIN_INNER_ROWS {
             return None;
@@ -370,7 +377,7 @@ impl TimelineLayout {
                 events
                     .iter()
                     .enumerate()
-                    .filter(|(_, event)| event.all_day && event.occurs_on(*day))
+                    .filter(|(_, event)| event.all_day && event.occurs_on_in(&zone, *day))
                     .map(|(index, _)| index)
                     .collect::<Vec<_>>()
             })
@@ -409,6 +416,7 @@ impl TimelineLayout {
             all_day_overflow,
             all_day_rows,
             grid_y,
+            zone,
             viewport: timeline_viewport(
                 app.timeline_start_minute,
                 grid_height,
@@ -490,7 +498,7 @@ impl TimelineLayout {
             .iter()
             .enumerate()
             .filter_map(|(day_index, day)| {
-                let item = item_for_day(0, start, end, false, *day)?;
+                let item = item_for_day_in(&self.zone, 0, start, end, false, *day)?;
                 let (row, rows) = self
                     .viewport
                     .rows_for_range(item.start_minute, item.end_minute)?;

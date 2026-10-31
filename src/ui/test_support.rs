@@ -1,3 +1,4 @@
+use crate::app::ClockZone;
 use crate::ui::draw;
 use crate::{
     app::{App, View},
@@ -8,7 +9,7 @@ use crate::{
     config::Config,
     model::{AuthorizationStatus, Snapshot},
 };
-use chrono::{DateTime, Duration, Local};
+use chrono::{DateTime, Duration};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use ratatui::{Terminal, backend::TestBackend};
 
@@ -20,7 +21,7 @@ use ratatui::{Terminal, backend::TestBackend};
 pub(crate) fn fixture_local_utc(local: &str) -> DateTime<Utc> {
     NaiveDateTime::parse_from_str(local, "%Y-%m-%d %H:%M")
         .unwrap()
-        .and_local_timezone(Local)
+        .and_local_timezone(ClockZone::Machine)
         .single()
         .unwrap()
         .with_timezone(&Utc)
@@ -47,7 +48,10 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
         .into_iter()
         .find(|event| !event.all_day)
         .unwrap();
-    let date = template.start.with_timezone(&Local).date_naive();
+    let date = template
+        .start
+        .with_timezone(&ClockZone::Machine)
+        .date_naive();
     let events = (0..count)
         .map(|index| {
             let mut event: Event = template.clone();

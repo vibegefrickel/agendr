@@ -78,7 +78,7 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
         }
     }
     for (day_index, day) in layout.days.iter().enumerate() {
-        let items = timed_items(events, *day);
+        let items = timed_items(layout.zone, events, *day);
         for positioned in
             timeline_segments(events, &items, layout.day_cell(day_index), layout.viewport)
         {

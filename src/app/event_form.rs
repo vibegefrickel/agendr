@@ -2,7 +2,7 @@
 
 use crate::{
     app::{
-        App, AppCommand, Modal, Mode,
+        App, AppCommand, Clock, ClockZone, Modal, Mode,
         alarm_editor::AlarmEditorState,
         drag::EventMoveTarget,
         history::MutationState,
@@ -15,9 +15,7 @@ use crate::{
         TimeZoneProvenance,
     },
 };
-use chrono::{
-    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
-};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::BTreeSet;
 
@@ -110,12 +108,12 @@ impl App {
             KeyCode::BackTab | KeyCode::Up => form.previous_field(),
             KeyCode::Left => {
                 let changes_value = form.is_toggle();
-                form.adjust(-1, &self.snapshot.calendars);
+                form.adjust(-1, &self.snapshot.calendars, self.clock);
                 form.dirty |= changes_value;
             }
             KeyCode::Right => {
                 let changes_value = form.is_toggle();
-                form.adjust(1, &self.snapshot.calendars);
+                form.adjust(1, &self.snapshot.calendars, self.clock);
                 form.dirty |= changes_value;
             }
             KeyCode::Char(' ') if form.field() == FormField::Weekdays => {
@@ -123,14 +121,14 @@ impl App {
                 form.dirty = true;
             }
             KeyCode::Char(' ') if form.is_toggle() => {
-                form.adjust(1, &self.snapshot.calendars);
+                form.adjust(1, &self.snapshot.calendars, self.clock);
                 form.dirty = true;
             }
             KeyCode::Backspace => {
-                form.dirty |= form.backspace();
+                form.dirty |= form.backspace(self.clock);
             }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.dirty |= form.push(character);
+                form.dirty |= form.push(character, self.clock);
             }
             _ => {}
         }
@@ -143,13 +141,14 @@ impl App {
             return None;
         }
         let form = self.event_form()?;
-        let (draft, span, alarm_mutation) = match form.to_draft(&self.snapshot.calendars) {
-            Ok(parts) => parts,
-            Err(error) => {
-                self.set_error(error);
-                return None;
-            }
-        };
+        let (draft, span, alarm_mutation) =
+            match form.to_draft(&self.snapshot.calendars, self.clock) {
+                Ok(parts) => parts,
+                Err(error) => {
+                    self.set_error(error);
+                    return None;
+                }
+            };
         let time_mutation = match form.time_mutation() {
             Ok(mutation) => mutation,
             Err(error) => {
@@ -243,6 +242,7 @@ impl App {
                     self.active_date,
                     self.suggested_start_minute(),
                     self.config.event.default_duration_minutes,
+                    self.clock,
                 );
                 self.open_event_form(form);
             }
@@ -269,7 +269,7 @@ impl App {
             return;
         }
         self.ensure_interaction_context(&event);
-        let form = EventForm::from_event(&event, &self.snapshot.calendars);
+        let form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
         self.open_event_form(form);
     }
 
@@ -286,7 +286,7 @@ impl App {
             return;
         }
         self.ensure_interaction_context(event);
-        let form = EventForm::duplicate_from(event, &self.snapshot.calendars);
+        let form = EventForm::duplicate_from(event, &self.snapshot.calendars, self.clock);
         self.open_event_form(form);
     }
 
@@ -343,7 +343,7 @@ impl App {
         let recurrence_scope = recurrence_scope_for(span);
         match action {
             RecurrenceMutationAction::Edit => {
-                let mut form = EventForm::from_event(&event, &self.snapshot.calendars);
+                let mut form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
                 form.span = span;
                 form.recurrence_scope = Some(recurrence_scope);
                 self.replace_modal(Modal::Form(Box::new(form)));
@@ -487,23 +487,30 @@ impl EventForm {
         date: NaiveDate,
         start_minute: u16,
         duration_minutes: u16,
+        clock: Clock,
     ) -> Self {
-        let draft = EventDraft::new(calendars[calendar_index].id.clone(), date);
+        let zone = clock.zone();
+        let draft = EventDraft::new_in(
+            &zone,
+            clock.zoned_now().with_timezone(&Utc),
+            calendars[calendar_index].id.clone(),
+            date,
+        );
         let start_local = date
             .and_hms_opt(
                 u32::from((start_minute / 60).min(23)),
                 (start_minute % 60).into(),
                 0,
             )
-            .and_then(|value| value.and_local_timezone(Local).single())
+            .and_then(|value| value.and_local_timezone(zone).single())
             .or_else(|| {
                 draft
                     .time
                     .as_timed_range()
-                    .map(|(start, _)| start.with_timezone(&Local))
+                    .map(|(start, _)| start.with_timezone(&zone))
             })
-            // `EventDraft::new` always builds a timed draft; `now` only satisfies the type.
-            .unwrap_or_else(Local::now);
+            // `EventDraft::new_in` always builds a timed draft; `now` only satisfies the type.
+            .unwrap_or_else(|| clock.zoned_now());
         let end_local = start_local + Duration::minutes(i64::from(duration_minutes.max(1)));
         Self {
             editor_mode: EditorMode::Create,
@@ -535,7 +542,8 @@ impl EventForm {
         }
     }
 
-    pub fn from_event(event: &Event, calendars: &[CalendarInfo]) -> Self {
+    pub fn from_event(event: &Event, calendars: &[CalendarInfo], clock: Clock) -> Self {
+        let zone = clock.zone();
         let trusted_all_day = event.all_day_date_range();
         let weekday_selection: BTreeSet<WeekdayCursor> = event
             .recurrence
@@ -570,7 +578,7 @@ impl EventForm {
                 || {
                     event
                         .start
-                        .with_timezone(&Local)
+                        .with_timezone(&zone)
                         .format("%Y-%m-%d %H:%M")
                         .to_string()
                 },
@@ -582,7 +590,7 @@ impl EventForm {
                     || {
                         event
                             .end
-                            .with_timezone(&Local)
+                            .with_timezone(&zone)
                             .format("%Y-%m-%d %H:%M")
                             .to_string()
                     },
@@ -617,8 +625,8 @@ impl EventForm {
         }
     }
 
-    pub fn duplicate_from(event: &Event, calendars: &[CalendarInfo]) -> Self {
-        let mut form = Self::from_event(event, calendars);
+    pub fn duplicate_from(event: &Event, calendars: &[CalendarInfo], clock: Clock) -> Self {
+        let mut form = Self::from_event(event, calendars, clock);
         form.editor_mode = EditorMode::Duplicate {
             source_id: event.id.clone(),
         };
@@ -780,15 +788,22 @@ impl EventForm {
             _ => None,
         }
     }
-    pub fn push(&mut self, character: char) -> bool {
+    /// Gives the start date of the timed buffer in the zone of `clock`, or today when the
+    /// buffer does not parse.
+    fn start_date_or_today(&self, clock: Clock) -> NaiveDate {
+        let zone = clock.zone();
+        parse_local(&self.start, zone).map_or_else(
+            |_| clock.today(),
+            |date| date.with_timezone(&zone).date_naive(),
+        )
+    }
+
+    pub fn push(&mut self, character: char, clock: Clock) -> bool {
         if self.field() == FormField::Alarms {
             return false;
         }
         if self.field() == FormField::RecurrenceEndDate {
-            let event_start = parse_local(&self.start).map_or_else(
-                |_| Local::now().date_naive(),
-                |date| date.with_timezone(&Local).date_naive(),
-            );
+            let event_start = self.start_date_or_today(clock);
             if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
                 && data.end_mode == RecurrenceEndMode::OnDate
             {
@@ -812,15 +827,12 @@ impl EventForm {
         }
         false
     }
-    pub fn backspace(&mut self) -> bool {
+    pub fn backspace(&mut self, clock: Clock) -> bool {
         if self.field() == FormField::Alarms {
             return false;
         }
         if self.field() == FormField::RecurrenceEndDate {
-            let event_start = parse_local(&self.start).map_or_else(
-                |_| Local::now().date_naive(),
-                |date| date.with_timezone(&Local).date_naive(),
-            );
+            let event_start = self.start_date_or_today(clock);
             if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
                 && data.end_mode == RecurrenceEndMode::OnDate
             {
@@ -845,7 +857,7 @@ impl EventForm {
         false
     }
 
-    pub fn adjust(&mut self, direction: i32, calendars: &[CalendarInfo]) {
+    pub fn adjust(&mut self, direction: i32, calendars: &[CalendarInfo], clock: Clock) {
         match self.field() {
             FormField::Calendar if !calendars.is_empty() => {
                 for _ in 0..calendars.len() {
@@ -903,7 +915,7 @@ impl EventForm {
             }
             FormField::Recurrence => {
                 let date = NaiveDateTime::parse_from_str(&self.start, "%Y-%m-%d %H:%M")
-                    .map_or_else(|_| Local::now().date_naive(), |value| value.date());
+                    .map_or_else(|_| clock.today(), |value| value.date());
                 self.recurrence.cycle_mode(direction, date);
                 if let RecurrenceEditorState::Structured(data) = &self.recurrence {
                     if data.rule.frequency == RecurrenceFrequency::Weekly {
@@ -950,6 +962,7 @@ impl EventForm {
     pub fn to_draft(
         &self,
         calendars: &[CalendarInfo],
+        clock: Clock,
     ) -> Result<(EventDraft, EventSpan, AlarmMutation), String> {
         if matches!(self.editor_mode, EditorMode::Edit { .. }) && self.id.is_none() {
             return Err("Event provider identity is unavailable; refresh before editing".into());
@@ -1000,7 +1013,11 @@ impl EventForm {
                             .and_utc(),
                     )
                 } else {
-                    (parse_local(&self.start)?, parse_local(&self.end)?)
+                    let zone = clock.zone();
+                    (
+                        parse_local(&self.start, zone)?,
+                        parse_local(&self.end, zone)?,
+                    )
                 };
                 if end <= start {
                     return Err("End must be after start".into());
@@ -1011,7 +1028,7 @@ impl EventForm {
                     } else {
                         EventTimeInput::timed(start, end)?
                     },
-                    start.with_timezone(&Local).date_naive(),
+                    start.with_timezone(&clock.zone()).date_naive(),
                 )
             };
         let url = self.url.trim();
@@ -1126,12 +1143,12 @@ impl EventForm {
     }
 }
 
-fn parse_local(text: &str) -> Result<DateTime<Utc>, String> {
+/// Parses a date and time buffer in the zone of the app clock.
+fn parse_local(text: &str, zone: ClockZone) -> Result<DateTime<Utc>, String> {
     let naive = NaiveDateTime::parse_from_str(text.trim(), "%Y-%m-%d %H:%M")
         .ok()
         .ok_or_else(|| "Date/time must use YYYY-MM-DD HH:MM".to_owned())?;
-    Local
-        .from_local_datetime(&naive)
+    zone.from_local_datetime(&naive)
         .single()
         .map(|d| d.with_timezone(&Utc))
         .ok_or_else(|| "Date/time is ambiguous or invalid in the local time zone".into())

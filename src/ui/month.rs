@@ -2,11 +2,11 @@ use super::modals::draw_drag_preview;
 use super::text::{TOO_SMALL_HINT, content_block, draw_empty, time_text, truncate_display_width};
 use super::theme::{accent_style, calendar_color, event_style, palette, selection_style};
 use crate::{
-    app::App,
+    app::{App, ClockZone},
     layout::{MonthCellLayout, month_grid_layout, month_row_budget},
     model::Event,
 };
-use chrono::{Datelike, Local};
+use chrono::Datelike;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -14,9 +14,13 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 
-fn month_event_continues_from_previous(event: &Event, date: chrono::NaiveDate) -> bool {
+fn month_event_continues_from_previous(
+    event: &Event,
+    date: chrono::NaiveDate,
+    zone: ClockZone,
+) -> bool {
     event.all_day_date_range().map_or_else(
-        || event.start.with_timezone(&Local).date_naive() < date,
+        || event.start.with_timezone(&zone).date_naive() < date,
         |(start, _)| start < date,
     )
 }
@@ -28,7 +32,7 @@ fn month_event_label(
     selected: bool,
     width: u16,
 ) -> String {
-    let body = if month_event_continues_from_previous(event, date) {
+    let body = if month_event_continues_from_previous(event, date, app.clock.zone()) {
         // Retain an individual occurrence row but avoid repeating a long
         // title in each cell spanned by a multi-day event.
         "›".to_owned()
@@ -37,7 +41,7 @@ fn month_event_label(
     } else {
         format!(
             "{} {}",
-            time_text(app, &event.start.with_timezone(&Local)),
+            time_text(app, &event.start.with_timezone(&app.clock.zone())),
             event.title
         )
     };
@@ -87,7 +91,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     }
     let selected_id = app
         .selected_event_ref()
-        .filter(|event| event.occurs_on(app.active_date))
+        .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
     for (cell_index, cell) in layout.cells.iter().enumerate() {
         if cell_index % 7 == 0 {
@@ -217,7 +221,7 @@ fn draw_month_cell(
 mod tests {
     use super::*;
     use crate::{
-        app::View,
+        app::{Clock, View},
         config::Config,
         hit_test::{CalendarHitGeometry, CalendarHitTarget},
         model::Snapshot,
@@ -286,7 +290,12 @@ mod tests {
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let rendered = rendered(&terminal);
         assert!(rendered.contains("+8 more"), "{rendered:?}");
-        let prefix = time_text(&app, &app.snapshot.events[0].start.with_timezone(&Local));
+        let prefix = time_text(
+            &app,
+            &app.snapshot.events[0]
+                .start
+                .with_timezone(&ClockZone::Machine),
+        );
         assert!(
             rendered.contains(&format!("{prefix} Dense ev")),
             "{rendered:?}"
@@ -412,7 +421,7 @@ mod tests {
 
         let mut today_app = App::new(Config::default(), Snapshot::default());
         today_app.view = View::Month;
-        today_app.active_date = Local::now().date_naive();
+        today_app.active_date = Clock::System.today();
         let Some(CalendarHitGeometry::Month(today_geometry)) =
             calendar_hit_geometry(&today_app, area)
         else {

@@ -2,11 +2,12 @@
 
 use crate::{
     app::{
-        App, AppCommand, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm, DeleteFlow,
-        EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand, search::local_midnight,
+        App, AppCommand, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm, Clock,
+        DeleteFlow, EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand,
     },
     backend::CalendarBackend,
     config::Config,
+    layout::local_midnight_in,
     model::{AuthorizationStatus, Event, Snapshot},
 };
 use chrono::{Duration, NaiveDate, Utc};
@@ -43,8 +44,9 @@ pub(super) fn timeline_event(
     event.all_day = false;
     event.all_day_start_date = None;
     event.all_day_end_date_exclusive = None;
-    event.start = local_midnight(day) + Duration::minutes(i64::from(start));
-    event.end = local_midnight(day) + Duration::minutes(i64::from(end));
+    let midnight = local_midnight_in(&Clock::System.zone(), day);
+    event.start = midnight + Duration::minutes(i64::from(start));
+    event.end = midnight + Duration::minutes(i64::from(end));
     event
 }
 

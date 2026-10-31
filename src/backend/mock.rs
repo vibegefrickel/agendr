@@ -51,11 +51,17 @@ impl MockBackend {
 
     /// Seeds the timed events around `today`, so snapshot tests do not depend on the date.
     pub fn seeded_at(today: NaiveDate) -> Self {
+        Self::seeded_at_in(&Local, today)
+    }
+
+    /// Seeds the timed events at wall-clock times of `zone`, so that a fixed app clock in the
+    /// same zone shows the same hours on every machine.
+    pub fn seeded_at_in<Zone: TimeZone>(zone: &Zone, today: NaiveDate) -> Self {
         let calendars = seed_calendars();
         let make = |id: &str, calendar: &str, title: &str, day: i64, hour: u32, duration: i64| {
             let date = today + Duration::days(day);
             let naive = date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default());
-            let start = fixture_start(&Local, naive);
+            let start = fixture_start(zone, naive);
             Event {
                 id: id.into(),
                 provider_id: Some(id.into()),

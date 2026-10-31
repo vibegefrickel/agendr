@@ -423,6 +423,7 @@ pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Clock;
     use crate::{
         app::{
             App, Modal,
@@ -431,7 +432,6 @@ mod tests {
         config::Config,
         model::{CalendarInfo, CalendarPermissions, Snapshot},
     };
-    use chrono::Local;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     #[test]
@@ -478,7 +478,14 @@ mod tests {
             is_writable: true,
             enabled: true,
         }];
-        let mut form = EventForm::new(0, &calendars, Local::now().date_naive(), 9 * 60, 60);
+        let mut form = EventForm::new(
+            0,
+            &calendars,
+            Clock::System.today(),
+            9 * 60,
+            60,
+            Clock::System,
+        );
         let rule = RecurrenceRule {
             frequency: RecurrenceFrequency::Weekly,
             interval: 1,
@@ -595,7 +602,14 @@ mod tests {
                 ..Snapshot::default()
             },
         );
-        let mut form = EventForm::new(0, &app.snapshot.calendars, app.active_date, 9 * 60, 60);
+        let mut form = EventForm::new(
+            0,
+            &app.snapshot.calendars,
+            app.active_date,
+            9 * 60,
+            60,
+            app.clock,
+        );
         form.recurrence =
             RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
                 frequency: RecurrenceFrequency::Daily,
@@ -657,6 +671,7 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             9 * 60,
             60,
+            Clock::System,
         );
         form.recurrence =
             RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
@@ -677,7 +692,7 @@ mod tests {
             .unwrap();
 
         for character in "2026-12-".chars() {
-            form.push(character);
+            form.push(character, Clock::System);
         }
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
@@ -687,7 +702,7 @@ mod tests {
         assert_eq!(data.rule.end_date, None);
 
         for character in "31".chars() {
-            form.push(character);
+            form.push(character, Clock::System);
         }
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
@@ -720,6 +735,7 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             9 * 60,
             60,
+            Clock::System,
         );
         form.title = "Planning".into();
         form.recurrence =
@@ -741,7 +757,7 @@ mod tests {
             .unwrap();
 
         for character in "2026-02-30".chars() {
-            form.push(character);
+            form.push(character, Clock::System);
         }
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
@@ -750,17 +766,17 @@ mod tests {
         assert_eq!(data.end_date_buffer, "2026-02-30");
 
         for _ in 0..10 {
-            form.backspace();
+            form.backspace(Clock::System);
         }
         for character in "2026-11-30".chars() {
-            form.push(character);
+            form.push(character, Clock::System);
         }
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
         };
         assert_eq!(data.validated_end_date, None);
         assert_eq!(data.end_date_buffer, "2026-11-30");
-        assert!(form.to_draft(&[calendar]).is_err());
+        assert!(form.to_draft(&[calendar], Clock::System).is_err());
     }
 
     #[test]
@@ -802,7 +818,14 @@ mod tests {
             is_writable: true,
             enabled: true,
         };
-        let mut form = EventForm::new(0, &[calendar], Local::now().date_naive(), 9 * 60, 60);
+        let mut form = EventForm::new(
+            0,
+            &[calendar],
+            Clock::System.today(),
+            9 * 60,
+            60,
+            Clock::System,
+        );
         form.recurrence =
             RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
                 frequency: RecurrenceFrequency::Daily,
@@ -821,14 +844,14 @@ mod tests {
             .position(|field| *field == FormField::RecurrenceOccurrences)
             .unwrap();
 
-        form.push('1');
+        form.push('1', Clock::System);
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
         };
         assert_eq!(data.validated_occurrence_count, Some(1));
         assert_eq!(data.rule.occurrence_count, None);
 
-        form.push('0');
+        form.push('0', Clock::System);
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
         };
@@ -856,9 +879,10 @@ mod tests {
             let mut form = EventForm::new(
                 0,
                 std::slice::from_ref(&calendar),
-                Local::now().date_naive(),
+                Clock::System.today(),
                 9 * 60,
                 60,
+                Clock::System,
             );
             form.title = "Planning".into();
             form.recurrence = RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(
@@ -880,14 +904,17 @@ mod tests {
                 .position(|field| *field == FormField::RecurrenceOccurrences)
                 .unwrap();
             for character in value.chars() {
-                form.push(character);
+                form.push(character, Clock::System);
             }
             let RecurrenceEditorState::Structured(data) = &form.recurrence else {
                 unreachable!();
             };
             assert_eq!(data.occurrence_count_buffer, value);
             assert_eq!(data.validated_occurrence_count, None);
-            assert!(form.to_draft(std::slice::from_ref(&calendar)).is_err());
+            assert!(
+                form.to_draft(std::slice::from_ref(&calendar), Clock::System)
+                    .is_err()
+            );
         }
     }
 

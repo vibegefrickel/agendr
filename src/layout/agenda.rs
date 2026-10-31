@@ -1,12 +1,16 @@
 //! The rows of the agenda list: a date header for each day, then the events of that day.
 
-use crate::{app::App, model::Event};
-use chrono::{Local, NaiveDate, NaiveTime};
+use crate::{
+    app::{App, ClockZone},
+    model::Event,
+};
+use chrono::{NaiveDate, NaiveTime, TimeZone};
 
 /// Each overlapping local date gets a presentation row, retaining the index
 /// of the original concrete occurrence for selection and actions. Dates are
 /// advanced as calendar dates; local midnights may be 23 or 25 hours apart.
 pub(crate) fn agenda_event_rows(
+    zone: ClockZone,
     events: &[&Event],
     first_date: NaiveDate,
     end_date: NaiveDate,
@@ -18,13 +22,11 @@ pub(crate) fn agenda_event_rows(
         let Some(next) = date.succ_opt() else {
             break;
         };
-        let boundaries = date
-            .and_time(NaiveTime::MIN)
-            .and_local_timezone(Local)
+        let boundaries = zone
+            .from_local_datetime(&date.and_time(NaiveTime::MIN))
             .earliest()
             .zip(
-                next.and_time(NaiveTime::MIN)
-                    .and_local_timezone(Local)
+                zone.from_local_datetime(&next.and_time(NaiveTime::MIN))
                     .earliest(),
             );
         for (index, event) in events.iter().enumerate() {
@@ -63,11 +65,17 @@ pub(crate) struct AgendaRows {
 impl AgendaRows {
     /// Lists the agenda rows from the active date to the end of the agenda range.
     pub(crate) fn new(app: &App, events: &[&Event]) -> Self {
-        let end_date = app.view_range().1.with_timezone(&Local).date_naive();
+        let end_date = app
+            .view_range()
+            .1
+            .with_timezone(&app.clock.zone())
+            .date_naive();
         let mut rows = Vec::new();
         let mut first_rows = vec![None; events.len()];
         let mut previous_date = None;
-        for (date, event_index) in agenda_event_rows(events, app.active_date, end_date) {
+        for (date, event_index) in
+            agenda_event_rows(app.clock.zone(), events, app.active_date, end_date)
+        {
             if previous_date != Some(date) {
                 rows.push(AgendaRow::Date(date));
                 previous_date = Some(date);
@@ -102,13 +110,14 @@ mod tests {
             let mut event = app.snapshot.events[0].clone();
             event.start = fixture_local_time(date, "23:00");
             event.end = fixture_local_time(end, "00:00");
-            let rows = agenda_event_rows(&[&event], date, end.succ_opt().unwrap());
+            let rows =
+                agenda_event_rows(app.clock.zone(), &[&event], date, end.succ_opt().unwrap());
             assert_eq!(rows, vec![(date, 0), (date.succ_opt().unwrap(), 0)]);
             event.all_day = true;
             event.all_day_start_date = Some(date);
             event.all_day_end_date_exclusive = Some(end);
             assert_eq!(
-                agenda_event_rows(&[&event], date, end.succ_opt().unwrap()),
+                agenda_event_rows(app.clock.zone(), &[&event], date, end.succ_opt().unwrap()),
                 rows
             );
         }

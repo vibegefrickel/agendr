@@ -30,8 +30,8 @@ async fn duplicate_copies_lossless_relative_and_absolute_alarms_into_create_payl
         absolute_date: Some(instant),
         is_editable: true,
     });
-    let form = EventForm::duplicate_from(&event, &calendars);
-    let (draft, _, mutation) = form.to_draft(&calendars).unwrap();
+    let form = EventForm::duplicate_from(&event, &calendars, Clock::System);
+    let (draft, _, mutation) = form.to_draft(&calendars, Clock::System).unwrap();
     assert!(draft.id.is_none());
     assert_eq!(draft.alarms, event.alarms);
     assert_eq!(mutation, AlarmMutation::Replace(event.alarms));
@@ -52,8 +52,8 @@ async fn trusted_all_day_duplicate_uses_the_original_date_range() {
         .into_iter()
         .find(|event| event.id == "mock-all-day-multi")
         .unwrap();
-    let form = EventForm::duplicate_from(&event, &calendars);
-    let (draft, _, _) = form.to_draft(&calendars).unwrap();
+    let form = EventForm::duplicate_from(&event, &calendars, Clock::System);
+    let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
     assert_eq!(
         draft.time,
         EventTimeInput::AllDay {
@@ -86,9 +86,9 @@ async fn legacy_all_day_duplicate_is_rejected_without_a_create_request() {
         .into_iter()
         .find(|event| event.id == "mock-all-day-legacy")
         .unwrap();
-    let form = EventForm::duplicate_from(&event, &calendars);
+    let form = EventForm::duplicate_from(&event, &calendars, Clock::System);
     assert!(
-        form.to_draft(&calendars)
+        form.to_draft(&calendars, Clock::System)
             .unwrap_err()
             .contains("Cannot safely duplicate legacy all-day")
     );
@@ -112,8 +112,8 @@ async fn all_day_duplicate_preserves_dates_across_dst_without_elapsed_time_math(
         .unwrap();
     event.all_day_start_date = Some(NaiveDate::from_ymd_opt(2026, 3, 28).unwrap());
     event.all_day_end_date_exclusive = Some(NaiveDate::from_ymd_opt(2026, 3, 31).unwrap());
-    let form = EventForm::duplicate_from(&event, &calendars);
-    let (draft, _, _) = form.to_draft(&calendars).unwrap();
+    let form = EventForm::duplicate_from(&event, &calendars, Clock::System);
+    let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
     assert_eq!(
         draft.time.as_all_day_range(),
         Some((
@@ -133,6 +133,7 @@ async fn event_form_create_all_day_uses_floating_dates_and_preserves_fields() {
         NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
         9 * 60,
         60,
+        Clock::System,
     );
     form.title = "Conference".into();
     form.location = "Berlin".into();
@@ -140,7 +141,7 @@ async fn event_form_create_all_day_uses_floating_dates_and_preserves_fields() {
     form.all_day = true;
     form.start = "2026-09-10".into();
     form.end = "2026-09-12".into();
-    let (draft, _, _) = form.to_draft(&calendars).unwrap();
+    let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
     assert_eq!(
         draft.time,
         EventTimeInput::AllDay {
@@ -174,12 +175,13 @@ async fn event_form_create_all_day_keeps_single_day_and_dst_crossing_dates() {
             NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
             9 * 60,
             60,
+            Clock::System,
         );
         form.title = "All-day".into();
         form.all_day = true;
         form.start = start.into();
         form.end = end.into();
-        let (draft, _, _) = form.to_draft(&calendars).unwrap();
+        let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
         assert_eq!(
             draft.time.as_all_day_range(),
             Some((
@@ -200,12 +202,13 @@ async fn event_form_create_all_day_rejects_reversed_dates_without_backend_mutati
         NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
         9 * 60,
         60,
+        Clock::System,
     );
     form.title = "Invalid all-day".into();
     form.all_day = true;
     form.start = "2026-09-12".into();
     form.end = "2026-09-10".into();
-    assert!(form.to_draft(&calendars).is_err());
+    assert!(form.to_draft(&calendars, Clock::System).is_err());
     assert_eq!(backend.last_created_time(), None);
 }
 
@@ -219,16 +222,17 @@ async fn event_form_timed_create_retains_instant_input_behavior() {
         NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
         9 * 60,
         60,
+        Clock::System,
     );
     form.title = "Timed".into();
     form.start = "2026-09-10 09:00".into();
     form.end = "2026-09-10 10:00".into();
-    let (draft, _, _) = form.to_draft(&calendars).unwrap();
+    let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
     assert_eq!(
         draft.time.as_timed_range(),
         Some((
-            parse_local("2026-09-10 09:00").unwrap(),
-            parse_local("2026-09-10 10:00").unwrap(),
+            parse_local("2026-09-10 09:00", ClockZone::Machine).unwrap(),
+            parse_local("2026-09-10 10:00", ClockZone::Machine).unwrap(),
         ))
     );
 }
@@ -247,16 +251,23 @@ async fn unified_editor_tracks_create_edit_and_duplicate_origins() {
         .unwrap()
         .remove(0);
 
-    let create = EventForm::new(0, &calendars, Local::now().date_naive(), 9 * 60, 60);
+    let create = EventForm::new(
+        0,
+        &calendars,
+        Clock::System.today(),
+        9 * 60,
+        60,
+        Clock::System,
+    );
     assert_eq!(create.editor_mode, EditorMode::Create);
-    let edit = EventForm::from_event(&event, &calendars);
+    let edit = EventForm::from_event(&event, &calendars, Clock::System);
     assert_eq!(
         edit.editor_mode,
         EditorMode::Edit {
             event_id: event.id.clone()
         }
     );
-    let duplicate = EventForm::duplicate_from(&event, &calendars);
+    let duplicate = EventForm::duplicate_from(&event, &calendars, Clock::System);
     assert_eq!(
         duplicate.editor_mode,
         EditorMode::Duplicate {
@@ -283,9 +294,10 @@ fn dirty_editor_requires_an_explicit_discard_choice() {
             is_writable: true,
             enabled: true,
         }],
-        Local::now().date_naive(),
+        Clock::System.today(),
         9 * 60,
         60,
+        Clock::System,
     ))));
     app.event_form_mut().unwrap().dirty = true;
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -316,9 +328,10 @@ fn mutation_failure_keeps_the_editor_and_its_contents() {
             is_writable: true,
             enabled: true,
         }],
-        Local::now().date_naive(),
+        Clock::System.today(),
         9 * 60,
         60,
+        Clock::System,
     );
     form.title = "Keep this title".into();
     form.all_day = true;
@@ -328,7 +341,7 @@ fn mutation_failure_keeps_the_editor_and_its_contents() {
     let session = dispatch_session(
         &mut app,
         EventMutation::Create {
-            event: EventDraft::new("work".into(), Local::now().date_naive()),
+            event: EventDraft::new("work".into(), Clock::System.today()),
         },
     );
     app.apply_update(WorkerUpdate::MutationFailed {

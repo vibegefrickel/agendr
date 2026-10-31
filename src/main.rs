@@ -120,6 +120,7 @@ async fn run_tui(
     let (commands, updates) = spawn_worker(
         backend,
         cache,
+        app.clock,
         refresh_seconds,
         cache_past_days,
         cache_future_days,

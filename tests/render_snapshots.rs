@@ -1,8 +1,10 @@
 //! Render snapshots of every view and every modal. They guard the refactor of `app` and `ui`.
 //!
-//! The fixture fixes the clock (`Clock::Fixed`) and seeds the mock events at local wall-clock
-//! times in January, a month without DST changes. The rendered text is then the same in every
-//! time zone. Run `just snapshots` to write the snapshots after an intended change.
+//! The fixture fixes the clock (`Clock::Fixed`) in Europe/Berlin and seeds the mock events at
+//! Berlin wall-clock times in January, a month without DST changes. The rendered text is then
+//! the same on every machine, with one exception: Quick Add still parses in the zone of the
+//! machine, so `quick_add_with_input` passes only on a machine in Europe/Berlin. Run
+//! `just snapshots` to write the snapshots after an intended change.
 
 #![expect(
     unused_crate_dependencies,
@@ -19,7 +21,8 @@ use carl::backend::{BackendState, CalendarBackend as _, MockBackend};
 use carl::config::Config;
 use carl::hit_test::CalendarHitTarget;
 use carl::model::{AuthorizationStatus, Event, Snapshot};
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone as _};
+use chrono::{DateTime, Duration, NaiveDate, TimeZone as _};
+use chrono_tz::{Europe::Berlin, Tz};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
@@ -29,9 +32,9 @@ const TODAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 1, 14).expect("valid fixt
 /// The terminal sizes of the view snapshots.
 const SIZES: [(u16, u16); 4] = [(80, 24), (120, 40), (200, 50), (40, 12)];
 
-/// The fixed instant of the fixture clock, 10:30 local time on `TODAY`.
-fn fixture_now() -> DateTime<Local> {
-    Local
+/// The fixed instant of the fixture clock, 10:30 in Europe/Berlin on `TODAY`.
+fn fixture_now() -> DateTime<Tz> {
+    Berlin
         .from_local_datetime(&TODAY.and_hms_opt(10, 30, 0).unwrap())
         .single()
         .unwrap()
@@ -105,7 +108,7 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
 
 /// Builds a connected app with the mock events, the fixed clock and `view`.
 fn fixture(view: View) -> App {
-    let backend = MockBackend::seeded_at(TODAY);
+    let backend = MockBackend::seeded_at_in(&Berlin, TODAY);
     let mut app = App::with_clock(
         Config::default(),
         snapshot_of(&backend, true),
@@ -329,10 +332,6 @@ fn create_form() {
     let mut app = fixture(View::Week);
     press(&mut app, KeyCode::Char('n'));
     assert_eq!(app.mode(), Mode::Form);
-    // `EventDraft::new` reads the zone of the machine. The fixture gives the form a fixed zone.
-    if let Some(form) = app.event_form_mut() {
-        "Europe/Berlin".clone_into(&mut form.time_zone);
-    }
     type_text(&mut app, "Design sync");
     insta::assert_snapshot!("form_create_120x40", render(&mut app, 120, 40));
     insta::assert_snapshot!("form_create_80x24", render(&mut app, 80, 24));
