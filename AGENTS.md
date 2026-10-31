@@ -112,6 +112,9 @@ that sets `CARL_SERVICE`.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `draw`, `calendar_hit_geometry` and
   `sync_timeline_viewport` use them. Never compute a rect again in a draw function.
+- **The app clock owns the time and the zone.** App, UI and layout code read
+  `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`) and pass the zone to the
+  `_in` variants. They never read `Local` or `Utc::now()`.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
@@ -167,8 +170,8 @@ that sets `CARL_SERVICE`.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
   - `render_snapshots.rs` renders every view and modal at several sizes into insta snapshots
-    (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` and
-    `MockBackend::seeded_at(date)`. After an intended visual change, run `just snapshots` and
+    (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
+    Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
   - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
     not built. `just test` builds it first.
@@ -191,6 +194,7 @@ src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed
 src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update, queries, navigation; re-exports
+src/app/clock.rs       Clock (the time source) and ClockZone (the machine zone or a named zone)
 src/app/worker.rs      WorkerCommand, WorkerUpdate, spawn_worker, WorkerTask (the background worker)
 src/app/history.rs     undo and redo, the mutation session
 src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
