@@ -151,12 +151,122 @@ fn doctor_is_healthy(backend: &str, authorization: &str, sqlite: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::doctor_is_healthy;
+    use super::*;
+
+    fn temp_cache() -> (tempfile::TempDir, Cache) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.sqlite3");
+        let cache = Cache::open(&path).unwrap();
+        (dir, cache)
+    }
 
     #[test]
     fn doctor_requires_full_calendar_access_before_reporting_healthy() {
         assert!(!doctor_is_healthy("OK", "NotDetermined", "OK (schema v3)"));
         assert!(!doctor_is_healthy("OK", "Denied", "OK (schema v3)"));
         assert!(doctor_is_healthy("OK", "FullAccess", "OK (schema v3)"));
+    }
+
+    #[tokio::test]
+    async fn mock_doctor_runs_without_error() {
+        let (_dir, cache) = temp_cache();
+        let result = run_doctor(&Config::default(), &cache, true).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn run_doctor_completes_when_the_helper_cannot_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_path = dir.path().join("cache.sqlite3");
+        let cache = Cache::open(&cache_path).unwrap();
+        let helper_path = dir.path().join("carl-service");
+        std::fs::write(&helper_path, "not a helper").unwrap();
+        let config = Config {
+            service_path: Some(helper_path),
+            ..Config::default()
+        };
+        let result = run_doctor(&config, &cache, false).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn run_doctor_completes_when_the_cache_is_corrupt() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_path = dir.path().join("cache.sqlite3");
+        let cache = Cache::open(&cache_path).unwrap();
+        std::fs::write(&cache_path, b"not a database").unwrap();
+        assert!(cache.health_check().is_err());
+        let result = run_doctor(&Config::default(), &cache, true).await;
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn print_doctor_shows_unsupported_capabilities() {
+        let (_dir, cache) = temp_cache();
+        let capabilities = CalendarCapabilities {
+            can_list_sources: false,
+            can_create: false,
+            can_update: false,
+            can_change_color: false,
+            can_delete: false,
+        };
+        let report = DoctorReport {
+            macos: "14.0",
+            cache: &cache,
+            sqlite: "OK (schema v3)",
+            authorization: "FullAccess",
+            calendars: "5",
+            backend: "OK",
+            helper_path: None,
+            capabilities: Some(&capabilities),
+        };
+        let mut output = Vec::new();
+        print_doctor(&mut output, &report).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains("Calendar create        unsupported"));
+        assert!(text.contains("Status: healthy"));
+    }
+
+    #[test]
+    fn print_doctor_shows_not_found_helper_for_failed_backend() {
+        let (_dir, cache) = temp_cache();
+        let report = DoctorReport {
+            macos: "14.0",
+            cache: &cache,
+            sqlite: "OK (schema v3)",
+            authorization: "unavailable",
+            calendars: "unavailable",
+            backend: "FAILED: helper missing",
+            helper_path: None,
+            capabilities: None,
+        };
+        let mut output = Vec::new();
+        print_doctor(&mut output, &report).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains("EventKit helper        not found"));
+        assert!(text.contains("Status: needs attention"));
+    }
+
+    #[test]
+    fn print_doctor_shows_known_helper_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache_path = dir.path().join("cache.sqlite3");
+        let cache = Cache::open(&cache_path).unwrap();
+        let helper = dir.path().join("carl-service");
+        std::fs::write(&helper, "").unwrap();
+        let report = DoctorReport {
+            macos: "14.0",
+            cache: &cache,
+            sqlite: "OK (schema v3)",
+            authorization: "FullAccess",
+            calendars: "5",
+            backend: "OK",
+            helper_path: Some(helper.as_path()),
+            capabilities: None,
+        };
+        let mut output = Vec::new();
+        print_doctor(&mut output, &report).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.contains(helper.to_str().unwrap()));
     }
 }

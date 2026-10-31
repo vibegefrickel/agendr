@@ -179,6 +179,180 @@ mod tests {
     use crate::{backend::CalendarBackend, config::Config, model::Snapshot};
     use chrono::NaiveDate;
 
+    async fn app_with_mock_calendars() -> App {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                ..Snapshot::default()
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn preview_falls_back_to_empty_input_when_quick_add_is_closed() {
+        let app = app_with_mock_calendars().await;
+        let preview = app.quick_add_preview();
+        assert_eq!(preview.status, QuickAddStatus::Incomplete);
+        assert!(preview.draft.is_none());
+    }
+
+    #[tokio::test]
+    async fn begin_quick_add_opens_an_empty_modal_and_resets_mutation_state() {
+        let mut app = app_with_mock_calendars().await;
+        app.mutation_state = MutationState::Saving;
+        app.begin_quick_add();
+        assert_eq!(app.input_line(), Some(""));
+        assert!(matches!(app.modal(), Some(Modal::QuickAdd(_))));
+        assert_eq!(app.mutation_state, MutationState::Idle);
+    }
+
+    #[tokio::test]
+    async fn typing_appends_to_the_quick_add_input() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        app.handle_quick_add(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
+        app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
+        assert_eq!(app.input_line(), Some("Me"));
+    }
+
+    #[tokio::test]
+    async fn backspace_removes_the_last_character() {
+        let mut app = app_with_mock_calendars().await;
+        app.enter_modal(Modal::QuickAdd("Meet".into()));
+        app.handle_quick_add(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        assert_eq!(app.input_line(), Some("Mee"));
+    }
+
+    #[tokio::test]
+    async fn escape_closes_the_modal_and_returns_to_idle() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        let command = app.handle_quick_add(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(command.is_none());
+        assert!(app.modal().is_none());
+        assert_eq!(app.mutation_state, MutationState::Idle);
+    }
+
+    #[tokio::test]
+    async fn control_s_is_ignored_while_a_save_is_already_in_flight() {
+        let mut app = app_with_mock_calendars().await;
+        app.enter_modal(Modal::QuickAdd("Lunch 12:30-13:30".into()));
+        app.mutation_state = MutationState::Saving;
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        assert_eq!(app.mutation_state, MutationState::Saving);
+    }
+
+    #[tokio::test]
+    async fn control_s_without_a_draft_shows_the_first_warning() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        assert_eq!(app.status().unwrap().text, "Add an event title");
+    }
+
+    #[tokio::test]
+    async fn control_s_on_a_read_only_calendar_shows_an_error() {
+        let mut app = app_with_mock_calendars().await;
+        app.enter_modal(Modal::QuickAdd("#holidays Meeting 14:00".into()));
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        assert_eq!(app.status().unwrap().text, "Calendar is read-only");
+    }
+
+    #[tokio::test]
+    async fn control_e_opens_the_event_form_for_a_timed_draft() {
+        let mut app = app_with_mock_calendars().await;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        app.enter_modal(Modal::QuickAdd("Lunch 12:30-13:30".into()));
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        let Some(Modal::Form(form)) = app.modal() else {
+            panic!("Ctrl-E must open the event form");
+        };
+        assert_eq!(form.title, "Lunch");
+        assert_eq!(form.start, "2026-09-10 12:30");
+        assert_eq!(form.end, "2026-09-10 13:30");
+        assert!(!form.all_day);
+        assert_eq!(form.calendar_index, 0);
+        app.leave_modal();
+        assert!(app.modal().is_none());
+    }
+
+    #[tokio::test]
+    async fn control_e_opens_the_event_form_for_an_all_day_draft() {
+        let mut app = app_with_mock_calendars().await;
+        app.enter_modal(Modal::QuickAdd("Holiday 2026-09-10 all-day".into()));
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        let Some(Modal::Form(form)) = app.modal() else {
+            panic!("Ctrl-E must open the event form");
+        };
+        assert_eq!(form.title, "Holiday");
+        assert_eq!(form.start, "2026-09-10");
+        assert_eq!(form.end, "2026-09-10");
+        assert!(form.all_day);
+        app.leave_modal();
+        assert!(app.modal().is_none());
+    }
+
+    #[tokio::test]
+    async fn control_e_without_a_draft_shows_an_error() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        assert_eq!(
+            app.status().unwrap().text,
+            "Fix Quick Add before editing details"
+        );
+    }
+
+    #[tokio::test]
+    async fn unhandled_keys_leave_the_input_unchanged() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        let command = app.handle_quick_add(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+        assert!(command.is_none());
+        assert_eq!(app.input_line(), Some(""));
+    }
+
+    #[tokio::test]
+    async fn control_letter_other_than_s_or_e_does_not_type() {
+        let mut app = app_with_mock_calendars().await;
+        app.begin_quick_add();
+        let command =
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
+        assert!(command.is_none());
+        assert_eq!(app.input_line(), Some(""));
+    }
+
+    #[tokio::test]
+    async fn typing_without_a_quick_add_modal_does_nothing() {
+        let mut app = app_with_mock_calendars().await;
+        let command = app.handle_quick_add(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        assert!(command.is_none());
+        assert!(app.modal().is_none());
+    }
+
+    #[tokio::test]
+    async fn backspace_without_a_quick_add_modal_does_nothing() {
+        let mut app = app_with_mock_calendars().await;
+        let command = app.handle_quick_add(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+        assert!(command.is_none());
+        assert!(app.modal().is_none());
+    }
+
     #[tokio::test]
     async fn quick_add_all_day_create_uses_the_typed_date_range() {
         let backend = crate::backend::MockBackend::seeded();
