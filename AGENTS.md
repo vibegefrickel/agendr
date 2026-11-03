@@ -207,9 +207,13 @@ src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/quick_add.rs   Quick Add in the App (the parser is src/quick_add.rs)
-src/app/calendar_forms.rs  Calendar Manager forms: create, rename, color, delete
-src/app/event_form.rs  the event editor, delete and recurring-scope flows
-src/app/alarm_editor.rs, src/app/recurrence_editor.rs  the alarm and recurrence editors
+src/app/calendar_forms.rs, calendar_forms/  Calendar Manager forms: handlers.rs (keys),
+                       changes.rs (the worker results of calendar changes)
+src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
+                       draft.rs (draft and time mutation), handlers.rs (keys, save, open),
+                       confirmations.rs (delete and recurring-scope questions)
+src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the alarm text syntax)
+src/app/recurrence_editor.rs  the recurrence editor
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
