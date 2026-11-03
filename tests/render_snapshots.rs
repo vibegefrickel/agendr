@@ -1,9 +1,8 @@
-//! Render snapshots of every view and every modal. They guard the refactor of `app` and `ui`.
+//! Render snapshots of every view and every modal. A refactor of `app` and `ui` must keep them.
 //!
 //! The fixture fixes the clock (`Clock::Fixed`) in Europe/Berlin and seeds the mock events at
 //! Berlin wall-clock times in January, a month without DST changes. The rendered text is then
-//! the same on every machine. Run `just snapshots` to write the snapshots after an intended
-//! change.
+//! the same on every machine. After an intended visual change, run `just snapshots`.
 
 #![expect(
     unused_crate_dependencies,

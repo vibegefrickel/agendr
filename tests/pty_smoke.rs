@@ -1,5 +1,5 @@
-//! End-to-end terminal coverage. `script` allocates a real pseudo-terminal so
-//! Crossterm's raw-mode/event-stream path is exercised instead of a mocked UI.
+//! End-to-end tests of the terminal. `script` allocates a real pseudo-terminal, so that the raw
+//! mode and the event stream of Crossterm run without a mock.
 //!
 //! The tests do not wait for fixed delays. `script -F` writes the transcript after each output,
 //! and the tests replay it on a virtual screen. Each step writes keys and then waits until the
@@ -355,9 +355,8 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let today = chrono::Local::now().date_naive();
     let next_month = today.checked_add_months(chrono::Months::new(1)).unwrap();
     let mut session = Session::start_mock().await;
-    // Month navigation, the read-only Calendar Manager (`gc`), and quit are
-    // deliberately sent through the PTY, not by calling App methods, to cover
-    // the real crossterm event loop.
+    // The keys go through the PTY and not through App methods. They cover the real crossterm
+    // event loop.
     session
         .press(b"gm", &today.format("%B %Y").to_string())
         .await;
@@ -413,7 +412,7 @@ async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_searches_cached_events_opens_details_and_returns_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // The first Enter jumps to the cached result in the agenda; the second opens details.
+    // The first Enter jumps to the cached result in the agenda. The second Enter opens details.
     session.press(b"/Team\r", "● Team stand-up").await;
     let details = session.press(b"\r", "Event Details").await;
     assert!(details.contains("Video call"), "{details}");
@@ -425,9 +424,8 @@ async fn tui_searches_cached_events_opens_details_and_returns_in_a_pseudo_termin
 #[tokio::test]
 async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Filter the palette to Go to date, execute it, cancel the nested date
-    // prompt back to the palette, then cancel the palette and quit. This uses
-    // the real event loop and raw terminal path.
+    // Filter the palette to Go to date and run it. Cancel the date prompt back to the palette.
+    // Cancel the palette and quit.
     session.press(b":Go to date\r", "Go to date:").await;
     session.press(b"\x1b", "New event  [n]").await;
     session.press_until_gone(b"\x1b", "New event  [n]").await;
@@ -438,8 +436,8 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
 #[tokio::test]
 async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Skip the recurring stand-up in the agenda, open a normal event's details,
-    // open its editor, cancel back to details, close details, and quit.
+    // Skip the recurring stand-up in the agenda. Open the details of a normal event, then its
+    // editor. Cancel back to the details, close them and quit.
     session.press(b"ga", "● Team stand-up").await;
     session.press(b"j", "▶  13:00").await;
     let details = session.press(b"\r", "Event Details").await;
@@ -455,8 +453,8 @@ async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_adds_a_structured_relative_alarm_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Event form fields place Alerts after URL. Select its structured manager,
-    // open presets, choose 10 minutes before, then discard the draft.
+    // The Alerts field follows the URL field. Open its manager and the presets. Choose 10 minutes
+    // before, then discard the draft.
     session.press(b"n", "Create Event").await;
     session
         .press(b"\t\t\t\t\t\t\t\ta", "Add: At event time")
@@ -477,7 +475,7 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     session
         .press(b"Calendar Created", "Title:      Calendar Created")
         .await;
-    // Tab moves to Source without a visible change. Right selects the first source.
+    // Tab moves to Source with no visible change. Right selects the first source.
     session
         .press(b"\t\t\x1b[C", "Source:     Google Workspace")
         .await;
@@ -485,8 +483,7 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     // proves the save. The footer status is no signal: a backend state can hide it.
     let manager = session.press(b"\x13", "☑ Calendar Created").await;
     assert!(!manager.contains("Create Calendar"), "{manager}");
-    // Return through the manager before quitting so this test cannot leave
-    // a literal `q` in a form field.
+    // Return through the manager before the quit, so that no `q` lands in a form field.
     session.press_until_gone(b"\x1b", "Calendar Manager").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
@@ -550,13 +547,13 @@ async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal()
 #[tokio::test]
 async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Open Calendar Manager. Cached mock metadata is ordered by account/title,
-    // so the local delete fixture follows Work.
+    // Open the Calendar Manager. The cache orders the mock metadata by account and title, so the
+    // delete fixture follows Work.
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press(b"d", "Delete Calendar").await;
-    // First confirmation is deliberately cancelled. A second `d` then `y`
-    // proves that the destructive IPC request only follows explicit consent.
+    // The first confirmation is cancelled. The second `d` and `y` show that the delete request
+    // follows only an explicit consent.
     session.press_until_gone(b"n", "Delete Calendar").await;
     session.press(b"d", "Delete Calendar").await;
     // The list entry goes with the calendar list that the worker sends after the save.
@@ -603,8 +600,8 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
         .checked_add_months(chrono::Months::new(12))
         .unwrap();
     let mut session = Session::start_mock().await;
-    // A new event starts with no recurrence. Tab to Repeat, choose Daily,
-    // then pass Interval to Ends, select On date, and enter a buffered date.
+    // A new event has no recurrence. Tab to Repeat and choose Daily. Pass Interval to Ends,
+    // select On date and enter a date in the buffer.
     session.press(b"n", "Create Event").await;
     session
         .press(b"\t\t\t\t\t\t\t\t\t\x1b[C\t\t\x1b[C", "End date:")
@@ -615,13 +612,13 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
             &format!("Repeats every day Until {}", end_date.format("%-d %b %Y")),
         )
         .await;
-    // Return to Ends, select After occurrences, and enter a valid count.
+    // Return to Ends. Select After occurrences and enter a valid count.
     let form = session
         .press(b"\x1b[Z\x1b[C\t10", "Repeats every day For 10 occurrences")
         .await;
     assert!(form.contains("Occurrences:"), "{form}");
-    // The mode switch is intentionally dirty, so explicitly discard before
-    // quitting and prove the terminal session still tears down normally.
+    // The mode switch leaves a changed draft. Discard it before the quit, so that the test shows a
+    // normal end of the terminal session.
     session.press(b"\x1b", "Save changes before closing?").await;
     session.press_until_gone(b"n", "Unsaved Changes").await;
     let status = session.quit(b"q").await;

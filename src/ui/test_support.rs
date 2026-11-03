@@ -13,11 +13,8 @@ use chrono::{DateTime, Duration};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use ratatui::{Terminal, backend::TestBackend};
 
-/// Timeline geometry intentionally follows the user's local calendar. A
-/// fixture therefore starts from local wall-clock text and derives its UTC
-/// provider instant through the same local zone the renderer uses. This
-/// keeps its 08:00–17:00 schedule identical on UTC CI and Europe/Berlin,
-/// without mutating process-wide TZ in parallel tests or hard-coding DST.
+/// Converts a local wall-clock text to a UTC instant in the zone of the renderer. The schedule
+/// of a fixture stays the same on every machine. No test changes the process time zone.
 pub(crate) fn fixture_local_utc(local: &str) -> DateTime<Utc> {
     NaiveDateTime::parse_from_str(local, "%Y-%m-%d %H:%M")
         .unwrap()

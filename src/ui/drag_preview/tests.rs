@@ -1,0 +1,153 @@
+use crate::app::{Clock, ClockZone};
+use crate::{
+    app::{App, View},
+    backend::CalendarBackend,
+    config::Config,
+    hit_test::CalendarHitTarget,
+    model::{AuthorizationStatus, Snapshot},
+    ui::draw,
+};
+use chrono::{Duration, Utc};
+use ratatui::{Terminal, backend::TestBackend};
+
+#[tokio::test]
+async fn an_event_drag_target_shows_the_title_and_not_the_id() {
+    let app = crate::ui::test_support::dense_day_app(1, false).await;
+    let target = CalendarHitTarget::ExistingEvent {
+        event_id: "dense-0".into(),
+    };
+    assert_eq!(
+        super::drag_target_label(&app, &target),
+        "Target  event Dense event 0"
+    );
+}
+
+#[tokio::test]
+async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let events = backend
+        .events(
+            Utc::now() - Duration::days(7),
+            Utc::now() + Duration::days(7),
+            &[],
+        )
+        .await
+        .unwrap();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events,
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: None,
+        },
+    );
+    app.view = View::Day;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    let original_events = app.snapshot.events.clone();
+    assert!(app.start_drag_session(
+        event.id.clone(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: event.id.clone(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+        date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
+        minute: 15 * 60,
+    }));
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let rendered = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    assert!(rendered.contains("Drag preview"));
+    assert!(rendered.contains("Architecture review"));
+    assert!(rendered.contains("From"));
+    assert!(rendered.contains("Target"));
+    assert_eq!(app.snapshot.events, original_events);
+
+    app.cancel_drag_session();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let rendered = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    assert!(!rendered.contains("Drag preview"));
+    assert_eq!(app.snapshot.events, original_events);
+}
+
+#[tokio::test]
+async fn all_day_drag_preview_renders_floating_date_ranges() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let start = Clock::System.today();
+    let mut event = backend
+        .events(
+            Utc::now() - Duration::days(7),
+            Utc::now() + Duration::days(7),
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    event.id = "preview-all-day".into();
+    event.calendar_id = "personal".into();
+    event.all_day = true;
+    event.all_day_start_date = Some(start);
+    event.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events: vec![event.clone()],
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: None,
+        },
+    );
+    app.view = View::Month;
+    app.active_date = start;
+    assert!(app.start_drag_session(
+        event.id.clone(),
+        CalendarHitTarget::ExistingEvent { event_id: event.id },
+    ));
+    assert!(
+        app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
+            date: start + Duration::days(4),
+        })
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let rendered = terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    assert!(rendered.contains("Drag preview"));
+    assert!(rendered.contains(&format!("From  [{start}, {})", start + Duration::days(2))));
+    assert!(rendered.contains(&format!(
+        "To    [{}, {})",
+        start + Duration::days(4),
+        start + Duration::days(6)
+    )));
+    assert!(!rendered.contains("UTC"));
+}

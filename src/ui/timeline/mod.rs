@@ -1,0 +1,197 @@
+mod events;
+#[cfg(test)]
+mod tests;
+
+use super::drag_preview::draw_drag_preview;
+use super::text::{
+    TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text,
+    truncate_display_width,
+};
+use super::theme::{
+    accent_style, emphasis_style, event_color, event_style, palette, selection_style,
+};
+use crate::{
+    app::{App, DragPreview},
+    layout::TimelineLayout,
+    model::Event,
+};
+use chrono::Datelike;
+use events::draw_timeline_events;
+use ratatui::{
+    Frame,
+    layout::{Alignment, Rect},
+    style::{Modifier, Style},
+    widgets::{Block, Clear, Paragraph},
+};
+
+/// Draws the Day or the Week view. `TimelineLayout` picks the days from the active view.
+pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    draw_timeline(frame, app, area);
+    draw_drag_preview(frame, app, area);
+}
+
+/// Paints the view block, then the grid from the layout that the hit testing also uses.
+fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    let block = content_block();
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let events = app.visible_events();
+    let Some(layout) = TimelineLayout::new(app, area, &events).filter(TimelineLayout::fits_width)
+    else {
+        draw_empty(
+            frame,
+            inner,
+            "The time grid needs more space",
+            TOO_SMALL_HINT,
+        );
+        return;
+    };
+    draw_timeline_day_headers(frame, app, &layout);
+    if layout.all_day_rows > 0 {
+        draw_timeline_all_day(frame, app, &events, &layout);
+    }
+    draw_timeline_grid_rows(frame, app, &layout);
+    draw_timeline_events(frame, app, &events, &layout);
+    draw_drag_ghost(frame, app, &layout);
+}
+
+/// Paints the proposed slot of a timed drag over the grid, so that the target is visible.
+fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
+    let Some(DragPreview::Timed {
+        title,
+        proposed_start,
+        proposed_end,
+        ..
+    }) = app.drag_preview()
+    else {
+        return;
+    };
+    let style = accent_style();
+    for rect in layout.range_rects(proposed_start, proposed_end) {
+        frame.render_widget(Clear, rect);
+        frame.render_widget(Block::default().style(style), rect);
+        let label = truncate_display_width(&format!("▷ {title}"), usize::from(rect.width));
+        frame.render_widget(
+            Paragraph::new(label).style(style),
+            Rect::new(rect.x, rect.y, rect.width, 1),
+        );
+    }
+}
+
+/// Tells whether the labels must fit the narrow columns of a seven-day week.
+fn compact_week_labels(layout: &TimelineLayout) -> bool {
+    layout.days.len() == 7
+}
+
+/// Gives the ISO week for the corner. A Day view names the week of its own day. A Week view is a
+/// rolling window of seven days. It names the week of its fourth day, which holds most of them.
+fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
+    let index = if layout.days.len() == 1 { 0 } else { 3 };
+    layout.days.get(index).map(|day| day.iso_week().week())
+}
+
+/// Paints the headers before the grid rows, so the today band stays under the grid lines.
+/// The corner above the time labels shows the ISO week of the view.
+fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
+    if let Some(week) = timeline_iso_week(layout) {
+        let label_column = layout.label_column();
+        frame.render_widget(
+            Paragraph::new(format!("W{week:02}")).style(Style::default().fg(palette().muted)),
+            Rect::new(label_column.x, layout.inner.y, label_column.width, 1),
+        );
+    }
+    for (index, day) in layout.days.iter().enumerate() {
+        let is_today = *day == app.clock.today();
+        let is_selected = *day == app.active_date;
+        frame.render_widget(
+            Paragraph::new(format!("{} {}", day.format("%a"), day.day()))
+                .alignment(Alignment::Center)
+                .style(if is_today {
+                    accent_style()
+                } else if is_selected {
+                    selection_style().add_modifier(Modifier::BOLD)
+                } else {
+                    emphasis_style()
+                }),
+            layout.day_header(index),
+        );
+    }
+}
+
+/// Keeps the all-day lanes apart from the timed grid, because they use their own row budget.
+fn draw_timeline_all_day(
+    frame: &mut Frame<'_>,
+    app: &App,
+    events: &[&Event],
+    layout: &TimelineLayout,
+) {
+    let compact_week_labels = compact_week_labels(layout);
+    let label_column = layout.label_column();
+    frame.render_widget(
+        Paragraph::new("all-day").style(Style::default().fg(palette().muted)),
+        Rect::new(label_column.x, layout.all_day_y(), label_column.width, 1),
+    );
+    for lane in 0..layout.all_day_lanes {
+        for day_index in 0..layout.days.len() {
+            if let Some(event_index) = layout.all_day_event(day_index, lane) {
+                let event = events[event_index];
+                let selected = event_index == app.selected_event;
+                let color = event_color(app, event);
+                let rect = layout.all_day_lane(day_index, lane);
+                let label = if selected {
+                    format!("▶ {}", event.display_title())
+                } else {
+                    format!(" {}", event.display_title())
+                };
+                frame.render_widget(
+                    Paragraph::new(if compact_week_labels {
+                        fit_timeline_label(&label, rect.width)
+                    } else {
+                        label
+                    })
+                    .style(event_style(color, selected)),
+                    rect,
+                );
+            }
+        }
+    }
+    if layout.all_day_overflow > 0 {
+        for day_index in 0..layout.days.len() {
+            let hidden = layout.hidden_all_day_events(day_index);
+            if hidden > 0 {
+                frame.render_widget(
+                    Paragraph::new(format!(" +{hidden} more"))
+                        .style(Style::default().fg(palette().muted)),
+                    layout.all_day_overflow_row(day_index),
+                );
+            }
+        }
+    }
+}
+
+/// Paints the hour labels and grid lines before the events, so events cover them.
+fn draw_timeline_grid_rows(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
+    let viewport = layout.viewport;
+    let label_column = layout.label_column();
+    for row in 0..viewport.rows {
+        let minute = viewport
+            .start_minute
+            .saturating_add(row.saturating_mul(viewport.minutes_per_row));
+        let y = layout.grid_y + row;
+        let major = minute % 60 == 0;
+        if major {
+            frame.render_widget(
+                Paragraph::new(hour_text(app, u32::from(minute / 60)))
+                    .style(Style::default().fg(palette().muted)),
+                Rect::new(label_column.x, y, label_column.width, 1),
+            );
+        }
+        for column in layout.day_columns() {
+            frame.render_widget(
+                Paragraph::new(if major { "─" } else { "┄" })
+                    .style(Style::default().fg(palette().grid)),
+                Rect::new(column.x, y, column.width, 1),
+            );
+        }
+    }
+}

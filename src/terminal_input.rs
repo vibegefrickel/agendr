@@ -1,7 +1,6 @@
-//! Crossterm-specific translation boundary.
+//! The translation from Crossterm events to input types.
 //!
-//! Application state receives only `input::PointerEvent`, never Crossterm
-//! mouse types or terminal protocol details.
+//! The app state receives only `input::PointerEvent`. It never sees a Crossterm type.
 
 use crate::input::{PointerAction, PointerButton, PointerEvent, PointerPosition};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};

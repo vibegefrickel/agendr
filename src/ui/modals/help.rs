@@ -1,0 +1,180 @@
+use crate::app::PaletteCommand;
+use crate::ui::key_hints::{
+    FORM_HINT, HELP_KEY, PALETTE_KEY, RECURRING_SCOPE_HINT, event_action_hint,
+};
+use crate::ui::text::{centered, display_width, fit_into, popup_block, wrap_words};
+use crate::ui::theme::heading_style;
+use ratatui::{
+    Frame,
+    layout::Rect,
+    text::{Line, Span},
+    widgets::{Clear, Paragraph},
+};
+
+/// Draws the key help. The scroll offset ends at the last line.
+pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
+    let area = fit_into(centered(frame.area(), 72, 82), body);
+    frame.render_widget(Clear, area);
+    let block = popup_block(
+        " Keyboard Shortcuts ",
+        " j/k scroll · PgUp/PgDn · ? / Esc close ",
+        area,
+    );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let lines = help_lines(usize::from(inner.width));
+    let max_scroll = lines.len().saturating_sub(usize::from(inner.height));
+    let start = usize::from(scroll).min(max_scroll);
+    frame.render_widget(
+        Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
+        inner,
+    );
+}
+
+/// One entry of the help overlay.
+enum HelpEntry {
+    /// A section title.
+    Heading(&'static str),
+    /// A key and what it does. The descriptions start in one column.
+    Key(String, String),
+    /// A line of text without a key column.
+    Text(String),
+    /// An empty line between the sections.
+    Blank,
+}
+
+/// The columns between the longest key and the descriptions.
+const HELP_KEY_GAP: usize = 3;
+
+/// Gives the help entries. The key text comes from the palette commands where one exists.
+fn help_entries() -> Vec<HelpEntry> {
+    use HelpEntry::{Blank, Heading, Key, Text};
+    let key = |key: &str, description: &str| Key(key.to_owned(), description.to_owned());
+    let command = |command: PaletteCommand, description: &str| key(command.key_hint(), description);
+    let views = [
+        PaletteCommand::Day,
+        PaletteCommand::Week,
+        PaletteCommand::Month,
+        PaletteCommand::Agenda,
+    ]
+    .map(PaletteCommand::key_hint)
+    .join(" ");
+    vec![
+        Heading("Navigation"),
+        Text("Day/Agenda: j/k or ↑/↓ select an event".into()),
+        Text("Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event".into()),
+        Text("Week: h/l or ←/→ day · j/k week".into()),
+        command(PaletteCommand::Today, "Today"),
+        key(&views, "Day / week / month / agenda view"),
+        key("H/L", "Previous / next period"),
+        Blank,
+        Heading("Events"),
+        command(PaletteCommand::NewEvent, "New event"),
+        command(PaletteCommand::QuickAdd, "Quick Add"),
+        command(PaletteCommand::EditEvent, "Edit selected event"),
+        command(PaletteCommand::DuplicateEvent, "Duplicate selected event"),
+        command(PaletteCommand::DeleteEvent, "Delete selected event"),
+        key(
+            &format!(
+                "{} / {}",
+                PaletteCommand::Undo.key_hint(),
+                PaletteCommand::Redo.key_hint()
+            ),
+            "Undo / redo confirmed action",
+        ),
+        key("Enter", "Event details"),
+        key("Alt-h/l", "Move selected event by one day"),
+        key("Alt-j/k", "Move selected timed event by the time step"),
+        key("J/K", "Make selected timed event longer / shorter"),
+        Blank,
+        Heading("Search, timeline & calendars"),
+        command(PaletteCommand::Search, "Search events"),
+        key(PALETTE_KEY, "Command palette"),
+        key("PgUp/PgDn", "Scroll the Day and Week timeline"),
+        command(PaletteCommand::ToggleSidebar, "Calendar sidebar"),
+        key("Space", "Show or hide the selected calendar in the sidebar"),
+        key(
+            "[ / ]",
+            "Select the previous / next calendar in the sidebar",
+        ),
+        key("gc", "Calendar Manager: create, rename, color, delete"),
+        command(PaletteCommand::Refresh, "Refresh"),
+        command(PaletteCommand::RetryVisibleRange, "Retry the visible range"),
+        Blank,
+        Heading("Details, editor & mouse"),
+        Text(format!(
+            "Details: {} · o open URL/location",
+            event_action_hint()
+        )),
+        Text(format!("Editor: {FORM_HINT}")),
+        Text(format!("Recurring: {RECURRING_SCOPE_HINT}")),
+        Text("Mouse: click selects; drag moves through the same safe event workflow".into()),
+        Blank,
+        key(HELP_KEY, "This help"),
+        key("q", "Quit in normal mode"),
+        key("Esc", "Close overlays"),
+    ]
+}
+
+/// Lays out the help in `width` columns: one key column, and wrapped descriptions to its right.
+fn help_lines(width: usize) -> Vec<Line<'static>> {
+    let entries = help_entries();
+    let key_column = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            HelpEntry::Key(key, _) => Some(display_width(key)),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+        + HELP_KEY_GAP;
+    let heading_style = heading_style();
+    let mut lines = Vec::new();
+    for entry in entries {
+        match entry {
+            HelpEntry::Heading(title) => lines.push(Line::from(Span::styled(title, heading_style))),
+            HelpEntry::Blank => lines.push(Line::from("")),
+            HelpEntry::Text(text) => {
+                lines.extend(wrap_words(&text, width).into_iter().map(Line::from));
+            }
+            HelpEntry::Key(key, description) => {
+                let wrapped = wrap_words(&description, width.saturating_sub(key_column).max(1));
+                for (index, part) in wrapped.into_iter().enumerate() {
+                    let label = if index == 0 { key.as_str() } else { "" };
+                    let padding = key_column.saturating_sub(display_width(label));
+                    lines.push(Line::from(format!("{label}{}{part}", " ".repeat(padding))));
+                }
+            }
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_help_aligns_every_key_row_and_wraps_into_the_description_column() {
+        let lines = super::help_lines(53)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        assert!(lines.iter().all(|line| super::display_width(line) <= 53));
+        let column = |key: &str| {
+            let line = lines
+                .iter()
+                .find(|line| line.starts_with(&format!("{key} ")))
+                .unwrap();
+            let rest = line.strip_prefix(key).unwrap();
+            line.len() - rest.trim_start().len()
+        };
+        assert_eq!(column("n"), 14);
+        assert_eq!(column("gd gw gm ga"), 14);
+        assert_eq!(column("u / Ctrl-R"), 14);
+        let space = lines
+            .iter()
+            .position(|line| line.starts_with("Space "))
+            .unwrap();
+        assert!(lines[space + 1].starts_with(&" ".repeat(14)));
+        assert!(!lines.iter().any(|line| line.contains("read-only")));
+    }
+}

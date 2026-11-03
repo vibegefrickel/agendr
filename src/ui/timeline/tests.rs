@@ -1,0 +1,762 @@
+use super::events::{foreground_label, long_day_rail_text};
+use super::*;
+use crate::layout::{LongEventVisualRun, timeline_segments};
+use crate::ui::theme::calendar_color;
+use crate::{
+    app::{ClockZone, View},
+    backend::CalendarBackend,
+    config::Config,
+    hit_test::{CalendarHitGeometry, CalendarHitTarget},
+    layout::item_for_day_in,
+    model::{AuthorizationStatus, Snapshot},
+    ui::{
+        calendar_hit_geometry, draw,
+        test_support::{august_27_mixed_event_app, dense_day_app, fixture_local_utc, rendered},
+    },
+};
+use chrono::{Duration, NaiveDate, Utc};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::{Terminal, backend::TestBackend};
+
+#[tokio::test]
+async fn timeline_reports_all_day_overflow_instead_of_hiding_lanes() {
+    let mut app = dense_day_app(8, true).await;
+    app.view = View::Day;
+    assert_eq!(app.visible_events().len(), 8);
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 11)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    assert!(rendered(&terminal).contains("more"));
+}
+
+#[tokio::test]
+async fn timeline_paints_short_events_after_a_multiday_timed_background() {
+    let mut app = dense_day_app(7, false).await;
+    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let schedule = [
+        ("2026-08-16 00:00", "2026-08-31 23:59"),
+        ("2026-08-27 08:00", "2026-08-27 09:00"),
+        ("2026-08-27 08:30", "2026-08-27 10:00"),
+        ("2026-08-27 10:00", "2026-08-27 11:00"),
+        ("2026-08-27 12:30", "2026-08-27 14:00"),
+        ("2026-08-27 13:00", "2026-08-27 15:00"),
+        ("2026-08-27 15:00", "2026-08-27 16:00"),
+    ];
+    for (event, (start, end)) in app.snapshot.events.iter_mut().zip(schedule) {
+        event.start = fixture_local_utc(start);
+        event.end = fixture_local_utc(end);
+    }
+    app.snapshot.events[0].id = "multiday-background".into();
+    app.active_date = day;
+    app.view = View::Day;
+
+    let Some(CalendarHitGeometry::Day(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 60))
+    else {
+        panic!("day geometry must be available");
+    };
+    let timed_regions = geometry
+        .event_regions
+        .iter()
+        .filter(|region| {
+            region.event_id == "multiday-background" || region.event_id.starts_with("dense-")
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        timed_regions
+            .iter()
+            .map(|region| region.event_id.as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        7
+    );
+    assert!(
+        timed_regions
+            .iter()
+            .any(|region| region.event_id == "multiday-background")
+    );
+    assert!(timed_regions.iter().all(|region| {
+        region.rect.width > 0
+            && region.rect.height > 0
+            && region.rect.x >= geometry.timed_area.x
+            && region.rect.x.saturating_add(region.rect.width)
+                <= geometry
+                    .timed_area
+                    .x
+                    .saturating_add(geometry.timed_area.width)
+            && region.rect.y >= geometry.timed_area.y
+            && region.rect.y.saturating_add(region.rect.height)
+                <= geometry
+                    .timed_area
+                    .y
+                    .saturating_add(geometry.timed_area.height)
+    }));
+}
+
+#[tokio::test]
+async fn one_row_timeline_events_keep_an_identifying_label() {
+    let mut app = dense_day_app(2, false).await;
+    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    app.snapshot.events[0].start = fixture_local_utc("2026-08-16 00:00");
+    app.snapshot.events[0].end = fixture_local_utc("2026-08-31 23:59");
+    app.snapshot.events[1].start = fixture_local_utc("2026-08-27 09:45");
+    app.snapshot.events[1].end = fixture_local_utc("2026-08-27 10:00");
+    app.active_date = day;
+    app.view = View::Day;
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    assert!(
+        rendered(&terminal).contains("• Dense event 1"),
+        "{}",
+        rendered(&terminal)
+    );
+}
+
+async fn two_long_events_app() -> App {
+    let mut app = dense_day_app(2, false).await;
+    for (index, event) in app.snapshot.events.iter_mut().enumerate() {
+        event.title = format!("Marathon {index}");
+        event.start = fixture_local_utc("2026-08-27 08:00");
+        event.end = fixture_local_utc("2026-08-27 16:00");
+    }
+    app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    app.view = View::Day;
+    app
+}
+
+#[tokio::test]
+async fn long_events_with_the_same_start_keep_their_own_labels() {
+    let app = two_long_events_app().await;
+    let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(contents.contains("Marathon 0"), "{contents}");
+    assert!(contents.contains("Marathon 1"), "{contents}");
+}
+
+#[tokio::test]
+async fn a_long_event_answers_only_where_the_renderer_paints_it() {
+    let app = two_long_events_app().await;
+    let Some(CalendarHitGeometry::Day(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 60))
+    else {
+        panic!("day geometry must be available");
+    };
+    let regions = &geometry.event_regions;
+    // The two labels use the first two rows. The row below has a rail only. The right half of the cell is empty.
+    let column = geometry.day_columns[0].rect;
+    let x = column.x + column.width - 1;
+    let y = regions.iter().map(|region| region.rect.y).min().unwrap() + 2;
+    assert!(matches!(
+        geometry.hit_test(x, y),
+        CalendarHitTarget::TimedSlot { .. }
+    ));
+}
+
+#[tokio::test]
+async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
+    let mut app = august_27_mixed_event_app().await;
+    // August 27, 2026 is a Thursday in ISO week 35.
+    app.view = View::Day;
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(contents.contains("W35"), "{contents}");
+
+    app.view = View::Week;
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(contents.contains("W35"), "{contents}");
+}
+
+#[tokio::test]
+async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
+    let mut app = august_27_mixed_event_app().await;
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    // Both windows hold mostly days of ISO week 45, which starts on Monday, November 2, 2026.
+    for (week_start, first_day) in [("monday", (2026, 10, 31)), ("sunday", (2026, 11, 1))] {
+        app.config.week_start = week_start.into();
+        app.view = View::Week;
+        app.active_date = NaiveDate::from_ymd_opt(first_day.0, first_day.1, first_day.2).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        assert!(rendered(&terminal).contains("W45"), "{week_start}");
+    }
+    app.view = View::Day;
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    assert!(rendered(&terminal).contains("W44"));
+}
+
+#[tokio::test]
+async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Day;
+    assert_eq!(app.visible_events().len(), 8);
+
+    let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    for title in ["QNAP", "Dev Stand-up", "Service Review"] {
+        assert!(
+            contents.contains(title),
+            "short event label {title:?} was erased from the final buffer: {contents:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_identity() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Day;
+    crate::ui::test_support::pin_half_hour_rows(&mut app);
+    let area = Rect::new(0, 0, 160, 60);
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+    let qnap = app
+        .visible_events()
+        .iter()
+        .find(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .map(|event| (event.id.clone(), event.calendar_id.clone()))
+        .unwrap();
+    let qnap_region = geometry
+        .event_regions
+        .iter()
+        .find(|region| region.event_id == qnap.0)
+        .unwrap();
+    let CalendarHitTarget::ExistingEvent { event_id } =
+        geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y)
+    else {
+        panic!("QNAP region must hit QNAP");
+    };
+    app.selected_event = app
+        .visible_events()
+        .iter()
+        .position(|event| event.id == event_id)
+        .unwrap();
+    let qnap_color = calendar_color(
+        app.calendar(&qnap.1)
+            .map(|calendar| calendar.color.as_str()),
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(
+        contents.contains("▶ QNAP Festplatte Dima Disk 1"),
+        "{contents:?}"
+    );
+    assert!(contents.contains("• Dev Stand-up"), "{contents:?}");
+    let cell = &terminal.backend().buffer()[(qnap_region.rect.x, qnap_region.rect.y)];
+    assert_eq!(cell.symbol(), "▶");
+    assert_eq!(cell.bg, qnap_color, "selection must retain calendar color");
+
+    for (title, marker) in [
+        ("Veronica - Music", "▶ Veronica - Music"),
+        ("Maxim Granitskiy-Vacation", "▶ Maxim Granitskiy-Vacation"),
+        ("Sommerferien", "▶ Sommerferien"),
+    ] {
+        let event_id = app
+            .visible_events()
+            .iter()
+            .find(|event| event.title == title)
+            .map(|event| event.id.clone())
+            .unwrap();
+        app.selected_event = app
+            .visible_events()
+            .iter()
+            .position(|candidate| candidate.id == event_id)
+            .unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        assert!(
+            rendered(&terminal).contains(marker),
+            "selected {title:?} needs an explicit marker"
+        );
+    }
+}
+
+#[test]
+fn a_foreground_label_shows_a_bullet_or_the_selection_marker_on_its_first_segment_only() {
+    assert_eq!(foreground_label("Review", false, true), "• Review");
+    assert_eq!(foreground_label("Review", true, true), "▶ Review");
+    assert_eq!(foreground_label("Review", true, false), "");
+}
+
+#[tokio::test]
+async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Week;
+    // The labels of this test expect a viewport that starts at 07:00.
+    app.timeline_start_minute = 7 * 60;
+    let selected_id = app
+        .visible_events()
+        .iter()
+        .find(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .map(|event| event.id.clone())
+        .unwrap();
+    app.selected_event = app
+        .visible_events()
+        .iter()
+        .position(|event| event.id == selected_id)
+        .unwrap();
+    let selected_color = app
+        .visible_events()
+        .iter()
+        .find(|event| event.id == selected_id)
+        .map(|event| {
+            calendar_color(
+                app.calendar(&event.calendar_id)
+                    .map(|calendar| calendar.color.as_str()),
+            )
+        })
+        .unwrap();
+
+    for width in [200, 160, 120, 100, 80] {
+        let area = Rect::new(0, 0, width, 40);
+        let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
+            panic!("week geometry must fit at width {width}");
+        };
+        for region in &geometry.event_regions {
+            let column = geometry
+                .day_columns
+                .iter()
+                .find(|column| {
+                    region.rect.x >= column.rect.x
+                        && region.rect.x.saturating_add(region.rect.width)
+                            <= column.rect.x.saturating_add(column.rect.width)
+                })
+                .unwrap_or_else(|| {
+                    panic!("{} escaped a day column at width {width}", region.event_id)
+                });
+            assert!(column.rect.contains(region.rect.x, region.rect.y));
+        }
+        let qnap_region = geometry
+            .event_regions
+            .iter()
+            .find(|region| region.event_id == selected_id)
+            .unwrap();
+        assert!(matches!(
+            &geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y),
+            CalendarHitTarget::ExistingEvent { event_id } if event_id == &selected_id
+        ));
+
+        let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(
+            contents.contains('▶'),
+            "selected marker missing at width {width}: {contents:?}"
+        );
+        let selected_cell = &terminal.backend().buffer()[(qnap_region.rect.x, qnap_region.rect.y)];
+        assert_eq!(selected_cell.symbol(), "▶");
+        assert_eq!(selected_cell.bg, selected_color);
+        assert!(
+            !contents.contains("│1") && !contents.contains("│2"),
+            "Week must not expose internal long-event lane numbers: {contents:?}"
+        );
+        assert!(
+            !contents.contains("..."),
+            "Week must not emit long-event continuation artifacts: {contents:?}"
+        );
+        assert!(
+            !contents.contains("Dev Stand-uptte Dima Disk 1"),
+            "stale label suffix at width {width}: {contents:?}"
+        );
+        assert!(
+            contents.contains("Maxim"),
+            "Week needs a discoverable long-event annotation at width {width}: {contents:?}"
+        );
+
+        let maxim_id = app
+            .visible_events()
+            .iter()
+            .find(|event| event.title == "Maxim Granitskiy-Vacation")
+            .map(|event| event.id.as_str())
+            .unwrap();
+        let maxim_rows = geometry
+            .event_regions
+            .iter()
+            .filter(|region| region.event_id == maxim_id)
+            .collect::<Vec<_>>();
+        let top_row = maxim_rows.iter().map(|region| region.rect.y).min().unwrap();
+        for region in maxim_rows
+            .into_iter()
+            .filter(|region| region.rect.y > top_row)
+        {
+            let symbol = terminal.backend().buffer()[(region.rect.x, region.rect.y)].symbol();
+            assert!(
+                !matches!(symbol, "│" | "┌" | "└" | "↓"),
+                "Week long events must not paint vertical rails: {contents:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn day_long_event_rail_is_a_single_continuous_presentation_run() {
+    let run = LongEventVisualRun {
+        event_index: 0,
+        rect: Rect::new(0, 0, 1, 4),
+        clipped_top: true,
+        clipped_bottom: true,
+    };
+    assert_eq!(long_day_rail_text(&run), "↑\n│\n│\n↓");
+
+    let bounded = LongEventVisualRun {
+        clipped_top: false,
+        clipped_bottom: false,
+        ..run
+    };
+    assert_eq!(long_day_rail_text(&bounded), "┌\n│\n│\n└");
+}
+
+#[tokio::test]
+async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Day;
+    crate::ui::test_support::pin_half_hour_rows(&mut app);
+    let area = Rect::new(0, 0, 160, 60);
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+
+    let timed = geometry
+        .event_regions
+        .iter()
+        .filter(|region| region.event_id != "sommerferien")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        timed
+            .iter()
+            .map(|region| region.event_id.as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        7
+    );
+    assert!(timed.iter().all(|region| {
+        region.rect.width > 0
+            && region.rect.height > 0
+            && region.rect.x >= geometry.timed_area.x
+            && region.rect.x.saturating_add(region.rect.width)
+                <= geometry
+                    .timed_area
+                    .x
+                    .saturating_add(geometry.timed_area.width)
+            && region.rect.y >= geometry.timed_area.y
+            && region.rect.y.saturating_add(region.rect.height)
+                <= geometry
+                    .timed_area
+                    .y
+                    .saturating_add(geometry.timed_area.height)
+    }));
+
+    let region = |title: &str| {
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.title == title)
+            .unwrap();
+        timed
+            .iter()
+            .find(|region| region.event_id == event.id)
+            .unwrap()
+    };
+    let qnap = region("QNAP Festplatte Dima Disk 1");
+    let standup = region("Dev Stand-up");
+    let jira = region("Service Review: Tickets in Jira (Cloudvoid and Bestex)");
+    let cloudvoid = region("Service Review: Cloudvoid (ConnectWise tickets)");
+    assert_ne!(qnap.rect, standup.rect);
+    assert_ne!(jira.rect, cloudvoid.rect);
+
+    let events = app.visible_events();
+    let items = events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| !event.all_day)
+        .filter_map(|(event_index, event)| {
+            item_for_day_in(
+                &ClockZone::Machine,
+                event_index,
+                event.start,
+                event.end,
+                false,
+                app.active_date,
+            )
+        })
+        .collect::<Vec<_>>();
+    let cell = Rect::new(
+        geometry.timed_area.x,
+        geometry.timed_area.y,
+        geometry.timed_area.width,
+        geometry.timed_area.height,
+    );
+    let segments = timeline_segments(&events, &items, cell, geometry.viewport);
+    let maxim_index = events
+        .iter()
+        .position(|event| event.title == "Maxim Granitskiy-Vacation")
+        .unwrap();
+    let sven_index = events
+        .iter()
+        .position(|event| event.title == "Sven Olde Daalhuis-Homeoffice")
+        .unwrap();
+    let qnap_index = events
+        .iter()
+        .position(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .unwrap();
+    let maxim_during_three_way = segments
+        .iter()
+        .find(|segment| {
+            segment.event_index == maxim_index
+                && segment.start_minute == 9 * 60
+                && segment.end_minute == 9 * 60 + 30
+        })
+        .unwrap();
+    let maxim_after_sven = segments
+        .iter()
+        .find(|segment| segment.event_index == maxim_index && segment.start_minute == 17 * 60)
+        .unwrap();
+    let qnap_segment = segments
+        .iter()
+        .find(|segment| segment.event_index == qnap_index)
+        .unwrap();
+    assert!(maxim_after_sven.rect.width > maxim_during_three_way.rect.width);
+    assert!(qnap_segment.rect.width > cell.width / 2);
+    assert!(
+        segments
+            .iter()
+            .filter(|segment| segment.event_index == sven_index)
+            .all(|segment| segment.start_minute >= 8 * 60 && segment.end_minute <= 17 * 60)
+    );
+    // A long segment is a background. Only its painted rail or label answers a click.
+    for segment in segments.iter().filter(|segment| !segment.is_long) {
+        assert!(matches!(
+            &geometry.hit_test(segment.rect.x, segment.rect.y),
+            CalendarHitTarget::ExistingEvent { event_id }
+                if event_id == &events[segment.event_index].id
+        ));
+    }
+
+    assert_week_keeps_seven_timed_events(&mut app, area);
+
+    // The segment list is the paint order consumed by hit testing.
+    assert!(matches!(
+        &geometry.hit_test(qnap.rect.x, qnap.rect.y),
+        CalendarHitTarget::ExistingEvent { event_id } if event_id == &qnap.event_id
+    ));
+
+    let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    let maxim_top = segments
+        .iter()
+        .filter(|segment| segment.event_index == maxim_index)
+        .map(|segment| segment.rect.y)
+        .min()
+        .unwrap();
+    let sven_top = segments
+        .iter()
+        .filter(|segment| segment.event_index == sven_index)
+        .map(|segment| segment.rect.y)
+        .min()
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    // Day presentation has exactly one dedicated rail strip immediately
+    // after the time axis. Its rails are continuous runs, while normal
+    // appointments retain their original main-content geometry. The grid
+    // shows the whole day, so the rail of Maxim starts with its top corner.
+    assert_eq!(buffer[(geometry.timed_area.x, maxim_top)].symbol(), "┌");
+    assert_eq!(buffer[(geometry.timed_area.x, maxim_top + 1)].symbol(), "│");
+    assert_eq!(buffer[(geometry.timed_area.x + 1, sven_top)].symbol(), "┌");
+    assert!(qnap_segment.rect.x >= geometry.timed_area.x + 2);
+    assert_eq!(
+        app.snapshot.events[0].calendar_id, app.snapshot.events[1].calendar_id,
+        "the two long events intentionally share a calendar color fixture"
+    );
+    assert_august_27_day_contents(&contents);
+}
+
+/// Keeps the Week check of the August 27 fixture out of the long Day test body.
+fn assert_week_keeps_seven_timed_events(app: &mut App, area: Rect) {
+    app.view = View::Week;
+    let Some(CalendarHitGeometry::Week(week_geometry)) = calendar_hit_geometry(app, area) else {
+        panic!("week geometry must be available");
+    };
+    assert_eq!(
+        week_geometry
+            .event_regions
+            .iter()
+            .filter(|region| region.event_id != "sommerferien")
+            .map(|region| region.event_id.as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        7
+    );
+    app.view = View::Day;
+}
+
+#[tokio::test]
+async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Day;
+    // Nine grid rows of one hour each. A start at 12:00 keeps midnight below the grid, so
+    // the layout does not move the start up, and the morning events are above the view.
+    app.scroll_timeline(12 * 60);
+    let mut terminal = Terminal::new(TestBackend::new(160, 14)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(
+        contents.contains('↑'),
+        "a clipped Day rail needs a continuous-run start marker: {contents:?}"
+    );
+}
+
+/// Keeps the text assertions on the rendered August 27 Day buffer out of the long test body.
+fn assert_august_27_day_contents(contents: &str) {
+    for title in [
+        "Maxim Granitskiy-Vacation",
+        "Sven Olde Daalhuis-Homeoffice",
+        "Veronica - Music",
+        "QNAP Festplatte Dima Disk 1",
+        "Dev Stand-up",
+        "Service Review: Tickets in Jira (Cloudvoid and Bestex)",
+        "Service Review: Cloudvoid (ConnectWise tickets)",
+    ] {
+        assert!(
+            contents.contains(title),
+            "{title:?} must remain visible in the final timeline buffer: {contents:?}"
+        );
+    }
+    assert!(
+        contents.contains("Maxim Granitskiy-Vacation"),
+        "long-event title must remain discoverable: {contents:?}"
+    );
+    assert!(
+        contents.contains("┌Sven Olde Daalhuis-Homeoffice  08:00–17:00"),
+        "long events need one sparse duration label: {contents:?}"
+    );
+    assert_eq!(contents.matches("Maxim Granitskiy-Vacation").count(), 1);
+    assert_eq!(contents.matches("Sven Olde Daalhuis-Homeoffice").count(), 1);
+    assert!(!contents.contains("│1") && !contents.contains("│2"));
+    assert!(
+        !contents.contains("Dev Stand-uptte Dima Disk 1"),
+        "a short label must not retain the suffix of an earlier paint: {contents:?}"
+    );
+    for hour in 24..=35 {
+        assert!(
+            !contents.contains(&format!("{hour:02}:00")),
+            "timeline must stop at the local day boundary: {contents:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn compact_timeline_keeps_qnap_and_dev_on_separate_painted_rows() {
+    let mut app = august_27_mixed_event_app().await;
+    app.view = View::Day;
+    // At this height the 13-hour window fits in 30-minute rows. The day
+    // starts at 08:00, and the rest of the day scrolls.
+    let area = Rect::new(0, 0, 160, 35);
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+    assert_eq!(geometry.viewport.minutes_per_row, 30);
+    assert_eq!(geometry.viewport.start_minute, 8 * 60);
+
+    let find_region = |title: &str| {
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.title == title)
+            .unwrap();
+        geometry
+            .event_regions
+            .iter()
+            .find(|region| region.event_id == event.id)
+            .unwrap()
+    };
+    let qnap = find_region("QNAP Festplatte Dima Disk 1");
+    let standup = find_region("Dev Stand-up");
+    assert_eq!(qnap.rect.height, 1);
+    assert_eq!(standup.rect.height, 1);
+    assert_ne!(qnap.rect.y, standup.rect.y);
+
+    let mut terminal = Terminal::new(TestBackend::new(160, 35)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(contents.contains("QNAP Festplatte Dima Disk 1"));
+    assert!(contents.contains("Dev Stand-up"));
+    assert!(
+        contents.contains("↓"),
+        "a long event continuing below a compact viewport needs a cue: {contents:?}"
+    );
+    assert!(!contents.contains("Dev Stand-uptte Dima Disk 1"));
+}
+
+#[test]
+fn week_navigation_rerenders_the_visible_seven_day_window() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.view = View::Week;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+
+    // The day header row of the grid names the visible days. A status can hide the footer.
+    let first_day = |app: &App| {
+        let start = app.view_range().0.with_timezone(&ClockZone::Machine);
+        format!("{} {}", start.format("%a"), start.day())
+    };
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let before = first_day(&app);
+    assert!(rendered(&terminal).contains(&before));
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
+    let after = first_day(&app);
+    assert_ne!(before, after);
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let screen = rendered(&terminal);
+    assert!(screen.contains(&after), "{screen:?}");
+}
+
+#[tokio::test]
+async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let base = backend
+        .events(
+            Utc::now() - Duration::days(7),
+            Utc::now() + Duration::days(7),
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|event| !event.all_day)
+        .unwrap();
+    // More concurrent events than a week-cell can render side-by-side
+    // must be safely clipped rather than producing an out-of-frame rect.
+    let events = (0..200)
+        .map(|index| {
+            let mut event = base.clone();
+            event.id = format!("overlap-{index}");
+            event.title = format!("Overlap {index}");
+            event
+        })
+        .collect();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events,
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: None,
+        },
+    );
+    app.view = View::Week;
+    app.active_date = base.start.with_timezone(&ClockZone::Machine).date_naive();
+
+    let mut terminal = Terminal::new(TestBackend::new(160, 48)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    assert!(calendar_hit_geometry(&app, Rect::new(0, 0, 160, 48)).is_some());
+}

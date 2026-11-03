@@ -6,9 +6,9 @@ use crate::{
 };
 use chrono::{NaiveDate, NaiveTime, TimeZone};
 
-/// Each overlapping local date gets a presentation row, retaining the index
-/// of the original concrete occurrence for selection and actions. Dates are
-/// advanced as calendar dates; local midnights may be 23 or 25 hours apart.
+/// Gives one row for each local date that an event overlaps. The row keeps the index of the
+/// occurrence for the selection. The loop steps by calendar date, because a local day can be 23
+/// or 25 hours long.
 pub(crate) fn agenda_event_rows(
     zone: ClockZone,
     events: &[&Event],
@@ -18,7 +18,7 @@ pub(crate) fn agenda_event_rows(
     let mut rows = Vec::new();
     let mut date = first_date;
     while date < end_date {
-        // `date < end_date` guarantees a successor, so the `break` is unreachable.
+        // The loop condition guarantees a successor. The `break` never runs.
         let Some(next) = date.succ_opt() else {
             break;
         };

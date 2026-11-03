@@ -1,10 +1,10 @@
-use super::theme::palette;
+use super::theme::{emphasis_style, heading_style, palette, selection_style};
 use crate::app::{App, ClockZone, View};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Padding, Paragraph},
 };
@@ -58,6 +58,33 @@ pub(super) fn date_title(app: &App) -> String {
     }
 }
 
+/// Gives the longest start of `text`, or its end if `from_end` is set, that is at most `limit`
+/// columns wide. Each candidate is measured as a string, so that an emoji sequence keeps its width.
+fn fitting_part(text: &str, limit: usize, from_end: bool) -> &str {
+    let part = |boundary: usize| {
+        if from_end {
+            text.get(boundary..)
+        } else {
+            text.get(..boundary)
+        }
+        .unwrap_or_default()
+    };
+    let starts = text.char_indices().map(|(index, _)| index);
+    let (mut fitting, candidates) = if from_end {
+        (text.len(), starts.rev().collect::<Vec<_>>())
+    } else {
+        (0, starts.skip(1).chain([text.len()]).collect())
+    };
+    for boundary in candidates {
+        if display_width(part(boundary)) > limit {
+            break;
+        }
+        fitting = boundary;
+    }
+    part(fitting)
+}
+
+/// Cuts `text` to `max_width` columns and ends it with an ellipsis.
 pub(super) fn truncate_display_width(text: &str, max_width: usize) -> String {
     if display_width(text) <= max_width {
         return text.to_owned();
@@ -68,43 +95,64 @@ pub(super) fn truncate_display_width(text: &str, max_width: usize) -> String {
     if max_width == 1 {
         return "…".into();
     }
-    // The prefix is measured as a string, so that a sequence keeps the width of the whole.
-    let mut result = String::new();
-    for character in text.chars() {
-        result.push(character);
-        if display_width(&result) > max_width - 1 {
-            result.pop();
-            break;
-        }
-    }
-    // A joiner at the end would join the ellipsis to the emoji.
-    result.truncate(result.trim_end_matches('\u{200d}').len());
-    result.push('…');
-    result
+    // A trailing joiner binds the ellipsis to the emoji.
+    let start = fitting_part(text, max_width - 1, false).trim_end_matches('\u{200d}');
+    format!("{start}…")
 }
 
 /// Gives the part of an edited value that fits `width` columns. The edit happens at the end,
 /// so a long value shows its last line and drops the start. A `↵` marks earlier lines.
 pub(super) fn tail_display_width(value: &str, width: u16) -> String {
-    let mut width = usize::from(width);
     let line = value.rsplit('\n').next().unwrap_or_default();
     let marker = if line.len() < value.len() { "↵" } else { "" };
-    width = width.saturating_sub(display_width(marker));
+    let width = usize::from(width).saturating_sub(display_width(marker));
     if display_width(line) <= width {
         return format!("{marker}{line}");
     }
     if width == 0 {
         return marker.to_owned();
     }
-    let mut tail = String::new();
-    for character in line.chars().rev() {
-        tail.insert(0, character);
-        if display_width(&tail) > width - 1 {
-            tail.remove(0);
-            break;
+    format!("{marker}…{}", fitting_part(line, width - 1, true))
+}
+
+/// Cuts a timeline label to `width` columns. A selection or bullet marker stays visible, because
+/// a narrow Week column can be only a few cells wide.
+pub(super) fn fit_timeline_label(label: &str, width: u16) -> String {
+    let width = usize::from(width);
+    if width == 0 {
+        return String::new();
+    }
+    for marker in ["▶ ", "• "] {
+        if let Some(title) = label.strip_prefix(marker) {
+            let marker_width = display_width(marker);
+            if width <= marker_width {
+                return marker.chars().next().unwrap_or(' ').to_string();
+            }
+            return format!(
+                "{marker}{}",
+                truncate_display_width(title, width - marker_width)
+            );
         }
     }
-    format!("{marker}…{tail}")
+    truncate_display_width(label, width)
+}
+
+/// Builds the label of a form row. The selected row uses the accent color.
+pub(super) fn form_label(label: &str, selected: bool) -> Paragraph<'static> {
+    Paragraph::new(format!("{label}:")).style(if selected {
+        heading_style()
+    } else {
+        Style::default().fg(palette().muted)
+    })
+}
+
+/// Builds the value of a form row. The selected row is reversed.
+pub(super) fn form_value(value: String, selected: bool) -> Paragraph<'static> {
+    Paragraph::new(value).style(if selected {
+        selection_style()
+    } else {
+        Style::default().fg(palette().text)
+    })
 }
 
 /// The rows of a popup block around its content: the two borders and the vertical padding.
@@ -119,7 +167,7 @@ pub(super) fn popup_padding(area_height: u16, content_rows: u16) -> Padding {
     }
 }
 
-/// Gives the frame of a popup in `area`; the bottom hint shortens to the width of the popup.
+/// Gives the frame of a popup in `area`. The bottom hint shortens to the width of the popup.
 pub(super) fn popup_block(title: &str, bottom: &str, area: Rect) -> Block<'static> {
     let mut block = Block::default()
         .title(title.to_owned())
@@ -169,7 +217,7 @@ pub(super) fn fit_into(popup: Rect, bounds: Rect) -> Rect {
 /// The advice that a view shows when the terminal is too small for its grid.
 pub(super) const TOO_SMALL_HINT: &str = "Resize to at least 80×24";
 
-/// Breaks `text` at spaces into lines of at most `width` columns; a longer word is truncated.
+/// Breaks `text` at spaces into lines of at most `width` columns. A longer word is truncated.
 pub(super) fn wrap_words(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
@@ -196,9 +244,7 @@ pub(super) fn draw_empty(frame: &mut Frame<'_>, area: Rect, title: &str, subtitl
         return;
     }
     let width = usize::from(area.width);
-    let title_style = Style::default()
-        .fg(palette().text)
-        .add_modifier(Modifier::BOLD);
+    let title_style = emphasis_style();
     let subtitle_style = Style::default().fg(palette().muted);
     let lines = wrap_words(title, width)
         .into_iter()
@@ -246,7 +292,11 @@ pub(super) fn format_alarm(alarm: &crate::model::Alarm, zone: ClockZone) -> Stri
     } else {
         alarm
             .absolute_date
-            .map(|d| d.with_timezone(&zone).format("%Y-%m-%d %H:%M").to_string())
+            .map(|date| {
+                date.with_timezone(&zone)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            })
             .unwrap_or_default()
     }
 }
@@ -296,175 +346,4 @@ pub(super) fn centered_fixed(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::{
-        app::View,
-        ui::{
-            draw,
-            test_support::{august_27_mixed_event_app, fixture_local_utc, rendered},
-        },
-    };
-    use chrono::NaiveDate;
-    use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line, widgets::Padding};
-
-    #[test]
-    fn the_width_of_a_string_counts_emoji_sequences_like_ratatui() {
-        assert_eq!(super::display_width("❤️ Party"), 8);
-        assert_eq!(super::display_width("👨‍👩‍👧"), 2);
-        for text in ["❤️ Party", "👨‍👩‍👧 Family day", "Übergrößenträger"] {
-            for max in 0..12 {
-                let fitted = super::truncate_display_width(text, max);
-                assert!(super::display_width(&fitted) <= max, "{fitted:?} in {max}");
-            }
-        }
-    }
-
-    #[test]
-    fn an_edited_value_shows_its_end_within_the_width() {
-        assert_eq!(super::tail_display_width("short", 10), "short");
-        assert_eq!(super::tail_display_width("0123456789", 6), "…56789");
-        assert_eq!(
-            super::tail_display_width("first\nsecond line", 8),
-            "↵…d line"
-        );
-        // A note that ends with a line break shows the marker and the empty last line.
-        assert_eq!(super::tail_display_width("first\n", 8), "↵");
-        assert_eq!(super::tail_display_width("Ünïcödé 🎉🎉🎉", 6), "…🎉🎉");
-    }
-
-    #[test]
-    fn a_detail_line_keeps_a_space_after_a_long_label() {
-        let text = |line: Line<'_>| line.to_string();
-        let palette = crate::ui::palette();
-        assert_eq!(
-            text(super::detail_line("ID", "work", palette.text)),
-            "ID            work"
-        );
-        assert_eq!(
-            text(super::detail_line("Event changes", "allowed", palette.text)),
-            "Event changes allowed"
-        );
-        assert_eq!(
-            text(super::detail_line(
-                "Backend create",
-                "supported",
-                palette.text
-            )),
-            "Backend create supported"
-        );
-    }
-
-    #[test]
-    fn words_wrap_at_spaces_and_long_words_truncate() {
-        assert_eq!(
-            super::wrap_words("Terminal is too small for the time grid", 36),
-            ["Terminal is too small for the time", "grid"]
-        );
-        assert_eq!(
-            super::wrap_words("Resize to at least 80×24", 36),
-            ["Resize to at least 80×24"]
-        );
-        assert_eq!(
-            super::wrap_words("Kalenderübersicht ok", 8),
-            ["Kalende…", "ok"]
-        );
-        assert!(super::wrap_words("   ", 10).is_empty());
-    }
-
-    #[test]
-    fn a_blank_hint_leaves_the_bottom_border_closed() {
-        let area = Rect::new(0, 0, 20, 5);
-        let mut buffer = ratatui::buffer::Buffer::empty(area);
-        ratatui::widgets::Widget::render(
-            super::popup_block(" Delete ", " ", area),
-            area,
-            &mut buffer,
-        );
-        let bottom = (0..20).map(|x| buffer[(x, 4)].symbol()).collect::<String>();
-        assert_eq!(bottom, format!("└{}┘", "─".repeat(18)));
-    }
-
-    #[test]
-    fn a_long_hint_drops_its_first_items_and_keeps_the_last() {
-        let hint =
-            " e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ";
-        assert_eq!(super::fit_hint(hint, 80), hint);
-        assert_eq!(
-            super::fit_hint(hint, 55),
-            " o open URL/location · j/k scroll · Esc close "
-        );
-        assert_eq!(super::fit_hint(hint, 12), " Esc close ");
-        assert_eq!(super::fit_hint(hint, 6), " Esc …");
-    }
-
-    #[test]
-    fn a_popup_that_crosses_the_edges_of_the_body_moves_into_the_body() {
-        let body = Rect::new(0, 3, 80, 19);
-        assert_eq!(
-            super::fit_into(Rect::new(11, 2, 57, 19), body),
-            Rect::new(11, 3, 57, 19)
-        );
-        assert_eq!(
-            super::fit_into(Rect::new(6, 1, 67, 22), body),
-            Rect::new(6, 3, 67, 19)
-        );
-        assert_eq!(
-            super::fit_into(Rect::new(10, 5, 50, 10), body),
-            Rect::new(10, 5, 50, 10)
-        );
-    }
-
-    #[test]
-    fn a_short_popup_drops_the_vertical_padding() {
-        assert_eq!(super::popup_padding(3, 1), Padding::horizontal(1));
-        assert_eq!(super::popup_padding(5, 1), Padding::uniform(1));
-        assert_eq!(super::popup_padding(19, 16), Padding::horizontal(1));
-        assert_eq!(super::popup_padding(20, 16), Padding::uniform(1));
-        let block = super::popup_block(" Command Palette ", "", Rect::new(0, 0, 40, 3))
-            .padding(super::popup_padding(3, 1));
-        assert_eq!(block.inner(Rect::new(0, 0, 40, 3)).height, 1);
-    }
-
-    #[test]
-    fn the_layout_inner_area_matches_the_drawn_content_block() {
-        for area in [
-            Rect::new(0, 3, 120, 35),
-            Rect::new(28, 3, 92, 35),
-            Rect::new(0, 0, 3, 1),
-            Rect::new(5, 5, 0, 0),
-        ] {
-            assert_eq!(
-                crate::layout::content_inner(area),
-                super::content_block().inner(area),
-                "{area:?}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
-        let mut app = august_27_mixed_event_app().await;
-        let long_event = app
-            .snapshot
-            .events
-            .iter_mut()
-            .find(|event| event.title == "Maxim Granitskiy-Vacation")
-            .unwrap();
-        long_event.start = fixture_local_utc("2026-07-20 00:00");
-        long_event.end = fixture_local_utc("2026-09-02 23:59");
-        app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
-
-        app.view = View::Agenda;
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-        terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let agenda = rendered(&terminal);
-        assert!(agenda.contains("Agenda from August 27, 2026"), "{agenda:?}");
-        assert!(!agenda.contains("Agenda from July 20, 2026"), "{agenda:?}");
-
-        app.view = View::Month;
-        terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let month = rendered(&terminal);
-        assert!(month.contains("August 2026"), "{month:?}");
-        assert!(!month.contains("July 2026"), "{month:?}");
-    }
-}
+mod tests;

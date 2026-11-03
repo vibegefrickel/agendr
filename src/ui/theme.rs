@@ -1,6 +1,9 @@
 //! The fixed palette. It uses the ANSI colors, so that the terminal theme sets the look.
 
-use crate::model::parse_hex_color;
+use crate::{
+    app::App,
+    model::{Event, parse_hex_color},
+};
 use ratatui::style::{Color, Modifier, Style};
 
 /// The color roles of the interface. Every value is an ANSI color or `Reset`, which the
@@ -58,6 +61,20 @@ pub(super) fn accent_style() -> Style {
         .add_modifier(Modifier::REVERSED | Modifier::BOLD)
 }
 
+/// The style of a section title: the accent color in bold.
+pub(super) fn heading_style() -> Style {
+    Style::default()
+        .fg(palette().accent)
+        .add_modifier(Modifier::BOLD)
+}
+
+/// The style of a title that stands out from the body text: the text color in bold.
+pub(super) fn emphasis_style() -> Style {
+    Style::default()
+        .fg(palette().text)
+        .add_modifier(Modifier::BOLD)
+}
+
 pub(super) fn permission_color(allowed: bool) -> Color {
     if allowed {
         palette().success
@@ -88,14 +105,12 @@ pub(super) fn long_event_style(selected: bool) -> Style {
     }
 }
 
-pub(super) fn selection_border_style(color: Color, selected: bool) -> Style {
-    Style::default()
-        .fg(if selected { palette().text } else { color })
-        .add_modifier(if selected {
-            Modifier::BOLD
-        } else {
-            Modifier::empty()
-        })
+/// Gives the color of the calendar that holds the event.
+pub(super) fn event_color(app: &App, event: &Event) -> Color {
+    calendar_color(
+        app.calendar(&event.calendar_id)
+            .map(|calendar| calendar.color.as_str()),
+    )
 }
 
 pub(super) fn calendar_color(hex: Option<&str>) -> Color {

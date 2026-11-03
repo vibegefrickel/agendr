@@ -15,8 +15,7 @@ use crate::{
 };
 use ratatui::layout::Rect;
 
-/// Produces the same calendar-grid geometry used by the current renderer for
-/// provider-neutral pointer hit testing. It has no UI or application effects.
+/// Builds the hit geometry from the same layouts that the renderer draws. It changes no state.
 pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitGeometry> {
     if app.popup_is_open() {
         return None;
@@ -114,7 +113,7 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
     }
 }
 
-/// Gives each month cell and each shown event row a target; hidden events get none.
+/// Gives each month cell and each shown event row a target. A hidden event gets none.
 fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
     let layout = month_grid_layout(app, area)?;
     let mut cells = Vec::new();
@@ -140,145 +139,4 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::Modal;
-    use crate::ui::test_support::{dense_day_app, fixture_local_time};
-    use chrono::{Duration, NaiveDate};
-
-    #[tokio::test]
-    async fn a_grid_that_shows_the_too_small_message_has_no_mouse_targets() {
-        let mut app = dense_day_app(3, false).await;
-        // The body has 7 rows, so that the month grid is too small.
-        let small = Rect::new(0, 0, 40, 9);
-        app.view = View::Week;
-        assert!(calendar_hit_geometry(&app, small).is_none());
-        app.view = View::Month;
-        assert!(calendar_hit_geometry(&app, small).is_none());
-        app.view = View::Day;
-        assert!(calendar_hit_geometry(&app, small).is_some());
-    }
-
-    #[tokio::test]
-    async fn an_open_popup_leaves_the_grid_without_mouse_targets() {
-        let mut app = dense_day_app(3, false).await;
-        let area = Rect::new(0, 0, 160, 60);
-        app.view = View::Day;
-        app.enter_modal(Modal::Calendars);
-        assert!(calendar_hit_geometry(&app, area).is_some());
-        app.close_all_modals();
-        for modal in [Modal::Help { scroll: 0 }, Modal::Details { scroll: 0 }] {
-            app.enter_modal(modal);
-            assert!(calendar_hit_geometry(&app, area).is_none());
-            app.close_all_modals();
-        }
-    }
-
-    #[tokio::test]
-    async fn all_day_events_stay_out_of_timed_overlap_geometry() {
-        let mut app = dense_day_app(3, false).await;
-        let mut all_day = app.snapshot.events[0].clone();
-        all_day.id = "all-day-vacation".into();
-        all_day.title = "Vacation".into();
-        all_day.all_day = true;
-        all_day.all_day_start_date = Some(app.active_date);
-        all_day.all_day_end_date_exclusive = Some(app.active_date + Duration::days(1));
-        app.snapshot.events.push(all_day);
-        app.view = View::Day;
-        crate::ui::test_support::pin_half_hour_rows(&mut app);
-
-        let Some(CalendarHitGeometry::Day(geometry)) =
-            calendar_hit_geometry(&app, Rect::new(0, 0, 160, 60))
-        else {
-            panic!("day geometry must be available");
-        };
-        let all_day_region = geometry
-            .event_regions
-            .iter()
-            .find(|region| region.event_id == "all-day-vacation")
-            .expect("all-day event must have a lane region");
-        assert!(all_day_region.rect.y < geometry.timed_area.y);
-
-        let timed_regions = geometry
-            .event_regions
-            .iter()
-            .filter(|region| region.event_id.starts_with("dense-"))
-            .collect::<Vec<_>>();
-        assert_eq!(timed_regions.len(), 3);
-        assert!(
-            timed_regions
-                .iter()
-                .all(|region| { region.rect.y >= geometry.timed_area.y && region.rect.width > 0 })
-        );
-        assert!(
-            timed_regions
-                .iter()
-                .all(|region| !all_day_region.rect.contains(region.rect.x, region.rect.y))
-        );
-    }
-
-    #[tokio::test]
-    async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
-        let mut app = dense_day_app(10, false).await;
-        let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
-        // These are explicit 08:00–18:00 local wall-clock times. The fixture
-        // derives provider instants through the renderer's local zone, so UTC
-        // CI sees the same local schedule. The maximum concurrency is
-        // two, so every event must fit in the day timeline without clipping.
-        let schedule = [
-            ("08:00", "09:00"),
-            ("08:30", "10:00"),
-            ("09:00", "11:00"),
-            ("10:00", "12:00"),
-            ("11:00", "13:00"),
-            ("12:30", "14:00"),
-            ("13:00", "15:00"),
-            ("15:00", "16:00"),
-            ("16:00", "17:00"),
-            ("17:00", "18:00"),
-        ];
-        for (event, (start, end)) in app.snapshot.events.iter_mut().zip(schedule) {
-            event.start = fixture_local_time(day, start);
-            event.end = fixture_local_time(day, end);
-        }
-        app.active_date = day;
-        app.view = View::Day;
-        app.timeline_start_minute = 7 * 60;
-        assert_eq!(app.visible_events().len(), 10);
-
-        let Some(CalendarHitGeometry::Day(geometry)) =
-            calendar_hit_geometry(&app, Rect::new(0, 0, 120, 48))
-        else {
-            panic!("day geometry must be available");
-        };
-        let timed_regions = geometry
-            .event_regions
-            .iter()
-            .filter(|region| region.event_id.starts_with("dense-"))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            timed_regions
-                .iter()
-                .map(|region| region.event_id.as_str())
-                .collect::<std::collections::HashSet<_>>()
-                .len(),
-            10
-        );
-        assert!(timed_regions.iter().all(|region| {
-            region.rect.width > 0
-                && region.rect.height > 0
-                && region.rect.x >= geometry.timed_area.x
-                && region.rect.x.saturating_add(region.rect.width)
-                    <= geometry
-                        .timed_area
-                        .x
-                        .saturating_add(geometry.timed_area.width)
-                && region.rect.y >= geometry.timed_area.y
-                && region.rect.y.saturating_add(region.rect.height)
-                    <= geometry
-                        .timed_area
-                        .y
-                        .saturating_add(geometry.timed_area.height)
-        }));
-    }
-}
+mod tests;

@@ -43,8 +43,8 @@ pub(crate) struct MonthGridLayout {
     pub(crate) cells: Vec<MonthCellLayout>,
 }
 
-/// Month owns a compact presentation model: a date header and a bounded list
-/// of rows. It deliberately shares event IDs, but not timeline geometry.
+/// Lays out the month grid: a date header and a bounded list of event rows in each cell. The grid
+/// shares event IDs with the timeline, but no geometry.
 pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout> {
     let inner = content_inner(area);
     if inner.width < 28 || inner.height < 8 {
@@ -74,8 +74,8 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
             MonthCellLayout {
                 date: grid_start + Duration::days(cell_index.into()),
                 rect,
-                // The Month renderer paints the top/left cell grid edges;
-                // all content and hit rows are derived from this same area.
+                // The renderer paints the top and left grid edges. The content rows and the hit
+                // rows come from this same area.
                 content: Rect::new(
                     rect.x.saturating_add(1),
                     rect.y.saturating_add(1),
@@ -93,8 +93,7 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
     })
 }
 
-/// Returns (visible event rows, hidden count). On overflow the final usable
-/// row is reserved for `+N more`; no event is partially rendered into it.
+/// Gives the shown event rows and the hidden count. On overflow the last row holds `+N more`.
 pub(crate) fn month_row_budget(event_count: usize, content_height: u16) -> (usize, usize) {
     let event_capacity = usize::from(content_height.saturating_sub(1));
     if event_count <= event_capacity {

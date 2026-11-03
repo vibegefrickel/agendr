@@ -1,8 +1,7 @@
 //! Provider-neutral input types consumed by application state.
 //!
-//! Terminal adapters translate their native input into these values. Pointer
-//! events describe intent only; drag recognition and event mutation stay out
-//! of this module.
+//! Terminal adapters translate their native input into these values. A pointer event holds only
+//! the position, the button and the action. The drag logic lives in the app.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PointerPosition {
@@ -23,7 +22,7 @@ pub enum PointerAction {
     Press,
     Release,
     Cancel,
-    /// Retained for existing wheel navigation. Positive `delta_y` means down.
+    /// A wheel scroll. A positive `delta_y` means down.
     Scroll {
         delta_x: i16,
         delta_y: i16,
@@ -32,7 +31,7 @@ pub enum PointerAction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PointerEvent {
-    /// Focus-loss cancellation may not have a terminal coordinate.
+    /// A focus loss has no terminal coordinate.
     pub position: Option<PointerPosition>,
     pub button: Option<PointerButton>,
     pub action: PointerAction,
