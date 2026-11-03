@@ -290,6 +290,9 @@ docs/todo.md           the open work
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
 - **Tests must not depend on the Calendar permission.** The permission state differs from
   machine to machine. Only `agendr doctor` and the live app read it.
+- **The first exec of a new file is slow on macOS.** macOS checks a new executable file at its
+  first start, and this can take about 6 s. A test that writes a new helper script must not
+  use a short limit for the first start of that script.
 - **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
   it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).
 

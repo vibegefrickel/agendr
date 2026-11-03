@@ -159,15 +159,13 @@ change behavior.
 - [x] `src/backend/eventkit/mod.rs` showed 88.5% in `just coverage`, because llvm-cov counts
       each instance of the generic `call<T>`. The non-generic `call_value` now holds the
       request path, and the file shows 98.4%.
-- [ ] `call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting`
-      (`src/backend/eventkit/tests.rs`) fails sometimes after 5 s. The test subscribes to the
-      backend state after `connect`. If the helper exits before the subscribe, the test does
-      not get the `Restarting` state. Subscribe before the helper can exit.
-- [ ] `src/backend/eventkit/connection.rs`: the supervisor task holds an `Arc` of
-      `ConnectionResources`, and the resources hold the `reconnect` sender. The receiver never
-      gets `None`, so the task never ends. A dropped `EventKitBackend` keeps the task, the
-      writer and the helper process alive until the runtime stops. Use a weak reference in the
-      supervisor or a shutdown signal, and add a `Drop` for `EventKitBackend`.
+- [x] `call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting` failed sometimes
+      after 5 s. The test now holds the spawn lock and waits until the writer is `None`.
+- [x] A dropped `EventKitBackend` kept the supervisor task, the reader task and the helper
+      process alive. Both tasks now hold a `Weak<ConnectionResources>`.
+- [ ] Other EventKit tests start a new helper script with a short limit (for example 2 s).
+      macOS checks a new executable file at its first exec, and this can take about 6 s.
+      Give the first start of a new script a limit of 30 s.
 - [x] No test made sure that `open_with` passes `--` and then the URL to the program. A
       script in a `tempfile` directory now records its arguments.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
