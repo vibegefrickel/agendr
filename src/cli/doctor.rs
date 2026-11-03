@@ -125,7 +125,7 @@ fn print_doctor(out: &mut impl Write, report: &DoctorReport<'_>) -> io::Result<(
     };
     writeln!(
         out,
-        "Agendr Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
+        "agendr Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
         Config::path().display(),

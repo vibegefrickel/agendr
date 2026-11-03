@@ -5,11 +5,11 @@
     <key>CFBundleIdentifier</key>
     <string>dev.agendr.service</string>
     <key>CFBundleName</key>
-    <string>Agendr</string>
+    <string>agendr</string>
     <key>NSCalendarsUsageDescription</key>
-    <string>Agendr requires access to macOS calendars.</string>
+    <string>agendr requires access to macOS calendars.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Agendr requires access to macOS calendars to display and manage events.</string>
+    <string>agendr requires access to macOS calendars to display and manage events.</string>
 </dict>
 </plist>
 

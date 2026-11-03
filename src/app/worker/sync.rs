@@ -167,7 +167,7 @@ async fn ensure_full_access(
         .map_err(|error| error.to_string())?;
     if authorization == AuthorizationStatus::NotDetermined {
         updates.send_or_drop(WorkerUpdate::Status(
-            "Agendr requires access to macOS calendars.".into(),
+            "agendr requires access to macOS calendars.".into(),
         ));
         authorization = backend
             .request_access()

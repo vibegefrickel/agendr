@@ -136,7 +136,7 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
             let stats = cache.stats()?;
             writeln!(
                 out,
-                "Agendr Cache\n\nPath                  {}\nSize                  {} bytes\nEvents                {}\nCalendars             {}\nFetched ranges        {}\nOldest cached event   {}\nNewest cached event   {}\nSchema version        {}\nRetention window      -{} / +{} days\nIntegrity             OK",
+                "agendr Cache\n\nPath                  {}\nSize                  {} bytes\nEvents                {}\nCalendars             {}\nFetched ranges        {}\nOldest cached event   {}\nNewest cached event   {}\nSchema version        {}\nRetention window      -{} / +{} days\nIntegrity             OK",
                 cache.path().display(),
                 stats.bytes,
                 stats.event_count,

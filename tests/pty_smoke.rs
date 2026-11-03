@@ -837,9 +837,8 @@ async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     session.press(b"c", "Calendars").await;
     // The sidebar hides when the terminal gets narrower than the content minimum.
-    // Limit: no test can detect the removal of the `Event::Resize` arm. The catch-all arm also
-    // wakes the loop, and `Terminal::draw` calls `autoresize` itself. The arm is redundant.
-    // This test proves the redraw with the new size, not the arm.
+    // The event loop has no resize arm. The catch-all arm wakes the loop, and `Terminal::draw`
+    // calls `autoresize` itself. This test proves that a resize still redraws.
     session.resize_columns(60);
     session
         .wait_until("no sidebar on the narrow screen", |screen| {

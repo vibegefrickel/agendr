@@ -21,7 +21,7 @@ class Agendr < Formula
   def caveats
     <<~EOS
       On first launch, macOS asks for Calendar access. If you denied access, enable
-      Agendr (or your terminal app) in System Settings > Privacy & Security > Calendars.
+      agendr (or your terminal app) in System Settings > Privacy & Security > Calendars.
       `agendr doctor` reports the helper, the permission and the cache.
     EOS
   end

@@ -618,7 +618,7 @@ async fn open_url_refuses_every_scheme_except_web_and_mail_links() {
         worker.open_url(url).await;
         assert_eq!(
             drain_errors(&mut receiver),
-            ["Agendr opens only http, https and mailto links"],
+            ["agendr opens only http, https and mailto links"],
             "{url}"
         );
     }
@@ -940,7 +940,7 @@ async fn the_open_url_command_refuses_a_link_without_a_web_or_mail_scheme() {
         .await;
     assert_eq!(
         describe(&drain_updates(&mut receiver)),
-        ["Error(\"Agendr opens only http, https and mailto links\")"]
+        ["Error(\"agendr opens only http, https and mailto links\")"]
     );
 }
 
@@ -1401,7 +1401,7 @@ async fn a_refresh_without_an_answer_asks_for_access_and_loads_after_a_grant() {
     assert_eq!(updates[0], "Syncing(true)");
     assert_eq!(
         updates[1],
-        "Status(\"Agendr requires access to macOS calendars.\")"
+        "Status(\"agendr requires access to macOS calendars.\")"
     );
     assert!(
         updates.iter().any(|update| update.starts_with("Snapshot(")),

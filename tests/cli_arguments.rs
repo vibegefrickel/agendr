@@ -135,7 +135,7 @@ fn cache_info_reports_the_mock_cache() {
     let output = run(&["cache", "info"]).unwrap();
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(stdout(&output).starts_with("Agendr Cache"));
+    assert!(stdout(&output).starts_with("agendr Cache"));
 }
 
 /// Runs agendr with a mock config, the data directory `data` and the `AGENDR_LOG` value `log`.

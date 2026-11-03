@@ -215,10 +215,8 @@ async fn event_loop(
                         app.handle_pointer(pointer_cancel_from_focus_loss());
                         None
                     }
-                    Some(Ok(Event::Resize(_, _))) => {
-                        terminal.terminal.autoresize()?;
-                        None
-                    }
+                    // A resize needs no arm. The loop runs again, and `draw` resizes the
+                    // buffers to the new terminal size.
                     Some(Ok(_)) => None,
                     Some(Err(error)) => return Err(error.into()),
                     None => break,

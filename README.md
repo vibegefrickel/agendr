@@ -1,8 +1,8 @@
-# Agendr
+# agendr
 
-Agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
+agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
 
-Agendr is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
+agendr is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
 
 The interaction model is deliberately close to “Neovim + Apple Calendar”: day, week, month, and agenda views; Vim-style commands; full event editing; native recurrence rules and alarms; calendar filters; global search; and a persistent offline cache.
 
@@ -28,7 +28,7 @@ The interaction model is deliberately close to “Neovim + Apple Calendar”: da
 
 ### EventKit invitation limitation
 
-Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. Agendr clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
+Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. agendr clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
 
 ## Requirements
 
@@ -120,7 +120,7 @@ SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)
 
 On first launch, the native service displays the macOS Calendar permission prompt with this explanation:
 
-> Agendr requires access to macOS calendars.
+> agendr requires access to macOS calendars.
 
 Choose full access. If permission is denied or later revoked, the application remains usable for offline browsing and shows the corrective System Settings path:
 
@@ -202,7 +202,7 @@ The SQLite cache lives under the platform application-data directory (normally `
 ### Cache recovery
 
 At startup, the cache is migrated and checked for SQLite integrity. If SQLite
-reports corruption, Agendr never deletes it: it moves
+reports corruption, agendr never deletes it: it moves
 `cache.sqlite3` and any `cache.sqlite3-wal` / `cache.sqlite3-shm` companions
 aside in the same directory as uniquely named `*.corrupt.<timestamp>` files,
 then creates an empty cache. The app reports that calendar data will be
@@ -210,7 +210,7 @@ reloaded from EventKit. These quarantined files contain only local offline
 data; inspect or remove them manually after confirming recovery. Filesystem
 permission failures are not treated as corruption and remain explicit errors.
 A cache written by a newer schema version is also left untouched rather than
-quarantined; update Agendr before opening it.
+quarantined; update agendr before opening it.
 
 Use `agendr cache info` to inspect its non-private metadata, `agendr cache vacuum` to compact it, and `agendr cache prune` to transactionally remove events outside the configured retention window.
 
