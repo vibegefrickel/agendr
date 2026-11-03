@@ -4,7 +4,7 @@
 use crate::{
     app::Clock,
     backend::{BackendError, BackendState, CalendarBackend},
-    cache::Cache,
+    cache::{Cache, DateRange},
     channel::SendOrDrop as _,
     model::{
         AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarError, CalendarInfo,
@@ -167,7 +167,7 @@ pub fn spawn_worker(
         let mut interval =
             tokio::time::interval_at(tokio::time::Instant::now() + refresh_period, refresh_period);
         let mut pending_change_refresh = None::<tokio::time::Instant>;
-        worker.synchronize().await;
+        worker.synchronize(OutsideCoverage::Forget).await;
         loop {
             tokio::select! {
                 Some(command) = commands_rx.recv() => worker.handle_command(command).await,
@@ -198,14 +198,26 @@ pub fn spawn_worker(
                 } => {
                     pending_change_refresh = None;
                     tracing::debug!(refresh = "started", scope = "cache-window", "cache eventkit_change");
-                    worker.synchronize().await;
+                    worker.synchronize(OutsideCoverage::Refetch).await;
                 }
-                _ = interval.tick() => worker.synchronize().await,
+                _ = interval.tick() => worker.synchronize(OutsideCoverage::Keep).await,
                 else => break,
             }
         }
     });
     (commands_tx, updates_rx)
+}
+
+/// What a refresh does with the fetched ranges outside the cache window. The window refresh
+/// does not see changes there, so a range that stays marked as fetched shows stale events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutsideCoverage {
+    /// Keep the ranges, so that a later store change still finds the range that the user views.
+    Keep,
+    /// Forget the ranges at startup, because the store can change while carl does not run.
+    Forget,
+    /// Forget the ranges and fetch them again at once, after a store change or a manual refresh.
+    Refetch,
 }
 
 /// Owns the worker task state, so each command handler is a short method.
@@ -223,16 +235,13 @@ struct WorkerTask {
 
 impl WorkerTask {
     /// Binds the cache window, so the select loop and the commands share one call.
-    async fn synchronize(&self) {
-        synchronize(
-            &self.backend,
-            &self.cache,
-            &self.updates,
-            self.now(),
-            self.cache_past_days,
-            self.cache_future_days,
-        )
-        .await;
+    async fn synchronize(&self, outside: OutsideCoverage) {
+        let now = self.now();
+        let window = DateRange {
+            start: now - Duration::days(i64::from(self.cache_past_days)),
+            end: now + Duration::days(i64::from(self.cache_future_days)),
+        };
+        synchronize(&self.backend, &self.cache, &self.updates, window, outside).await;
     }
 
     /// Reads the current instant from the app clock, so that a fixed clock controls the worker.
@@ -243,7 +252,7 @@ impl WorkerTask {
     /// Routes one UI command; the select loop stays free of handler bodies.
     async fn handle_command(&self, command: WorkerCommand) {
         match command {
-            WorkerCommand::Refresh => self.synchronize().await,
+            WorkerCommand::Refresh => self.synchronize(OutsideCoverage::Refetch).await,
             WorkerCommand::EnsureRange(request) => {
                 load_visible_range(&self.backend, &self.cache, &self.updates, request, false).await;
             }
@@ -581,7 +590,18 @@ impl WorkerTask {
 
     /// Event links open in the default macOS handler, outside the terminal.
     async fn open_url(&self, url: &str) {
-        match tokio::process::Command::new("open").arg(url).status().await {
+        if !is_openable_link(url) {
+            self.updates.send_or_drop(WorkerUpdate::Error(
+                "Carl opens only http, https and mailto links".into(),
+            ));
+            return;
+        }
+        let status = tokio::process::Command::new("open")
+            .arg("--")
+            .arg(url)
+            .status()
+            .await;
+        match status {
             Ok(status) if status.success() => {
                 self.updates
                     .send_or_drop(WorkerUpdate::Status("Opened event link".into()));
@@ -597,6 +617,16 @@ impl WorkerTask {
             }
         }
     }
+}
+
+/// Accepts only web and mail links. An invite controls the URL, and `open` also starts an
+/// app, a `.command` script or an option such as `-a`.
+fn is_openable_link(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| {
+        ["http", "https", "mailto"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    })
 }
 
 fn calendar_error_from_backend(error: BackendError) -> CalendarError {
@@ -771,13 +801,35 @@ async fn load_calendar_metadata(
     }
 }
 
+/// Fetches the released ranges again, so that a viewed range outside the window shows the
+/// store change at once. A range that fails stays unfetched, and the next view retries it.
+async fn refetch_outside_window(
+    loader: &RangeLoader,
+    updates: &mpsc::UnboundedSender<WorkerUpdate>,
+    released: Vec<DateRange>,
+) -> Result<(), String> {
+    for range in released {
+        let snapshot = loader
+            .refresh_range(RangeRequest {
+                id: 0,
+                start: range.start,
+                end: range.end,
+                all_day_range: None,
+                reason: RangeReason::EventKitChange,
+                priority: RangePriority::Background,
+            })
+            .await?;
+        updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    }
+    Ok(())
+}
+
 async fn synchronize(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
-    now: DateTime<Utc>,
-    cache_past_days: u32,
-    cache_future_days: u32,
+    window: DateRange,
+    outside: OutsideCoverage,
 ) {
     updates.send_or_drop(WorkerUpdate::Syncing(true));
     let result = async {
@@ -796,8 +848,7 @@ async fn synchronize(
             });
         }
         load_calendar_metadata(backend, updates).await;
-        let start = now - Duration::days(i64::from(cache_past_days));
-        let end = now + Duration::days(i64::from(cache_future_days));
+        let DateRange { start, end } = window;
         tracing::debug!(
             range_start = %start.to_rfc3339(),
             range_end = %end.to_rfc3339(),
@@ -817,6 +868,14 @@ async fn synchronize(
             .await?;
         updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
         tracing::debug!(snapshot = "updated", "cache refresh completed");
+        if outside != OutsideCoverage::Keep {
+            let released = cache
+                .forget_coverage_outside(start, end)
+                .map_err(|error| error.to_string())?;
+            if outside == OutsideCoverage::Refetch {
+                refetch_outside_window(&loader, updates, released).await?;
+            }
+        }
         Ok::<(), String>(())
     }.await;
     if let Err(error) = result {
@@ -901,6 +960,136 @@ mod tests {
         .expect("store change must authoritatively refresh stale coverage");
 
         assert_eq!(cache.load_snapshot().unwrap().events.len(), 8);
+        drop(commands);
+    }
+
+    /// A timed mock event three years from now, far outside a one-day cache window.
+    async fn event_in_three_years(backend: &crate::backend::MockBackend) -> Event {
+        let mut event = backend
+            .events(
+                Utc::now() - Duration::days(1),
+                Utc::now() + Duration::days(1),
+                &[],
+            )
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|event| !event.all_day)
+            .unwrap();
+        "three-years-ahead".clone_into(&mut event.id);
+        event.start = Utc::now() + Duration::days(3 * 365);
+        event.end = event.start + Duration::hours(1);
+        event
+    }
+
+    /// Waits for the first snapshot that `accept` takes.
+    async fn wait_for_snapshot(
+        updates: &mut mpsc::UnboundedReceiver<WorkerUpdate>,
+        accept: impl Fn(&Snapshot) -> bool,
+        expectation: &str,
+    ) {
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            loop {
+                if let Some(WorkerUpdate::Snapshot(snapshot)) = updates.recv().await
+                    && accept(&snapshot)
+                {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect(expectation);
+    }
+
+    /// Views a range outside a one-day window, waits for `ticks` periodic refreshes, then
+    /// deletes the event in the store and waits until the snapshot drops it.
+    async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
+        let backend = Arc::new(crate::backend::MockBackend::seeded());
+        let late = event_in_three_years(&backend).await;
+        backend.set_events_for_test(vec![late.clone()]);
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let (commands, mut updates) = spawn_worker(
+            Arc::<crate::backend::MockBackend>::clone(&backend),
+            cache.clone(),
+            Clock::System,
+            refresh_seconds,
+            1,
+            1,
+        );
+        wait_for_snapshot(&mut updates, |_| true, "initial snapshot must load").await;
+        let (start, end) = (
+            late.start - Duration::days(1),
+            late.start + Duration::days(1),
+        );
+        commands.send_or_drop(WorkerCommand::EnsureRange(RangeRequest {
+            id: 1,
+            start,
+            end,
+            all_day_range: None,
+            reason: RangeReason::VisibleDay,
+            priority: RangePriority::Interactive,
+        }));
+        let has_late =
+            |snapshot: &Snapshot| snapshot.events.iter().any(|event| event.id == late.id);
+        wait_for_snapshot(&mut updates, has_late, "the viewed range must load").await;
+        for _ in 0..ticks {
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(true))) {}
+                while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(false))) {}
+            })
+            .await
+            .expect("the periodic refresh must run");
+        }
+        assert!(cache.range_is_fetched(start, end).unwrap());
+
+        backend.set_events_for_test(vec![]);
+        backend.notify_change_for_test();
+        wait_for_snapshot(
+            &mut updates,
+            |snapshot| !has_late(snapshot),
+            "a store change must refetch the viewed range outside the window",
+        )
+        .await;
+        drop(commands);
+    }
+
+    #[tokio::test]
+    async fn store_change_refetches_a_viewed_range_outside_the_cache_window() {
+        store_change_after_a_view(3600, 0).await;
+    }
+
+    #[tokio::test]
+    async fn store_change_after_a_periodic_tick_refetches_the_viewed_outside_range() {
+        // The worker raises a shorter period to 5 seconds.
+        store_change_after_a_view(5, 1).await;
+    }
+
+    #[tokio::test]
+    async fn startup_forgets_the_coverage_outside_the_cache_window() {
+        let backend = Arc::new(crate::backend::MockBackend::seeded());
+        let late = event_in_three_years(&backend).await;
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+        let (start, end) = (
+            late.start - Duration::days(1),
+            late.start + Duration::days(1),
+        );
+        cache.replace_events(start, end, &[late]).unwrap();
+        let (commands, mut updates) = spawn_worker(
+            Arc::<crate::backend::MockBackend>::clone(&backend),
+            cache.clone(),
+            Clock::System,
+            3600,
+            1,
+            1,
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(false))) {}
+        })
+        .await
+        .expect("the startup refresh must end");
+        assert!(!cache.range_is_fetched(start, end).unwrap());
         drop(commands);
     }
 
@@ -1196,7 +1385,7 @@ mod tests {
     #[tokio::test]
     async fn synchronize_reports_metadata_errors_and_still_loads_events() {
         let (worker, mut receiver, _directory) = failing_metadata_worker(false);
-        worker.synchronize().await;
+        worker.synchronize(OutsideCoverage::Forget).await;
         let updates = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
         let errors = updates
             .iter()
@@ -1219,6 +1408,31 @@ mod tests {
             "the event sync must continue after a metadata error"
         );
         assert!(matches!(updates.last(), Some(WorkerUpdate::Syncing(false))));
+    }
+
+    #[tokio::test]
+    async fn open_url_refuses_every_scheme_except_web_and_mail_links() {
+        let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+        for url in [
+            "file:///carl-test-missing/Invite.app",
+            "file:///carl-test-missing/x.command",
+            "-carl-test-missing",
+            "javascript:alert(1)",
+        ] {
+            worker.open_url(url).await;
+            assert_eq!(
+                drain_errors(&mut receiver),
+                ["Carl opens only http, https and mailto links"],
+                "{url}"
+            );
+        }
+        for url in [
+            "https://example.com/meeting",
+            "HTTP://example.com",
+            "mailto:team@example.com",
+        ] {
+            assert!(is_openable_link(url), "{url}");
+        }
     }
 
     #[tokio::test]
@@ -1248,7 +1462,7 @@ mod tests {
     #[tokio::test]
     async fn update_with_an_unreadable_cache_saves_and_keeps_the_error_in_the_status() {
         let (worker, mut receiver, directory) = failing_metadata_worker(false);
-        worker.synchronize().await;
+        worker.synchronize(OutsideCoverage::Forget).await;
         // A corrupt row makes `load_snapshot` fail. The refresh after the save replaces the row.
         rusqlite::Connection::open(directory.path().join("cache.db"))
             .unwrap()

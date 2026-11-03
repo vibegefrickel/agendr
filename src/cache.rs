@@ -237,13 +237,74 @@ impl Cache {
                 "DELETE FROM events WHERE ends_at <= ?1 OR starts_at >= ?2",
                 params![start.to_rfc3339(), end.to_rfc3339()],
             )?;
-            transaction.execute(
-                "DELETE FROM fetched_ranges WHERE ends_at <= ?1 OR starts_at >= ?2",
-                params![start.to_rfc3339(), end.to_rfc3339()],
-            )?;
+            Self::release_coverage_outside(&transaction, start, end)?;
             transaction.commit()?;
             Ok(removed)
         })
+    }
+
+    /// Clips the fetched coverage to `[start, end)` and returns the released parts. The window
+    /// refresh does not see changes outside the window, so carl must fetch these parts again.
+    pub fn forget_coverage_outside(
+        &self,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Result<Vec<DateRange>> {
+        self.with_connection(|conn| {
+            let transaction = conn.transaction()?;
+            let released = Self::release_coverage_outside(&transaction, start, end)?;
+            transaction.commit()?;
+            Ok(released)
+        })
+    }
+
+    /// Removes the coverage outside `[start, end)` and clips a range that crosses an edge.
+    fn release_coverage_outside(
+        transaction: &rusqlite::Transaction<'_>,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Result<Vec<DateRange>> {
+        let (start_text, end_text) = (start.to_rfc3339(), end.to_rfc3339());
+        let mut released = Vec::new();
+        {
+            let mut statement = transaction.prepare(
+                "SELECT starts_at, ends_at FROM fetched_ranges WHERE starts_at < ?1 OR ends_at > ?2 ORDER BY starts_at",
+            )?;
+            let rows = statement
+                .query_map(params![start_text, end_text], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (range_start, range_end) in rows {
+                let range_start = DateTime::parse_from_rfc3339(&range_start)?.with_timezone(&Utc);
+                let range_end = DateTime::parse_from_rfc3339(&range_end)?.with_timezone(&Utc);
+                if range_start < start {
+                    released.push(DateRange {
+                        start: range_start,
+                        end: range_end.min(start),
+                    });
+                }
+                if range_end > end {
+                    released.push(DateRange {
+                        start: range_start.max(end),
+                        end: range_end,
+                    });
+                }
+            }
+        }
+        transaction.execute(
+            "DELETE FROM fetched_ranges WHERE ends_at <= ?1 OR starts_at >= ?2",
+            params![start_text, end_text],
+        )?;
+        transaction.execute(
+            "UPDATE OR REPLACE fetched_ranges SET starts_at = ?1 WHERE starts_at < ?1",
+            [&start_text],
+        )?;
+        transaction.execute(
+            "UPDATE OR REPLACE fetched_ranges SET ends_at = ?1 WHERE ends_at > ?1",
+            [&end_text],
+        )?;
+        Ok(released)
     }
 
     pub fn path(&self) -> &Path {
@@ -1364,6 +1425,33 @@ mod tests {
             !cache
                 .range_is_fetched(start + day * 10, start + day * 11)
                 .unwrap()
+        );
+    }
+
+    #[test]
+    fn prune_clips_a_fetched_range_that_crosses_the_window_edge() {
+        let (_dir, cache) = temporary_cache();
+        let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
+        let day = chrono::Duration::days(1);
+        cache.replace_events(start, start + day * 5, &[]).unwrap();
+        cache.prune_outside(start + day, start + day * 3).unwrap();
+        assert!(
+            cache
+                .range_is_fetched(start + day, start + day * 3)
+                .unwrap()
+        );
+        assert_eq!(
+            cache.missing_ranges(start, start + day * 5).unwrap(),
+            [
+                DateRange {
+                    start,
+                    end: start + day,
+                },
+                DateRange {
+                    start: start + day * 3,
+                    end: start + day * 5,
+                },
+            ]
         );
     }
 
