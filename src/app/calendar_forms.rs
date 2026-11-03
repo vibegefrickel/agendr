@@ -132,15 +132,12 @@ impl CalendarForm {
         if !self.is_choice() || sources.is_empty() {
             return;
         }
-        let current = self
-            .source_index
-            .unwrap_or_else(|| if direction < 0 { sources.len() - 1 } else { 0 });
-        self.source_index = Some(if direction < 0 {
-            (current + sources.len() - 1) % sources.len()
-        } else if self.source_index.is_none() {
-            current
-        } else {
-            (current + 1) % sources.len()
+        let last = sources.len() - 1;
+        self.source_index = Some(match (self.source_index, direction < 0) {
+            (None, true) => last,
+            (None, false) => 0,
+            (Some(current), true) => (current + last) % sources.len(),
+            (Some(current), false) => (current + 1) % sources.len(),
         });
     }
 

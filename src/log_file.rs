@@ -1,4 +1,4 @@
-//! The capped diagnostics log. At `LOG_CAP` bytes, the log moves to `carl.log.1` and replaces
+//! The capped diagnostics log. At `LOG_CAP` bytes, the log moves to `agendr.log.1` and replaces
 //! the older file there. Then it starts a new file. Thus a long session cannot fill the disk.
 
 use std::{
@@ -42,7 +42,7 @@ impl CappedLog {
         self.file.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Moves `carl.log` to `carl.log.1` and opens a new `carl.log`.
+    /// Moves `agendr.log` to `agendr.log.1` and opens a new `agendr.log`.
     fn rotate(&self, open: &mut (File, u64)) -> io::Result<()> {
         let mut old = self.path.clone().into_os_string();
         old.push(".1");
@@ -86,8 +86,8 @@ mod tests {
     #[test]
     fn the_log_moves_aside_at_its_cap_and_starts_a_new_file() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("carl.log");
-        let old = directory.path().join("carl.log.1");
+        let path = directory.path().join("agendr.log");
+        let old = directory.path().join("agendr.log.1");
         std::fs::write(&path, vec![b'x'; 120]).unwrap();
         // The log is over the cap already, so it moves aside on open.
         let log = CappedLog::open(path.clone(), 100).unwrap();
@@ -106,10 +106,10 @@ mod tests {
     #[test]
     fn a_new_log_file_is_readable_only_by_the_owner() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("carl.log");
+        let path = directory.path().join("agendr.log");
         let log = CappedLog::open(path.clone(), 10).unwrap();
         (&log).write_all(&[b'a'; 10]).unwrap();
-        for file in [path, directory.path().join("carl.log.1")] {
+        for file in [path, directory.path().join("agendr.log.1")] {
             let mode = std::fs::metadata(&file).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600, "{}", file.display());
         }
@@ -118,9 +118,9 @@ mod tests {
     #[test]
     fn a_failed_move_on_open_keeps_the_log_open_and_growing() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("carl.log");
+        let path = directory.path().join("agendr.log");
         // A directory that is not empty cannot be the target of a rename.
-        std::fs::create_dir_all(directory.path().join("carl.log.1").join("blocker")).unwrap();
+        std::fs::create_dir_all(directory.path().join("agendr.log.1").join("blocker")).unwrap();
         std::fs::write(&path, vec![b'x'; 120]).unwrap();
 
         let log = CappedLog::open(path.clone(), 100).unwrap();

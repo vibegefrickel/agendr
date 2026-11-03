@@ -125,7 +125,7 @@ impl std::io::Write for CapturedWriter {
     }
 }
 
-/// A subscriber with the `CARL_LOG` directives, and the buffer that gets its log text.
+/// A subscriber with the `AGENDR_LOG` directives, and the buffer that gets its log text.
 fn capturing_subscriber(
     directives: &str,
 ) -> (
@@ -145,7 +145,7 @@ fn capturing_subscriber(
     (subscriber, buffer)
 }
 
-/// Runs `log` under the `CARL_LOG` directives and returns what the log file gets.
+/// Runs `log` under the `AGENDR_LOG` directives and returns what the log file gets.
 fn captured_log(directives: &str, log: impl FnOnce()) -> String {
     let (subscriber, buffer) = capturing_subscriber(directives);
     tracing::subscriber::with_default(subscriber, log);
@@ -199,7 +199,7 @@ fn log_both_phases(events: &[Event]) {
 #[tokio::test]
 async fn a_date_directive_logs_only_the_pipeline_events_of_that_day() {
     let events = two_days_of_events().await;
-    let log = captured_log("carl::range[pipeline{date=2026-10-17}]=trace", || {
+    let log = captured_log("agendr::range[pipeline{date=2026-10-17}]=trace", || {
         log_both_phases(&events);
     });
     assert!(log.contains("\"Selected day\""), "{log}");
@@ -227,7 +227,7 @@ async fn the_counts_come_at_debug_and_the_titles_only_at_trace() {
         !log.contains("Selected day") && !log.contains("Other day"),
         "{log}"
     );
-    let log = captured_log("carl::range=trace", || log_both_phases(&events));
+    let log = captured_log("agendr::range=trace", || log_both_phases(&events));
     assert!(log.contains("identity duplicate occurrence"), "{log}");
     assert!(
         log.contains("Selected day") && log.contains("Other day"),
@@ -251,7 +251,7 @@ async fn a_date_directive_alone_logs_the_events_of_both_load_phases() {
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let loader = RangeLoader::new(backend, cache);
     let (subscriber, buffer) = capturing_subscriber(&format!(
-        "carl::range[pipeline{{date={}}}]=trace",
+        "agendr::range[pipeline{{date={}}}]=trace",
         selected.start.date_naive()
     ));
     // The test runtime has one thread, so the default subscriber covers each `await`.
@@ -576,7 +576,7 @@ async fn debug_log_counts_the_cache_before_and_after_a_gap() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let loader = RangeLoader::new(Arc::new(MockBackend::seeded()), cache);
-    let (subscriber, buffer) = capturing_subscriber("carl::range=debug");
+    let (subscriber, buffer) = capturing_subscriber("agendr::range=debug");
     let guard = tracing::subscriber::set_default(subscriber);
     loader
         .refresh_range(request(

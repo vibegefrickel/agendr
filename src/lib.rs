@@ -1,4 +1,4 @@
-//! carl: a keyboard-first macOS calendar client for the terminal. See README.md and AGENTS.md.
+//! agendr: a keyboard-first macOS calendar client for the terminal. See README.md and AGENTS.md.
 //!
 //! The library holds the application; `main.rs` is the terminal loop and the command line.
 

@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 pub(super) enum OutsideCoverage {
     /// Keep the ranges, so that a later store change still finds the range that the user views.
     Keep,
-    /// Forget the ranges at startup, because the store can change while carl does not run.
+    /// Forget the ranges at startup, because the store can change while agendr does not run.
     Forget,
     /// Forget the ranges and fetch them again at once, after a store change or a manual refresh.
     Refetch,
@@ -167,7 +167,7 @@ async fn ensure_full_access(
         .map_err(|error| error.to_string())?;
     if authorization == AuthorizationStatus::NotDetermined {
         updates.send_or_drop(WorkerUpdate::Status(
-            "Carl requires access to macOS calendars.".into(),
+            "Agendr requires access to macOS calendars.".into(),
         ));
         authorization = backend
             .request_access()

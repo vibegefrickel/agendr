@@ -1,5 +1,5 @@
 //! The fetched coverage: the UTC ranges that `EventKit` returned without an error. A range
-//! without events counts as fetched, so that carl does not ask for it again.
+//! without events counts as fetched, so that agendr does not ask for it again.
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};
@@ -24,7 +24,7 @@ impl Cache {
     }
 
     /// Clips the fetched coverage to `[start, end)` and gives the released parts. The window
-    /// refresh does not see changes outside the window, so carl must fetch these parts again.
+    /// refresh does not see changes outside the window, so agendr must fetch these parts again.
     pub fn forget_coverage_outside(
         &self,
         start: DateTime<Utc>,

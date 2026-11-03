@@ -11,8 +11,8 @@ pub(crate) use doctor::run_doctor;
 pub(crate) use output::{CommandOutput, end_on_closed_pipe};
 
 use crate::log_file::{CappedLog, LOG_CAP};
+use agendr::{cache::Cache, config::Config};
 use anyhow::Result;
-use carl::{cache::Cache, config::Config};
 use std::{
     io::{self, Write},
     path::Path,
@@ -21,7 +21,7 @@ use std::{
 };
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 
-/// Writes the help, the version or the usage error of clap. A usage error ends carl with exit
+/// Writes the help, the version or the usage error of clap. A usage error ends agendr with exit
 /// code 1. A closed stdout ends `--help` without an error.
 pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     match error.print() {
@@ -38,7 +38,7 @@ pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
 /// The notice for a quarantined cache on stderr and in the TUI status. It names the quarantined
 /// files, so that the user can find them.
 pub(crate) fn cache_recovery_notice(quarantined_paths: &[std::path::PathBuf]) -> String {
-    let mut notice = String::from("carl found a corrupt cache and moved it to quarantine");
+    let mut notice = String::from("agendr found a corrupt cache and moved it to quarantine");
     if !quarantined_paths.is_empty() {
         let paths = quarantined_paths
             .iter()
@@ -48,18 +48,18 @@ pub(crate) fn cache_recovery_notice(quarantined_paths: &[std::path::PathBuf]) ->
         notice.push_str(": ");
         notice.push_str(&paths);
     }
-    notice.push_str(". carl reloads the calendar data from EventKit.");
+    notice.push_str(". agendr reloads the calendar data from EventKit.");
     notice
 }
 
 /// The environment variable with the log filter, in the `EnvFilter` directive syntax.
-const LOG_FILTER_VARIABLE: &str = "CARL_LOG";
+const LOG_FILTER_VARIABLE: &str = "AGENDR_LOG";
 
-/// The filter without `CARL_LOG`. No event at this level contains an event title.
+/// The filter without `AGENDR_LOG`. No event at this level contains an event title.
 const DEFAULT_LOG_FILTER: &str = "warn";
 
 /// The name of the log file in the data directory.
-const LOG_FILE_NAME: &str = "carl.log";
+const LOG_FILE_NAME: &str = "agendr.log";
 
 /// Answers `config path` before the configuration file exists.
 pub(crate) fn print_config_path() -> Result<()> {
@@ -72,7 +72,7 @@ pub(crate) fn print_notice(notice: &str) -> io::Result<()> {
     write_notice(&mut io::stderr(), notice)
 }
 
-/// A closed stderr loses only the notice, and the TUI status line shows it too. Thus carl
+/// A closed stderr loses only the notice, and the TUI status line shows it too. Thus agendr
 /// ignores that error. Each other write error goes to the caller.
 fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
     match writeln!(stderr, "{notice}") {
@@ -81,8 +81,8 @@ fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
     }
 }
 
-/// Sends diagnostics to `carl.log`, because the TUI owns the screen. If `stderr` is true, a
-/// command also logs to stderr. A log problem does not stop carl. The return value carries the
+/// Sends diagnostics to `agendr.log`, because the TUI owns the screen. If `stderr` is true, a
+/// command also logs to stderr. A log problem does not stop agendr. The return value carries the
 /// problem to the status line or stderr.
 pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String> {
     let (filter, invalid) = log_filter(std::env::var(LOG_FILTER_VARIABLE).ok().as_deref());
@@ -93,7 +93,7 @@ pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String
         ),
         Err(error) => (
             None,
-            Some(format!("carl cannot write the log file: {error}")),
+            Some(format!("agendr cannot write the log file: {error}")),
         ),
     };
     let started = tracing_subscriber::registry()
@@ -102,10 +102,10 @@ pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String
         .with(stderr.then(|| fmt::layer().with_writer(io::stderr)))
         .try_init();
     if let Err(error) = started {
-        return Some(format!("carl cannot start the log: {error}"));
+        return Some(format!("agendr cannot start the log: {error}"));
     }
     if let Some(error) = invalid {
-        tracing::warn!(%error, "CARL_LOG is invalid, carl logs warnings and errors only");
+        tracing::warn!(%error, "AGENDR_LOG is invalid, agendr logs warnings and errors only");
     }
     problem
 }
@@ -116,7 +116,7 @@ fn open_log(data_directory: &Path) -> io::Result<CappedLog> {
     CappedLog::open(data_directory.join(LOG_FILE_NAME), LOG_CAP)
 }
 
-/// Parses the `CARL_LOG` value. An empty or invalid value gives the default filter. An invalid
+/// Parses the `AGENDR_LOG` value. An empty or invalid value gives the default filter. An invalid
 /// value also gives its parse error for the log.
 fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     let Some(directives) = directives.filter(|directives| !directives.trim().is_empty()) else {
@@ -128,7 +128,7 @@ fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     }
 }
 
-/// Runs `carl cache info`, `vacuum` or `prune` on the opened cache.
+/// Runs `agendr cache info`, `vacuum` or `prune` on the opened cache.
 pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Config) -> Result<()> {
     let mut out = CommandOutput::locked();
     match action {
@@ -136,7 +136,7 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
             let stats = cache.stats()?;
             writeln!(
                 out,
-                "Carl Cache\n\nPath                  {}\nSize                  {} bytes\nEvents                {}\nCalendars             {}\nFetched ranges        {}\nOldest cached event   {}\nNewest cached event   {}\nSchema version        {}\nRetention window      -{} / +{} days\nIntegrity             OK",
+                "Agendr Cache\n\nPath                  {}\nSize                  {} bytes\nEvents                {}\nCalendars             {}\nFetched ranges        {}\nOldest cached event   {}\nNewest cached event   {}\nSchema version        {}\nRetention window      -{} / +{} days\nIntegrity             OK",
                 cache.path().display(),
                 stats.bytes,
                 stats.event_count,
@@ -170,7 +170,7 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
     }
 }
 
-/// Writes the result of `carl cache prune`. The rows are gone also after a failed vacuum, so
+/// Writes the result of `agendr cache prune`. The rows are gone also after a failed vacuum, so
 /// that failure gives a hint and no error.
 fn write_prune_report(
     out: &mut impl Write,
@@ -187,7 +187,7 @@ fn write_prune_report(
         tracing::warn!("cache vacuum after prune failed: {error}");
         writeln!(
             out,
-            "The vacuum failed, so the file keeps its size: {error}. Run `carl cache vacuum` later."
+            "The vacuum failed, so the file keeps its size: {error}. Run `agendr cache vacuum` later."
         )?;
     }
     Ok(())
@@ -217,12 +217,12 @@ mod tests {
 
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "Pruned 2 cached events (4096 → 4096 bytes)\nThe vacuum failed, so the file keeps its size: database is locked. Run `carl cache vacuum` later.\n"
+            "Pruned 2 cached events (4096 → 4096 bytes)\nThe vacuum failed, so the file keeps its size: database is locked. Run `agendr cache vacuum` later.\n"
         );
     }
 
     #[test]
-    fn without_carl_log_carl_logs_warnings_and_errors_only() {
+    fn without_agendr_log_agendr_logs_warnings_and_errors_only() {
         for value in [None, Some(""), Some("  ")] {
             let (filter, invalid) = log_filter(value);
             assert_eq!(
@@ -235,16 +235,16 @@ mod tests {
     }
 
     #[test]
-    fn carl_log_sets_the_level_and_the_targets() {
+    fn agendr_log_sets_the_level_and_the_targets() {
         let (filter, _) = log_filter(Some("debug"));
         assert_eq!(filter.max_level_hint(), Some(LevelFilter::DEBUG));
-        let (filter, _) = log_filter(Some("carl::range=trace"));
+        let (filter, _) = log_filter(Some("agendr::range=trace"));
         assert_eq!(filter.max_level_hint(), Some(LevelFilter::TRACE));
     }
 
     #[test]
-    fn an_invalid_carl_log_falls_back_to_the_default_and_names_the_error() {
-        let (filter, invalid) = log_filter(Some("carl=loud"));
+    fn an_invalid_agendr_log_falls_back_to_the_default_and_names_the_error() {
+        let (filter, invalid) = log_filter(Some("agendr=loud"));
         assert_eq!(filter.max_level_hint(), Some(LevelFilter::WARN));
         assert!(invalid.is_some());
     }
@@ -272,10 +272,10 @@ mod tests {
         }
         assert_eq!(
             notice,
-            "carl found a corrupt cache and moved it to quarantine: /tmp/cache.sqlite3.corrupt-1, \
-             /tmp/cache.sqlite3-wal.corrupt-1. carl reloads the calendar data from EventKit."
+            "agendr found a corrupt cache and moved it to quarantine: /tmp/cache.sqlite3.corrupt-1, \
+             /tmp/cache.sqlite3-wal.corrupt-1. agendr reloads the calendar data from EventKit."
         );
-        assert!(cache_recovery_notice(&[]).starts_with("carl found a corrupt cache"));
+        assert!(cache_recovery_notice(&[]).starts_with("agendr found a corrupt cache"));
     }
 
     #[test]
@@ -283,7 +283,7 @@ mod tests {
         // This is the only test of the binary that sets the global subscriber. The first start
         // also fails if a test ran before it in the same process, so both results count.
         const PROBLEM: &str =
-            "carl cannot start the log: a global default trace dispatcher has already been set";
+            "agendr cannot start the log: a global default trace dispatcher has already been set";
         let directory = tempfile::tempdir().unwrap();
         let first = init_logging(directory.path(), false);
         assert!(
@@ -294,6 +294,6 @@ mod tests {
             init_logging(directory.path(), false).as_deref(),
             Some(PROBLEM)
         );
-        assert!(directory.path().join("carl.log").is_file());
+        assert!(directory.path().join("agendr.log").is_file());
     }
 }

@@ -1,7 +1,7 @@
 //! Loads `EventKit` ranges into the cache.
 //!
 //! Each interval is a half-open UTC interval `[start, end)`. The loader fetches every calendar
-//! that carl can read. The sidebar hides calendars only in the views, so the fetched coverage
+//! that agendr can read. The sidebar hides calendars only in the views, so the fetched coverage
 //! does not depend on the sidebar.
 
 mod diagnostics;
@@ -66,7 +66,7 @@ impl RangeLoader {
     }
 
     /// Fetches only the gaps in the coverage. An empty response also counts as coverage, so
-    /// that carl does not ask for the range again.
+    /// that agendr does not ask for the range again.
     pub async fn ensure_range(&self, request: RangeRequest) -> Result<Snapshot, String> {
         let gaps = self
             .cache
@@ -128,7 +128,7 @@ impl RangeLoader {
         all_day_range: Option<CalendarDateRange>,
     ) -> Result<(), String> {
         let trace = PIPELINE_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        // The counts need extra cache reads, so carl reads only for an enabled log.
+        // The counts need extra cache reads, so agendr reads only for an enabled log.
         let pipeline_debug = tracing::enabled!(target: PIPELINE, Level::DEBUG);
         let identity_debug = tracing::enabled!(target: IDENTITY, Level::DEBUG);
         let cache_before = if pipeline_debug {

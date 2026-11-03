@@ -1,19 +1,19 @@
 # AGENTS.md
 
-This file is the entry point for each person and coding agent that works on carl. Read it
+This file is the entry point for each person and coding agent that works on agendr. Read it
 first. Then read `docs/todo.md` for the open work.
 
 ## What this is
 
-carl is a keyboard-first calendar client for the macOS terminal, written in Rust. It is a fork
+agendr is a keyboard-first calendar client for the macOS terminal, written in Rust. It is a fork
 of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`),
 under the MIT license. Keep the license and the credit to upstream in `README.md`.
 
 One process tree has two parts:
 
-- The **Rust binary** `carl` owns the views, the commands, the background worker and the SQLite
+- The **Rust binary** `agendr` owns the views, the commands, the background worker and the SQLite
   cache.
-- The **Swift helper** `carl-service` owns the EventKit store. The binary starts it and talks to
+- The **Swift helper** `agendr-service` owns the EventKit store. The binary starts it and talks to
   it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v2).
 
 The binary never links EventKit. All calendar access goes through the helper.
@@ -32,8 +32,8 @@ just coverage        # line coverage per file (cargo-llvm-cov)
 just coverage-html   # the same as an HTML report in target/llvm-cov/html
 just build           # release binary + release helper, staged in target/release/
 just run [ARGS]      # build, then start the TUI (`just run --mock` uses demo calendars)
-just doctor          # build, then `carl doctor`
-just install         # into PREFIX (default ~/.local): bin/carl, libexec/carl/carl-service
+just doctor          # build, then `agendr doctor`
+just install         # into PREFIX (default ~/.local): bin/agendr, libexec/agendr/agendr-service
 just hooks           # install the pre-commit hook (fmt + clippy); `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
 just dist            # universal archive in dist/ (both targets, lipo, ad-hoc codesign, sha256)
@@ -61,12 +61,12 @@ The repository pins the toolchain, the formatter and the lints:
 
 Files at run time:
 
-- Config: `~/.config/carl/config.toml` if that file exists. Else
-  `~/Library/Application Support/carl/config.toml`. `carl config path` shows the active file.
-- Cache: `~/Library/Application Support/carl/cache.sqlite3` (SQLite WAL, schema v3).
-- Log: `carl.log` in the data directory. At 10 MB, it moves to `carl.log.1`. The files are
-  owner-only (0600). `CARL_LOG` sets the `EnvFilter`, and the default is `warn`.
-- Overrides for tests and packaging: `CARL_CONFIG`, `CARL_DATA_DIR`, `CARL_SERVICE`, `CARL_LOG`.
+- Config: `~/.config/agendr/config.toml` if that file exists. Else
+  `~/Library/Application Support/agendr/config.toml`. `agendr config path` shows the active file.
+- Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v3).
+- Log: `agendr.log` in the data directory. At 10 MB, it moves to `agendr.log.1`. The files are
+  owner-only (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
+- Overrides for tests and packaging: `AGENDR_CONFIG`, `AGENDR_DATA_DIR`, `AGENDR_SERVICE`, `AGENDR_LOG`.
 
 ### Release (maintainer only)
 
@@ -77,7 +77,7 @@ There is no CI. The maintainer builds and publishes each release from their own 
 
 One-time setup:
 
-1. Create the Codeberg repository `webgefrickel/carl`.
+1. Create the Codeberg repository `webgefrickel/agendr`.
 2. Export `CODEBERG_TOKEN`.
 3. Clone `homebrew-tap` next to this repository (`../homebrew-tap`).
 
@@ -87,10 +87,10 @@ For each release:
 2. Run `just release`. It runs `just check`, the universal build, the tag, the Codeberg release
    with the archive and `install.sh`, and the formula in the tap.
 
-The archive is a prefix: `bin/carl` and `libexec/carl/carl-service`. The binary finds the helper
-at `../libexec/carl/carl-service` relative to itself. The Homebrew formula
-(`packaging/carl.rb.in`) installs both into `libexec/carl/` and writes a `bin/carl` wrapper
-that sets `CARL_SERVICE`.
+The archive is a prefix: `bin/agendr` and `libexec/agendr/agendr-service`. The binary finds the helper
+at `../libexec/agendr/agendr-service` relative to itself. The Homebrew formula
+(`packaging/agendr.rb.in`) installs both into `libexec/agendr/` and writes a `bin/agendr` wrapper
+that sets `AGENDR_SERVICE`.
 
 ## Rules
 
@@ -118,11 +118,11 @@ that sets `CARL_SERVICE`.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
-- **The cache is disposable.** A corrupt cache moves aside, and carl starts with a new one
+- **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). A cache from a newer schema is refused, not deleted.
 - **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
   migration step. Never change an old step.
-- **Writes keep what carl does not understand.** Custom, absolute or provider-specific alarms
+- **Writes keep what agendr does not understand.** Custom, absolute or provider-specific alarms
   and attendee data stay untouched on save. A field without an editor is read-only.
 
 ### Code style
@@ -173,14 +173,14 @@ that sets `CARL_SERVICE`.
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
-  - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
-    not built. `just test` builds it first. It also runs `carl-service --self-test` (debug
+  - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). It skips when the helper is
+    not built. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
     calendar access.
   - `performance_audit.rs` is `#[ignore]`. Run it with
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
-  `tempfile` directories, `CARL_CONFIG` and `CARL_DATA_DIR`.
+  `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   file with low coverage gets tests before a refactor.
 
@@ -190,10 +190,10 @@ that sets `CARL_SERVICE`.
 src/main.rs            process entry: argument dispatch, the terminal session, the event loop
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
-src/cli/doctor.rs      `carl doctor`
-src/cli/debug_events/  `carl debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
+src/cli/doctor.rs      `agendr doctor`
+src/cli/debug_events/  `agendr debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
-src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
+src/log_file.rs        CappedLog: the capped agendr.log of the tracing subscriber
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
@@ -266,13 +266,13 @@ docs/todo.md           the open work
 ## Gotchas
 
 - **ratatui 0.30 `Terminal::clear` asks the terminal for the cursor position.** A
-  pseudo-terminal without a reader never answers, and carl stops with "The cursor position could
+  pseudo-terminal without a reader never answers, and agendr stops with "The cursor position could
   not be read". `TerminalSession::enter` clears the screen through crossterm.
-- **The PTY tests wait for the screen.** `tests/pty_smoke.rs` starts carl through
+- **The PTY tests wait for the screen.** `tests/pty_smoke.rs` starts agendr through
   `script -q -F` at 120x40 and replays the transcript on a virtual screen. Each step writes keys
   and waits until a text appears or goes away (`Session::press`, `Session::press_until_gone`).
   - Without `-F`, macOS `script` writes the transcript only every 30 seconds.
-  - Without `stty cols rows`, the terminal is 0x0, and carl draws no text.
+  - Without `stty cols rows`, the terminal is 0x0, and agendr draws no text.
   - End each write that contains Esc with the Esc. Wait for its result before the next write.
     If the next key follows at once, crossterm reads Esc and that key as Alt-key.
   - Do not use footer text as a signal. A backend state such as SYNCING replaces the footer,
@@ -281,7 +281,7 @@ docs/todo.md           the open work
     changed list or grid, or poll the cache (`Session::wait_for_cache`).
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
 - **Tests must not depend on the Calendar permission.** The permission state differs from
-  machine to machine. Only `carl doctor` and the live app read it.
+  machine to machine. Only `agendr doctor` and the live app read it.
 - **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
   it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).
 

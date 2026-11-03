@@ -11,8 +11,8 @@ unmaintained = "workspace"
 ignore = []
 
 [licenses]
-# carl is MIT, so dependencies must be permissive. MPL-2.0 (option-ext, through dirs) is
-# file-level copyleft: carl ships it unchanged, and its source stays on crates.io.
+# agendr is MIT, so dependencies must be permissive. MPL-2.0 (option-ext, through dirs) is
+# file-level copyleft: agendr ships it unchanged, and its source stays on crates.io.
 # Add a license here only when a new dependency needs it: unused entries are warnings.
 allow = [
     "MIT",

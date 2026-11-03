@@ -6,7 +6,7 @@ use super::provider_layers::{
     refresh_provider_range,
 };
 use super::{DiagnosticDay, ProviderRange, day_range_in, event_kind, print_event_diagnostic};
-use carl::{
+use agendr::{
     app::{App, Clock, View},
     backend::{CalendarBackend, MockBackend, OfflineBackend},
     config::Config,
@@ -51,9 +51,9 @@ fn day_range_reports_an_error_when_the_next_midnight_is_in_a_dst_gap() {
 
 async fn diagnostic_cache() -> (
     tempfile::TempDir,
-    carl::cache::Cache,
+    agendr::cache::Cache,
     Vec<CalendarEvent>,
-    Vec<carl::model::CalendarInfo>,
+    Vec<agendr::model::CalendarInfo>,
     Clock,
     NaiveDate,
 ) {
@@ -70,7 +70,7 @@ async fn diagnostic_cache() -> (
     let end = Utc.with_ymd_and_hms(2026, 9, 30, 0, 0, 0).unwrap();
     let events = backend.events(start, end, &[]).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let cache = carl::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     cache.save_calendars(&calendars).unwrap();
     cache.replace_events(start, end, &events).unwrap();
     cache
@@ -309,7 +309,7 @@ Cached events touching 2026-09-10:
 async fn print_local_layers_lists_the_missing_range_of_an_empty_cache() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let dir = tempfile::tempdir().unwrap();
-    let cache = carl::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     let (day, _) = day_and_provider(clock, date);
     let mut out = Vec::new();
     print_local_layers(&mut out, &Config::default(), &cache, day).unwrap();
@@ -493,7 +493,7 @@ async fn renderer_rectangles_returns_empty_when_view_is_not_day() {
 async fn refresh_provider_range_fills_an_empty_cache() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let dir = tempfile::tempdir().unwrap();
-    let cache = carl::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     let (day, _) = day_and_provider(clock, date);
     let provider = three_day_provider(clock, date);
     let rows = || {

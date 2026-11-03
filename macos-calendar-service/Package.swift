@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "carl-service",
+    name: "agendr-service",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "carl-service", targets: ["CalendarService"])],
+    products: [.executable(name: "agendr-service", targets: ["CalendarService"])],
     targets: [
         .executableTarget(
             name: "CalendarService",

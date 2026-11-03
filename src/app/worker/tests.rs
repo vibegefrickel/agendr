@@ -604,15 +604,15 @@ async fn synchronize_reports_metadata_errors_and_still_loads_events() {
 async fn open_url_refuses_every_scheme_except_web_and_mail_links() {
     let (worker, mut receiver, _directory) = failing_metadata_worker(false);
     for url in [
-        "file:///carl-test-missing/Invite.app",
-        "file:///carl-test-missing/x.command",
-        "-carl-test-missing",
+        "file:///agendr-test-missing/Invite.app",
+        "file:///agendr-test-missing/x.command",
+        "-agendr-test-missing",
         "javascript:alert(1)",
     ] {
         worker.open_url(url).await;
         assert_eq!(
             drain_errors(&mut receiver),
-            ["Carl opens only http, https and mailto links"],
+            ["Agendr opens only http, https and mailto links"],
             "{url}"
         );
     }
@@ -934,7 +934,7 @@ async fn the_open_url_command_refuses_a_link_without_a_web_or_mail_scheme() {
         .await;
     assert_eq!(
         describe(&drain_updates(&mut receiver)),
-        ["Error(\"Carl opens only http, https and mailto links\")"]
+        ["Error(\"Agendr opens only http, https and mailto links\")"]
     );
 }
 

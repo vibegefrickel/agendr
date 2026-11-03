@@ -54,10 +54,10 @@ requests fail immediately. Cached UI state remains available.
 - After a version mismatch, the client does not start the helper again,
   because a new start of the same helper gives the same mismatch. The state
   stays `ProtocolMismatch`, and each later request fails with the same
-  version mismatch. Rebuild or reinstall the matching helper, then start carl
+  version mismatch. Rebuild or reinstall the matching helper, then start agendr
   again.
 
-For a helper crash or malformed response, use `carl doctor` and the helper
+For a helper crash or malformed response, use `agendr doctor` and the helper
 path reported there when collecting diagnostics.
 
 Each request waits 30 s for its reply. `requestAccess` waits 75 s, because the
@@ -109,7 +109,7 @@ than being silently reconstructed from compatibility timestamps.
 
 An `updateEvent` request carries the full draft, but the helper writes only
 the fields that the user changed. Thus a move or an edit keeps the EventKit
-data that carl does not show or edit.
+data that agendr does not show or edit.
 
 - **Title.** The helper sends the real title. An event without a title has
   the title `""`. The Rust UI shows a placeholder (`Event::display_title`).
@@ -130,7 +130,7 @@ data that carl does not show or edit.
   value. When the calendar supports availability but not the changed value,
   the update fails with `invalid`. A create does not fail, because its value
   is the default and not a choice of the user.
-- **Recurrence.** carl models only the frequency, the interval, the weekdays
+- **Recurrence.** agendr models only the frequency, the interval, the weekdays
   and the end. When the `recurrence` array of the request equals the reduced
   form of the existing rules, the helper keeps the existing rules. When a rule
   keeps its frequency and its weekdays, only its interval or its end changed.

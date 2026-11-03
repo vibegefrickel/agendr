@@ -117,7 +117,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The configuration directory. If `~/.config/carl` (or `$XDG_CONFIG_HOME/carl`) holds a
+    /// The configuration directory. If `~/.config/agendr` (or `$XDG_CONFIG_HOME/agendr`) holds a
     /// `config.toml`, it wins, so that dotfile setups work on macOS too. Else the platform
     /// directory applies.
     pub fn directory() -> PathBuf {
@@ -138,16 +138,18 @@ impl Config {
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .or_else(|| home.map(|home| home.join(".config")))
-            .map(|base| base.join("carl"));
+            .map(|base| base.join("agendr"));
         if let Some(directory) = xdg.filter(|directory| directory.join("config.toml").is_file()) {
             return directory;
         }
-        platform.unwrap_or_else(|| PathBuf::from(".")).join("carl")
+        platform
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("agendr")
     }
 
-    /// The active config file. `CARL_CONFIG` overrides it for tests and packaging.
+    /// The active config file. `AGENDR_CONFIG` overrides it for tests and packaging.
     pub fn path() -> PathBuf {
-        std::env::var_os("CARL_CONFIG")
+        std::env::var_os("AGENDR_CONFIG")
             .map_or_else(|| Self::directory().join("config.toml"), PathBuf::from)
     }
 
@@ -192,7 +194,7 @@ impl Config {
     pub fn data_directory() -> PathBuf {
         dirs::data_local_dir()
             .unwrap_or_else(Self::directory)
-            .join("carl")
+            .join("agendr")
     }
 
     /// Rejects values that the app cannot use, with a message that names the key.
@@ -449,40 +451,40 @@ mod tests {
     #[test]
     fn xdg_directory_with_a_config_file_wins_over_the_platform_directory() {
         let xdg = tempfile::tempdir().unwrap();
-        fs::create_dir_all(xdg.path().join("carl")).unwrap();
-        fs::write(xdg.path().join("carl/config.toml"), "").unwrap();
+        fs::create_dir_all(xdg.path().join("agendr")).unwrap();
+        fs::write(xdg.path().join("agendr/config.toml"), "").unwrap();
         let directory = Config::directory_in(
             Some(xdg.path().into()),
             Some("/home/unused".into()),
             Some("/platform".into()),
         );
-        assert_eq!(directory, xdg.path().join("carl"));
+        assert_eq!(directory, xdg.path().join("agendr"));
     }
 
     #[test]
     fn relative_xdg_directory_is_ignored_in_favor_of_the_home_config_directory() {
         let home = tempfile::tempdir().unwrap();
-        fs::create_dir_all(home.path().join(".config/carl")).unwrap();
-        fs::write(home.path().join(".config/carl/config.toml"), "").unwrap();
+        fs::create_dir_all(home.path().join(".config/agendr")).unwrap();
+        fs::write(home.path().join(".config/agendr/config.toml"), "").unwrap();
         let directory = Config::directory_in(
             Some("relative/xdg".into()),
             Some(home.path().into()),
             Some("/platform".into()),
         );
-        assert_eq!(directory, home.path().join(".config/carl"));
+        assert_eq!(directory, home.path().join(".config/agendr"));
     }
 
     #[test]
     fn xdg_directory_without_a_config_file_falls_back_to_the_platform_directory() {
         let home = tempfile::tempdir().unwrap();
-        fs::create_dir_all(home.path().join(".config/carl")).unwrap();
+        fs::create_dir_all(home.path().join(".config/agendr")).unwrap();
         assert_eq!(
             Config::directory_in(None, Some(home.path().into()), Some("/platform".into())),
-            PathBuf::from("/platform/carl")
+            PathBuf::from("/platform/agendr")
         );
         assert_eq!(
             Config::directory_in(None, None, None),
-            PathBuf::from("./carl")
+            PathBuf::from("./agendr")
         );
     }
 

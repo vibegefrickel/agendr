@@ -62,8 +62,8 @@ fn explicit_helper_path_wins_when_present() {
 #[test]
 fn homebrew_style_runtime_layout_resolves_to_the_sibling_libexec_helper() {
     let root = tempfile::tempdir().unwrap();
-    let executable = root.path().join("bin/carl");
-    let helper = root.path().join("libexec/carl/carl-service");
+    let executable = root.path().join("bin/agendr");
+    let helper = root.path().join("libexec/agendr/agendr-service");
     fs::create_dir_all(executable.parent().unwrap()).unwrap();
     fs::create_dir_all(helper.parent().unwrap()).unwrap();
     fs::write(&executable, "binary").unwrap();
@@ -75,8 +75,8 @@ fn homebrew_style_runtime_layout_resolves_to_the_sibling_libexec_helper() {
 #[test]
 fn make_build_layout_resolves_to_the_release_binary_sibling_helper() {
     let root = tempfile::tempdir().unwrap();
-    let executable = root.path().join("target/release/carl");
-    let helper = root.path().join("target/release/carl-service");
+    let executable = root.path().join("target/release/agendr");
+    let helper = root.path().join("target/release/agendr-service");
     fs::create_dir_all(executable.parent().unwrap()).unwrap();
     fs::write(&executable, "binary").unwrap();
     fs::write(&helper, "helper").unwrap();
@@ -86,7 +86,7 @@ fn make_build_layout_resolves_to_the_release_binary_sibling_helper() {
 
 #[test]
 fn helper_search_paths_preserve_an_explicit_missing_path_for_diagnostics() {
-    let configured = PathBuf::from("/missing/carl-service");
+    let configured = PathBuf::from("/missing/agendr-service");
     let paths = service_search_paths(Some(&configured));
     assert_eq!(paths.first(), Some(&configured));
 }

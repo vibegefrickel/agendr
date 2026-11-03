@@ -3,7 +3,7 @@ import Foundation
 
 #if DEBUG
     extension CalendarService {
-        /// Checks the update rules without calendar access, for `carl-service --self-test`.
+        /// Checks the update rules without calendar access, for `agendr-service --self-test`.
         func selfTestFailures() -> [String] {
             var failures: [String] = []
             let checks =
@@ -33,7 +33,7 @@ import Foundation
                 daysOfTheYear: nil, setPositions: [-1], end: EKRecurrenceEnd(occurrenceCount: 6))
         }
 
-        /// Gives the rule that carl sends back after an edit of the reduced fields.
+        /// Gives the rule that agendr sends back after an edit of the reduced fields.
         private func edited(_ rule: EKRecurrenceRule, _ changes: [String: Any]) -> EKRecurrenceRule
         {
             let input = recurrenceJSON(rule).merging(changes) { _, new in new }

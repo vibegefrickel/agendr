@@ -1,5 +1,5 @@
 [package]
-name = "carl"
+name = "agendr"
 version = "1.0.5"
 edition = "2024"
 rust-version = "1.99"
@@ -8,12 +8,12 @@ rust-version = "1.99"
 publish = false
 description = "A keyboard-first macOS Calendar client for the terminal"
 license = "MIT"
-repository = "https://codeberg.org/webgefrickel/carl"
+repository = "https://codeberg.org/webgefrickel/agendr"
 
 # The lint set is the rule set. `just check` turns every warning into an error. A local
 # exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
 [lints.rust]
-# carl needs no unsafe code. A single exception needs `#[expect(unsafe_code, reason)]` and a
+# agendr needs no unsafe code. A single exception needs `#[expect(unsafe_code, reason)]` and a
 # `// SAFETY:` comment.
 unsafe_code = "deny"
 # A `pub` item that no path outside the crate can reach must be `pub(crate)`, so rustc still

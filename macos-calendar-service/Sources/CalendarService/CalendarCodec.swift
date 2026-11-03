@@ -38,7 +38,7 @@ extension CalendarService {
         ]
     }
 
-    /// Tells if carl offers to delete a calendar.
+    /// Tells if agendr offers to delete a calendar.
     ///
     /// EventKit has no flag for a deletable calendar. Only local calendars qualify, because the
     /// write permission for events says nothing about the deletion of the calendar.

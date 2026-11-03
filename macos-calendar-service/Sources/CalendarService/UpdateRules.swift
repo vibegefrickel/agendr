@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 // These rules decide which fields an update writes. An update writes only what the user
-// changed, so that a save keeps the data that carl does not show or edit.
+// changed, so that a save keeps the data that agendr does not show or edit.
 
 /// Tells if a text has only white space.
 func isBlank(_ text: String) -> Bool {

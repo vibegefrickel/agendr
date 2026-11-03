@@ -22,7 +22,7 @@ struct CalendarFailure: Error {
     let message: String
 }
 
-/// A failed request with the code and the message that carl shows.
+/// A failed request with the code and the message that agendr shows.
 struct ServiceFailure: Error {
     let code: String
     let message: String

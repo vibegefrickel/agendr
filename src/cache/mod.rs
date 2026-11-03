@@ -1,5 +1,5 @@
 //! The SQLite cache of calendars, events and fetched coverage. `EventKit` holds the real data,
-//! so carl can replace the cache at any time.
+//! so agendr can replace the cache at any time.
 
 mod coverage;
 mod queries;
@@ -19,7 +19,7 @@ pub struct Cache {
     path: PathBuf,
 }
 
-/// The size and the row counts of the cache, for `carl cache stats`.
+/// The size and the row counts of the cache, for `agendr cache stats`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheStats {
     pub bytes: u64,
@@ -101,7 +101,7 @@ impl Cache {
         self.with_connection(|connection| {
             connection.execute_batch("VACUUM")?;
             // The VACUUM writes the new file into the WAL. Only the last connection that closes
-            // checkpoints it, so this checkpoint shrinks the file also while carl runs. A busy
+            // checkpoints it, so this checkpoint shrinks the file also while agendr runs. A busy
             // reader blocks it, and the file then shrinks later.
             connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
             Ok(())

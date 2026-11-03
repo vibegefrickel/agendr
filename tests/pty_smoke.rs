@@ -23,7 +23,7 @@ use tokio::{
 };
 use unicode_width::UnicodeWidthChar;
 
-/// The terminal width. When stdin is a pipe, `script` makes a 0x0 terminal, and carl draws no
+/// The terminal width. When stdin is a pipe, `script` makes a 0x0 terminal, and agendr draws no
 /// text into it.
 const COLUMNS: usize = 120;
 /// The terminal height.
@@ -142,7 +142,7 @@ fn the_virtual_screen_ignores_window_titles_and_short_escapes() {
     assert_eq!(render_screen(output).lines().next(), Some("ABC"));
 }
 
-/// A carl process in a pseudo-terminal with its own config and data directory.
+/// A agendr process in a pseudo-terminal with its own config and data directory.
 struct Session {
     child: Child,
     stdin: ChildStdin,
@@ -157,20 +157,20 @@ struct Session {
     reason = "the harness runs only in the tests below, where a failed unwrap is the assertion"
 )]
 impl Session {
-    /// Starts carl with the demo calendars and waits for the first frame with demo events.
+    /// Starts agendr with the demo calendars and waits for the first frame with demo events.
     async fn start_mock() -> Self {
         let session = Self::start(tempdir().unwrap(), "backend = \"mock\"\n", &["--mock"]);
         session.wait_for("Team stand-up").await;
         session
     }
 
-    /// Starts carl through `script -F`. Without `-F`, `script` flushes the transcript only every
-    /// 30 seconds, and the transcript stays empty while carl runs.
+    /// Starts agendr through `script -F`. Without `-F`, `script` flushes the transcript only every
+    /// 30 seconds, and the transcript stays empty while agendr runs.
     fn start(directory: TempDir, config: &str, arguments: &[&str]) -> Self {
         Self::start_with_log_filter(directory, config, arguments, None)
     }
 
-    /// Starts carl as `start` does. `log_filter` is the `CARL_LOG` value, `None` removes it.
+    /// Starts agendr as `start` does. `log_filter` is the `AGENDR_LOG` value, `None` removes it.
     fn start_with_log_filter(
         directory: TempDir,
         config: &str,
@@ -183,8 +183,8 @@ impl Session {
         std::fs::write(&config_path, config).unwrap();
         let mut command = Command::new("script");
         match log_filter {
-            Some(filter) => command.env("CARL_LOG", filter),
-            None => command.env_remove("CARL_LOG"),
+            Some(filter) => command.env("AGENDR_LOG", filter),
+            None => command.env_remove("AGENDR_LOG"),
         };
         let mut child = command
             .arg("-q")
@@ -193,13 +193,13 @@ impl Session {
             .arg("sh")
             .arg("-c")
             .arg(format!(
-                "stty cols {COLUMNS} rows {ROWS}; exec \"$CARL_BINARY\" \"$@\""
+                "stty cols {COLUMNS} rows {ROWS}; exec \"$AGENDR_BINARY\" \"$@\""
             ))
             .arg("sh")
             .args(arguments)
-            .env("CARL_CONFIG", &config_path)
-            .env("CARL_DATA_DIR", &data)
-            .env("CARL_BINARY", env!("CARGO_BIN_EXE_carl"))
+            .env("AGENDR_CONFIG", &config_path)
+            .env("AGENDR_DATA_DIR", &data)
+            .env("AGENDR_BINARY", env!("CARGO_BIN_EXE_agendr"))
             .env("TERM", "xterm-256color")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -276,33 +276,33 @@ impl Session {
         .await
     }
 
-    /// Writes the last keys and waits until carl exits.
+    /// Writes the last keys and waits until agendr exits.
     async fn quit(&mut self, keys: &[u8]) -> ExitStatus {
         self.send(keys).await;
         let Ok(status) = tokio::time::timeout(WAIT_LIMIT, self.child.wait()).await else {
-            panic!("carl did not quit:\n{}", self.screen());
+            panic!("agendr did not quit:\n{}", self.screen());
         };
         status.unwrap()
     }
 
-    /// Reads the calendars and events that carl wrote to its cache.
-    fn cached_snapshot(&self) -> carl::model::Snapshot {
-        carl::cache::Cache::open(self.data.join("cache.sqlite3"))
+    /// Reads the calendars and events that agendr wrote to its cache.
+    fn cached_snapshot(&self) -> agendr::model::Snapshot {
+        agendr::cache::Cache::open(self.data.join("cache.sqlite3"))
             .unwrap()
             .load_snapshot()
             .unwrap()
     }
 
-    /// Waits until the cache satisfies `condition` while carl runs. Use it when the screen shows
+    /// Waits until the cache satisfies `condition` while agendr runs. Use it when the screen shows
     /// no text for a saved change, because the worker saves the cache after the success update.
     async fn wait_for_cache(
         &self,
         description: &str,
-        condition: impl Fn(&carl::model::Snapshot) -> bool,
+        condition: impl Fn(&agendr::model::Snapshot) -> bool,
     ) {
         let path = self.data.join("cache.sqlite3");
         poll_until(description, || {
-            let snapshot = carl::cache::Cache::open(&path)
+            let snapshot = agendr::cache::Cache::open(&path)
                 .and_then(|cache| cache.load_snapshot())
                 .map_err(|error| error.to_string())?;
             if condition(&snapshot) {
@@ -385,11 +385,11 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
     let status = session.quit(b"q").await;
     assert!(status.success());
 
-    let log = std::fs::read_to_string(session.data.join("carl.log")).unwrap();
+    let log = std::fs::read_to_string(session.data.join("agendr.log")).unwrap();
     for line in ["agenda render", "agenda event row", "pipeline gap"] {
         assert!(log.contains(line), "{line} is not in the log:\n{log}");
     }
-    // The transcript holds each byte that carl wrote to the terminal, stdout and stderr.
+    // The transcript holds each byte that agendr wrote to the terminal, stdout and stderr.
     let transcript =
         String::from_utf8_lossy(&std::fs::read(&session.transcript).unwrap()).into_owned();
     for line in ["agenda render", "pipeline", "TRACE", "DEBUG"] {
@@ -401,9 +401,9 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
 async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
     let directory = tempdir().unwrap();
     // A directory in the place of the log file makes the open fail.
-    std::fs::create_dir_all(directory.path().join("data").join("carl.log")).unwrap();
+    std::fs::create_dir_all(directory.path().join("data").join("agendr.log")).unwrap();
     let mut session = Session::start(directory, "backend = \"mock\"\n", &["--mock"]);
-    session.wait_for("carl cannot write the log file").await;
+    session.wait_for("agendr cannot write the log file").await;
     session.wait_for("Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
@@ -577,7 +577,7 @@ async fn tui_quick_adds_an_event_through_a_pseudo_terminal() {
     session
         .press(b"Lunch tomorrow 13:00 #Personal", "Title       Lunch")
         .await;
-    // carl selects the new event when the worker sends the saved range. The selected event in
+    // agendr selects the new event when the worker sends the saved range. The selected event in
     // the grid is the signal, not the footer status.
     let calendar = session.press(b"\x13", "▶ Lunch").await;
     assert!(!calendar.contains("Quick Add"), "{calendar}");
@@ -594,7 +594,7 @@ async fn tui_quick_adds_an_event_through_a_pseudo_terminal() {
 
 #[tokio::test]
 async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_terminal() {
-    // A new event starts today, and carl drops an end date before the start.
+    // A new event starts today, and agendr drops an end date before the start.
     let end_date = chrono::Local::now()
         .date_naive()
         .checked_add_months(chrono::Months::new(12))

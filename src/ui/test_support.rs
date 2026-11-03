@@ -147,7 +147,7 @@ pub(crate) fn rendered(terminal: &Terminal<TestBackend>) -> String {
         .collect()
 }
 
-/// Draws one agenda frame under the `CARL_LOG` directives and returns the log text.
+/// Draws one agenda frame under the `AGENDR_LOG` directives and returns the log text.
 pub(crate) async fn agenda_frame_log(directives: &str) -> String {
     use tracing_subscriber::layer::SubscriberExt as _;
     let mut app = august_27_mixed_event_app().await;

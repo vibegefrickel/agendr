@@ -88,7 +88,7 @@ pub(super) mod tests {
     /// Writes one line through `CommandOutput` into a writer that fails with `kind`.
     fn write_report(kind: io::ErrorKind) -> anyhow::Result<()> {
         let mut out = CommandOutput(FailingWriter(kind));
-        writeln!(out, "Carl Doctor").context("writing the report")
+        writeln!(out, "Agendr Doctor").context("writing the report")
     }
 
     #[test]

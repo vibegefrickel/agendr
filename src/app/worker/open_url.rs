@@ -8,7 +8,7 @@ impl WorkerTask {
     pub(super) async fn open_url(&self, url: &str) {
         if !is_openable_link(url) {
             self.updates.send_or_drop(WorkerUpdate::Error(
-                "Carl opens only http, https and mailto links".into(),
+                "Agendr opens only http, https and mailto links".into(),
             ));
             return;
         }

@@ -4,7 +4,7 @@ expression: debug_events.render_help().to_string()
 ---
 Show the event pipeline for one local calendar day
 
-Usage: carl debug-events [OPTIONS] <YYYY-MM-DD>
+Usage: agendr debug-events [OPTIONS] <YYYY-MM-DD>
 
 Arguments:
   <YYYY-MM-DD>  The local calendar day to examine

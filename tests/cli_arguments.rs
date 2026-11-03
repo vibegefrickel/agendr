@@ -5,7 +5,7 @@
     reason = "an integration test links every dependency of the package and uses only some"
 )]
 
-use carl::{cache::Cache, model::Event};
+use agendr::{cache::Cache, model::Event};
 use chrono::{Duration, Utc};
 use std::{
     io,
@@ -15,18 +15,18 @@ use std::{
 use tempfile::tempdir;
 use tracing_subscriber::EnvFilter;
 
-/// Runs carl with a mock config and an empty data directory in a temporary directory.
+/// Runs agendr with a mock config and an empty data directory in a temporary directory.
 fn run(args: &[&str]) -> io::Result<Output> {
     let directory = tempdir()?;
     let config = directory.path().join("config.toml");
     let data = directory.path().join("data");
     std::fs::write(&config, "backend = \"mock\"\n")?;
 
-    Command::new(env!("CARGO_BIN_EXE_carl"))
+    Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(args)
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", &data)
-        .env_remove("CARL_LOG")
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", &data)
+        .env_remove("AGENDR_LOG")
         .stdin(Stdio::null())
         .output()
 }
@@ -49,7 +49,7 @@ fn version_prints_exactly_the_name_and_the_version() {
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(
             stdout(&output),
-            format!("carl {}\n", env!("CARGO_PKG_VERSION"))
+            format!("agendr {}\n", env!("CARGO_PKG_VERSION"))
         );
         assert_eq!(stderr(&output), "");
     }
@@ -61,7 +61,7 @@ fn help_goes_to_stdout_with_exit_code_zero() {
 
     assert_eq!(output.status.code(), Some(0));
     let help = stdout(&output);
-    assert!(help.contains("Usage: carl [OPTIONS] [COMMAND]"), "{help}");
+    assert!(help.contains("Usage: agendr [OPTIONS] [COMMAND]"), "{help}");
     for command in ["doctor", "debug-events", "cache", "config", "--mock"] {
         assert!(help.contains(command), "{command}: {help}");
     }
@@ -109,7 +109,7 @@ fn a_usage_error_ends_with_exit_code_one_and_does_not_start_the_tui() {
         let output = run(args).unwrap();
 
         assert_eq!(output.status.code(), Some(1), "{args:?}");
-        assert!(stderr(&output).contains("Usage: carl"), "{args:?}");
+        assert!(stderr(&output).contains("Usage: agendr"), "{args:?}");
     }
 }
 
@@ -118,10 +118,10 @@ fn config_path_shows_the_configuration_file() {
     let directory = tempdir().unwrap();
     let config = directory.path().join("missing.toml");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_carl"))
+    let output = Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(["config", "path"])
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", directory.path().join("data"))
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", directory.path().join("data"))
         .output()
         .unwrap();
 
@@ -135,22 +135,22 @@ fn cache_info_reports_the_mock_cache() {
     let output = run(&["cache", "info"]).unwrap();
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(stdout(&output).starts_with("Carl Cache"));
+    assert!(stdout(&output).starts_with("Agendr Cache"));
 }
 
-/// Runs carl with a mock config, the data directory `data` and the `CARL_LOG` value `log`.
+/// Runs agendr with a mock config, the data directory `data` and the `AGENDR_LOG` value `log`.
 fn run_with_data(directory: &Path, args: &[&str], log: Option<&str>) -> io::Result<Output> {
     let config = directory.join("config.toml");
     std::fs::write(&config, "backend = \"mock\"\n")?;
-    let mut command = Command::new(env!("CARGO_BIN_EXE_carl"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agendr"));
     command
         .args(args)
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", directory.join("data"))
-        .env_remove("CARL_LOG")
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", directory.join("data"))
+        .env_remove("AGENDR_LOG")
         .stdin(Stdio::null());
     if let Some(log) = log {
-        command.env("CARL_LOG", log);
+        command.env("AGENDR_LOG", log);
     }
     command.output()
 }
@@ -252,13 +252,13 @@ fn cache_prune_removes_only_the_events_outside_the_retention_window_and_shrinks_
 }
 
 #[test]
-fn an_invalid_carl_log_logs_one_warning_with_the_parse_error() {
+fn an_invalid_agendr_log_logs_one_warning_with_the_parse_error() {
     let directory = tempdir().unwrap();
-    let output = run_with_data(directory.path(), &["cache", "info"], Some("carl=loud")).unwrap();
+    let output = run_with_data(directory.path(), &["cache", "info"], Some("agendr=loud")).unwrap();
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let log = std::fs::read_to_string(directory.path().join("data").join("carl.log")).unwrap();
-    let error = EnvFilter::try_new("carl=loud").unwrap_err();
+    let log = std::fs::read_to_string(directory.path().join("data").join("agendr.log")).unwrap();
+    let error = EnvFilter::try_new("agendr=loud").unwrap_err();
     let lines: Vec<&str> = log
         .lines()
         .map(|line| line.split_once(' ').map_or(line, |(_, rest)| rest))
@@ -266,7 +266,7 @@ fn an_invalid_carl_log_logs_one_warning_with_the_parse_error() {
     assert_eq!(
         lines,
         [format!(
-            " WARN carl::cli: CARL_LOG is invalid, carl logs warnings and errors only error={error}"
+            " WARN agendr::cli: AGENDR_LOG is invalid, agendr logs warnings and errors only error={error}"
         )]
     );
 }

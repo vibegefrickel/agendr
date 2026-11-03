@@ -1,8 +1,8 @@
-# Carl
+# Agendr
 
-Carl is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
+Agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
 
-Carl is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
+Agendr is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
 
 The interaction model is deliberately close to “Neovim + Apple Calendar”: day, week, month, and agenda views; Vim-style commands; full event editing; native recurrence rules and alarms; calendar filters; global search; and a persistent offline cache.
 
@@ -28,7 +28,7 @@ The interaction model is deliberately close to “Neovim + Apple Calendar”: da
 
 ### EventKit invitation limitation
 
-Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. Carl clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
+Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. Agendr clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
 
 ## Requirements
 
@@ -39,47 +39,47 @@ Apple's public EventKit API exposes event organizers, attendees, and participant
 
 ## Build and run
 
-carl uses [just](https://github.com/casey/just) as its task runner. `just --list` shows
+agendr uses [just](https://github.com/casey/just) as its task runner. `just --list` shows
 all recipes, and `AGENTS.md` describes them.
 
 ```sh
 just build
-./target/release/carl
+./target/release/agendr
 ```
 
-Installed builds keep the Rust binary in `bin/` and the native helper in `libexec/carl/`. The binary resolves that runtime-relative helper automatically, so Homebrew installations do not depend on the source tree or the current working directory. `service_path` and `CARL_SERVICE` remain explicit overrides for development and diagnostics.
+Installed builds keep the Rust binary in `bin/` and the native helper in `libexec/agendr/`. The binary resolves that runtime-relative helper automatically, so Homebrew installations do not depend on the source tree or the current working directory. `service_path` and `AGENDR_SERVICE` remain explicit overrides for development and diagnostics.
 
-If helper discovery fails, `carl doctor` and the startup error print the
+If helper discovery fails, `agendr doctor` and the startup error print the
 first exact path searched. Resolution order is `service_path`,
-`CARL_SERVICE`, the installed sibling `libexec` helper, the adjacent
-`target/release/carl-service` staged by `just build`, then the two
+`AGENDR_SERVICE`, the installed sibling `libexec` helper, the adjacent
+`target/release/agendr-service` staged by `just build`, then the two
 repository development build locations.
 
 ### Opt-in diagnostics
 
-carl writes diagnostics to `carl.log` in the data directory
-(`~/Library/Application Support/carl/` or `CARL_DATA_DIR`). At 10 MB, the log moves to
-`carl.log.1`, and carl starts a new file. Only the owner can read the files. The TUI never
+agendr writes diagnostics to `agendr.log` in the data directory
+(`~/Library/Application Support/agendr/` or `AGENDR_DATA_DIR`). At 10 MB, the log moves to
+`agendr.log.1`, and agendr starts a new file. Only the owner can read the files. The TUI never
 writes diagnostics to the terminal. When the commands `doctor`, `cache` and `debug-events` run
-in a terminal, they also write the log lines to stderr. If the log file does not open, carl
+in a terminal, they also write the log lines to stderr. If the log file does not open, agendr
 starts without it and shows the reason.
 
-Without `CARL_LOG`, carl logs warnings and errors only. `CARL_LOG` takes
+Without `AGENDR_LOG`, agendr logs warnings and errors only. `AGENDR_LOG` takes
 [`EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)
 directives:
 
 ```sh
-CARL_LOG=debug just run --mock               # all counts, no event titles
-CARL_LOG=trace carl                          # also the lines with event titles
-CARL_LOG=carl::range=trace carl              # the fetch-to-cache pipeline and the identity audit
-CARL_LOG=carl::range::identity=debug carl    # the occurrence identity counts only
-CARL_LOG=carl::app=debug carl                # the cache refresh lifecycle
-CARL_LOG=carl::ui=trace carl                 # the agenda row construction
-CARL_LOG='carl::range[pipeline{date=2026-10-17}]=trace' carl   # the pipeline events of one day
+AGENDR_LOG=debug just run --mock               # all counts, no event titles
+AGENDR_LOG=trace agendr                          # also the lines with event titles
+AGENDR_LOG=agendr::range=trace agendr              # the fetch-to-cache pipeline and the identity audit
+AGENDR_LOG=agendr::range::identity=debug agendr    # the occurrence identity counts only
+AGENDR_LOG=agendr::app=debug agendr                # the cache refresh lifecycle
+AGENDR_LOG=agendr::ui=trace agendr                 # the agenda row construction
+AGENDR_LOG='agendr::range[pipeline{date=2026-10-17}]=trace' agendr   # the pipeline events of one day
 ```
 
-The `date` field is the UTC start date of the event. The targets are `carl::app`,
-`carl::range::pipeline`, `carl::range::identity`, `carl::ui` and `carl::backend::eventkit`
+The `date` field is the UTC start date of the event. The targets are `agendr::app`,
+`agendr::range::pipeline`, `agendr::range::identity`, `agendr::ui` and `agendr::backend::eventkit`
 (the helper start). Lines at `trace` can contain event titles and identifiers. Use them only in
 a private support session, and remove them from shared logs.
 
@@ -105,7 +105,7 @@ EventKit helper.
 Check a local installation without opening the TUI:
 
 ```sh
-carl doctor
+agendr doctor
 ```
 
 It reports the binary version, macOS and architecture, config/database paths, SQLite integrity/schema version, EventKit availability, authorization state, calendar count, and IPC protocol version. It never prints event content.
@@ -120,7 +120,7 @@ SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)
 
 On first launch, the native service displays the macOS Calendar permission prompt with this explanation:
 
-> Carl requires access to macOS calendars.
+> Agendr requires access to macOS calendars.
 
 Choose full access. If permission is denied or later revoked, the application remains usable for offline browsing and shows the corrective System Settings path:
 
@@ -130,7 +130,7 @@ The usage description is embedded directly in the Swift command-line executable.
 
 ## Configuration and data
 
-The configuration file is `~/.config/carl/config.toml` (or `$XDG_CONFIG_HOME/carl/config.toml`) when that file exists; otherwise the platform configuration directory is used and a default file is created there (`~/Library/Application Support/carl/config.toml` on macOS). `carl config path` prints the active location.
+The configuration file is `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) when that file exists; otherwise the platform configuration directory is used and a default file is created there (`~/Library/Application Support/agendr/config.toml` on macOS). `agendr config path` prints the active location.
 
 ```toml
 week_start = "monday"
@@ -160,7 +160,7 @@ day_end = "21:00"
 midnight leave spare rows, the grid starts earlier. The rest of the day scrolls
 with PgUp and PgDn.
 
-Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `CARL_CONFIG`, `CARL_SERVICE`, and `CARL_DATA_DIR` are useful overrides for packaging and test isolation.
+Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `AGENDR_CONFIG`, `AGENDR_SERVICE`, and `AGENDR_DATA_DIR` are useful overrides for packaging and test isolation.
 
 Configuration is validated strictly before startup: unknown keys and invalid
 values report their exact field instead of silently falling back. Supported
@@ -168,7 +168,7 @@ values are `monday` / `sunday` for `week_start`,
 `12h` / `24h` for `time_format`, `day` / `week` / `month` / `agenda` for
 `default_view`, and `eventkit` / `mock` for `backend`.
 
-carl uses the ANSI colors of the terminal: the terminal foreground and background,
+agendr uses the ANSI colors of the terminal: the terminal foreground and background,
 blue for the focus, green for success, red for errors and the dim color for
 secondary text. The terminal theme sets the look. Calendar colours come from the
 calendars themselves.
@@ -197,12 +197,12 @@ preferred when it exists; otherwise the normal deterministic visible-list
 fallback is used. A removed event closes its details view rather than showing
 stale details for a fallback row.
 
-The SQLite cache lives under the platform application-data directory (normally `~/Library/Application Support/carl/cache.sqlite3`). Calendar visibility preferences are retained across metadata refreshes. Deleting the cache only removes offline data and local visibility choices; EventKit calendars and events are unaffected.
+The SQLite cache lives under the platform application-data directory (normally `~/Library/Application Support/agendr/cache.sqlite3`). Calendar visibility preferences are retained across metadata refreshes. Deleting the cache only removes offline data and local visibility choices; EventKit calendars and events are unaffected.
 
 ### Cache recovery
 
 At startup, the cache is migrated and checked for SQLite integrity. If SQLite
-reports corruption, Carl never deletes it: it moves
+reports corruption, Agendr never deletes it: it moves
 `cache.sqlite3` and any `cache.sqlite3-wal` / `cache.sqlite3-shm` companions
 aside in the same directory as uniquely named `*.corrupt.<timestamp>` files,
 then creates an empty cache. The app reports that calendar data will be
@@ -210,9 +210,9 @@ reloaded from EventKit. These quarantined files contain only local offline
 data; inspect or remove them manually after confirming recovery. Filesystem
 permission failures are not treated as corruption and remain explicit errors.
 A cache written by a newer schema version is also left untouched rather than
-quarantined; update Carl before opening it.
+quarantined; update Agendr before opening it.
 
-Use `carl cache info` to inspect its non-private metadata, `carl cache vacuum` to compact it, and `carl cache prune` to transactionally remove events outside the configured retention window.
+Use `agendr cache info` to inspect its non-private metadata, `agendr cache vacuum` to compact it, and `agendr cache prune` to transactionally remove events outside the configured retention window.
 
 Successful EventKit fetches are tracked as half-open UTC intervals (`[start, end)`) independently of the number of returned events. This prevents empty, already-fetched periods from being requested repeatedly; overlapping or adjacent fetch coverage is compacted automatically.
 
@@ -265,12 +265,12 @@ just install                    # into ~/.local
 PREFIX=/usr/local just install  # into another prefix
 ```
 
-The target installs `carl` in `bin/` and the native EventKit helper in
-`libexec/carl/`. `carl doctor` reports the resolved helper path. If
+The target installs `agendr` in `bin/` and the native EventKit helper in
+`libexec/agendr/`. `agendr doctor` reports the resolved helper path. If
 installation or launch fails, first run:
 
 ```sh
-carl doctor --mock
+agendr doctor --mock
 ```
 
 Then review [Calendar permission](#calendar-permission),
@@ -279,10 +279,10 @@ The bundled helper is native EventKit code and is installed beside the binary;
 no source-tree helper path is required. `just uninstall` with the same
 `PREFIX` removes both files.
 
-carl has no published release yet. Releases will be universal macOS archives on
-[Codeberg](https://codeberg.org/webgefrickel/carl), with a Homebrew formula in
+agendr has no published release yet. Releases will be universal macOS archives on
+[Codeberg](https://codeberg.org/webgefrickel/agendr), with a Homebrew formula in
 `webgefrickel/homebrew-tap` and an `install.sh` (templates in [packaging/](packaging)).
-The upstream Homebrew tap installs the original `tui-calendar`, not `carl`.
+The upstream Homebrew tap installs the original `tui-calendar`, not `agendr`.
 
 ## Security and privacy
 

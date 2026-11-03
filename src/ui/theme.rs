@@ -24,7 +24,7 @@ pub struct Palette {
     pub border: Color,
     /// Subtle separators: the footer rule and the month grid. Dimmer than the text.
     pub border_muted: Color,
-    /// Hour and half-hour rules in the timeline.
+    /// Hour and half-hour rules in the timeline. Dimmer than the text, so events stand out.
     pub grid: Color,
 }
 
@@ -37,7 +37,7 @@ const PALETTE: Palette = Palette {
     error: Color::Red,
     border: Color::Reset,
     border_muted: Color::DarkGray,
-    grid: Color::Reset,
+    grid: Color::DarkGray,
 };
 
 /// The palette that every renderer shares.
@@ -158,6 +158,7 @@ mod tests {
         assert_eq!(palette.text, Color::Reset);
         assert_eq!(palette.border, Color::Reset);
         assert_eq!(palette.border_muted, Color::DarkGray);
+        assert_eq!(palette.grid, Color::DarkGray);
     }
 
     #[test]

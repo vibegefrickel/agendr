@@ -35,7 +35,7 @@ swift-debug:
 
 # Tests through nextest (one process per test, better output); falls back to `cargo test`.
 test *ARGS: swift-debug
-    export CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service"; \
+    export AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service"; \
     if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
 
 # Re-render the insta snapshots (tests/snapshots) and accept them.
@@ -48,11 +48,11 @@ swift-lint:
 
 # Line coverage summary per file (needs cargo-llvm-cov: `brew install cargo-llvm-cov`).
 coverage: swift-debug
-    CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service" cargo llvm-cov --release --all-targets --summary-only
+    AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --summary-only
 
 # Line coverage as an HTML report in target/llvm-cov/html, opened in the browser.
 coverage-html: swift-debug
-    CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service" cargo llvm-cov --release --all-targets --html --open
+    AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --html --open
 
 # rustdoc over the whole crate, warnings fatal (broken links, bad code blocks).
 doc:
@@ -69,30 +69,30 @@ outdated:
 # The full gate.
 check: fmt-check lint swift-lint test doc deny
 
-# Release build of both parts; the helper is staged beside target/release/carl.
+# Release build of both parts; the helper is staged beside target/release/agendr.
 build:
     cargo build --release
     cd {{service_dir}} && swift build -c release {{swift_flags}}
-    cp {{service_dir}}/.build/release/carl-service target/release/carl-service
+    cp {{service_dir}}/.build/release/agendr-service target/release/agendr-service
 
 # Build and start the TUI.
 run *ARGS: build
-    ./target/release/carl {{ARGS}}
+    ./target/release/agendr {{ARGS}}
 
 # Health check of config, cache, helper and Calendar permission.
 doctor: build
-    ./target/release/carl doctor
+    ./target/release/agendr doctor
 
-# Install into a prefix (default ~/.local): bin/carl and libexec/carl/carl-service.
+# Install into a prefix (default ~/.local): bin/agendr and libexec/agendr/agendr-service.
 install: build
-    install -d "{{prefix}}/bin" "{{prefix}}/libexec/carl"
-    install -m 755 target/release/carl "{{prefix}}/bin/carl"
-    install -m 755 target/release/carl-service "{{prefix}}/libexec/carl/carl-service"
+    install -d "{{prefix}}/bin" "{{prefix}}/libexec/agendr"
+    install -m 755 target/release/agendr "{{prefix}}/bin/agendr"
+    install -m 755 target/release/agendr-service "{{prefix}}/libexec/agendr/agendr-service"
 
 # Remove what `just install` put into the prefix.
 uninstall:
-    rm -f "{{prefix}}/bin/carl" "{{prefix}}/libexec/carl/carl-service"
-    rmdir "{{prefix}}/libexec/carl" 2>/dev/null || true
+    rm -f "{{prefix}}/bin/agendr" "{{prefix}}/libexec/agendr/agendr-service"
+    rmdir "{{prefix}}/libexec/agendr" 2>/dev/null || true
 
 # Remove the Rust and Swift build output.
 clean:
@@ -109,8 +109,8 @@ hooks:
 # needs CODEBERG_TOKEN and the sibling checkout ../homebrew-tap.
 
 owner     := "webgefrickel"
-repo      := "carl"
-bin       := "carl"
+repo      := "agendr"
+bin       := "agendr"
 version   := `PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version'`
 tag       := "v" + version
 asset     := bin + "-macos.tar.gz"
@@ -118,21 +118,21 @@ api       := "https://codeberg.org/api/v1/repos/" + owner + "/" + repo
 tap_dir   := "../homebrew-tap"
 stage     := "dist/stage"
 
-# The archive is a prefix (bin/, libexec/carl/) with LICENSE, README.md and its checksum. Both
+# The archive is a prefix (bin/, libexec/agendr/) with LICENSE, README.md and its checksum. Both
 # binaries are universal (Apple Silicon + Intel), ad-hoc signed, Rust in the `dist` profile.
 # Universal ad-hoc signed binaries, packed as a prefix archive with its checksum.
 dist:
     cargo build --profile dist --target aarch64-apple-darwin
     cargo build --profile dist --target x86_64-apple-darwin
     cd {{service_dir}} && swift build -c release --arch arm64 --arch x86_64 {{swift_flags}}
-    rm -rf {{stage}} && mkdir -p {{stage}}/bin {{stage}}/libexec/carl
+    rm -rf {{stage}} && mkdir -p {{stage}}/bin {{stage}}/libexec/agendr
     lipo -create -output {{stage}}/bin/{{bin}} \
       target/aarch64-apple-darwin/dist/{{bin}} \
       target/x86_64-apple-darwin/dist/{{bin}}
     # SwiftPM builds both architectures into one binary at its release bin path.
-    cp "$(cd {{service_dir}} && swift build -c release --arch arm64 --arch x86_64 {{swift_flags}} --show-bin-path)/carl-service" \
-      {{stage}}/libexec/carl/carl-service
-    codesign -s - -f {{stage}}/bin/{{bin}} {{stage}}/libexec/carl/carl-service
+    cp "$(cd {{service_dir}} && swift build -c release --arch arm64 --arch x86_64 {{swift_flags}} --show-bin-path)/agendr-service" \
+      {{stage}}/libexec/agendr/agendr-service
+    codesign -s - -f {{stage}}/bin/{{bin}} {{stage}}/libexec/agendr/agendr-service
     {{stage}}/bin/{{bin}} --version | grep -qx '{{bin}} {{version}}'
     cp LICENSE README.md {{stage}}/
     tar -czf dist/{{asset}} -C {{stage}} bin libexec LICENSE README.md
@@ -169,7 +169,7 @@ publish: render
     done
     echo "Published {{tag}}"
 
-# The Homebrew formula in the tap repo, filled from packaging/carl.rb.in.
+# The Homebrew formula in the tap repo, filled from packaging/agendr.rb.in.
 tap:
     #!/bin/sh
     set -eu

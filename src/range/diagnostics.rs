@@ -9,9 +9,9 @@ use tracing::Level;
 pub(super) static PIPELINE_TRACE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// The log target of the fetch-to-cache pipeline counts and events.
-pub(super) const PIPELINE: &str = "carl::range::pipeline";
+pub(super) const PIPELINE: &str = "agendr::range::pipeline";
 /// The log target of the occurrence identity audit.
-pub(super) const IDENTITY: &str = "carl::range::identity";
+pub(super) const IDENTITY: &str = "agendr::range::identity";
 
 /// One fetched gap, so that the pipeline and identity logs share their facts.
 pub(super) struct GapDiagnostics<'a> {

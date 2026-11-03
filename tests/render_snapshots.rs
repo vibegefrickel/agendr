@@ -14,11 +14,11 @@
     reason = "the fixture helpers run only in the tests below, where a failed unwrap is the assertion"
 )]
 
-use carl::app::{App, Clock, FormField, Mode, UserAction, View, WorkerUpdate};
-use carl::backend::{BackendState, CalendarBackend as _, MockBackend};
-use carl::config::Config;
-use carl::hit_test::CalendarHitTarget;
-use carl::model::{AuthorizationStatus, Event, Snapshot};
+use agendr::app::{App, Clock, FormField, Mode, UserAction, View, WorkerUpdate};
+use agendr::backend::{BackendState, CalendarBackend as _, MockBackend};
+use agendr::config::Config;
+use agendr::hit_test::CalendarHitTarget;
+use agendr::model::{AuthorizationStatus, Event, Snapshot};
 use chrono::{DateTime, Duration, NaiveDate, TimeZone as _};
 use chrono_tz::{Europe::Berlin, Tz};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -136,9 +136,9 @@ fn settle_range(app: &mut App) {
 
 /// Draws `app` into a `width` x `height` test terminal and returns the cell symbols, row by row.
 fn render(app: &mut App, width: u16, height: u16) -> String {
-    carl::ui::sync_timeline_viewport(app, Rect::new(0, 0, width, height));
+    agendr::ui::sync_timeline_viewport(app, Rect::new(0, 0, width, height));
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| carl::ui::draw(frame, app)).unwrap();
+    terminal.draw(|frame| agendr::ui::draw(frame, app)).unwrap();
     let buffer = terminal.backend().buffer();
     let mut output = String::new();
     for y in 0..buffer.area.height {

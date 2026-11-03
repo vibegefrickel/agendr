@@ -1,4 +1,4 @@
-//! The `CalendarBackend` that talks to the Swift helper `carl-service` over newline-delimited
+//! The `CalendarBackend` that talks to the Swift helper `agendr-service` over newline-delimited
 //! JSON (`docs/ipc.md`).
 
 mod connection;
@@ -71,7 +71,7 @@ impl EventKitBackend {
                 .collect::<Vec<_>>()
                 .join(", ");
             BackendError::Unavailable(format!(
-                "carl-service not found; searched {searched}; run `just build` or set service_path in config.toml"
+                "agendr-service not found; searched {searched}; run `just build` or set service_path in config.toml"
             ))
         })?;
         let pending: Arc<Mutex<Pending>> = Arc::new(Mutex::new(HashMap::new()));

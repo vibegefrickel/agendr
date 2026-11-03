@@ -11,7 +11,7 @@
     reason = "an integration test links every dependency of the package and uses only some"
 )]
 
-use carl::{
+use agendr::{
     app::{App, View},
     cache::Cache,
     config::Config,

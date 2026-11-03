@@ -11,10 +11,10 @@ use clap::{Args, Parser, Subcommand};
 /// A keyboard-first macOS Calendar client for the terminal
 #[derive(Debug, Parser)]
 #[command(
-    name = "carl",
+    name = "agendr",
     version,
     disable_help_subcommand = true,
-    after_help = "Without a command, carl opens the calendar."
+    after_help = "Without a command, agendr opens the calendar."
 )]
 pub(crate) struct Cli {
     /// Use demo calendars instead of EventKit
@@ -24,7 +24,7 @@ pub(crate) struct Cli {
     pub(crate) command: Option<Command>,
 }
 
-/// The subcommands. Without a subcommand, carl opens the calendar.
+/// The subcommands. Without a subcommand, agendr opens the calendar.
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Check the configuration, the cache and the EventKit connection
@@ -47,7 +47,7 @@ pub(crate) enum Command {
     },
 }
 
-/// The options of `carl debug-events`.
+/// The options of `agendr debug-events`.
 #[derive(Debug, Args)]
 pub(crate) struct DebugEventsArgs {
     /// The local calendar day to examine
@@ -67,7 +67,7 @@ pub(crate) struct DebugEventsArgs {
     pub(crate) mock: bool,
 }
 
-/// The actions of `carl cache`.
+/// The actions of `agendr cache`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
 pub(crate) enum CacheAction {
     /// Show the path, the size and the contents of the cache
@@ -78,7 +78,7 @@ pub(crate) enum CacheAction {
     Prune,
 }
 
-/// The actions of `carl config`.
+/// The actions of `agendr config`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Subcommand)]
 pub(crate) enum ConfigAction {
     /// Show the path of the active configuration file
@@ -86,7 +86,7 @@ pub(crate) enum ConfigAction {
 }
 
 impl Cli {
-    /// Tells if carl uses the demo calendars: `--mock` before or after the subcommand.
+    /// Tells if agendr uses the demo calendars: `--mock` before or after the subcommand.
     pub(crate) fn use_mock(&self) -> bool {
         self.mock
             || match &self.command {
@@ -122,7 +122,7 @@ mod tests {
 
     /// Parses the arguments after the program name.
     fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
-        Cli::try_parse_from(std::iter::once("carl").chain(arguments.iter().copied()))
+        Cli::try_parse_from(std::iter::once("agendr").chain(arguments.iter().copied()))
     }
 
     /// The date of a test argument.
@@ -136,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn without_arguments_carl_starts_the_tui_with_eventkit() {
+    fn without_arguments_agendr_starts_the_tui_with_eventkit() {
         let arguments = parse(&[]).unwrap();
         assert!(arguments.command.is_none());
         assert!(!arguments.use_mock());
@@ -289,7 +289,7 @@ mod tests {
             assert!(!error.use_stderr());
             assert_eq!(
                 error.to_string(),
-                format!("carl {}\n", env!("CARGO_PKG_VERSION"))
+                format!("agendr {}\n", env!("CARGO_PKG_VERSION"))
             );
         }
     }
@@ -311,7 +311,7 @@ mod tests {
     #[test]
     fn debug_events_help_lists_the_date_and_the_options() {
         let mut command = Cli::command();
-        // `build` gives the subcommand the `carl` prefix in its usage line.
+        // `build` gives the subcommand the `agendr` prefix in its usage line.
         command.build();
         let debug_events = command.find_subcommand_mut("debug-events").unwrap();
         insta::assert_snapshot!(debug_events.render_help().to_string());

@@ -21,7 +21,7 @@ impl Cache {
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         anyhow::ensure!(
             version <= CACHE_SCHEMA_VERSION,
-            "cache schema version {version} is newer than this carl release (supports up to {CACHE_SCHEMA_VERSION}); update carl before opening this cache"
+            "cache schema version {version} is newer than this agendr release (supports up to {CACHE_SCHEMA_VERSION}); update agendr before opening this cache"
         );
         connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
         if version < 1 {

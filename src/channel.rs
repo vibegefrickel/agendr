@@ -1,6 +1,6 @@
 //! Channel sends whose failure needs no handling.
 //!
-//! A send in carl fails only when nobody listens. An mpsc receiver closes only at shutdown.
+//! A send in agendr fails only when nobody listens. An mpsc receiver closes only at shutdown.
 //! A broadcast without subscribers has nobody to tell. A full bounded queue already holds the
 //! same wake-up. In each case, the value drops. This module is the one place that says so.
 

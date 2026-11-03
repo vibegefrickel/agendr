@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>dev.carl.service</string>
+    <string>dev.agendr.service</string>
     <key>CFBundleName</key>
-    <string>Carl</string>
+    <string>Agendr</string>
     <key>NSCalendarsUsageDescription</key>
-    <string>Carl requires access to macOS calendars.</string>
+    <string>Agendr requires access to macOS calendars.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Carl requires access to macOS calendars to display and manage events.</string>
+    <string>Agendr requires access to macOS calendars to display and manage events.</string>
 </dict>
 </plist>
 

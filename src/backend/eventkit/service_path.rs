@@ -1,42 +1,42 @@
-//! The search for the `carl-service` helper binary.
+//! The search for the `agendr-service` helper binary.
 
 use std::path::{Path, PathBuf};
 
-/// Gives `../libexec/carl/carl-service` relative to the binary, the layout of an installed carl.
+/// Gives `../libexec/agendr/agendr-service` relative to the binary, the layout of an installed agendr.
 pub(super) fn installed_service_path(executable: &Path) -> Option<PathBuf> {
     executable
         .parent()
         .and_then(Path::parent)
-        .map(|prefix| prefix.join("libexec/carl/carl-service"))
+        .map(|prefix| prefix.join("libexec/agendr/agendr-service"))
 }
 
 /// Gives the helper next to the binary, where `just build` puts it.
 pub(super) fn sibling_development_service_path(executable: &Path) -> Option<PathBuf> {
     executable
         .parent()
-        .map(|parent| parent.join("carl-service"))
+        .map(|parent| parent.join("agendr-service"))
 }
 
-/// Gives the helper locations in the order of the search. The connection and `carl doctor` use
-/// the same list, so that a broken install reports the exact path that carl expected.
+/// Gives the helper locations in the order of the search. The connection and `agendr doctor` use
+/// the same list, so that a broken install reports the exact path that agendr expected.
 pub fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
     [
         configured.map(Path::to_path_buf),
-        std::env::var_os("CARL_SERVICE").map(PathBuf::from),
+        std::env::var_os("AGENDR_SERVICE").map(PathBuf::from),
         std::env::current_exe()
             .ok()
             .and_then(|executable| installed_service_path(&executable)),
         // `just build` puts the helper next to the release binary, so that
-        // `target/release/carl` runs from any working directory.
+        // `target/release/agendr` runs from any working directory.
         std::env::current_exe()
             .ok()
             .and_then(|executable| sibling_development_service_path(&executable)),
-        // Development builds only. An installed carl finds its helper in libexec above.
+        // Development builds only. An installed agendr finds its helper in libexec above.
         Some(PathBuf::from(
-            "macos-calendar-service/.build/release/carl-service",
+            "macos-calendar-service/.build/release/agendr-service",
         )),
         Some(PathBuf::from(
-            "macos-calendar-service/.build/debug/carl-service",
+            "macos-calendar-service/.build/debug/agendr-service",
         )),
     ]
     .into_iter()

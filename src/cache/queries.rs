@@ -53,7 +53,7 @@ impl Cache {
         })
     }
 
-    /// Reads the stored events that overlap one day, for `carl debug-events`. An all-day event
+    /// Reads the stored events that overlap one day, for `agendr debug-events`. An all-day event
     /// with valid dates matches by its dates, never by its UTC instants.
     pub fn events_intersecting_diagnostic_day(
         &self,

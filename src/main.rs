@@ -6,8 +6,7 @@
 mod cli;
 mod log_file;
 
-use anyhow::{Context, Result};
-use carl::{
+use agendr::{
     app::{App, WorkerCommand, WorkerUpdate, spawn_worker},
     backend::{BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend},
     cache::{Cache, CacheRecovery},
@@ -16,6 +15,7 @@ use carl::{
     terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
     ui,
 };
+use anyhow::{Context, Result};
 use clap::Parser as _;
 use cli::{Cli, Command, ConfigAction};
 use crossterm::{
@@ -44,7 +44,7 @@ async fn main() -> Result<ExitCode> {
     }
 }
 
-/// Runs the parsed command. Without a command, carl starts the TUI.
+/// Runs the parsed command. Without a command, agendr starts the TUI.
 async fn run(arguments: Cli) -> Result<()> {
     // `config path` answers before the configuration file exists.
     if matches!(
@@ -58,7 +58,7 @@ async fn run(arguments: Cli) -> Result<()> {
 
     let config = Config::load().context("loading configuration")?;
     let data_directory =
-        std::env::var_os("CARL_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
+        std::env::var_os("AGENDR_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
     // The TUI owns the screen, so only a command logs to a terminal stderr.
     let is_command = arguments.is_logging_command();
     let log_problem = cli::init_logging(&data_directory, is_command && io::stderr().is_terminal());
@@ -313,7 +313,7 @@ impl Drop for TerminalSession {
 #[cfg(test)]
 mod tests {
     use super::{App, StartupNotices, apply_startup_state, cli, enter_screen};
-    use carl::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
+    use agendr::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
     use std::{cell::Cell, io, path::PathBuf};
 
@@ -367,7 +367,7 @@ mod tests {
         let mut app = App::new(Config::default(), Snapshot::default());
 
         let notices = StartupNotices {
-            log_problem: Some("carl cannot write the log file".into()),
+            log_problem: Some("agendr cannot write the log file".into()),
             cache_recovery: Some(CacheRecovery {
                 quarantined_paths: vec![PathBuf::from("/tmp/cache.sqlite3.corrupt-1")],
             }),
@@ -387,14 +387,14 @@ mod tests {
     fn the_tui_shows_a_log_file_problem_in_the_status_line() {
         let mut app = App::new(Config::default(), Snapshot::default());
         let notices = StartupNotices {
-            log_problem: Some("carl cannot write the log file: denied".into()),
+            log_problem: Some("agendr cannot write the log file: denied".into()),
             cache_recovery: None,
         };
 
         apply_startup_state(&mut app, notices, None);
 
         let status = app.status().unwrap();
-        assert_eq!(status.text, "carl cannot write the log file: denied");
+        assert_eq!(status.text, "agendr cannot write the log file: denied");
         assert_eq!(status.kind, StatusKind::Error);
     }
 }

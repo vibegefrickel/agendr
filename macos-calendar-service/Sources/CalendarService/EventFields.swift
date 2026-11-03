@@ -160,7 +160,7 @@ extension CalendarService {
 
     /// Writes the alarms of a new event, or of an update with the `replace` intent.
     ///
-    /// Other updates keep the stored alarms, also the alarms that carl cannot edit.
+    /// Other updates keep the stored alarms, also the alarms that agendr cannot edit.
     private func applyAlarms(
         _ input: [String: Any], to event: EKEvent, creating: Bool, alarmMutation: [String: Any]?
     ) throws {

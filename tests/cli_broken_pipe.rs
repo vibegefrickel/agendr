@@ -13,7 +13,7 @@ use tempfile::tempdir;
 
 /// Runs a command whose stdout reader is gone before the first write, as with `| head -0`.
 ///
-/// The reader closes the pipe before carl writes. Thus each write fails with `EPIPE`, and the
+/// The reader closes the pipe before agendr writes. Thus each write fails with `EPIPE`, and the
 /// result does not depend on the speed of the two processes.
 fn run_with_early_closed_stdout(args: &[&str]) -> io::Result<Output> {
     let directory = tempdir()?;
@@ -22,10 +22,10 @@ fn run_with_early_closed_stdout(args: &[&str]) -> io::Result<Output> {
     std::fs::create_dir(&data)?;
     std::fs::write(&config, "backend = \"mock\"\n")?;
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_carl"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(args)
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", &data)
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", &data)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

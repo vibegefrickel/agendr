@@ -79,9 +79,9 @@ extension CalendarService {
         ]
     }
 
-    /// Encodes an alarm and tells if carl can edit it.
+    /// Encodes an alarm and tells if agendr can edit it.
     ///
-    /// carl edits only an alarm without a location or proximity trigger, with an absolute date
+    /// agendr edits only an alarm without a location or proximity trigger, with an absolute date
     /// or an offset in whole seconds.
     private func alarmJSON(_ alarm: EKAlarm) -> [String: Any] {
         let isAbsolute = alarm.absoluteDate != nil

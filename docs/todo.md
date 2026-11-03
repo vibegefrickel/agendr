@@ -1,4 +1,4 @@
-# carl todo
+# agendr todo
 
 This file lists the open work. Tick an item when it works. If an item fails, write the problem
 under it.
@@ -14,7 +14,7 @@ item is still open unless it says otherwise.
       and delete show the same text.
 - [x] `synchronize` ignores the errors of `calendar_capabilities()` and `calendar_sources()`.
       The user sees no message.
-- [x] When `cache.load_snapshot()` fails during a delete, carl drops the cache error. The user
+- [x] When `cache.load_snapshot()` fails during a delete, agendr drops the cache error. The user
       sees "event provider identity is unavailable" instead.
 - [x] `format_recurrence` has no caller. Delete it.
 - [x] `cached_interval` drops a `load_snapshot` error with `.ok()`. An update then refreshes
@@ -39,7 +39,7 @@ item is still open unless it says otherwise.
 - [x] `TerminalSession::enter`: if `Terminal::new` fails after the alternate screen and mouse
       capture are on, nothing restores the terminal.
 - [x] Command output to a closed pipe panics with "failed printing to stdout: Broken pipe"
-      (`carl debug-events … | head`). Stop quietly with exit code 0 instead.
+      (`agendr debug-events … | head`). Stop quietly with exit code 0 instead.
 - [x] The cache recovery notice exists twice: once for stderr and once for the TUI.
 - [x] The `eprintln!` of the cache recovery notice panics when stderr is a closed pipe.
 - [x] The cache recovery notice says "has been quarantined" and "will be reloaded". Rewrite it
@@ -47,7 +47,7 @@ item is still open unless it says otherwise.
 
 ### Diagnostics
 
-- [x] `CARL_DEBUG`, `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY` and `CARL_DEBUG_UI` write to
+- [x] `AGENDR_DEBUG`, `AGENDR_DEBUG_PIPELINE`, `AGENDR_DEBUG_IDENTITY` and `AGENDR_DEBUG_UI` write to
       stderr while the TUI owns the screen. The output damages the display. Move them to
       `tracing` with a capped log file, as schnattr does (`log_file.rs`).
 
@@ -140,7 +140,7 @@ change behavior.
 ## Tests
 
 - [x] The PTY tests (`tests/pty_smoke.rs`) send keys after fixed delays. Under load, keys
-      arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
+      arrive before agendr is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
 - [ ] Line coverage is 95.0% (2026-11-03, `just coverage`). The lowest files:
@@ -169,7 +169,7 @@ change behavior.
       "Invalid time: re:". Decision: only a word that starts with a digit is a time.
 - [x] Quick Add: `/alert:-5m` gives an alarm 5 minutes after the start. Decision: a negative
       count is invalid.
-- [x] `config.theme = "light"` passes validation, but no code reads `theme`. Decision: carl
+- [x] `config.theme = "light"` passes validation, but no code reads `theme`. Decision: agendr
       has no themes. It uses the colors of the terminal (see Follow-ups).
 - [x] `ProtocolError::VersionMismatch` shows Rust debug text to the user ("received Some(1)").
 - [x] A calendar-domain `permission_denied` does not set `BackendState::PermissionDenied`. Only
@@ -194,18 +194,20 @@ change behavior.
           result lives for one dispatch and a `Box` breaks 23 nested test patterns.
   - [x] Each form lives with its modal. All mode changes go through the modal stack. The six
         `bool` flags become enums where they belong together. One path for the calendar forms.
-    - [x] Question: after a calendar change succeeds, carl jumps to the Calendar Manager from
+    - [x] Question: after a calendar change succeeds, agendr jumps to the Calendar Manager from
           any mode (`apply_calendar_success`). Keep this? Decision: only a change that a
           Calendar Manager form sent returns there (`calendar_change_form_is_open`).
   - [x] One shared frame and timeline layout for drawing, hit testing and the viewport. Pure
         geometry moves to `src/layout/`.
 - [x] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
-- [ ] Use the terminal colors, not themes:
+- [x] Use the terminal colors, not themes:
   - [x] Remove the `theme` key from `Config`, the validation, the tests and `README.md`.
   - [x] Change the default `Palette` (`src/ui/theme.rs`) from RGB values to the ANSI colors
         and `Color::Reset`, so that the terminal color scheme sets the look.
-  - [ ] Select the ANSI color for each `Palette` role together with the maintainer, in the
-        live app. Then update the render snapshots (`just snapshots`).
+  - [x] Select the ANSI color for each `Palette` role together with the maintainer, in the
+        live app. Then update the render snapshots (`just snapshots`). Decision: the accent
+        stays blue, the borders keep the foreground, and the grid lines are dark gray. The
+        snapshots record no colors, so none changed.
   - [x] Decide if the `[colors]` table stays as an override. It is removed. Only the
         calendars have colors.
 - [x] Timeline: when the rows from `timeline.day_start` to midnight fit with rows to spare,
@@ -215,5 +217,5 @@ change behavior.
       Use the normal tier or higher. Prove each new test with a mutation of the tested code.
 - [x] `src/app/event_form/tests.rs` has 806 lines. Optional split into form tests, flow tests
       and shared helpers.
-- [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
+- [ ] Before the first release: create `webgefrickel/agendr` on Codeberg, clone
       `homebrew-tap` next to this repository, and run `just render` once more.

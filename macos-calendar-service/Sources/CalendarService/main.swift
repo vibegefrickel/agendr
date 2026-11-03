@@ -21,7 +21,7 @@ final class Output: @unchecked Sendable {
     }
 }
 
-/// Answers the IPC requests of carl from the EventKit store.
+/// Answers the IPC requests of agendr from the EventKit store.
 ///
 /// The other files of this target extend the type with the calendar, event and codec parts.
 final class CalendarService: @unchecked Sendable {
@@ -34,7 +34,7 @@ final class CalendarService: @unchecked Sendable {
     /// The self-test replaces it to check a denial without calendar access.
     let accessStatus: () -> EKAuthorizationStatus
 
-    /// Starts to watch the store, so that carl reloads after a change in another app.
+    /// Starts to watch the store, so that agendr reloads after a change in another app.
     init(
         output: Output,
         accessStatus: @escaping () -> EKAuthorizationStatus = {
@@ -56,7 +56,7 @@ final class CalendarService: @unchecked Sendable {
 
     /// Answers one request.
     ///
-    /// Each failure becomes an error response with the ID of the request, so that carl can match
+    /// Each failure becomes an error response with the ID of the request, so that agendr can match
     /// it to the waiting call.
     func handle(_ request: [String: Any]) -> [String: Any] {
         let id = request["id"] as? UInt64 ?? UInt64(request["id"] as? Int ?? 0)

@@ -851,7 +851,6 @@ async fn calendar_create_form_edits_its_rows_and_sends_one_request() {
 }
 
 #[tokio::test]
-#[ignore = "bug: the first Left on an empty source row selects the second-to-last source, not the last"]
 async fn first_left_on_the_source_row_selects_the_last_source() {
     let mut app = app_in_calendar_manager().await;
     press(&mut app, KeyCode::Char('c'));

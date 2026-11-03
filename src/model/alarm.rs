@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// An alarm of an event. carl edits only relative alarms and keeps every other kind.
+/// An alarm of an event. agendr edits only relative alarms and keeps every other kind.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Alarm {
@@ -9,7 +9,7 @@ pub struct Alarm {
     pub relative_seconds: Option<i64>,
     #[serde(default)]
     pub absolute_date: Option<DateTime<Utc>>,
-    /// The helper sets this flag. An alarm from an older cache has no flag, and carl then treats
+    /// The helper sets this flag. An alarm from an older cache has no flag, and agendr then treats
     /// it as protected.
     #[serde(default)]
     pub is_editable: bool,

@@ -2,8 +2,7 @@
 //! renderer.
 
 use super::{DiagnosticDay, print_event_diagnostic};
-use anyhow::{Context, Result};
-use carl::{
+use agendr::{
     app::{App, View},
     cache::{Cache, DateRange},
     config::Config,
@@ -12,6 +11,7 @@ use carl::{
     model::{Event as CalendarEvent, Snapshot},
     ui,
 };
+use anyhow::{Context, Result};
 use ratatui::layout::Rect;
 use std::collections::BTreeMap;
 use std::io::{self, Write};

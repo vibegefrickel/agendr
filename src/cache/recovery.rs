@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::Cache;
 
-/// The files that carl moved aside after it found SQLite corruption. carl does not touch
+/// The files that agendr moved aside after it found SQLite corruption. agendr does not touch
 /// `EventKit` during the recovery. The new cache starts empty and fills on the next refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheRecovery {

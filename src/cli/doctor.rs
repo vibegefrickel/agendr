@@ -1,7 +1,6 @@
-//! The `carl doctor` health report.
+//! The `agendr doctor` health report.
 
-use anyhow::Result;
-use carl::{
+use agendr::{
     backend::{
         CalendarBackend, EventKitBackend, IPC_PROTOCOL_VERSION, MockBackend, resolve_service,
         service_search_paths,
@@ -10,6 +9,7 @@ use carl::{
     config::Config,
     model::CalendarCapabilities,
 };
+use anyhow::Result;
 use std::{
     io::{self, Write},
     path::Path,
@@ -125,7 +125,7 @@ fn print_doctor(out: &mut impl Write, report: &DoctorReport<'_>) -> io::Result<(
     };
     writeln!(
         out,
-        "Carl Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
+        "Agendr Doctor\n\nVersion                {}\nmacOS                  {macos}\nArchitecture           {}\nConfig                 {}\nDatabase               {}\nEventKit helper        {}\nCalendar permission    {authorization}\nEventKit backend       {backend}\nSQLite                 {sqlite}\nCalendars              {calendars}\nCalendar create        {}\nCalendar rename        {}\nCalendar color         {}\nCalendar delete        {}\nIPC protocol           v{}\n\nStatus: {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::ARCH,
         Config::path().display(),
@@ -151,7 +151,7 @@ fn print_doctor(out: &mut impl Write, report: &DoctorReport<'_>) -> io::Result<(
     )
 }
 
-/// A healthy carl has a connected backend, full calendar access and a sound cache.
+/// A healthy agendr has a connected backend, full calendar access and a sound cache.
 fn doctor_is_healthy(backend: &str, authorization: &str, sqlite: &str) -> bool {
     backend == "OK" && authorization == "FullAccess" && !sqlite.starts_with("FAILED")
 }
@@ -198,7 +198,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache_path = dir.path().join("cache.sqlite3");
         let cache = Cache::open(&cache_path).unwrap();
-        let helper_path = dir.path().join("carl-service");
+        let helper_path = dir.path().join("agendr-service");
         std::fs::write(&helper_path, "not a helper").unwrap();
         let config = Config {
             service_path: Some(helper_path),
@@ -274,7 +274,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache_path = dir.path().join("cache.sqlite3");
         let cache = Cache::open(&cache_path).unwrap();
-        let helper = dir.path().join("carl-service");
+        let helper = dir.path().join("agendr-service");
         std::fs::write(&helper, "").unwrap();
         let report = DoctorReport {
             macos: "14.0",

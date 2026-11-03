@@ -3,7 +3,7 @@
     reason = "an integration test links every dependency of the package and uses only some"
 )]
 
-use carl::backend::{CalendarBackend, EventKitBackend};
+use agendr::backend::{CalendarBackend, EventKitBackend};
 use std::{path::PathBuf, process::Stdio};
 
 /// The debug helper, or `None` if it is not built, so that the test skips.
@@ -12,8 +12,8 @@ use std::{path::PathBuf, process::Stdio};
     reason = "the test output names the skipped test"
 )]
 fn built_service() -> Option<PathBuf> {
-    let service = std::env::var_os("CARL_SERVICE").map_or_else(
-        || PathBuf::from("macos-calendar-service/.build/debug/carl-service"),
+    let service = std::env::var_os("AGENDR_SERVICE").map_or_else(
+        || PathBuf::from("macos-calendar-service/.build/debug/agendr-service"),
         PathBuf::from,
     );
     if service.is_file() {
@@ -33,7 +33,7 @@ async fn native_service_answers_the_versioned_json_protocol() {
     let _status = backend.authorization_status().await.unwrap();
 }
 
-// The self-test checks that an update keeps the data that carl does not edit: recurrence
+// The self-test checks that an update keeps the data that agendr does not edit: recurrence
 // details, a floating zone, an unsupported or unchanged availability and an empty title. It also
 // checks the denial code of each `calendar.*` method, the rejected occurrence ID and the fetch of
 // unknown calendars.
@@ -55,15 +55,15 @@ fn native_service_update_rules_pass_the_self_test() {
 }
 
 // A copy of the binary in an empty prefix finds no helper next to it. The error must name every
-// searched path, so that a broken install shows where carl looked.
+// searched path, so that a broken install shows where agendr looked.
 #[test]
 fn missing_helper_names_every_searched_path() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();
-    let binary = root.join("bin/carl");
+    let binary = root.join("bin/agendr");
     std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_carl"), &binary).unwrap();
-    let configured = root.join("missing/carl-service");
+    std::fs::copy(env!("CARGO_BIN_EXE_agendr"), &binary).unwrap();
+    let configured = root.join("missing/agendr-service");
     let config = root.join("config.toml");
     std::fs::write(
         &config,
@@ -74,10 +74,10 @@ fn missing_helper_names_every_searched_path() {
     let output = std::process::Command::new(&binary)
         .arg("doctor")
         .current_dir(&root)
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", root.join("data"))
-        .env_remove("CARL_SERVICE")
-        .env_remove("CARL_LOG")
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", root.join("data"))
+        .env_remove("AGENDR_SERVICE")
+        .env_remove("AGENDR_LOG")
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -90,13 +90,13 @@ fn missing_helper_names_every_searched_path() {
     assert_eq!(
         backend_line,
         format!(
-            "EventKit backend       FAILED: calendar service is unavailable: carl-service not found; \
-             searched {}, {}, {}, macos-calendar-service/.build/release/carl-service, \
-             macos-calendar-service/.build/debug/carl-service; run `just build` or set \
+            "EventKit backend       FAILED: calendar service is unavailable: agendr-service not found; \
+             searched {}, {}, {}, macos-calendar-service/.build/release/agendr-service, \
+             macos-calendar-service/.build/debug/agendr-service; run `just build` or set \
              service_path in config.toml",
             configured.display(),
-            root.join("libexec/carl/carl-service").display(),
-            root.join("bin/carl-service").display(),
+            root.join("libexec/agendr/agendr-service").display(),
+            root.join("bin/agendr-service").display(),
         ),
         "{stdout}"
     );

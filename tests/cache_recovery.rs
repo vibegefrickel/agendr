@@ -1,4 +1,4 @@
-//! Starts the real binary with a corrupt cache. carl must move the cache aside and start.
+//! Starts the real binary with a corrupt cache. agendr must move the cache aside and start.
 
 #![expect(
     unused_crate_dependencies,
@@ -26,13 +26,13 @@ fn corrupt_cache_setup() -> (TempDir, PathBuf, PathBuf) {
     (directory, config, data)
 }
 
-/// Starts carl with the test config and data directory, and without a `CARL_LOG` filter.
-fn carl(config: &Path, data: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_carl"));
+/// Starts agendr with the test config and data directory, and without a `AGENDR_LOG` filter.
+fn agendr(config: &Path, data: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agendr"));
     command
-        .env("CARL_CONFIG", config)
-        .env("CARL_DATA_DIR", data)
-        .env_remove("CARL_LOG");
+        .env("AGENDR_CONFIG", config)
+        .env("AGENDR_DATA_DIR", data)
+        .env_remove("AGENDR_LOG");
     command
 }
 
@@ -43,10 +43,10 @@ fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
     std::fs::write(format!("{}-wal", cache.display()), "bad wal").unwrap();
     std::fs::write(format!("{}-shm", cache.display()), "bad shm").unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_carl"))
+    let output = Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(["doctor", "--mock"])
-        .env("CARL_CONFIG", &config)
-        .env("CARL_DATA_DIR", &data)
+        .env("AGENDR_CONFIG", &config)
+        .env("AGENDR_DATA_DIR", &data)
         .output()
         .unwrap();
 
@@ -58,12 +58,12 @@ fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Status: healthy"));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("carl found a corrupt cache and moved it to quarantine: "),
+        stderr.contains("agendr found a corrupt cache and moved it to quarantine: "),
         "{stderr}"
     );
     assert!(stderr.contains(&data.display().to_string()), "{stderr}");
     assert!(
-        stderr.contains(". carl reloads the calendar data from EventKit."),
+        stderr.contains(". agendr reloads the calendar data from EventKit."),
         "{stderr}"
     );
     assert!(cache.is_file());
@@ -79,10 +79,10 @@ fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
 #[test]
 fn the_recovery_notice_on_a_closed_stderr_does_not_stop_the_command() {
     let (_directory, config, data) = corrupt_cache_setup();
-    // The reader closes before carl starts, so each write to stderr fails with `BrokenPipe`.
+    // The reader closes before agendr starts, so each write to stderr fails with `BrokenPipe`.
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let output = carl(&config, &data)
+    let output = agendr(&config, &data)
         .args(["doctor", "--mock"])
         .stderr(writer)
         .output()
@@ -92,25 +92,25 @@ fn the_recovery_notice_on_a_closed_stderr_does_not_stop_the_command() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Status: healthy"));
 }
 
-/// Runs `carl debug-events` on a fixed day with a refresh of the demo calendars.
+/// Runs `agendr debug-events` on a fixed day with a refresh of the demo calendars.
 fn debug_events(config: &Path, data: &Path) -> Command {
-    let mut command = carl(config, data);
+    let mut command = agendr(config, data);
     command.args(["debug-events", "2026-10-17", "--refresh", "--mock"]);
     command
 }
 
 #[test]
-fn carl_log_debug_writes_an_owner_only_log_file_in_the_data_directory() {
+fn agendr_log_debug_writes_an_owner_only_log_file_in_the_data_directory() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let (_directory, config, data) = corrupt_cache_setup();
     let output = debug_events(&config, &data)
-        .env("CARL_LOG", "debug")
+        .env("AGENDR_LOG", "debug")
         .output()
         .unwrap();
 
     assert!(output.status.success(), "status: {}", output.status);
-    let log = data.join("carl.log");
+    let log = data.join("agendr.log");
     let mode = std::fs::metadata(&log).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
     let text = std::fs::read_to_string(&log).unwrap();
@@ -121,12 +121,12 @@ fn carl_log_debug_writes_an_owner_only_log_file_in_the_data_directory() {
 }
 
 #[test]
-fn without_carl_log_the_log_file_gets_no_debug_lines() {
+fn without_agendr_log_the_log_file_gets_no_debug_lines() {
     let (_directory, config, data) = corrupt_cache_setup();
     let output = debug_events(&config, &data).output().unwrap();
 
     assert!(output.status.success(), "status: {}", output.status);
-    let text = std::fs::read_to_string(data.join("carl.log")).unwrap();
+    let text = std::fs::read_to_string(data.join("agendr.log")).unwrap();
     assert!(!text.contains("DEBUG") && !text.contains("TRACE"), "{text}");
 }
 
@@ -134,8 +134,8 @@ fn without_carl_log_the_log_file_gets_no_debug_lines() {
 fn a_log_file_that_does_not_open_does_not_stop_a_command() {
     let (_directory, config, data) = corrupt_cache_setup();
     // A directory in the place of the log file makes the open fail.
-    std::fs::create_dir(data.join("carl.log")).unwrap();
-    let output = carl(&config, &data)
+    std::fs::create_dir(data.join("agendr.log")).unwrap();
+    let output = agendr(&config, &data)
         .args(["doctor", "--mock"])
         .output()
         .unwrap();
@@ -144,7 +144,7 @@ fn a_log_file_that_does_not_open_does_not_stop_a_command() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Status: healthy"));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("carl cannot write the log file"),
+        stderr.contains("agendr cannot write the log file"),
         "{stderr}"
     );
 }

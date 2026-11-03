@@ -1,17 +1,17 @@
-//! `carl debug-events`: follows the events of one local day through each layer, from
+//! `agendr debug-events`: follows the events of one local day through each layer, from
 //! `EventKit` and the cache to the renderer.
 
 mod local_layers;
 mod provider_layers;
 
 use super::{DebugEventsArgs, output::CommandOutput};
-use anyhow::{Context, Result};
-use carl::{
+use agendr::{
     app::{Clock, ClockZone},
     cache::Cache,
     config::Config,
     model::{CalendarInfo, Event as CalendarEvent},
 };
+use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use local_layers::print_local_layers;
 use provider_layers::{connect_backend, print_provider_layers, refresh_provider_range};

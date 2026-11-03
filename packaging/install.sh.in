@@ -1,33 +1,33 @@
 #!/bin/sh
-# carl installer, uploaded as a release asset by `just publish`.
+# agendr installer, uploaded as a release asset by `just publish`.
 # Generated from packaging/install.sh.in; @VERSION@ and @SHA256@ are filled in.
 set -eu
 
 main() {
-  [ "$(uname -s)" = "Darwin" ] || { echo "carl is macOS-only"; exit 1; }
-  url="https://codeberg.org/webgefrickel/carl/releases/download/v@VERSION@/carl-macos.tar.gz"
+  [ "$(uname -s)" = "Darwin" ] || { echo "agendr is macOS-only"; exit 1; }
+  url="https://codeberg.org/webgefrickel/agendr/releases/download/v@VERSION@/agendr-macos.tar.gz"
   prefix="${PREFIX:-$HOME/.local}"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  curl -fsSL -o "$tmp/carl.tar.gz" "$url" || {
-    echo "carl: download failed: $url" >&2
+  curl -fsSL -o "$tmp/agendr.tar.gz" "$url" || {
+    echo "agendr: download failed: $url" >&2
     exit 1
   }
-  echo "@SHA256@  $tmp/carl.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1 || {
-    echo "carl: checksum mismatch for $url, nothing installed" >&2
+  echo "@SHA256@  $tmp/agendr.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1 || {
+    echo "agendr: checksum mismatch for $url, nothing installed" >&2
     exit 1
   }
-  # The archive is a prefix: bin/carl finds its helper in ../libexec/carl/.
+  # The archive is a prefix: bin/agendr finds its helper in ../libexec/agendr/.
   mkdir -p "$prefix"
-  tar -xzf "$tmp/carl.tar.gz" -C "$prefix" bin/carl libexec/carl/carl-service
-  echo "Installed carl @VERSION@ to $prefix/bin"
+  tar -xzf "$tmp/agendr.tar.gz" -C "$prefix" bin/agendr libexec/agendr/agendr-service
+  echo "Installed agendr @VERSION@ to $prefix/bin"
   case ":$PATH:" in
     *":$prefix/bin:"*) ;;
     *) shown=$(printf '%s' "$prefix/bin" | sed "s#^$HOME#\\\$HOME#")
        echo "Note: $prefix/bin is not on your PATH; add this line to ~/.zshrc:"
        echo "  export PATH=\"$shown:\$PATH\"" ;;
   esac
-  echo "Next: run 'carl doctor', then 'carl'. On first launch, macOS asks for Calendar access."
+  echo "Next: run 'agendr doctor', then 'agendr'. On first launch, macOS asks for Calendar access."
 }
 
 main "$@"

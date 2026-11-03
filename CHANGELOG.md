@@ -7,11 +7,11 @@ All notable user-facing changes are documented here. This project follows
 
 ### Changed
 
-- `carl debug-events` reports one rendered rectangle per event, with the full
+- `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
-- The project is renamed from `tui-calendar` to `carl`. The binary is `carl`,
-  the helper is `carl-service` in `libexec/carl/`, the configuration and data
-  directories are `carl`, and the environment variables use the `CARL_`
+- The project is renamed from `tui-calendar` to `agendr`. The binary is `agendr`,
+  the helper is `agendr-service` in `libexec/agendr/`, the configuration and data
+  directories are `agendr`, and the environment variables use the `AGENDR_`
   prefix. Move an existing `tui-calendar` configuration and cache to the new
   directories by hand.
 - Development and release tooling as in schnattr: `justfile` (replaces the
@@ -20,21 +20,21 @@ All notable user-facing changes are documented here. This project follows
   Codeberg release flow with a Homebrew formula and `install.sh`. The GitHub
   release workflow and the upstream release documents are removed.
 - Dependencies: ratatui 0.30, rusqlite 0.40, toml 1, dirs 7.
-- Diagnostics go to `carl.log` in the data directory (capped at 10 MB, with
-  `carl.log.1`). `CARL_LOG` sets the filter. The variables `CARL_DEBUG`,
-  `CARL_DEBUG_PIPELINE`, `CARL_DEBUG_IDENTITY`, `CARL_DEBUG_UI` and
-  `CARL_DEBUG_PIPELINE_DATE` are removed. The TUI no longer writes diagnostics
+- Diagnostics go to `agendr.log` in the data directory (capped at 10 MB, with
+  `agendr.log.1`). `AGENDR_LOG` sets the filter. The variables `AGENDR_DEBUG`,
+  `AGENDR_DEBUG_PIPELINE`, `AGENDR_DEBUG_IDENTITY`, `AGENDR_DEBUG_UI` and
+  `AGENDR_DEBUG_PIPELINE_DATE` are removed. The TUI no longer writes diagnostics
   over the screen.
-- The command line uses clap. `carl --help` lists the commands. An unknown
+- The command line uses clap. `agendr --help` lists the commands. An unknown
   argument is now an error with exit code 1 and no longer starts the TUI.
-  `--mock` also works before a command (`carl --mock doctor`).
+  `--mock` also works before a command (`agendr --mock doctor`).
 - The header bar with the brand, the view tabs and the sync state is removed.
   The views have no border and start at the top row. The status line shows
   the view and its date range (from 98 columns), the calendar count (from 122
   columns) and the sync state at its right end. The sidebar shows its title
   as its first line and only a right separator. The keys and the command
   palette still switch the view.
-- carl uses the ANSI colors of the terminal. The views, the sidebar, the status
+- agendr uses the ANSI colors of the terminal. The views, the sidebar, the status
   line and the popups show the terminal background. The lines use the terminal
   foreground. The selection, today and the all-day bands reverse the terminal
   colors. The `theme` key is removed, and there is no `[colors]` table. A
@@ -66,7 +66,7 @@ All notable user-facing changes are documented here. This project follows
   instead of failing.
 - The cache search matches the calendar title, also after a rename, like the
   search in the app.
-- `carl cache prune` shrinks the cache file with a VACUUM and reports the real
+- `agendr cache prune` shrinks the cache file with a VACUUM and reports the real
   size. If the VACUUM fails, the prune still succeeds and names the error.
 - Details shows each line of a multi-line note in its own row.
 - Quick Add shows its preview at 80x24, and the preview follows
@@ -107,7 +107,7 @@ All notable user-facing changes are documented here. This project follows
 - Emoji sequences have the same width as ratatui draws them.
 - Alt-h and Alt-l keep the wall-clock time across a DST change.
 - A date change of an all-day event works with the real helper. The helper
-  read other JSON keys than carl sent.
+  read other JSON keys than agendr sent.
 - Updates keep monthly and yearly recurrence details, also after a change of
   the interval or the end.
 - Updates keep floating time zones and empty titles.
@@ -117,11 +117,11 @@ All notable user-facing changes are documented here. This project follows
   helper that crashes at launch restarts with a growing delay.
 - The permission request no longer times out before the dialog.
 - A cache window longer than 4 years no longer drops the events after year 4.
-  carl fetches the window in chunks of at most 3 years.
-- `carl cache prune` clips a fetched range at the window edge, so carl fetches
+  agendr fetches the window in chunks of at most 3 years.
+- `agendr cache prune` clips a fetched range at the window edge, so agendr fetches
   the pruned part again.
-- A calendar change updates the ranges outside the cache window that carl
-  showed before. At startup, carl fetches such ranges again on the next view.
+- A calendar change updates the ranges outside the cache window that agendr
+  showed before. At startup, agendr fetches such ranges again on the next view.
 - The `o` key in Details opens only http, https and mailto links.
 - Quick Add: a title word with a colon, such as "re:", is no longer an invalid
   time. Only a word that starts with a digit is a time.
@@ -134,7 +134,7 @@ All notable user-facing changes are documented here. This project follows
   reach the status line instead of silent drops.
 - Hex colors accept only `#` and six hex digits (`#+f+f+f` was valid).
 - A failed terminal setup restores the terminal.
-- Command output to a closed pipe (`carl doctor | head -1`) ends with exit
+- Command output to a closed pipe (`agendr doctor | head -1`) ends with exit
   code 0 instead of a panic.
 - Local midnight and new events in a DST gap no longer panic.
 - Quick Add `/alert:` with a non-ASCII unit or a very large count no longer
@@ -152,7 +152,7 @@ All notable user-facing changes are documented here. This project follows
 - An RSVP or attendee request that EventKit cannot do keeps the message of
   the helper ("RSVP in Calendar.app").
 - A protocol mismatch names both versions and the fix ("Run `just build` or
-  reinstall carl") instead of Rust debug text.
+  reinstall agendr") instead of Rust debug text.
 - The offline backend reports its Disconnected state to every subscriber.
 - The command palette shows its query line.
 - Small terminals: the month and week views show a short "needs more space"

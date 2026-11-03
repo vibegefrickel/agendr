@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Encodes the reduced form of a rule that carl reads and edits.
+    /// Encodes the reduced form of a rule that agendr reads and edits.
     func recurrenceJSON(_ rule: EKRecurrenceRule) -> [String: Any] {
         var output: [String: Any] = [
             "frequency": frequencyName(rule.frequency),
@@ -19,9 +19,9 @@ extension CalendarService {
         return output
     }
 
-    /// Tells if two rule lists have the same reduced form that carl reads.
+    /// Tells if two rule lists have the same reduced form that agendr reads.
     ///
-    /// carl edits only the frequency, the interval, the weekdays and the end. When these are
+    /// agendr edits only the frequency, the interval, the weekdays and the end. When these are
     /// equal, the update keeps the existing rules with their month days, positions and months.
     func sameReducedRules(_ existing: [EKRecurrenceRule], _ incoming: [EKRecurrenceRule])
         -> Bool
@@ -29,7 +29,7 @@ extension CalendarService {
         NSArray(array: existing.map(recurrenceJSON)).isEqual(to: incoming.map(recurrenceJSON))
     }
 
-    /// Gives the incoming rules with the details that carl does not model.
+    /// Gives the incoming rules with the details that agendr does not model.
     ///
     /// When a rule keeps its frequency and its weekdays, only the interval or the end changed.
     /// Then the month days, months, weeks, year days and positions of the existing rule still

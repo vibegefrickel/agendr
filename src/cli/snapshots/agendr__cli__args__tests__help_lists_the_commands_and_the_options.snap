@@ -4,7 +4,7 @@ expression: "Cli::command().render_help().to_string()"
 ---
 A keyboard-first macOS Calendar client for the terminal
 
-Usage: carl [OPTIONS] [COMMAND]
+Usage: agendr [OPTIONS] [COMMAND]
 
 Commands:
   doctor        Check the configuration, the cache and the EventKit connection
@@ -17,4 +17,4 @@ Options:
   -h, --help     Print help
   -V, --version  Print version
 
-Without a command, carl opens the calendar.
+Without a command, agendr opens the calendar.

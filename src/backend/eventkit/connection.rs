@@ -22,7 +22,7 @@ use tokio::{
 
 /// The log target of the client. It stays the parent module, so that the log lines keep their
 /// target.
-const LOG_TARGET: &str = "carl::backend::eventkit";
+const LOG_TARGET: &str = "agendr::backend::eventkit";
 
 /// The callers that wait for a reply, by request ID.
 pub(super) type Pending = HashMap<u64, oneshot::Sender<Result<Value, BackendError>>>;
@@ -63,7 +63,7 @@ pub(super) struct ConnectionResources {
     /// keeps the restart delay growing.
     pub(super) answered: AtomicBool,
     /// Holds the version mismatch of a helper. A new start of the same helper gives the same
-    /// mismatch, so carl does not start it again.
+    /// mismatch, so agendr does not start it again.
     pub(super) mismatch: Mutex<Option<ProtocolError>>,
 }
 

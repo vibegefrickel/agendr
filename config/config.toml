@@ -1,4 +1,4 @@
-# ~/.config/carl/config.toml
+# ~/.config/agendr/config.toml
 theme = "dark"
 week_start = "monday"
 time_format = "24h"
@@ -35,5 +35,5 @@ grid = "#2b2f39"
 band = "#1e222b"
 band_selected = "#323b4a"
 
-# Usually unnecessary: carl locates an adjacent service automatically.
-# service_path = "/usr/local/bin/carl-service"
+# Usually unnecessary: agendr locates an adjacent service automatically.
+# service_path = "/usr/local/bin/agendr-service"

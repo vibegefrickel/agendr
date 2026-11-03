@@ -74,7 +74,7 @@ fn version_mismatch_text(expected: u64, received: Option<u64>) -> String {
         || "The helper sends no protocol version.".to_owned(),
         |received| format!("The helper speaks protocol {received}."),
     );
-    format!("{helper} carl needs protocol {expected}. Run `just build` or reinstall carl.")
+    format!("{helper} agendr needs protocol {expected}. Run `just build` or reinstall agendr.")
 }
 
 /// The calendar store of the app. All calendar access of the Rust code goes through this trait.
@@ -254,7 +254,7 @@ mod tests {
     use chrono::NaiveDate;
 
     /// The reason text that each offline call must carry in its error.
-    const REASON: &str = "helper not found: /missing/carl-service";
+    const REASON: &str = "helper not found: /missing/agendr-service";
 
     /// Asserts that `result` is the `Unavailable` error with the offline reason.
     fn assert_offline<T: std::fmt::Debug>(operation: &str, result: Result<T, BackendError>) {
@@ -461,7 +461,7 @@ mod tests {
                 received: Some(1),
             }
             .to_string(),
-            "The helper speaks protocol 1. carl needs protocol 2. Run `just build` or reinstall carl."
+            "The helper speaks protocol 1. agendr needs protocol 2. Run `just build` or reinstall agendr."
         );
         assert_eq!(
             ProtocolError::VersionMismatch {
@@ -469,7 +469,7 @@ mod tests {
                 received: None,
             }
             .to_string(),
-            "The helper sends no protocol version. carl needs protocol 2. Run `just build` or reinstall carl."
+            "The helper sends no protocol version. agendr needs protocol 2. Run `just build` or reinstall agendr."
         );
     }
 }

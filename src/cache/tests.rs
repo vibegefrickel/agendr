@@ -199,7 +199,7 @@ fn refuses_a_future_schema_without_quarantining_or_replacing_it() {
         .unwrap();
 
     let error = Cache::open_with_recovery(&path).unwrap_err();
-    assert!(error.to_string().contains("newer than this carl release"));
+    assert!(error.to_string().contains("newer than this agendr release"));
     assert!(path.is_file());
     assert!(std::fs::read_dir(dir.path()).unwrap().all(|entry| {
         !entry
