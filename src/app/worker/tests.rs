@@ -1,6 +1,6 @@
 use super::{event_change::refresh_mutation_effect, open_url::is_openable_link, *};
 use crate::{
-    app::App,
+    app::{App, test_support::FIXED_DAY},
     backend::BackendError,
     config::Config,
     model::{AuthorizationStatus, Event, EventMutationTarget},
@@ -310,9 +310,29 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
 struct FailingMetadataBackend {
     inner: crate::backend::MockBackend,
     fail_calendars: bool,
+    /// The error of each calendar create, rename, color change and delete, if any.
+    change_error: Option<fn() -> BackendError>,
+    /// Fails the event reads, so that a range refresh fails.
+    fail_events: bool,
 }
 
 impl FailingMetadataBackend {
+    /// Gives a backend that fails the capabilities, the sources and, with `fail_calendars`, the
+    /// calendar list.
+    fn new(fail_calendars: bool) -> Self {
+        Self {
+            inner: crate::backend::MockBackend::seeded(),
+            fail_calendars,
+            change_error: None,
+            fail_events: false,
+        }
+    }
+
+    /// Gives the configured error of a calendar change, if any.
+    fn change_failure(&self) -> Result<(), BackendError> {
+        self.change_error.map_or(Ok(()), |error| Err(error()))
+    }
+
     fn failure(name: &str) -> BackendError {
         BackendError::Unavailable(format!("{name} test failure"))
     }
@@ -342,24 +362,28 @@ impl CalendarBackend for FailingMetadataBackend {
         &self,
         request: CreateCalendarRequest,
     ) -> Result<crate::model::CreateCalendarResponse, BackendError> {
+        self.change_failure()?;
         self.inner.create_calendar(request).await
     }
     async fn rename_calendar(
         &self,
         request: RenameCalendarRequest,
     ) -> Result<crate::model::RenameCalendarResponse, BackendError> {
+        self.change_failure()?;
         self.inner.rename_calendar(request).await
     }
     async fn set_calendar_color(
         &self,
         request: SetCalendarColorRequest,
     ) -> Result<crate::model::SetCalendarColorResponse, BackendError> {
+        self.change_failure()?;
         self.inner.set_calendar_color(request).await
     }
     async fn delete_calendar(
         &self,
         request: DeleteCalendarRequest,
     ) -> Result<DeleteCalendarResponse, BackendError> {
+        self.change_failure()?;
         self.inner.delete_calendar(request).await
     }
     async fn events(
@@ -368,6 +392,9 @@ impl CalendarBackend for FailingMetadataBackend {
         end: DateTime<Utc>,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
+        if self.fail_events {
+            return Err(Self::failure("events"));
+        }
         self.inner.events(start, end, calendar_ids).await
     }
     async fn fetch_events(
@@ -375,6 +402,9 @@ impl CalendarBackend for FailingMetadataBackend {
         request: crate::model::FetchRequest,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
+        if self.fail_events {
+            return Err(Self::failure("events"));
+        }
         self.inner.fetch_events(request, calendar_ids).await
     }
     async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError> {
@@ -421,17 +451,61 @@ fn failing_metadata_worker(
     mpsc::UnboundedReceiver<WorkerUpdate>,
     tempfile::TempDir,
 ) {
+    worker_on(FailingMetadataBackend::new(fail_calendars))
+}
+
+/// Builds a worker on `backend` and a temporary cache. The directory must outlive the worker.
+fn worker_on(
+    backend: FailingMetadataBackend,
+) -> (
+    WorkerTask,
+    mpsc::UnboundedReceiver<WorkerUpdate>,
+    tempfile::TempDir,
+) {
+    worker_at(backend, Clock::System)
+}
+
+/// The instant of the fixed-day worker: 10:00 in Berlin on `FIXED_DAY`.
+fn fixed_now() -> DateTime<Utc> {
+    use chrono::TimeZone as _;
+    chrono_tz::Europe::Berlin
+        .from_local_datetime(&FIXED_DAY.and_hms_opt(10, 0, 0).unwrap())
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+/// Builds a worker whose clock and mock data stand still on `FIXED_DAY`, so that an event
+/// change test does not depend on the time of the run.
+fn fixed_day_worker() -> (
+    WorkerTask,
+    mpsc::UnboundedReceiver<WorkerUpdate>,
+    tempfile::TempDir,
+) {
+    let backend = FailingMetadataBackend {
+        inner: crate::backend::MockBackend::seeded_at_in(&chrono_tz::Europe::Berlin, FIXED_DAY),
+        ..FailingMetadataBackend::new(false)
+    };
+    let clock = Clock::Fixed(fixed_now().with_timezone(&chrono_tz::Europe::Berlin));
+    worker_at(backend, clock)
+}
+
+/// Builds a worker on `backend` with `clock` and a temporary cache.
+fn worker_at(
+    backend: FailingMetadataBackend,
+    clock: Clock,
+) -> (
+    WorkerTask,
+    mpsc::UnboundedReceiver<WorkerUpdate>,
+    tempfile::TempDir,
+) {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let (updates, receiver) = mpsc::unbounded_channel();
     let worker = WorkerTask {
-        backend: Arc::new(FailingMetadataBackend {
-            inner: crate::backend::MockBackend::seeded(),
-            fail_calendars,
-        }),
+        backend: Arc::new(backend),
         cache,
         updates,
-        clock: Clock::System,
+        clock,
         cache_past_days: 1,
         cache_future_days: 1,
     };
@@ -626,4 +700,670 @@ async fn update_with_an_unreadable_cache_saves_and_keeps_the_error_in_the_status
         status.text
     );
     assert_eq!(status.kind, crate::app::StatusKind::Error);
+}
+
+/// Collects every update that the worker sent so far.
+fn drain_updates(receiver: &mut mpsc::UnboundedReceiver<WorkerUpdate>) -> Vec<WorkerUpdate> {
+    std::iter::from_fn(|| receiver.try_recv().ok()).collect()
+}
+
+/// Gives the updates as text. A snapshot gives only its event IDs, because the tests read the
+/// snapshot content separately.
+fn describe(updates: &[WorkerUpdate]) -> Vec<String> {
+    updates
+        .iter()
+        .map(|update| match update {
+            WorkerUpdate::Snapshot(snapshot) => format!(
+                "Snapshot({:?})",
+                snapshot
+                    .events
+                    .iter()
+                    .map(|event| event.id.as_str())
+                    .collect::<Vec<_>>()
+            ),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+/// Drops `table` through a second connection, so that the next cache access fails.
+fn drop_cache_table(directory: &tempfile::TempDir, table: &str) {
+    rusqlite::Connection::open(directory.path().join("cache.db"))
+        .unwrap()
+        .execute_batch(&format!("DROP TABLE {table};"))
+        .unwrap();
+}
+
+/// Gives the event of the worker cache with `id`.
+fn cached_event(worker: &WorkerTask, id: &str) -> Event {
+    worker
+        .cache
+        .load_snapshot()
+        .unwrap()
+        .events
+        .into_iter()
+        .find(|event| event.id == id)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_sidebar_toggle_saves_the_choice_and_sends_the_new_snapshot() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker.synchronize(OutsideCoverage::Forget).await;
+    drain_updates(&mut receiver);
+    let enabled = |snapshot: &Snapshot| {
+        snapshot
+            .calendars
+            .iter()
+            .map(|calendar| (calendar.id.clone(), calendar.enabled))
+            .collect::<Vec<_>>()
+    };
+    let expected = |work: bool| {
+        [
+            ("work", work),
+            ("calendar-delete-test", true),
+            ("holidays", true),
+            ("shared", true),
+            ("personal", true),
+        ]
+        .map(|(id, enabled)| (id.to_owned(), enabled))
+        .to_vec()
+    };
+    for work in [false, true] {
+        worker
+            .handle_command(WorkerCommand::SetCalendarEnabled("work".into(), work))
+            .await;
+        let updates = drain_updates(&mut receiver);
+        let [WorkerUpdate::Snapshot(snapshot)] = updates.as_slice() else {
+            panic!(
+                "the toggle must send one snapshot: {:?}",
+                describe(&updates)
+            );
+        };
+        assert_eq!(enabled(snapshot), expected(work));
+        assert_eq!(
+            enabled(&worker.cache.load_snapshot().unwrap()),
+            expected(work)
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_sidebar_toggle_reports_a_cache_error_and_sends_no_snapshot() {
+    let (worker, mut receiver, directory) = failing_metadata_worker(false);
+    drop_cache_table(&directory, "calendars");
+    worker
+        .handle_command(WorkerCommand::SetCalendarEnabled("work".into(), false))
+        .await;
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        ["Error(\"no such table: calendars\")"]
+    );
+}
+
+#[tokio::test]
+async fn a_calendar_change_sends_its_result_and_then_the_reloaded_calendar_list() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker
+        .handle_command(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+            calendar_id: "work".into(),
+            title: "Office".into(),
+        }))
+        .await;
+    let updates = drain_updates(&mut receiver);
+    let [
+        WorkerUpdate::CalendarSaving,
+        WorkerUpdate::CalendarRenameSucceeded(renamed),
+        WorkerUpdate::Snapshot(snapshot),
+    ] = updates.as_slice()
+    else {
+        panic!("{:?}", describe(&updates));
+    };
+    assert_eq!(
+        (renamed.id.as_str(), renamed.title.as_str()),
+        ("work", "Office")
+    );
+    assert_eq!(
+        snapshot
+            .calendars
+            .iter()
+            .find(|calendar| calendar.id == "work")
+            .map(|calendar| calendar.title.as_str()),
+        Some("Office")
+    );
+}
+
+#[tokio::test]
+async fn a_failed_calendar_change_sends_the_calendar_error_of_the_manager() {
+    let cases: [(fn() -> BackendError, CalendarError); 4] = [
+        (
+            || BackendError::Calendar(CalendarError::ReadOnly),
+            CalendarError::ReadOnly,
+        ),
+        (
+            || BackendError::PermissionDenied,
+            CalendarError::PermissionDenied,
+        ),
+        (
+            || BackendError::Unsupported("color".into()),
+            CalendarError::Unsupported,
+        ),
+        (|| BackendError::HelperExited, CalendarError::Internal),
+    ];
+    for (error, expected) in cases {
+        let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+            change_error: Some(error),
+            ..FailingMetadataBackend::new(false)
+        });
+        worker
+            .handle_command(WorkerCommand::CreateCalendar(CreateCalendarRequest {
+                title: "Created".into(),
+                color: "#336699".into(),
+                source_id: "mock-work".into(),
+            }))
+            .await;
+        worker
+            .handle_command(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+                calendar_id: "work".into(),
+                title: "Renamed".into(),
+            }))
+            .await;
+        worker
+            .handle_command(WorkerCommand::SetCalendarColor(SetCalendarColorRequest {
+                calendar_id: "work".into(),
+                color: "#336699".into(),
+            }))
+            .await;
+        worker
+            .handle_command(WorkerCommand::DeleteCalendar(DeleteCalendarRequest {
+                calendar_id: "calendar-delete-test".into(),
+            }))
+            .await;
+        // The delete sends no saving state, because the UI shows its own deleting state.
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            [
+                "CalendarSaving".to_owned(),
+                format!("CalendarCreateFailed({expected:?})"),
+                "CalendarSaving".to_owned(),
+                format!("CalendarRenameFailed({expected:?})"),
+                "CalendarSaving".to_owned(),
+                format!("CalendarColorFailed({expected:?})"),
+                format!("CalendarDeleteFailed({expected:?})"),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_calendar_change_with_an_unwritable_cache_names_the_local_refresh() {
+    let (worker, mut receiver, directory) = failing_metadata_worker(false);
+    drop_cache_table(&directory, "calendars");
+    worker
+        .handle_command(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+            calendar_id: "work".into(),
+            title: "Office".into(),
+        }))
+        .await;
+    let updates = drain_updates(&mut receiver);
+    let [
+        WorkerUpdate::CalendarSaving,
+        WorkerUpdate::CalendarRenameSucceeded(renamed),
+        WorkerUpdate::Error(_),
+    ] = updates.as_slice()
+    else {
+        panic!("{:?}", describe(&updates));
+    };
+    assert_eq!(
+        (renamed.id.as_str(), renamed.title.as_str()),
+        ("work", "Office")
+    );
+    assert_eq!(
+        describe(&updates[2..]),
+        [
+            "Error(\"Calendar renamed, but local metadata refresh failed: no such table: calendars\")"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_open_url_command_refuses_a_link_without_a_web_or_mail_scheme() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker
+        .handle_command(WorkerCommand::OpenUrl("ftp://example.com/agenda".into()))
+        .await;
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        ["Error(\"Carl opens only http, https and mailto links\")"]
+    );
+}
+
+#[test]
+fn the_link_check_reads_only_the_scheme_before_the_first_colon() {
+    let checks = [
+        ("https://example.com:8443/room", true),
+        ("Mailto:team@example.com", true),
+        ("http:", true),
+        ("https", false),
+        ("example.com/https:", false),
+        ("httpx://example.com", false),
+        ("", false),
+    ]
+    .map(|(url, _)| (url, is_openable_link(url)));
+    assert_eq!(
+        checks,
+        [
+            ("https://example.com:8443/room", true),
+            ("Mailto:team@example.com", true),
+            ("http:", true),
+            ("https", false),
+            ("example.com/https:", false),
+            ("httpx://example.com", false),
+            ("", false),
+        ]
+    );
+}
+
+/// Gives a timed draft in the work calendar, two hours after the fixed instant.
+fn new_draft(title: &str) -> EventDraft {
+    let mut draft = EventDraft::new("work".into(), FIXED_DAY);
+    title.clone_into(&mut draft.title);
+    let start = fixed_now() + Duration::hours(2);
+    draft.time = crate::model::EventTimeInput::Timed {
+        start,
+        end: start + Duration::hours(1),
+    };
+    draft
+}
+
+#[tokio::test]
+async fn a_create_sends_the_new_event_and_the_refreshed_range_with_its_session() {
+    let (worker, mut receiver, _directory) = fixed_day_worker();
+    let draft = new_draft("Planning poker");
+    let interval = draft.time.as_timed_range().unwrap();
+    worker
+        .handle_command(WorkerCommand::MutateEvent {
+            session: 3,
+            mutation: Box::new(EventMutation::Create { event: draft }),
+        })
+        .await;
+    let updates = drain_updates(&mut receiver);
+    let [
+        WorkerUpdate::MutationSaving { session: 3 },
+        WorkerUpdate::MutationSucceeded {
+            session: 3,
+            effect:
+                MutationEffect::Created {
+                    event_id,
+                    interval: created,
+                },
+        },
+        WorkerUpdate::Snapshot(snapshot),
+    ] = updates.as_slice()
+    else {
+        panic!("{:?}", describe(&updates));
+    };
+    assert_eq!(*created, interval);
+    let stored = snapshot
+        .events
+        .iter()
+        .find(|event| event.id == *event_id)
+        .expect("the refresh must load the new event");
+    assert_eq!(stored.title, "Planning poker");
+}
+
+#[tokio::test]
+async fn a_failed_create_or_update_sends_the_backend_error_with_its_session() {
+    let (worker, mut receiver, _directory) = fixed_day_worker();
+    worker
+        .handle_command(WorkerCommand::MutateEvent {
+            session: 4,
+            mutation: Box::new(EventMutation::Create {
+                event: new_draft(" "),
+            }),
+        })
+        .await;
+    worker
+        .handle_command(WorkerCommand::MutateEvent {
+            session: 5,
+            mutation: Box::new(EventMutation::Update {
+                event: new_draft("Without identity"),
+                span: EventSpan::ThisEvent,
+                recurrence_scope: None,
+                alarms: AlarmMutation::Preserve,
+                time_mutation: EventTimeMutation::Preserve,
+            }),
+        })
+        .await;
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        [
+            "MutationSaving { session: 4 }",
+            "MutationFailed { session: 4, error: \"Unable to save event: invalid calendar data: \
+             title is required\" }",
+            "MutationSaving { session: 5 }",
+            "MutationFailed { session: 5, error: \"Unable to save event: invalid calendar data: \
+             event id is required\" }",
+        ]
+    );
+}
+
+/// Gives an update of the cached `event` to the new time `start` and one hour.
+fn moved_update(event: &Event, start: DateTime<Utc>, occurrence: bool) -> EventMutation {
+    let mut draft = new_draft(&event.title);
+    draft.id.clone_from(&event.provider_id);
+    draft.occurrence_id = occurrence.then(|| event.id.clone());
+    draft.time = crate::model::EventTimeInput::Timed {
+        start,
+        end: start + Duration::hours(1),
+    };
+    EventMutation::Update {
+        event: draft,
+        span: EventSpan::ThisEvent,
+        recurrence_scope: Some(RecurrenceMutationScope::ThisEvent),
+        alarms: AlarmMutation::Preserve,
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+    }
+}
+
+#[tokio::test]
+async fn an_update_names_the_cached_slot_that_the_event_leaves_and_its_new_slot() {
+    let (worker, mut receiver, _directory) = fixed_day_worker();
+    worker.synchronize(OutsideCoverage::Forget).await;
+    let review = cached_event(&worker, "mock-review");
+    for (session, occurrence, before) in [
+        (6, true, (review.start, review.end)),
+        // Without an occurrence, the worker knows no old slot and refreshes the new one.
+        (
+            7,
+            false,
+            (
+                review.start + Duration::hours(3),
+                review.end + Duration::hours(3),
+            ),
+        ),
+    ] {
+        let start = review.start + Duration::hours(if occurrence { 2 } else { 3 });
+        drain_updates(&mut receiver);
+        worker
+            .mutate_event(session, moved_update(&review, start, occurrence))
+            .await;
+        let updates = drain_updates(&mut receiver);
+        let Some(WorkerUpdate::MutationSucceeded { effect, .. }) = updates.get(1) else {
+            panic!("{:?}", describe(&updates));
+        };
+        assert_eq!(
+            effect,
+            &MutationEffect::Updated {
+                event_id: "mock-review".into(),
+                before_interval: before,
+                after_interval: (start, start + Duration::hours(1)),
+                recurrence_scope: Some(RecurrenceMutationScope::ThisEvent),
+            }
+        );
+        assert_eq!(
+            describe(&updates[..1]),
+            [format!("MutationSaving {{ session: {session} }}")]
+        );
+        // The worker refreshes the old and the new slot, one snapshot each. Both show the
+        // event at its new time.
+        let refreshed = updates[2..]
+            .iter()
+            .map(|update| match update {
+                WorkerUpdate::Snapshot(snapshot) => snapshot
+                    .events
+                    .iter()
+                    .find(|event| event.id == "mock-review")
+                    .map(|event| event.start),
+                _ => panic!("{:?}", describe(&updates)),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(refreshed, [Some(start), Some(start)]);
+        assert_eq!(cached_event(&worker, "mock-review").start, start);
+    }
+}
+
+#[tokio::test]
+async fn a_delete_resolves_the_target_from_the_cache_and_refreshes_the_slot_it_leaves() {
+    let (worker, mut receiver, _directory) = fixed_day_worker();
+    worker.synchronize(OutsideCoverage::Forget).await;
+    let review = cached_event(&worker, "mock-review");
+    drain_updates(&mut receiver);
+    worker
+        .handle_command(WorkerCommand::MutateEvent {
+            session: 8,
+            mutation: Box::new(EventMutation::Delete {
+                event_id: "mock-review".into(),
+                span: EventSpan::ThisEvent,
+                recurrence_scope: None,
+            }),
+        })
+        .await;
+    let updates = drain_updates(&mut receiver);
+    let [
+        WorkerUpdate::MutationSaving { session: 8 },
+        WorkerUpdate::MutationSucceeded { session: 8, effect },
+        WorkerUpdate::Snapshot(snapshot),
+    ] = updates.as_slice()
+    else {
+        panic!("{:?}", describe(&updates));
+    };
+    assert_eq!(
+        effect,
+        &MutationEffect::Deleted {
+            event_id: "mock-review".into(),
+            interval: (review.start, review.end),
+            recurrence_scope: None,
+        }
+    );
+    assert!(
+        snapshot
+            .events
+            .iter()
+            .all(|event| event.id != "mock-review")
+    );
+    assert!(
+        worker
+            .cache
+            .load_snapshot()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| event.id != "mock-review")
+    );
+}
+
+#[tokio::test]
+async fn a_delete_without_a_provider_target_or_with_a_provider_error_fails() {
+    let (worker, mut receiver, _directory) = fixed_day_worker();
+    worker.synchronize(OutsideCoverage::Forget).await;
+    let review = cached_event(&worker, "mock-review");
+    let mut local_only = review.clone();
+    "local-only".clone_into(&mut local_only.id);
+    local_only.provider_id = None;
+    let mut ghost = review.clone();
+    "ghost".clone_into(&mut ghost.id);
+    ghost.provider_id = Some("ghost-provider".into());
+    worker
+        .cache
+        .replace_events(
+            review.start,
+            review.end,
+            &[review.clone(), local_only, ghost],
+        )
+        .unwrap();
+    drain_updates(&mut receiver);
+    for (session, id) in [(9, "missing"), (10, "local-only"), (11, "ghost")] {
+        worker
+            .delete_event(session, id.into(), EventSpan::ThisEvent, None)
+            .await;
+    }
+    let identity = "Unable to delete event: invalid calendar data: event provider identity is \
+                    unavailable; refresh before deleting";
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        [
+            "MutationSaving { session: 9 }".to_owned(),
+            format!("MutationFailed {{ session: 9, error: {identity:?} }}"),
+            "MutationSaving { session: 10 }".to_owned(),
+            format!("MutationFailed {{ session: 10, error: {identity:?} }}"),
+            "MutationSaving { session: 11 }".to_owned(),
+            "MutationFailed { session: 11, error: \"Unable to delete event: calendar item was not \
+             found: ghost-provider\" }"
+                .to_owned(),
+        ]
+    );
+}
+
+/// Gives a cache with two loaded segments from `start`: four days, a one-day gap and one day.
+fn cache_with_two_segments(start: DateTime<Utc>) -> (Cache, tempfile::TempDir) {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    cache
+        .replace_events(start, start + Duration::days(4), &[])
+        .unwrap();
+    cache
+        .replace_events(start + Duration::days(5), start + Duration::days(6), &[])
+        .unwrap();
+    (cache, directory)
+}
+
+/// Gives the loaded ranges of `cache` as pairs.
+fn loaded_ranges(cache: &Cache, from: DateTime<Utc>) -> Vec<Interval> {
+    cache
+        .fetched_ranges_from(from)
+        .unwrap()
+        .into_iter()
+        .map(|range| (range.start, range.end))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
+    // The mock holds no event in 2030, so each refresh loads an empty range.
+    let start: DateTime<Utc> = "2030-01-07T00:00:00Z".parse().unwrap();
+    let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
+    // The deleted occurrence ends 11 hours before the gap. A 24-hour margin reaches into it.
+    let interval = (
+        start + Duration::days(3) + Duration::hours(12),
+        start + Duration::days(3) + Duration::hours(13),
+    );
+    // The cache still holds the deleted occurrence. Each refresh must remove it.
+    let mut stale = event_in_three_years(&crate::backend::MockBackend::seeded()).await;
+    "deleted".clone_into(&mut stale.id);
+    (stale.start, stale.end) = interval;
+    for (scope, expected) in [
+        (
+            Some(RecurrenceMutationScope::FutureEvents),
+            vec![
+                (start, start + Duration::days(4)),
+                (start + Duration::days(5), start + Duration::days(6)),
+            ],
+        ),
+        (
+            Some(RecurrenceMutationScope::ThisEvent),
+            vec![
+                (start, interval.1 + Duration::hours(24)),
+                (start + Duration::days(5), start + Duration::days(6)),
+            ],
+        ),
+    ] {
+        let (cache, _directory) = cache_with_two_segments(start);
+        cache
+            .replace_events(
+                start,
+                start + Duration::days(4),
+                std::slice::from_ref(&stale),
+            )
+            .unwrap();
+        let (updates, mut receiver) = mpsc::unbounded_channel();
+        let effect = MutationEffect::Deleted {
+            event_id: "deleted".into(),
+            interval,
+            recurrence_scope: scope,
+        };
+        refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+        assert_eq!(
+            loaded_ranges(&cache, start - Duration::days(10)),
+            expected,
+            "{scope:?}"
+        );
+        let refreshes = if scope == Some(RecurrenceMutationScope::FutureEvents) {
+            2
+        } else {
+            1
+        };
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            vec!["Snapshot([])"; refreshes],
+            "{scope:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_future_events_refresh_without_readable_coverage_reports_it_and_loads_nothing() {
+    let start: DateTime<Utc> = "2026-09-10T00:00:00Z".parse().unwrap();
+    let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
+    let (cache, directory) = cache_with_two_segments(start);
+    drop_cache_table(&directory, "fetched_ranges");
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Deleted {
+        event_id: "deleted".into(),
+        interval: (start, start + Duration::hours(1)),
+        recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
+    };
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        [
+            "Error(\"Event saved, but reading loaded future coverage failed: no such table: \
+          fetched_ranges\")"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
+    let start: DateTime<Utc> = "2026-09-10T08:00:00Z".parse().unwrap();
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events: true,
+        ..FailingMetadataBackend::new(false)
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Updated {
+        event_id: "moved".into(),
+        before_interval: (start, start + Duration::hours(1)),
+        after_interval: (
+            start + Duration::days(2),
+            start + Duration::days(2) + Duration::hours(1),
+        ),
+        recurrence_scope: None,
+    };
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+    let error = "Error(\"Event saved, but refreshing its range failed: calendar service is \
+                 unavailable: events test failure\")";
+    assert_eq!(describe(&drain_updates(&mut receiver)), [error, error]);
+}
+
+#[tokio::test]
+async fn a_future_events_delete_without_later_coverage_refreshes_its_slot_with_the_margin() {
+    let start: DateTime<Utc> = "2030-01-07T00:00:00Z".parse().unwrap();
+    let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Deleted {
+        event_id: "deleted".into(),
+        interval: (start, start + Duration::hours(1)),
+        recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
+    };
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+    assert_eq!(
+        loaded_ranges(&cache, start - Duration::days(10)),
+        [(start - Duration::hours(24), start + Duration::hours(25))]
+    );
+    assert_eq!(describe(&drain_updates(&mut receiver)), ["Snapshot([])"]);
 }
