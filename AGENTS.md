@@ -177,6 +177,8 @@ that sets `AGENDR_SERVICE`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
+  - `debug_events_without_helper.rs` starts `agendr debug-events` from a binary copy without
+    a helper and checks the unavailable report.
   - `render_snapshots.rs` renders every view and modal at several sizes into insta snapshots
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
