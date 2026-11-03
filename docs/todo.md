@@ -166,8 +166,8 @@ change behavior.
       gets `None`, so the task never ends. A dropped `EventKitBackend` keeps the task, the
       writer and the helper process alive until the runtime stops. Use a weak reference in the
       supervisor or a shutdown signal, and add a `Drop` for `EventKitBackend`.
-- [ ] No test makes sure that `open_with` passes `--` and then the URL to the program. Use a
-      small script in a `tempfile` directory that writes its arguments to a file.
+- [x] No test made sure that `open_with` passes `--` and then the URL to the program. A
+      script in a `tempfile` directory now records its arguments.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
       No subscriber of `subscribe_backend_state` gets the state.
 - [x] `src/backend/eventkit.rs`: the decoder tries `CalendarError` first. The helper code
