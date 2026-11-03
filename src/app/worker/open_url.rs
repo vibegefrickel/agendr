@@ -73,4 +73,24 @@ mod tests {
                 if text == "Could not open link: No such file or directory (os error 2)"
         ));
     }
+
+    #[tokio::test]
+    async fn the_program_gets_the_option_terminator_and_then_the_url() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let output = directory.path().join("arguments.txt");
+        let program = directory.path().join("record-arguments");
+        let script = format!(
+            "#!/bin/sh\nfor argument in \"$@\"; do printf '%s\\n' \"$argument\" >> '{}'; done\n",
+            output.display()
+        );
+        std::fs::write(&program, script).expect("write script");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("make script executable");
+        let url = "https://example.com/?a=1 -a Calculator";
+        let update = open_with(program.as_os_str(), url).await;
+        assert!(matches!(&update, WorkerUpdate::Status(text) if text == "Opened event link"));
+        let recorded = std::fs::read_to_string(&output).expect("recorded arguments");
+        assert_eq!(recorded, format!("--\n{url}\n"));
+    }
 }

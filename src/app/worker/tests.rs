@@ -314,6 +314,10 @@ struct FailingMetadataBackend {
     change_error: Option<fn() -> BackendError>,
     /// Fails the event reads, so that a range refresh fails.
     fail_events: bool,
+    /// The state that `authorization_status` reports.
+    authorization: AuthorizationStatus,
+    /// The state that `request_access` reports.
+    granted: AuthorizationStatus,
 }
 
 impl FailingMetadataBackend {
@@ -325,6 +329,8 @@ impl FailingMetadataBackend {
             fail_calendars,
             change_error: None,
             fail_events: false,
+            authorization: AuthorizationStatus::FullAccess,
+            granted: AuthorizationStatus::FullAccess,
         }
     }
 
@@ -341,10 +347,10 @@ impl FailingMetadataBackend {
 #[async_trait::async_trait]
 impl CalendarBackend for FailingMetadataBackend {
     async fn authorization_status(&self) -> Result<AuthorizationStatus, BackendError> {
-        self.inner.authorization_status().await
+        Ok(self.authorization)
     }
     async fn request_access(&self) -> Result<AuthorizationStatus, BackendError> {
-        self.inner.request_access().await
+        Ok(self.granted)
     }
     async fn calendars(&self) -> Result<Vec<CalendarInfo>, BackendError> {
         if self.fail_calendars {
@@ -1366,4 +1372,144 @@ async fn a_future_events_delete_without_later_coverage_refreshes_its_slot_with_t
         [(start - Duration::hours(24), start + Duration::hours(25))]
     );
     assert_eq!(describe(&drain_updates(&mut receiver)), ["Snapshot([])"]);
+}
+
+/// Runs one window refresh on a backend with the given authorization states. Gives the
+/// updates as text and the state that the cache stored.
+async fn authorization_updates(
+    authorization: AuthorizationStatus,
+    granted: AuthorizationStatus,
+) -> (Vec<String>, AuthorizationStatus) {
+    let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+        authorization,
+        granted,
+        ..FailingMetadataBackend::new(false)
+    });
+    worker.synchronize(OutsideCoverage::Forget).await;
+    let stored = worker.cache.load_snapshot().unwrap().authorization;
+    (describe(&drain_updates(&mut receiver)), stored)
+}
+
+#[tokio::test]
+async fn a_refresh_without_an_answer_asks_for_access_and_loads_after_a_grant() {
+    let (updates, stored) = authorization_updates(
+        AuthorizationStatus::NotDetermined,
+        AuthorizationStatus::FullAccess,
+    )
+    .await;
+    assert_eq!(stored, AuthorizationStatus::FullAccess);
+    assert_eq!(updates[0], "Syncing(true)");
+    assert_eq!(
+        updates[1],
+        "Status(\"Agendr requires access to macOS calendars.\")"
+    );
+    assert!(
+        updates.iter().any(|update| update.starts_with("Snapshot(")),
+        "{updates:?}"
+    );
+    // The test backend always fails the capabilities and the sources. Only that metadata error may appear.
+    let errors: Vec<_> = updates
+        .iter()
+        .filter(|update| update.starts_with("Error("))
+        .collect();
+    assert!(
+        errors
+            .iter()
+            .all(|error| error.starts_with("Error(\"Could not load calendar metadata")),
+        "{updates:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_refresh_reports_the_text_of_each_refused_authorization() {
+    let cases = [
+        (
+            AuthorizationStatus::Denied,
+            AuthorizationStatus::Denied,
+            "Calendar access denied. Enable it in System Settings → Privacy & Security → \
+             Calendars.",
+        ),
+        (
+            AuthorizationStatus::Restricted,
+            AuthorizationStatus::Denied,
+            "Calendar access is restricted by macOS policy.",
+        ),
+        (
+            AuthorizationStatus::WriteOnly,
+            AuthorizationStatus::Denied,
+            "Full Calendar access is required to browse events.",
+        ),
+        (
+            AuthorizationStatus::NotDetermined,
+            AuthorizationStatus::NotDetermined,
+            "Calendar access is not available.",
+        ),
+        (
+            AuthorizationStatus::NotDetermined,
+            AuthorizationStatus::Denied,
+            "Calendar access denied. Enable it in System Settings → Privacy & Security → \
+             Calendars.",
+        ),
+    ];
+    for (authorization, granted, text) in cases {
+        let (updates, stored) = authorization_updates(authorization, granted).await;
+        let case = format!("{authorization:?} {granted:?}");
+        let error = format!("Error({text:?})");
+        assert_eq!(
+            updates.last().map(String::as_str),
+            Some("Syncing(false)"),
+            "{case}"
+        );
+        assert_eq!(
+            updates
+                .iter()
+                .filter(|update| update.starts_with("Error("))
+                .collect::<Vec<_>>(),
+            [&error],
+            "{case}"
+        );
+        assert!(
+            !updates.iter().any(|update| update.starts_with("Snapshot(")),
+            "{case}"
+        );
+        let expected = if authorization == AuthorizationStatus::NotDetermined {
+            granted
+        } else {
+            authorization
+        };
+        assert_eq!(stored, expected, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events: true,
+        ..FailingMetadataBackend::new(false)
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let start: DateTime<Utc> = "2026-09-10T08:00:00Z".parse().unwrap();
+    let request = RangeRequest {
+        id: 7,
+        start,
+        end: start + Duration::days(1),
+        all_day_range: None,
+        reason: RangeReason::VisibleDay,
+        priority: RangePriority::Interactive,
+    };
+    for force_refresh in [false, true] {
+        load_visible_range(&backend, &cache, &updates, request, force_refresh).await;
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            [
+                "RangeStarted(7)".to_owned(),
+                "RangeFailed(7, \"Could not load requested range: calendar service is \
+                 unavailable: events test failure\")"
+                    .to_owned(),
+            ],
+            "force_refresh {force_refresh}"
+        );
+    }
 }
