@@ -925,20 +925,75 @@ async fn event_writes_send_the_method_and_the_provider_target() {
 async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
     let helper = helper_script("exit 0");
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let mut states = backend.subscribe_backend_state();
-    // The supervisor waits one second after `Restarting`, so this window has no helper.
-    while tokio::time::timeout(std::time::Duration::from_secs(5), states.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        != BackendState::Restarting
-    {}
-    let result = backend.calendar_capabilities().await;
+    // Only `start_connection` sets a writer, and it holds the spawn lock. While the test holds
+    // that lock, a closed connection stays closed. So the test cannot miss the window.
+    let spawn_guard = backend.resources.spawn_lock.lock().await;
+    // macOS checks a new executable file at its first start. That check can take more than
+    // 5 s, so the limit only stops a hang.
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while backend.resources.writer.lock().await.is_some() {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the reader closes the connection after the helper exits");
+    // The call path must not take the spawn lock. If it starts the helper inline, the call
+    // waits for the lock of the test. The limit then gives a clear failure, not a hang.
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        backend.calendar_capabilities(),
+    )
+    .await
+    .expect("the call waits for the spawn lock that the test holds");
+    drop(spawn_guard);
     assert!(
         matches!(&result, Err(BackendError::Unavailable(text)) if text == "calendar service is reconnecting"),
         "{result:?}"
     );
     assert_eq!(backend.pending_request_count().await, 0);
+}
+
+/// Tells if a process with this ID still runs. A zombie counts as ended, because only the
+/// reap of the runtime is missing.
+#[cfg(unix)]
+fn process_runs(pid: u32) -> bool {
+    let output = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    let status = String::from_utf8_lossy(&output.stdout);
+    let status = status.trim();
+    !status.is_empty() && !status.starts_with('Z')
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dropping_the_backend_stops_the_helper_and_its_tasks() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let pid = backend
+        .resources
+        .child
+        .lock()
+        .await
+        .as_ref()
+        .and_then(tokio::process::Child::id)
+        .unwrap();
+    let resources = Arc::downgrade(&backend.resources);
+    assert!(process_runs(pid));
+    drop(backend);
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while resources.strong_count() > 0 || process_runs(pid) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(
+        ended.is_ok(),
+        "after the drop: {} strong references, helper runs: {}",
+        resources.strong_count(),
+        process_runs(pid)
+    );
 }
 
 #[cfg(unix)]

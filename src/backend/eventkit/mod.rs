@@ -94,7 +94,7 @@ impl EventKitBackend {
             mismatch: Mutex::new(None),
         });
         Self::start_connection(&resources).await?;
-        Self::spawn_reconnect_supervisor(Arc::clone(&resources), reconnect_rx);
+        Self::spawn_reconnect_supervisor(Arc::downgrade(&resources), reconnect_rx);
         Ok(Self {
             resources,
             pending,

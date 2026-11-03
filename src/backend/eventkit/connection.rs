@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -68,15 +68,18 @@ pub(super) struct ConnectionResources {
 }
 
 impl EventKitBackend {
-    /// Restarts the helper after each restart request, with a growing delay.
+    /// Restarts the helper after each restart request. It holds only a weak reference, so a
+    /// dropped backend ends the task.
     pub(super) fn spawn_reconnect_supervisor(
-        resources: Arc<ConnectionResources>,
+        connection: Weak<ConnectionResources>,
         mut requests: mpsc::Receiver<()>,
     ) {
         tokio::spawn(async move {
-            const BACKOFF: [u64; 5] = [1, 2, 5, 10, 30];
             let mut attempt = 0;
             while requests.recv().await.is_some() {
+                let Some(resources) = connection.upgrade() else {
+                    return;
+                };
                 // A request of a caller can come after the reconnect succeeded. A request is
                 // never dropped here, because a helper that exits at once sends its request
                 // directly after the start.
@@ -90,17 +93,37 @@ impl EventKitBackend {
                 if resources.answered.load(Ordering::Relaxed) {
                     attempt = 0;
                 }
-                loop {
-                    resources.states.send_or_drop(BackendState::Restarting);
-                    tokio::time::sleep(std::time::Duration::from_secs(BACKOFF[attempt])).await;
-                    attempt = (attempt + 1).min(BACKOFF.len() - 1);
-                    if matches!(Self::start_connection(&resources).await, Ok(())) {
-                        break;
-                    }
-                    resources.states.send_or_drop(BackendState::Disconnected);
+                drop(resources);
+                if Self::restart_with_backoff(&connection, &mut attempt)
+                    .await
+                    .is_none()
+                {
+                    return;
                 }
             }
         });
+    }
+
+    /// Starts the helper again until it runs, with a growing delay. It holds no strong reference
+    /// while it sleeps, so a dropped backend stops it. Gives `None` after the drop.
+    async fn restart_with_backoff(
+        connection: &Weak<ConnectionResources>,
+        attempt: &mut usize,
+    ) -> Option<()> {
+        const BACKOFF: [u64; 5] = [1, 2, 5, 10, 30];
+        loop {
+            connection
+                .upgrade()?
+                .states
+                .send_or_drop(BackendState::Restarting);
+            tokio::time::sleep(std::time::Duration::from_secs(BACKOFF[*attempt])).await;
+            *attempt = (*attempt + 1).min(BACKOFF.len() - 1);
+            let resources = connection.upgrade()?;
+            if matches!(Self::start_connection(&resources).await, Ok(())) {
+                return Some(());
+            }
+            resources.states.send_or_drop(BackendState::Disconnected);
+        }
     }
 
     /// Starts the helper and its reader task. If a helper runs, nothing happens.
@@ -135,10 +158,14 @@ impl EventKitBackend {
         resources.answered.store(false, Ordering::Relaxed);
         *resources.writer.lock().await = Some(writer);
         *resources.child.lock().await = Some(child);
-        let reader_resources = Arc::clone(resources);
+        // The reader holds only a weak reference. A dropped backend drops the child, the kill
+        // closes stdout, and the reader ends.
+        let connection = Arc::downgrade(resources);
         tokio::spawn(async move {
-            let terminal_error = read_messages(stdout, &reader_resources).await;
-            close_connection(&reader_resources, terminal_error).await;
+            let terminal_error = read_messages(stdout, &connection).await;
+            if let Some(resources) = connection.upgrade() {
+                close_connection(&resources, terminal_error).await;
+            }
         });
         resources.states.send_or_drop(BackendState::Connected);
         Ok(())
@@ -166,8 +193,12 @@ fn log_helper_start(service: &Path, child: &Child) {
 }
 
 /// Reads the helper lines and hands each reply to its caller. Gives the error that ended the
-/// connection: the helper exited, the read failed or a line broke the protocol.
-async fn read_messages(stdout: ChildStdout, resources: &ConnectionResources) -> BackendError {
+/// connection: the helper exited, the read failed or a line broke the protocol. It holds a strong
+/// reference only for one message, so that a dropped backend can drop the child.
+async fn read_messages(
+    stdout: ChildStdout,
+    connection: &Weak<ConnectionResources>,
+) -> BackendError {
     let mut lines = BufReader::new(stdout).lines();
     loop {
         match lines.next_line().await {
@@ -175,6 +206,9 @@ async fn read_messages(stdout: ChildStdout, resources: &ConnectionResources) -> 
                 let message = match decode_message(&line) {
                     Ok(message) => message,
                     Err(error) => return BackendError::Protocol(error),
+                };
+                let Some(resources) = connection.upgrade() else {
+                    return BackendError::HelperExited;
                 };
                 resources.answered.store(true, Ordering::Relaxed);
                 match message {
