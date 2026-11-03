@@ -174,7 +174,8 @@ that sets `CARL_SERVICE`.
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
   - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
-    not built. `just test` builds it first.
+    not built. `just test` builds it first. It also runs `carl-service --self-test` (debug
+    build only), which checks the update rules without calendar access.
   - `performance_audit.rs` is `#[ignore]`. Run it with
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
@@ -236,6 +237,7 @@ src/backend/eventkit.rs  the IPC client of the Swift helper, helper path search
 src/backend/mock.rs    demo calendars for --mock and the tests
 
 macos-calendar-service/  the Swift helper (SwiftPM, one executable, embedded Info.plist)
+  Sources/CalendarService/UpdateRules.swift  the rules that decide which fields an update writes
 packaging/             Homebrew formula and install.sh templates (`just render`)
 docs/ipc.md            the IPC protocol
 docs/keybindings.md    all key bindings

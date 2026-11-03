@@ -172,6 +172,10 @@ rejected rather than guessed from its compatibility instants.
 
 ## Fetch and cache boundaries
 
+RangeLoader sends spans of at most 1095 days per `fetchEvents` request, because
+EventKit `predicateForEvents` matches only the first 4 years of a span. A long
+cache window therefore needs several requests.
+
 RangeLoader and `fetchEvents` retain their existing half-open UTC transport
 intervals for provider queries, fetched-range coverage, and timed events. Once
 the helper returns an all-day event, its trusted
