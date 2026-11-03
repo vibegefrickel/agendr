@@ -52,6 +52,13 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- A cache window longer than 4 years no longer drops the events after year 4.
+  carl fetches the window in chunks of at most 3 years.
+- `carl cache prune` clips a fetched range at the window edge, so carl fetches
+  the pruned part again.
+- A calendar change updates the ranges outside the cache window that carl
+  showed before. At startup, carl fetches such ranges again on the next view.
+- The `o` key in Details opens only http, https and mailto links.
 - Quick Add: a title word with a colon, such as "re:", is no longer an invalid
   time. Only a word that starts with a digit is a time.
 - Quick Add: `/alert:-5m` is invalid instead of an alarm after the start.
