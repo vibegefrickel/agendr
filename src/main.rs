@@ -57,15 +57,15 @@ async fn run(arguments: Cli) -> Result<()> {
     }
 
     let config = Config::load().context("loading configuration")?;
-    let data_dir =
+    let data_directory =
         std::env::var_os("CARL_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
     // The TUI owns the screen, so only a command logs to a terminal stderr.
     let is_command = arguments.is_logging_command();
-    let log_problem = cli::init_logging(&data_dir, is_command && io::stderr().is_terminal());
+    let log_problem = cli::init_logging(&data_directory, is_command && io::stderr().is_terminal());
     if is_command && let Some(problem) = &log_problem {
         cli::print_notice(problem).context("writing the log file notice")?;
     }
-    let (cache, cache_recovery) = Cache::open_with_recovery(data_dir.join("cache.sqlite3"))
+    let (cache, cache_recovery) = Cache::open_with_recovery(data_directory.join("cache.sqlite3"))
         .context("opening local calendar cache")?;
     if let Some(recovery) = &cache_recovery {
         cli::print_notice(&cli::cache_recovery_notice(&recovery.quarantined_paths))
@@ -99,7 +99,7 @@ struct StartupNotices {
     cache_recovery: Option<CacheRecovery>,
 }
 
-/// Starts the interactive calendar after every subcommand had its chance.
+/// Starts the interactive calendar. It runs only when no subcommand handled the call.
 async fn run_tui(
     config: Config,
     cache: Cache,
@@ -176,16 +176,16 @@ async fn event_loop(
     mut updates: mpsc::UnboundedReceiver<WorkerUpdate>,
 ) -> Result<()> {
     let mut events = EventStream::new();
-    // Input and backend updates wake the loop immediately. The low-frequency tick
-    // only advances relative-time labels and expires transient status messages.
+    // Input and worker updates wake the loop at once. The tick of 1 s only moves the
+    // relative-time labels forward and expires the status messages.
     let mut redraw = tokio::time::interval(std::time::Duration::from_secs(1));
 
     loop {
         let size = terminal.terminal.size()?;
-        ui::sync_timeline_viewport(app, Rect::new(0, 0, size.width, size.height));
+        let area = Rect::new(0, 0, size.width, size.height);
+        ui::sync_timeline_viewport(app, area);
         terminal.terminal.draw(|frame| ui::draw(frame, app))?;
-        let calendar_geometry =
-            ui::calendar_hit_geometry(app, Rect::new(0, 0, size.width, size.height));
+        let calendar_geometry = ui::calendar_hit_geometry(app, area);
         tokio::select! {
             maybe_event = events.next() => {
                 let command = match maybe_event {
@@ -196,9 +196,8 @@ async fn event_loop(
                             pointer_event_from_crossterm(mouse),
                             calendar_geometry.as_ref(),
                         );
-                        // Pointer drag is only another source of the existing
-                        // action workflow. No event state is changed until the
-                        // worker confirms the normal update request.
+                        // A drag gives a normal action. The event changes only when the
+                        // worker confirms the update request.
                         let command = action.and_then(|action| {
                             app.cancel_drag_session();
                             app.execute_action(action)
@@ -244,6 +243,7 @@ async fn event_loop(
     Ok(())
 }
 
+/// The alternate screen in raw mode. Its drop restores the terminal, also after an error.
 struct TerminalSession {
     terminal: Terminal<CrosstermBackend<Stdout>>,
 }
@@ -268,7 +268,7 @@ fn enter_screen<W: Write, T>(
     create_terminal: impl FnOnce() -> io::Result<T>,
     leave_raw_mode: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<T> {
-    // Clear through crossterm: ratatui's `Terminal::clear` asks the terminal for the cursor
+    // Clear through crossterm. The `Terminal::clear` of ratatui asks the terminal for the cursor
     // position, and a pseudo-terminal without a reader never answers.
     let entered = execute!(
         writer,
@@ -283,10 +283,10 @@ fn enter_screen<W: Write, T>(
     entered
 }
 
-/// Restores a partially-entered terminal, because no `TerminalSession` exists yet to do it.
+/// Restores a partly entered terminal, because no `TerminalSession` exists yet to do it.
 #[expect(
     clippy::let_underscore_must_use,
-    reason = "the caller reports the entry error; each restore step runs even when one fails"
+    reason = "the caller reports the entry error, and each restore step runs even when one fails"
 )]
 fn abandon_entry(writer: &mut impl Write, leave_raw_mode: impl FnOnce() -> io::Result<()>) {
     let _ = execute!(writer, LeaveAlternateScreen, DisableMouseCapture);

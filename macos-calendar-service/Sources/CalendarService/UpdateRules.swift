@@ -27,10 +27,10 @@ func keepsFloatingZone(requested: String, existing: TimeZone?, machine: TimeZone
 
 /// Gives the availability to write, or nil to keep the stored value.
 ///
-/// A calendar without availability support reports `notSupported`, so a change on it is not
-/// written. A write of a value that did not change can still change the provider data, so it is
-/// skipped too. A changed value that a supporting calendar does not offer fails, so that the
-/// user sees why the value did not change.
+/// A calendar without availability support reports `notSupported`, and the helper writes no
+/// change to it. The helper also skips an unchanged value, because a write of the same value can
+/// still change the provider data. A changed value that the calendar does not offer fails, so
+/// that the user sees why the value did not change.
 func availabilityToWrite(
     _ requested: String?, current: EKEventAvailability,
     supported: EKCalendarEventAvailabilityMask

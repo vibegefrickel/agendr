@@ -1,4 +1,4 @@
-//! Process-level release regression for disposable-cache recovery.
+//! Starts the real binary with a corrupt cache. carl must move the cache aside and start.
 
 #![expect(
     unused_crate_dependencies,
@@ -38,13 +38,8 @@ fn carl(config: &Path, data: &Path) -> Command {
 
 #[test]
 fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
-    let directory = tempdir().unwrap();
-    let config = directory.path().join("config.toml");
-    let data = directory.path().join("data");
-    std::fs::create_dir(&data).unwrap();
-    std::fs::write(&config, "backend = \"mock\"\n").unwrap();
+    let (_directory, config, data) = corrupt_cache_setup();
     let cache = data.join("cache.sqlite3");
-    std::fs::write(&cache, "not a sqlite database").unwrap();
     std::fs::write(format!("{}-wal", cache.display()), "bad wal").unwrap();
     std::fs::write(format!("{}-shm", cache.display()), "bad shm").unwrap();
 

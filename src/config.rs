@@ -1,3 +1,5 @@
+//! `config.toml`: the defaults, the file location and the validation.
+
 use anyhow::{Context, Result};
 use chrono::Timelike;
 use serde::{Deserialize, Serialize};
@@ -6,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The settings of `config.toml`. A missing key takes its default, and an unknown key is an error.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -20,6 +23,7 @@ pub struct Config {
     pub timeline: TimelineConfig,
 }
 
+/// The defaults of new events and the steps of the time keys.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EventConfig {
@@ -68,6 +72,7 @@ pub fn clock_minute(value: &str) -> Option<u16> {
     u16::try_from(time.hour() * 60 + time.minute()).ok()
 }
 
+/// The days before and after today that the cache keeps.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CacheConfig {
@@ -112,10 +117,9 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Configuration directory. An XDG-style `~/.config/carl` (or
-    /// `$XDG_CONFIG_HOME/carl`) wins when it already holds a
-    /// `config.toml`, so dotfile-managed setups work on macOS too; otherwise
-    /// the platform configuration directory is used.
+    /// The configuration directory. If `~/.config/carl` (or `$XDG_CONFIG_HOME/carl`) holds a
+    /// `config.toml`, it wins, so that dotfile setups work on macOS too. Else the platform
+    /// directory applies.
     pub fn directory() -> PathBuf {
         Self::directory_in(
             std::env::var_os("XDG_CONFIG_HOME"),
@@ -141,15 +145,18 @@ impl Config {
         platform.unwrap_or_else(|| PathBuf::from(".")).join("carl")
     }
 
+    /// The active config file. `CARL_CONFIG` overrides it for tests and packaging.
     pub fn path() -> PathBuf {
         std::env::var_os("CARL_CONFIG")
             .map_or_else(|| Self::directory().join("config.toml"), PathBuf::from)
     }
 
+    /// Loads the active config file.
     pub fn load() -> Result<Self> {
         Self::load_from(&Self::path())
     }
 
+    /// Loads and validates `path`. A missing file gives the defaults.
     pub fn load_from(path: &Path) -> Result<Self> {
         if !path.exists() {
             return Ok(Self::default());
@@ -164,6 +171,7 @@ impl Config {
         Ok(config)
     }
 
+    /// If the active config file is missing, writes these settings to it as a start to edit.
     pub fn write_example_if_missing(&self) -> Result<()> {
         self.write_example_at(&Self::path())
     }
@@ -180,12 +188,14 @@ impl Config {
             .with_context(|| format!("writing {}", path.display()))
     }
 
+    /// The directory of the cache and the log.
     pub fn data_directory() -> PathBuf {
         dirs::data_local_dir()
             .unwrap_or_else(Self::directory)
             .join("carl")
     }
 
+    /// Rejects values that the app cannot use, with a message that names the key.
     fn validate(&self) -> Result<()> {
         anyhow::ensure!(
             matches!(

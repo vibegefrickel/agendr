@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use thiserror::Error;
 use tokio::sync::broadcast;
 
+/// The connection state of the helper, which the footer and the worker show and react to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendState {
     Starting,
@@ -28,6 +29,7 @@ pub enum BackendState {
     Failed,
 }
 
+/// A failed backend call. The `Display` text goes to the status line.
 #[derive(Debug, Error)]
 pub enum BackendError {
     #[error("calendar operation rejected: {0:?}")]
@@ -52,8 +54,7 @@ pub enum BackendError {
     Service(String),
 }
 
-/// Typed transport faults. These are deliberately separate from calendar
-/// domain failures and are safe to show without exposing helper output.
+/// A fault of the IPC transport, apart from the calendar errors. It never shows helper output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProtocolError {
     #[error("malformed JSON response")]
@@ -67,7 +68,7 @@ pub enum ProtocolError {
     },
 }
 
-/// Tells the user which protocol each side speaks and how to repair the install, without Rust debug text.
+/// Names the protocol of each side and the repair, without Rust debug text.
 fn version_mismatch_text(expected: u64, received: Option<u64>) -> String {
     let helper = received.map_or_else(
         || "The helper sends no protocol version.".to_owned(),
@@ -76,6 +77,7 @@ fn version_mismatch_text(expected: u64, received: Option<u64>) -> String {
     format!("{helper} carl needs protocol {expected}. Run `just build` or reinstall carl.")
 }
 
+/// The calendar store of the app. All calendar access of the Rust code goes through this trait.
 #[async_trait]
 pub trait CalendarBackend: Send + Sync {
     async fn authorization_status(&self) -> Result<AuthorizationStatus, BackendError>;
@@ -105,8 +107,7 @@ pub trait CalendarBackend: Send + Sync {
         end: DateTime<Utc>,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError>;
-    /// Additive date-aware fetch entry point. Backends that have not adopted
-    /// calendar-date predicates retain their established instant behavior.
+    /// Fetches with the dates of the request. The default uses only the instant range.
     async fn fetch_events(
         &self,
         request: FetchRequest,
@@ -141,12 +142,14 @@ pub trait CalendarBackend: Send + Sync {
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState>;
 }
 
+/// The backend when the helper cannot start. Each call fails with the reason.
 pub struct OfflineBackend {
     reason: String,
     changes: broadcast::Sender<()>,
 }
 
 impl OfflineBackend {
+    /// An offline backend whose errors carry `reason`.
     pub fn new(reason: impl Into<String>) -> Self {
         let (changes, _) = broadcast::channel(1);
         Self {
@@ -234,7 +237,7 @@ impl CalendarBackend for OfflineBackend {
     fn subscribe_changes(&self) -> broadcast::Receiver<()> {
         self.changes.subscribe()
     }
-    /// Gives each subscriber its own channel, so that also a late subscriber sees the fixed state.
+    /// Gives each subscriber its own channel, so that a late subscriber also sees the fixed state.
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState> {
         // The offline state never changes. The sender drops at the end of this function,
         // so the receiver reads `Disconnected` once and then `Closed`.

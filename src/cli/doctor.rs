@@ -29,6 +29,7 @@ struct DoctorReport<'a> {
     capabilities: Option<&'a CalendarCapabilities>,
 }
 
+/// Probes the system, the cache and the backend. A failed connection still gives a report.
 pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -> Result<()> {
     let macos = std::process::Command::new("sw_vers")
         .arg("-productVersion")
@@ -145,6 +146,7 @@ fn print_doctor(out: &mut impl Write, report: &DoctorReport<'_>) -> io::Result<(
     )
 }
 
+/// A healthy carl has a connected backend, full calendar access and a sound cache.
 fn doctor_is_healthy(backend: &str, authorization: &str, sqlite: &str) -> bool {
     backend == "OK" && authorization == "FullAccess" && !sqlite.starts_with("FAILED")
 }

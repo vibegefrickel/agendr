@@ -23,7 +23,7 @@ use std::{
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 
 /// Writes the help, the version or the usage error of clap. A usage error ends carl with exit
-/// code 1, as before clap. A closed stdout ends `--help` without an error.
+/// code 1. A closed stdout ends `--help` without an error.
 pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     match error.print() {
         Err(problem) if problem.kind() != io::ErrorKind::BrokenPipe => return Err(problem.into()),
@@ -36,8 +36,8 @@ pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     })
 }
 
-/// The notice for a quarantined cache. The stderr line and the TUI status show this text. It
-/// names the quarantined files, so that the user can find them.
+/// The notice for a quarantined cache on stderr and in the TUI status. It names the quarantined
+/// files, so that the user can find them.
 pub(crate) fn cache_recovery_notice(quarantined_paths: &[std::path::PathBuf]) -> String {
     let mut notice = String::from("carl found a corrupt cache and moved it to quarantine");
     if !quarantined_paths.is_empty() {
@@ -82,9 +82,9 @@ fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
     }
 }
 
-/// Sends diagnostics to `carl.log`, because the TUI owns the screen. When `stderr` is true, a
-/// command also logs to stderr. The log is optional, so a problem does not stop carl: the
-/// function gives the problem back for the status line or stderr.
+/// Sends diagnostics to `carl.log`, because the TUI owns the screen. If `stderr` is true, a
+/// command also logs to stderr. A log problem does not stop carl. The return value carries the
+/// problem to the status line or stderr.
 pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String> {
     let (filter, invalid) = log_filter(std::env::var(LOG_FILTER_VARIABLE).ok().as_deref());
     let (file_layer, problem) = match open_log(data_directory) {
@@ -117,8 +117,8 @@ fn open_log(data_directory: &Path) -> io::Result<CappedLog> {
     CappedLog::open(data_directory.join(LOG_FILE_NAME), LOG_CAP)
 }
 
-/// Parses the `CARL_LOG` value. An empty or invalid value gives the default filter, and an
-/// invalid value also gives its parse error for the log.
+/// Parses the `CARL_LOG` value. An empty or invalid value gives the default filter. An invalid
+/// value also gives its parse error for the log.
 fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     let Some(directives) = directives.filter(|directives| !directives.trim().is_empty()) else {
         return (EnvFilter::new(DEFAULT_LOG_FILTER), None);
@@ -175,22 +175,10 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
 
 #[cfg(test)]
 mod tests {
+    use super::output::tests::FailingWriter;
     use super::{cache_recovery_notice, log_filter, write_notice};
-    use std::io::{self, Write};
+    use std::io;
     use tracing_subscriber::filter::LevelFilter;
-
-    /// A writer whose each write fails with the same error kind.
-    struct FailingWriter(io::ErrorKind);
-
-    impl Write for FailingWriter {
-        fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
-            Err(self.0.into())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Err(self.0.into())
-        }
-    }
 
     #[test]
     fn without_carl_log_carl_logs_warnings_and_errors_only() {

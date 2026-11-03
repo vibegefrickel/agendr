@@ -1,0 +1,228 @@
+//! The helper process: start, the reader of its stdout, and the restart after an exit.
+
+use super::protocol::{IncomingMessage, decode_message};
+use super::{EventKitBackend, IPC_PROTOCOL_VERSION};
+use crate::backend::{BackendError, BackendState, ProtocolError};
+use crate::channel::SendOrDrop as _;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::{Mutex, broadcast, mpsc, oneshot},
+};
+
+/// The log target of the client. It stays the parent module, so that the log lines keep their
+/// target.
+const LOG_TARGET: &str = "carl::backend::eventkit";
+
+/// The callers that wait for a reply, by request ID.
+pub(super) type Pending = HashMap<u64, oneshot::Sender<Result<Value, BackendError>>>;
+
+/// Hands a reply to the caller that waits for it.
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "the caller stopped waiting for this reply"
+)]
+fn reply(
+    sender: oneshot::Sender<Result<Value, BackendError>>,
+    result: Result<Value, BackendError>,
+) {
+    let _ = sender.send(result);
+}
+
+/// Copies the error that ended the connection, so that each waiting caller gets its own value.
+pub(super) fn repeatable_connection_error(error: &BackendError) -> BackendError {
+    match error {
+        BackendError::HelperExited => BackendError::HelperExited,
+        BackendError::Protocol(error) => BackendError::Protocol(*error),
+        BackendError::Unavailable(error) => BackendError::Unavailable(error.clone()),
+        _ => unreachable!("reader terminal errors are connection-level only"),
+    }
+}
+
+/// The state that the client, the reader task and the restart task share.
+pub(super) struct ConnectionResources {
+    pub(super) service: PathBuf,
+    pub(super) writer: Arc<Mutex<Option<ChildStdin>>>,
+    pub(super) child: Arc<Mutex<Option<Child>>>,
+    pub(super) pending: Arc<Mutex<Pending>>,
+    pub(super) changes: broadcast::Sender<()>,
+    pub(super) states: broadcast::Sender<BackendState>,
+    pub(super) reconnect: mpsc::Sender<()>,
+    pub(super) spawn_lock: Mutex<()>,
+    /// Tells if the current helper sent a message. A helper that dies before its first message
+    /// keeps the restart delay growing.
+    pub(super) answered: AtomicBool,
+    /// Holds the version mismatch of a helper. A new start of the same helper gives the same
+    /// mismatch, so carl does not start it again.
+    pub(super) mismatch: Mutex<Option<ProtocolError>>,
+}
+
+impl EventKitBackend {
+    /// Restarts the helper after each restart request, with a growing delay.
+    pub(super) fn spawn_reconnect_supervisor(
+        resources: Arc<ConnectionResources>,
+        mut requests: mpsc::Receiver<()>,
+    ) {
+        tokio::spawn(async move {
+            const BACKOFF: [u64; 5] = [1, 2, 5, 10, 30];
+            let mut attempt = 0;
+            while requests.recv().await.is_some() {
+                // A request of a caller can come after the reconnect succeeded. A request is
+                // never dropped here, because a helper that exits at once sends its request
+                // directly after the start.
+                let connected = resources.writer.lock().await.is_some();
+                let mismatch = resources.mismatch.lock().await.is_some();
+                if connected || mismatch {
+                    continue;
+                }
+                // Only a helper that answered resets the backoff. A spawn alone is no proof
+                // that the helper works.
+                if resources.answered.load(Ordering::Relaxed) {
+                    attempt = 0;
+                }
+                loop {
+                    resources.states.send_or_drop(BackendState::Restarting);
+                    tokio::time::sleep(std::time::Duration::from_secs(BACKOFF[attempt])).await;
+                    attempt = (attempt + 1).min(BACKOFF.len() - 1);
+                    if matches!(Self::start_connection(&resources).await, Ok(())) {
+                        break;
+                    }
+                    resources.states.send_or_drop(BackendState::Disconnected);
+                }
+            }
+        });
+    }
+
+    /// Starts the helper and its reader task. If a helper runs, nothing happens.
+    pub(super) async fn start_connection(
+        resources: &Arc<ConnectionResources>,
+    ) -> Result<(), BackendError> {
+        let _guard = resources.spawn_lock.lock().await;
+        if resources.writer.lock().await.is_some() {
+            return Ok(());
+        }
+        let mut child = Command::new(&resources.service)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|error| {
+                BackendError::Unavailable(format!(
+                    "starting {}: {error}",
+                    resources.service.display()
+                ))
+            })?;
+        log_helper_start(&resources.service, &child);
+        let writer = child
+            .stdin
+            .take()
+            .ok_or_else(|| BackendError::Unavailable("service stdin unavailable".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| BackendError::Unavailable("service stdout unavailable".into()))?;
+        resources.answered.store(false, Ordering::Relaxed);
+        *resources.writer.lock().await = Some(writer);
+        *resources.child.lock().await = Some(child);
+        let reader_resources = Arc::clone(resources);
+        tokio::spawn(async move {
+            let terminal_error = read_messages(stdout, &reader_resources).await;
+            close_connection(&reader_resources, terminal_error).await;
+        });
+        resources.states.send_or_drop(BackendState::Connected);
+        Ok(())
+    }
+}
+
+/// Logs which helper binary runs, so that a log shows a stale build.
+fn log_helper_start(service: &Path, child: &Child) {
+    if tracing::enabled!(target: LOG_TARGET, tracing::Level::DEBUG) {
+        let metadata = std::fs::metadata(service).ok();
+        let modified = metadata
+            .and_then(|value| value.modified().ok())
+            .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or_else(|| "unavailable".into(), |value| value.as_secs().to_string());
+        tracing::debug!(
+            target: LOG_TARGET,
+            path = %service.display(),
+            mtime_unix = %modified,
+            parent_pid = std::process::id(),
+            child_pid = child.id().unwrap_or(0),
+            protocol = IPC_PROTOCOL_VERSION,
+            "helper started"
+        );
+    }
+}
+
+/// Reads the helper lines and hands each reply to its caller. Gives the error that ended the
+/// connection: the helper exited, the read failed or a line broke the protocol.
+async fn read_messages(stdout: ChildStdout, resources: &ConnectionResources) -> BackendError {
+    let mut lines = BufReader::new(stdout).lines();
+    loop {
+        match lines.next_line().await {
+            Ok(Some(line)) => {
+                let message = match decode_message(&line) {
+                    Ok(message) => message,
+                    Err(error) => return BackendError::Protocol(error),
+                };
+                resources.answered.store(true, Ordering::Relaxed);
+                match message {
+                    IncomingMessage::StoreChanged => {
+                        resources.changes.send_or_drop(());
+                    }
+                    IncomingMessage::Response { id, result } => {
+                        let sender = resources.pending.lock().await.remove(&id);
+                        if let Some(sender) = sender {
+                            reply(sender, result);
+                        }
+                    }
+                }
+            }
+            Ok(None) => return BackendError::HelperExited,
+            Err(error) => return BackendError::Unavailable(error.to_string()),
+        }
+    }
+}
+
+/// Fails each waiting call and clears the connection. A restart follows, except after a version
+/// mismatch, because the same helper gives the same mismatch again.
+async fn close_connection(resources: &ConnectionResources, terminal_error: BackendError) {
+    let mismatch = match terminal_error {
+        BackendError::Protocol(error @ ProtocolError::VersionMismatch { .. }) => {
+            *resources.mismatch.lock().await = Some(error);
+            true
+        }
+        _ => false,
+    };
+    let mut waiting = resources.pending.lock().await;
+    #[expect(
+        clippy::iter_over_hash_type,
+        reason = "each caller has its own reply channel, so the order of the replies is not visible"
+    )]
+    for (_, sender) in waiting.drain() {
+        reply(sender, Err(repeatable_connection_error(&terminal_error)));
+    }
+    drop(waiting);
+    *resources.writer.lock().await = None;
+    *resources.child.lock().await = None;
+    // A restart does not repair a version mismatch, so the mismatch stays the last state.
+    if mismatch {
+        resources
+            .states
+            .send_or_drop(BackendState::ProtocolMismatch);
+        return;
+    }
+    resources.states.send_or_drop(BackendState::Disconnected);
+    resources.reconnect.send_or_drop(());
+}

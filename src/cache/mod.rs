@@ -1,0 +1,131 @@
+//! The SQLite cache of calendars, events and fetched coverage. `EventKit` holds the real data,
+//! so carl can replace the cache at any time.
+
+mod coverage;
+mod queries;
+mod recovery;
+mod schema;
+
+pub use recovery::CacheRecovery;
+
+use anyhow::{Context, Result};
+use chrono::{DateTime, Utc};
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
+
+/// The path of the cache file. Each call opens its own connection.
+#[derive(Debug, Clone)]
+pub struct Cache {
+    path: PathBuf,
+}
+
+/// The size and the row counts of the cache, for `carl cache stats`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheStats {
+    pub bytes: u64,
+    pub event_count: u64,
+    pub calendar_count: u64,
+    pub oldest_event: Option<String>,
+    pub newest_event: Option<String>,
+    pub schema_version: u32,
+    pub fetched_range_count: u64,
+}
+
+/// A half-open UTC interval `[start, end)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DateRange {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+}
+
+impl Cache {
+    /// Opens and migrates the cache. A corrupt cache is an error, see `open_with_recovery`.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_checked(path)
+    }
+
+    fn open_checked(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let cache = Self { path };
+        // The check comes before WAL mode and the migrations. Else SQLite can delete an invalid
+        // `-wal` and `-shm` pair before the recovery keeps a copy of it.
+        cache.with_connection(|connection| {
+            Self::integrity_check(connection)?;
+            Self::migrate(connection)
+        })?;
+        Ok(cache)
+    }
+
+    /// Reads the schema version from the SQLite `user_version`.
+    pub fn schema_version(&self) -> Result<u32> {
+        self.with_connection(|connection| {
+            Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
+        })
+    }
+
+    /// Runs the SQLite integrity check.
+    pub fn health_check(&self) -> Result<()> {
+        self.with_connection(Self::integrity_check)
+    }
+
+    /// Reads the size and the row counts.
+    pub fn stats(&self) -> Result<CacheStats> {
+        self.with_connection(|connection| {
+            let event_count = row_count(connection, "events")?;
+            let calendar_count = row_count(connection, "calendars")?;
+            let (oldest_event, newest_event) = connection.query_row(
+                "SELECT MIN(starts_at), MAX(ends_at) FROM events",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            let fetched_range_count = row_count(connection, "fetched_ranges")?;
+            Ok(CacheStats {
+                bytes: std::fs::metadata(&self.path).map_or(0, |metadata| metadata.len()),
+                event_count,
+                calendar_count,
+                oldest_event,
+                newest_event,
+                schema_version: connection
+                    .query_row("PRAGMA user_version", [], |row| row.get(0))?,
+                fetched_range_count,
+            })
+        })
+    }
+
+    /// Gives the free pages back to the file system.
+    pub fn vacuum(&self) -> Result<()> {
+        self.with_connection(|connection| {
+            connection.execute_batch("VACUUM")?;
+            Ok(())
+        })
+    }
+
+    /// Gives the path of the cache file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn with_connection<T>(
+        &self,
+        operation: impl FnOnce(&mut Connection) -> Result<T>,
+    ) -> Result<T> {
+        let mut connection = Connection::open(&self.path)
+            .with_context(|| format!("opening cache {}", self.path.display()))?;
+        connection.busy_timeout(std::time::Duration::from_secs(2))?;
+        operation(&mut connection)
+    }
+}
+
+/// Counts the rows of one table. SQLite counts as `i64`, and rusqlite reads no `u64`.
+fn row_count(connection: &Connection, table: &str) -> Result<u64> {
+    let count: i64 = connection.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+        row.get(0)
+    })?;
+    Ok(u64::try_from(count)?)
+}
+
+#[cfg(test)]
+mod tests;

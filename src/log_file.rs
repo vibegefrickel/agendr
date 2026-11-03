@@ -1,5 +1,5 @@
-//! The diagnostics log, capped: at `LOG_CAP` bytes it moves to `carl.log.1` (and replaces the
-//! file before) and starts a new file. Thus a long session cannot fill the disk.
+//! The capped diagnostics log. At `LOG_CAP` bytes, the log moves to `carl.log.1` and replaces
+//! the older file there. Then it starts a new file. Thus a long session cannot fill the disk.
 
 use std::{
     fs::{File, OpenOptions},
@@ -31,7 +31,7 @@ impl CappedLog {
             file: Mutex::new((file, length)),
         };
         if length >= cap {
-            // When the move fails, the log grows on, as in `write`.
+            // If the move fails, the log continues to grow, as in `write`.
             log.rotate(&mut log.lock()).unwrap_or_default();
         }
         Ok(log)
@@ -67,7 +67,7 @@ impl Write for &CappedLog {
         let written = open.0.write(buf)?;
         open.1 += written as u64;
         if open.1 >= self.cap {
-            // When the move fails, the log grows on. A log write must not fail for this.
+            // If the move fails, the log continues to grow. A log write must not fail for this.
             self.rotate(&mut open).unwrap_or_default();
         }
         Ok(written)

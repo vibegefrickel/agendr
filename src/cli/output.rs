@@ -67,13 +67,13 @@ fn is_closed_stdout(error: &anyhow::Error) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{CommandOutput, end_on_closed_pipe};
     use anyhow::Context as _;
     use std::io::{self, Write};
 
     /// A writer whose each write fails with the same error kind.
-    struct FailingWriter(io::ErrorKind);
+    pub(in crate::cli) struct FailingWriter(pub(in crate::cli) io::ErrorKind);
 
     impl Write for FailingWriter {
         fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
