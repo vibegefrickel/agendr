@@ -104,7 +104,8 @@ fn details_paragraph(app: &App, event: &Event, area: Rect) -> Paragraph<'static>
             "Notes",
             Style::default().fg(palette().muted),
         )));
-        lines.push(Line::from(event.notes.clone()));
+        // `Line::from` keeps a line break as text, so each note line gets its own row.
+        lines.extend(event.notes.lines().map(|note| Line::from(note.to_owned())));
     }
     Paragraph::new(lines)
         .wrap(Wrap { trim: false })
@@ -358,7 +359,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "bug: Line::from joins the lines of multi-line notes into one row"]
     async fn details_show_each_line_of_multi_line_notes_in_its_own_row() {
         let mut app = app_with_gym(|gym| gym.notes = "Bring shoes\nand a towel".into()).await;
         press(&mut app, KeyCode::Enter);

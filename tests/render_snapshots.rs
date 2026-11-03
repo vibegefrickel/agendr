@@ -284,6 +284,7 @@ fn quick_add_with_input() {
     assert_eq!(app.mode(), Mode::QuickAdd);
     type_text(&mut app, "Lunch with Anna tomorrow 12:30");
     insta::assert_snapshot!("quick_add_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("quick_add_80x24", render(&mut app, 80, 24));
 }
 
 #[test]

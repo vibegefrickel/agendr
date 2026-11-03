@@ -192,6 +192,8 @@ pub struct App {
     /// The largest Details scroll offset that still shows text. Only the renderer knows the
     /// wrapped height, so it reports the limit. `None` means that no limit is known yet.
     details_scroll_limit: Option<u16>,
+    /// The largest Help scroll offset. The renderer reports it, as for the Details.
+    help_scroll_limit: Option<u16>,
     /// The undo or redo record that the next dispatch sends to the worker.
     staged_history: Option<PendingHistory>,
     /// The records that wait for the reply of their session.
@@ -250,6 +252,7 @@ impl App {
             undo_stack: vec![],
             redo_stack: vec![],
             details_scroll_limit: None,
+            help_scroll_limit: None,
             staged_history: None,
             pending_history: Vec::new(),
         }

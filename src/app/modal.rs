@@ -304,12 +304,13 @@ impl App {
     }
 
     /// Changes the scroll offset of the Details or the Help overlay on top of the stack.
-    /// The Details offset stops at its limit, so that `k` moves the text at once.
+    /// Each offset stops at its limit, so that `k` moves the text at once.
     pub(super) fn scroll_modal(&mut self, change: impl FnOnce(u16) -> u16) {
-        let limit = self.details_scroll_limit.unwrap_or(u16::MAX);
+        let details_limit = self.details_scroll_limit.unwrap_or(u16::MAX);
+        let help_limit = self.help_scroll_limit.unwrap_or(u16::MAX);
         match self.modal_mut() {
-            Some(Modal::Details { scroll }) => *scroll = change(*scroll).min(limit),
-            Some(Modal::Help { scroll }) => *scroll = change(*scroll),
+            Some(Modal::Details { scroll }) => *scroll = change(*scroll).min(details_limit),
+            Some(Modal::Help { scroll }) => *scroll = change(*scroll).min(help_limit),
             _ => {}
         }
     }
@@ -320,6 +321,17 @@ impl App {
         self.details_scroll_limit = Some(limit);
         for modal in &mut self.modal_stack {
             if let Modal::Details { scroll } = modal {
+                *scroll = (*scroll).min(limit);
+            }
+        }
+    }
+
+    /// Sets the largest Help scroll offset. The renderer calls it with the help rows that do
+    /// not fit into the popup. A smaller limit moves the offset back.
+    pub fn limit_help_scroll(&mut self, limit: u16) {
+        self.help_scroll_limit = Some(limit);
+        for modal in &mut self.modal_stack {
+            if let Modal::Help { scroll } = modal {
                 *scroll = (*scroll).min(limit);
             }
         }

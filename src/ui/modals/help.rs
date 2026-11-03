@@ -1,4 +1,4 @@
-use crate::app::PaletteCommand;
+use crate::app::{App, Mode, PaletteCommand};
 use crate::ui::key_hints::{
     FORM_HINT, HELP_KEY, PALETTE_KEY, RECURRING_SCOPE_HINT, event_action_hint,
 };
@@ -8,23 +8,43 @@ use ratatui::{
     Frame,
     layout::Rect,
     text::{Line, Span},
-    widgets::{Clear, Paragraph},
+    widgets::{Block, Clear, Paragraph},
 };
 
-/// Draws the key help. The scroll offset ends at the last line.
-pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
-    let area = fit_into(centered(frame.area(), 72, 82), body);
-    frame.render_widget(Clear, area);
+/// Gives the popup block and the text area of the Help, so that the draw and the limit agree.
+fn help_frame(frame_area: Rect, body: Rect) -> (Rect, Block<'static>, Rect) {
+    let area = fit_into(centered(frame_area, 72, 82), body);
     let block = popup_block(
         " Keyboard Shortcuts ",
         " j/k scroll · PgUp/PgDn · ? / Esc close ",
         area,
     );
     let inner = block.inner(area);
+    (area, block, inner)
+}
+
+/// Gives the largest Help scroll offset: the rows that do not fit into the popup.
+pub(in crate::ui) fn help_scroll_limit(app: &App, frame_area: Rect, body: Rect) -> Option<u16> {
+    if app.mode() != Mode::Help {
+        return None;
+    }
+    let (_, _, inner) = help_frame(frame_area, body);
+    let limit = max_scroll(help_lines(usize::from(inner.width)).len(), inner);
+    Some(u16::try_from(limit).unwrap_or(u16::MAX))
+}
+
+/// The rows that do not fit into the text area. One formula for the draw and the limit.
+fn max_scroll(rows: usize, inner: Rect) -> usize {
+    rows.saturating_sub(usize::from(inner.height))
+}
+
+/// Draws the key help. The scroll offset ends at the last line.
+pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
+    let (area, block, inner) = help_frame(frame.area(), body);
+    frame.render_widget(Clear, area);
     frame.render_widget(block, area);
     let lines = help_lines(usize::from(inner.width));
-    let max_scroll = lines.len().saturating_sub(usize::from(inner.height));
-    let start = usize::from(scroll).min(max_scroll);
+    let start = usize::from(scroll).min(max_scroll(lines.len(), inner));
     frame.render_widget(
         Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
         inner,

@@ -56,6 +56,32 @@ async fn the_details_scroll_stops_at_the_end_of_the_text() {
 }
 
 #[tokio::test]
+async fn the_help_scroll_stops_at_the_end_of_the_text() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut app = dense_day_app(1, false).await;
+    app.handle_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+    let area = Rect::new(0, 0, 80, 24);
+    for _ in 0..200 {
+        sync_timeline_viewport(&mut app, area);
+        app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+    }
+    sync_timeline_viewport(&mut app, area);
+    let Some(Modal::Help { scroll }) = app.modal() else {
+        panic!("Help stays open");
+    };
+    let end = *scroll;
+    let body = FrameLayout::new(area, app.sidebar_visible).body;
+    assert_eq!(end, modals::help_scroll_limit(&app, area, body).unwrap());
+    assert!(end > 0, "the help text does not fit into 80x24");
+    // One `k` moves the text at once, because the offset stops at the last line.
+    app.handle_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+    let Some(Modal::Help { scroll }) = app.modal() else {
+        panic!("Help stays open");
+    };
+    assert_eq!(*scroll, end - 1);
+}
+
+#[tokio::test]
 async fn an_untitled_event_shows_a_placeholder_in_every_view() {
     let mut app = dense_day_app(1, false).await;
     app.snapshot.events[0].title = String::new();

@@ -92,6 +92,9 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
     if let Some(limit) = modals::details_scroll_limit(app, frame_area, layout.body) {
         app.limit_details_scroll(limit);
     }
+    if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
+        app.limit_help_scroll(limit);
+    }
     if app.view == View::Agenda && app.agenda_anchor == AgendaAnchor::Today {
         let height = content_inner(layout.content).height;
         let events = app.visible_events();

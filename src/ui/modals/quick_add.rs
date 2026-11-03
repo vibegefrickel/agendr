@@ -4,7 +4,7 @@ use crate::{
     model::EventTimeInput,
     quick_add::{QuickAddDraft, QuickAddStatus},
     ui::{
-        text::{centered, fit_into, popup_block},
+        text::{centered, centered_fixed, fit_into, popup_block, time_text},
         theme::palette,
     },
 };
@@ -16,16 +16,16 @@ use ratatui::{
     widgets::{Clear, Paragraph, Wrap},
 };
 
+/// The rows of the popup: 2 borders, 2 padding rows, the input, a blank row, 5 fields, a blank
+/// row and the hint. Change it with `draft_lines` and `popup_block`.
+const MIN_HEIGHT: u16 = 13;
+
 /// Draws the Quick Add input with a preview of the draft, so that the user sees the parse result.
 pub(in crate::ui) fn draw_quick_add(frame: &mut Frame<'_>, app: &App, input: &str, body: Rect) {
-    let area = fit_into(
-        centered(
-            frame.area(),
-            82.min(frame.area().width),
-            42.min(frame.area().height),
-        ),
-        body,
-    );
+    let sized = centered(frame.area(), 82, 42);
+    // A small terminal gets enough rows for the preview, not only the input.
+    let height = sized.height.max(MIN_HEIGHT).min(frame.area().height);
+    let area = fit_into(centered_fixed(frame.area(), sized.width, height), body);
     frame.render_widget(Clear, area);
     let preview = app.quick_add_preview();
     let mut lines = vec![prompt_line("> ", input), Line::from("")];
@@ -85,7 +85,7 @@ fn date_and_time_text(app: &App, time: &EventTimeInput) -> (String, String) {
             let end = end.with_timezone(&app.clock.zone());
             (
                 start.format("%a %d %b %Y").to_string(),
-                format!("{} – {}", start.format("%H:%M"), end.format("%H:%M")),
+                format!("{} – {}", time_text(app, &start), time_text(app, &end)),
             )
         }
         EventTimeInput::AllDay {
@@ -200,7 +200,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "bug: the preview formats the draft times as 24h and ignores time_format = \"12h\""]
     async fn the_preview_follows_the_12h_time_format() {
         let mut app = quick_add_app("Lunch tomorrow 12:30").await;
         app.config.time_format = "12h".into();
@@ -209,7 +208,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "bug: at 80x24 the popup is 6 rows high, so the draft preview stays hidden"]
     async fn an_80x24_terminal_shows_the_draft_preview() {
         let mut app = quick_add_app("Lunch tomorrow 12:30").await;
         let rows = popup_rows(&render_buffer(&mut app, 80, 24), TITLE);
