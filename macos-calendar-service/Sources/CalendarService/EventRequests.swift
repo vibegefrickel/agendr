@@ -13,9 +13,23 @@ extension CalendarService {
             throw ServiceFailure("invalid", "fetchEvents requires a valid start and end")
         }
         let ids = params["calendarIds"] as? [String] ?? []
-        let calendars = ids.isEmpty ? nil : ids.compactMap(store.calendar(withIdentifier:))
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: calendars)
-        return store.events(matching: predicate).map(eventJSON)
+        return eventsInCalendars(ids, lookup: store.calendar(withIdentifier:)) { calendars in
+            let predicate = store.predicateForEvents(
+                withStart: start, end: end, calendars: calendars)
+            return store.events(matching: predicate).map(eventJSON)
+        }
+    }
+
+    /// Runs `fetch` with the requested calendars, or with nil for all calendars.
+    ///
+    /// EventKit can read an empty calendar list as all calendars. A request whose calendars do
+    /// not exist gets no events.
+    func eventsInCalendars<Item>(
+        _ ids: [String], lookup: (String) -> EKCalendar?, fetch: ([EKCalendar]?) -> [Item]
+    ) -> [Item] {
+        if ids.isEmpty { return fetch(nil) }
+        let calendars = ids.compactMap(lookup)
+        return calendars.isEmpty ? [] : fetch(calendars)
     }
 
     func createEvent(_ params: [String: Any]) throws -> [String: Any] {
@@ -60,6 +74,11 @@ extension CalendarService {
     /// All occurrences of a series can share one event ID, so the start of the occurrence picks
     /// the correct one. A window of one second around that start keeps the query small.
     private func mutationEvent(_ params: [String: Any]) throws -> EKEvent {
+        // The occurrence ID of `eventJSON` is a cache key with a start that can be stale. The
+        // lookup takes only `providerId`, so a mix-up fails with a clear error.
+        if let id = params["id"] as? String, id.hasPrefix("occ-v1:") {
+            throw ServiceFailure("invalid", "event mutation needs the providerId, not the id")
+        }
         guard let id = params["id"] as? String,
             let calendarID = params["calendarId"] as? String,
             let occurrenceStart = date(params["occurrenceStart"]),

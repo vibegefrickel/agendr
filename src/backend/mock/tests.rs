@@ -3,9 +3,10 @@ use super::calendar_backend::is_hex_color;
 use super::seed::fixture_start;
 use crate::backend::{BackendError, CalendarBackend};
 use crate::model::{
-    AlarmMutation, CalendarError, CreateCalendarRequest, DeleteCalendarRequest, EventDraft,
-    EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, RecurrenceFrequency,
-    RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest,
+    AlarmMutation, CalendarDateRange, CalendarError, CreateCalendarRequest, DeleteCalendarRequest,
+    EventDraft, EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest,
+    InstantRange, RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest,
+    SetCalendarColorRequest,
 };
 use chrono::{Duration, Local, NaiveDate, TimeZone, Utc};
 
@@ -383,4 +384,64 @@ async fn exposes_trusted_and_legacy_all_day_fixture_metadata() {
             && event.all_day_start_date.is_none()
             && event.all_day_end_date_exclusive.is_none()
     }));
+}
+
+/// Gives the IDs of the seeded events in a UTC range.
+async fn seeded_ids(start: &str, end: &str) -> Vec<String> {
+    MockBackend::seeded()
+        .events(start.parse().unwrap(), end.parse().unwrap(), &[])
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|event| event.id)
+        .collect()
+}
+
+#[tokio::test]
+async fn all_day_fetch_follows_the_dates_and_not_the_shifted_instants() {
+    // The shifted instants cover 2026-09-09, but the trusted dates cover only 2026-09-10.
+    let day_before = seeded_ids("2026-09-09T00:00:00Z", "2026-09-10T00:00:00Z").await;
+    assert!(
+        !day_before.iter().any(|id| id == "mock-all-day-shifted"),
+        "{day_before:?}"
+    );
+    let own_day = seeded_ids("2026-09-10T00:00:00Z", "2026-09-11T00:00:00Z").await;
+    assert!(
+        own_day.iter().any(|id| id == "mock-all-day-shifted"),
+        "{own_day:?}"
+    );
+}
+
+#[tokio::test]
+async fn all_day_fetch_keeps_the_last_local_day_east_of_utc() {
+    // A Europe/Berlin day view of 2026-09-10 ends at 22:00 UTC on that date.
+    let berlin_day = seeded_ids("2026-09-09T22:00:00Z", "2026-09-10T22:00:00Z").await;
+    assert!(
+        berlin_day.iter().any(|id| id == "mock-all-day-one"),
+        "{berlin_day:?}"
+    );
+}
+
+#[tokio::test]
+async fn all_day_fetch_uses_the_requested_calendar_dates() {
+    let request = FetchRequest {
+        instant_range: InstantRange {
+            start: "2026-09-10T22:00:00Z".parse().unwrap(),
+            end: "2026-09-11T22:00:00Z".parse().unwrap(),
+        },
+        all_day_range: Some(CalendarDateRange {
+            start_date: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+        }),
+    };
+    let ids = MockBackend::seeded()
+        .fetch_events(request, &[])
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|event| event.id)
+        .collect::<Vec<_>>();
+    // The instants touch 2026-09-10 in UTC, but the requested dates start on 2026-09-11.
+    assert!(!ids.iter().any(|id| id == "mock-all-day-one"), "{ids:?}");
+    assert!(ids.iter().any(|id| id == "mock-all-day-multi"), "{ids:?}");
 }

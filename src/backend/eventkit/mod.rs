@@ -139,6 +139,13 @@ impl EventKitBackend {
             .map_err(|error| BackendError::Invalid(error.to_string()))?;
         let (send, receive) = oneshot::channel();
         self.pending.lock().await.insert(id, send);
+        // The reader records a mismatch before it clears the writer. A write in between gets
+        // no reply, so the call fails here. A mismatch after this check drains the call.
+        let mismatch = *self.resources.mismatch.lock().await;
+        if let Some(error) = mismatch {
+            self.pending.lock().await.remove(&id);
+            return Err(BackendError::Protocol(error));
+        }
         let write_result = {
             let mut guard = self.resources.writer.lock().await;
             let Some(writer) = guard.as_mut() else {

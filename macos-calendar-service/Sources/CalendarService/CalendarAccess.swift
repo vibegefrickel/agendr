@@ -21,7 +21,7 @@ final class AccessResult: @unchecked Sendable {
 
 extension CalendarService {
     func authorizationStatus() -> String {
-        switch EKEventStore.authorizationStatus(for: .event) {
+        switch accessStatus() {
         case .notDetermined: return "notDetermined"
         case .restricted: return "restricted"
         case .denied: return "denied"
@@ -65,7 +65,7 @@ extension CalendarService {
     /// Without full access, EventKit returns no events. That empty result looks like an empty
     /// calendar, so the request fails with a clear reason.
     func requireReadAccess() throws {
-        let status = EKEventStore.authorizationStatus(for: .event)
+        let status = accessStatus()
         if status == .denied || status == .restricted {
             throw ServiceFailure(
                 "permissionDenied",

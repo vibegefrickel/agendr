@@ -185,6 +185,11 @@ RangeLoader sends spans of at most 1095 days per `fetchEvents` request, because
 EventKit `predicateForEvents` matches only the first 4 years of a span. A long
 cache window therefore needs several requests.
 
+An empty `calendarIds` list reads all calendars. A list that names calendars
+reads only the calendars that exist. If no named calendar exists, the result is
+an empty array. EventKit can read an empty calendar list as all calendars, so
+the helper does not send one.
+
 RangeLoader and `fetchEvents` retain their existing half-open UTC transport
 intervals for provider queries, fetched-range coverage, and timed events. Once
 the helper returns an all-day event, its trusted
@@ -264,6 +269,11 @@ supported protocol value and must be rejected as unsupported rather than
 silently mapped to another scope. The Rust `RecurrenceMutationScope` maps
 directly to EventKit's `EKSpan.thisEvent` and `EKSpan.futureEvents` at the
 provider boundary.
+
+The `id` of an `updateEvent` event and of a `deleteEvent` request is the
+`providerId` of the event, never its `id`. The `id` of a recurring occurrence
+(`occ-v1:…`) is a cache key, and its start can be stale. The helper rejects
+such an ID with `invalid` and changes nothing.
 
 ### Recurring all-day identity
 

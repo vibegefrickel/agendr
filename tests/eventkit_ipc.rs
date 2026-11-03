@@ -34,7 +34,9 @@ async fn native_service_answers_the_versioned_json_protocol() {
 }
 
 // The self-test checks that an update keeps the data that carl does not edit: recurrence
-// details, a floating zone, an unsupported or unchanged availability and an empty title.
+// details, a floating zone, an unsupported or unchanged availability and an empty title. It also
+// checks the denial code of each `calendar.*` method, the rejected occurrence ID and the fetch of
+// unknown calendars.
 #[test]
 fn native_service_update_rules_pass_the_self_test() {
     let Some(service) = built_service() else {

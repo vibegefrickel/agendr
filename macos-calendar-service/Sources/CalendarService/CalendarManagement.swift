@@ -22,7 +22,7 @@ extension CalendarService {
     /// EventKit has no public flag for calendar creation on a source. A writable calendar in the
     /// source is the best sign that the account accepts a new one.
     func createCalendar(_ params: [String: Any]) throws -> [String: Any] {
-        try requireReadAccess()
+        try requireCalendarAccess()
         guard let input = params["calendar"] as? [String: Any],
             let title = input["title"] as? String,
             !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

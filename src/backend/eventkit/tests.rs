@@ -940,3 +940,27 @@ async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
     );
     assert_eq!(backend.pending_request_count().await, 0);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn call_after_a_version_mismatch_fails_at_once_while_the_writer_stays_open() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mismatch = ProtocolError::VersionMismatch {
+        expected: IPC_PROTOCOL_VERSION,
+        received: Some(1),
+    };
+    // The reader records the mismatch before it clears the writer. This is the state between.
+    *backend.resources.mismatch.lock().await = Some(mismatch);
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        backend.calendar_capabilities(),
+    )
+    .await
+    .expect("the call waits for a helper that never answers");
+    assert!(
+        matches!(&result, Err(BackendError::Protocol(error)) if *error == mismatch),
+        "{result:?}"
+    );
+    assert_eq!(backend.pending_request_count().await, 0);
+}

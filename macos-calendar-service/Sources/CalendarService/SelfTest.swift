@@ -6,7 +6,9 @@ import Foundation
         /// Checks the update rules without calendar access, for `carl-service --self-test`.
         func selfTestFailures() -> [String] {
             var failures: [String] = []
-            let checks = recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
+            let checks =
+                recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
+                + requestChecks()
             for (passed, name) in checks where !passed {
                 failures.append(name)
             }
@@ -139,6 +141,47 @@ import Foundation
                     availabilityOutcome("tentative", .tentative, both) == "keep",
                     "an unchanged value outside the mask is kept"
                 ),
+            ]
+        }
+
+        /// Gives the error code of a request, or nil for a result.
+        private func errorCode(
+            _ service: CalendarService, _ method: String, _ params: [String: Any]
+        ) -> String? {
+            let response = service.handle([
+                "protocol": protocolVersion, "id": 1, "method": method, "params": params,
+            ])
+            return (response["error"] as? [String: Any])?["code"] as? String
+        }
+
+        /// Checks requests that fail before they read or write the store.
+        private func requestChecks() -> [(Bool, String)] {
+            let denied = CalendarService(output: Output(), accessStatus: { .denied })
+            let target: [String: Any] = ["calendar": ["calendarId": "self-test-missing"]]
+            let calendarMethods: [(String, [String: Any])] = [
+                ("calendar.sources", [:]), ("calendar.create", [:]), ("calendar.rename", target),
+                ("calendar.setColor", target), ("calendar.delete", target),
+            ]
+            let occurrence: [String: Any] = [
+                "id": "occ-v1:3:e-13:c-11:t20:2026-09-10T08:00:00Z",
+                "calendarId": "self-test-missing", "occurrenceStart": "2026-09-10T08:00:00Z",
+            ]
+            let missing: (String) -> EKCalendar? = { _ in nil }
+            let readsAll: ([EKCalendar]?) -> [Bool] = { [$0 == nil] }
+            let unknown = eventsInCalendars(["self-test-missing"], lookup: missing, fetch: readsAll)
+            let all = eventsInCalendars([], lookup: missing, fetch: readsAll)
+            return calendarMethods.map { method, params in
+                (
+                    errorCode(denied, method, params) == "permission_denied",
+                    "\(method) reports a denial as permission_denied"
+                )
+            } + [
+                (
+                    errorCode(self, "deleteEvent", occurrence) == "invalid",
+                    "an occurrence ID is an invalid mutation target"
+                ),
+                (unknown.isEmpty, "unknown calendars give no events"),
+                (all == [true], "an empty calendar list reads all calendars"),
             ]
         }
     }

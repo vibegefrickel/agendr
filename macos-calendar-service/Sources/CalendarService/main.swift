@@ -29,10 +29,20 @@ final class CalendarService: @unchecked Sendable {
     private let output: Output
     let iso = ISO8601DateFormatter()
     let fractionalISO = ISO8601DateFormatter()
+    /// Reads the calendar permission.
+    ///
+    /// The self-test replaces it to check a denial without calendar access.
+    let accessStatus: () -> EKAuthorizationStatus
 
     /// Starts to watch the store, so that carl reloads after a change in another app.
-    init(output: Output) {
+    init(
+        output: Output,
+        accessStatus: @escaping () -> EKAuthorizationStatus = {
+            EKEventStore.authorizationStatus(for: .event)
+        }
+    ) {
         self.output = output
+        self.accessStatus = accessStatus
         fractionalISO.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         NotificationCenter.default.addObserver(
             forName: .EKEventStoreChanged,

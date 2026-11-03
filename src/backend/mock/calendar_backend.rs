@@ -5,17 +5,58 @@ use super::{MockBackend, seed};
 use crate::backend::{BackendError, BackendState, CalendarBackend};
 use crate::channel::SendOrDrop as _;
 use crate::model::{
-    AlarmMutation, Attendee, AuthorizationStatus, CalendarCapabilities, CalendarError,
-    CalendarInfo, CalendarPermissions, CalendarSource, CreateCalendarRequest,
+    AlarmMutation, Attendee, AuthorizationStatus, CalendarCapabilities, CalendarDateRange,
+    CalendarError, CalendarInfo, CalendarPermissions, CalendarSource, CreateCalendarRequest,
     CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse, Event, EventDraft,
-    EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, InvitationResponse,
-    InvitationStatus, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
-    SetCalendarColorResponse, TimeZoneProvenance,
+    EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest, InstantRange,
+    InvitationResponse, InvitationStatus, RenameCalendarRequest, RenameCalendarResponse,
+    SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveTime, Utc};
 use tokio::sync::broadcast;
 use uuid::Uuid;
+
+impl MockBackend {
+    /// Gives the events of a fetch. A zone can shift the instants of an all-day event, so its
+    /// trusted dates meet only `dates`. Timed and legacy all-day events meet the instants.
+    fn matching_events(
+        &self,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        dates: CalendarDateRange,
+        calendar_ids: &[String],
+    ) -> Vec<Event> {
+        self.lock_store()
+            .events
+            .iter()
+            .filter(|event| {
+                let intersects = event.all_day_date_range().map_or_else(
+                    || event.start < end && event.end > start,
+                    |(event_start, event_end)| {
+                        event_start < dates.end_date_exclusive && event_end > dates.start_date
+                    },
+                );
+                intersects && (calendar_ids.is_empty() || calendar_ids.contains(&event.calendar_id))
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// Gives the UTC dates that a range of instants touches. A local midnight east of UTC ends
+/// inside a UTC date, so the end rounds up, and the last local day keeps its all-day events.
+fn utc_dates_touched(start: DateTime<Utc>, end: DateTime<Utc>) -> CalendarDateRange {
+    let end_date = end.date_naive();
+    CalendarDateRange {
+        start_date: start.date_naive(),
+        end_date_exclusive: if end.time() == NaiveTime::MIN {
+            end_date
+        } else {
+            end_date.succ_opt().unwrap_or(end_date)
+        },
+    }
+}
 
 #[async_trait]
 impl CalendarBackend for MockBackend {
@@ -148,24 +189,19 @@ impl CalendarBackend for MockBackend {
         end: DateTime<Utc>,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
-        Ok(self
-            .lock_store()
-            .events
-            .iter()
-            .filter(|event| {
-                let intersects =
-                    event
-                        .all_day_date_range()
-                        .is_some_and(|(event_start, event_end)| {
-                            // The bounds are UTC instants. A trusted date range compares
-                            // with their UTC dates, never with `Local` dates.
-                            event_start < end.date_naive() && event_end > start.date_naive()
-                        })
-                        || (event.start < end && event.end > start);
-                intersects && (calendar_ids.is_empty() || calendar_ids.contains(&event.calendar_id))
-            })
-            .cloned()
-            .collect())
+        Ok(self.matching_events(start, end, utc_dates_touched(start, end), calendar_ids))
+    }
+
+    async fn fetch_events(
+        &self,
+        request: FetchRequest,
+        calendar_ids: &[String],
+    ) -> Result<Vec<Event>, BackendError> {
+        let InstantRange { start, end } = request.instant_range;
+        let dates = request
+            .all_day_range
+            .unwrap_or_else(|| utc_dates_touched(start, end));
+        Ok(self.matching_events(start, end, dates, calendar_ids))
     }
 
     async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError> {
