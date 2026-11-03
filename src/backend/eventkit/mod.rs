@@ -133,12 +133,20 @@ impl EventKitBackend {
             })
     }
 
-    /// Sends one request and waits for its reply. Three timeouts in a row restart the helper.
+    /// Sends one request and converts the reply into `T`.
     async fn call<T: DeserializeOwned>(
         &self,
         method: &str,
         params: Value,
     ) -> Result<T, BackendError> {
+        let value = self.call_value(method, params).await?;
+        serde_json::from_value(value)
+            .map_err(|error| BackendError::Invalid(format!("{method} response: {error}")))
+    }
+
+    /// Holds the one copy of the request path for all return types. Three timeouts in a row
+    /// restart the helper.
+    async fn call_value(&self, method: &str, params: Value) -> Result<Value, BackendError> {
         let id = self.sequence.fetch_add(1, Ordering::Relaxed);
         let request = serde_json::to_vec(&json!({ "protocol": IPC_PROTOCOL_VERSION, "id": id, "method": method, "params": params }))
             .map_err(|error| BackendError::Invalid(error.to_string()))?;
@@ -186,7 +194,7 @@ impl EventKitBackend {
             .unwrap_or_else(|| response_timeout(method));
         #[cfg(not(test))]
         let timeout = response_timeout(method);
-        let value = match tokio::time::timeout(timeout, receive).await {
+        match tokio::time::timeout(timeout, receive).await {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
                 if matches!(
@@ -198,24 +206,22 @@ impl EventKitBackend {
                         .states
                         .send_or_drop(BackendState::PermissionDenied);
                 }
-                result?
+                result
             }
             Ok(Err(_)) => {
                 self.pending.lock().await.remove(&id);
-                return Err(BackendError::Unavailable(
+                Err(BackendError::Unavailable(
                     "calendar service disconnected".into(),
-                ));
+                ))
             }
             Err(_) => {
                 self.pending.lock().await.remove(&id);
                 if self.consecutive_timeouts.fetch_add(1, Ordering::Relaxed) + 1 >= 3 {
                     self.disconnect().await;
                 }
-                return Err(BackendError::Timeout(method.into()));
+                Err(BackendError::Timeout(method.into()))
             }
-        };
-        serde_json::from_value(value)
-            .map_err(|error| BackendError::Invalid(format!("{method} response: {error}")))
+        }
     }
 
     /// Counts the calls that wait for a reply, for the tests of the cleanup.
