@@ -212,15 +212,17 @@ src/app/event_form.rs  the event editor, delete and recurring-scope flows
 src/app/alarm_editor.rs, src/app/recurrence_editor.rs  the alarm and recurrence editors
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
-src/ui/theme.rs        the fixed ANSI palette and the shared styles
-src/ui/timeline.rs, src/ui/month.rs, src/ui/agenda.rs  the four views
+src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
+src/ui/timeline/       the Day and Week views: mod.rs (grid, headers), events.rs (timed events, long runs)
+src/ui/month.rs, src/ui/agenda.rs  the Month and Agenda views
+src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       footer (the status line), sidebar
-src/ui/calendar_manager.rs  the Calendar Manager view and its modals
-src/ui/modals.rs       Quick Add, details, search, palette, date jump, form, confirms, help
-src/ui/text.rs         text width, truncation, centered areas, popup blocks
+src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
+src/ui/modals/         one file per popup: quick_add, date_jump, details, query_lists, form, confirm, help
+src/ui/text.rs         text width, truncation, labels, centered areas, popup blocks
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
-src/layout/timeline.rs TimelineLayout: days, all-day lanes, grid rows, the timeline segments
+src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, long_events.rs
 src/layout/month.rs, src/layout/agenda.rs  the month grid and the agenda rows
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
