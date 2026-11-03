@@ -154,10 +154,13 @@ change behavior.
       | `src/app/navigation.rs` | 86.5% |
       | `src/app/event_form/handlers.rs` | 86.8% |
       | `src/backend/eventkit/connection.rs` | 86.8% |
-- [ ] `src/backend/eventkit/mod.rs` shows 88.5% in `just coverage`, but lcov misses only 2
-      lines. llvm-cov counts each instance of the generic `call<T>`. Move the request logic
-      into a non-generic `call_value` that returns `Value`. Keep only `serde_json::from_value`
-      in `call<T>`.
+- [x] `src/backend/eventkit/mod.rs` showed 88.5% in `just coverage`, because llvm-cov counts
+      each instance of the generic `call<T>`. The non-generic `call_value` now holds the
+      request path, and the file shows 98.4%.
+- [ ] `call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting`
+      (`src/backend/eventkit/tests.rs`) fails sometimes after 5 s. The test subscribes to the
+      backend state after `connect`. If the helper exits before the subscribe, the test does
+      not get the `Restarting` state. Subscribe before the helper can exit.
 - [ ] No test makes sure that `open_with` passes `--` and then the URL to the program. Use a
       small script in a `tempfile` directory that writes its arguments to a file.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
