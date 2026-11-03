@@ -7,6 +7,11 @@ use std::path::PathBuf;
 #[cfg(unix)]
 use std::{fs, os::unix::fs::PermissionsExt};
 
+/// Limit for each wait that covers the first start of a new helper script. macOS checks a new
+/// executable file at its first start, and this can take about 6 s. The limit only stops a hang.
+#[cfg(unix)]
+const FIRST_EXEC_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[cfg(unix)]
 fn helper_script(body: &str) -> tempfile::NamedTempFile {
     let file = tempfile::NamedTempFile::new().unwrap();
@@ -38,7 +43,7 @@ fn helper_with_one_fault(directory: &tempfile::TempDir, faulty_response: &str) -
 #[cfg(unix)]
 async fn wait_for_reconnect(states: &mut broadcast::Receiver<BackendState>) {
     for _ in 0..4 {
-        if tokio::time::timeout(std::time::Duration::from_secs(3), states.recv())
+        if tokio::time::timeout(FIRST_EXEC_LIMIT, states.recv())
             .await
             .unwrap()
             .unwrap()
@@ -105,7 +110,7 @@ async fn crashed_request_drains_pending_and_restarts_the_helper() {
     let mut observed = Vec::new();
     while observed.len() < 3 {
         observed.push(
-            tokio::time::timeout(std::time::Duration::from_secs(3), states.recv())
+            tokio::time::timeout(FIRST_EXEC_LIMIT, states.recv())
                 .await
                 .unwrap()
                 .unwrap(),
@@ -201,9 +206,13 @@ async fn helper_that_exits_at_launch_restarts_with_a_growing_delay() {
     let _backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     // The first exec of a new script can wait for the system, so the window starts at the
     // first launch.
-    while !launches.exists() {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    tokio::time::timeout(FIRST_EXEC_LIMIT, async {
+        while !launches.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the helper script never started");
     // A fixed delay of one second gives about six launches in this window. The backoff of
     // 1 s, 2 s and 5 s gives three: at 0 s, 1 s and 3 s, and the next one at 8 s.
     tokio::time::sleep(std::time::Duration::from_millis(5500)).await;
@@ -928,9 +937,7 @@ async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
     // Only `start_connection` sets a writer, and it holds the spawn lock. While the test holds
     // that lock, a closed connection stays closed. So the test cannot miss the window.
     let spawn_guard = backend.resources.spawn_lock.lock().await;
-    // macOS checks a new executable file at its first start. That check can take more than
-    // 5 s, so the limit only stops a hang.
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    tokio::time::timeout(FIRST_EXEC_LIMIT, async {
         while backend.resources.writer.lock().await.is_some() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
@@ -982,7 +989,7 @@ async fn dropping_the_backend_stops_the_helper_and_its_tasks() {
     let resources = Arc::downgrade(&backend.resources);
     assert!(process_runs(pid));
     drop(backend);
-    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    let ended = tokio::time::timeout(FIRST_EXEC_LIMIT, async {
         while resources.strong_count() > 0 || process_runs(pid) {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
@@ -1354,7 +1361,7 @@ async fn unreadable_helper_output_ends_the_connection_as_unavailable() {
         writer.as_mut().unwrap().write_all(b"go\n").await.unwrap();
     }
 
-    let result = tokio::time::timeout(std::time::Duration::from_secs(10), receiver)
+    let result = tokio::time::timeout(FIRST_EXEC_LIMIT, receiver)
         .await
         .unwrap()
         .unwrap();
