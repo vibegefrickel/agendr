@@ -11,7 +11,12 @@ use crate::{
 };
 use chrono::{DateTime, Duration};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::Buffer,
+    style::{Color, Modifier},
+};
 
 /// Converts a local wall-clock text to a UTC instant in the zone of the renderer. The schedule
 /// of a fixture stays the same on every machine. No test changes the process time zone.
@@ -178,4 +183,156 @@ impl std::io::Write for SharedBuffer {
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// The fixed date of the popup tests: a Wednesday in a month without DST changes.
+pub(crate) const FIXTURE_DAY: NaiveDate =
+    NaiveDate::from_ymd_opt(2026, 1, 14).expect("valid fixture date");
+
+/// Builds an Agenda app at 10:30 in Europe/Berlin on `FIXTURE_DAY` with the seeded calendars.
+/// `change` edits the seeded events first, so that each test keeps only the events it reads.
+pub(crate) async fn fixed_berlin_app(change: impl FnOnce(&mut Vec<Event>)) -> App {
+    use chrono::TimeZone as _;
+    let backend =
+        crate::backend::MockBackend::seeded_at_in(&chrono_tz::Europe::Berlin, FIXTURE_DAY);
+    let now = chrono_tz::Europe::Berlin
+        .from_local_datetime(&FIXTURE_DAY.and_hms_opt(10, 30, 0).unwrap())
+        .single()
+        .unwrap();
+    let calendars = backend.calendars().await.unwrap();
+    let mut events = backend
+        .events(
+            now.to_utc() - Duration::days(7),
+            now.to_utc() + Duration::days(7),
+            &[],
+        )
+        .await
+        .unwrap();
+    change(&mut events);
+    let snapshot = Snapshot {
+        calendars,
+        events,
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(now.to_utc()),
+    };
+    let mut app = App::with_clock(Config::default(), snapshot, crate::app::Clock::Fixed(now));
+    app.view = View::Agenda;
+    app.apply_update(crate::app::WorkerUpdate::RangeLoaded(
+        app.visible_range_request_id,
+    ));
+    app
+}
+
+/// Sends one key without modifiers, as the terminal does for a plain key press.
+pub(crate) fn press(app: &mut App, code: crossterm::event::KeyCode) {
+    app.handle_key(crossterm::event::KeyEvent::new(
+        code,
+        crossterm::event::KeyModifiers::NONE,
+    ));
+}
+
+/// Types `text` key by key.
+pub(crate) fn type_text(app: &mut App, text: &str) {
+    for character in text.chars() {
+        press(app, crossterm::event::KeyCode::Char(character));
+    }
+}
+
+/// Draws `app` into a `width` x `height` test terminal, as the event loop does.
+pub(crate) fn render_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
+    crate::ui::sync_timeline_viewport(app, ratatui::layout::Rect::new(0, 0, width, height));
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// The inner rect of a popup: the columns and rows between its four borders.
+struct PopupInner {
+    left: u16,
+    right: u16,
+    top: u16,
+    bottom: u16,
+}
+
+/// Gives the visible cells of row `y` between the columns `left` and `right`. A wide symbol
+/// fills more than one cell, so the cells that it covers are skipped.
+fn visible_cells(buffer: &Buffer, y: u16, left: u16, right: u16) -> Vec<(u16, &str)> {
+    let mut cells = Vec::new();
+    let mut x = left;
+    while x < right {
+        let symbol = buffer[(x, y)].symbol();
+        cells.push((x, symbol));
+        let width = u16::try_from(crate::ui::text::display_width(symbol)).unwrap();
+        x += width.max(1);
+    }
+    cells
+}
+
+/// Tells if the visible cells from `index` on show `text`.
+fn shows_at(cells: &[(u16, &str)], index: usize, text: &str) -> bool {
+    let mut rest = text;
+    for (_, symbol) in cells.iter().skip(index) {
+        if rest.is_empty() {
+            break;
+        }
+        let Some(after) = rest.strip_prefix(symbol) else {
+            return false;
+        };
+        rest = after;
+    }
+    rest.is_empty()
+}
+
+/// Finds the popup border with `title` and gives its inner rect.
+fn popup_inner(buffer: &Buffer, title: &str) -> PopupInner {
+    let area = buffer.area;
+    let (top, left) = (0..area.height)
+        .find_map(|y| {
+            let cells = visible_cells(buffer, y, 0, area.width);
+            let index = (0..cells.len())
+                .find(|&index| cells[index].1 == "┌" && shows_at(&cells, index + 1, title))?;
+            Some((y, cells[index].0))
+        })
+        .unwrap();
+    let right = ((left + 1)..area.width)
+        .find(|&x| buffer[(x, top)].symbol() == "┐")
+        .unwrap();
+    let bottom = ((top + 1)..area.height)
+        .find(|&y| buffer[(left, y)].symbol() == "└")
+        .unwrap();
+    PopupInner {
+        left: left + 1,
+        right,
+        top: top + 1,
+        bottom,
+    }
+}
+
+/// Gives the rows inside the popup border with `title`, without the trailing blanks.
+pub(crate) fn popup_rows(buffer: &Buffer, title: &str) -> Vec<String> {
+    let inner = popup_inner(buffer, title);
+    (inner.top..inner.bottom)
+        .map(|y| {
+            visible_cells(buffer, y, inner.left, inner.right)
+                .into_iter()
+                .map(|(_, symbol)| symbol)
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// Gives the foreground and the modifiers of the first cell of `needle` inside the popup with
+/// `title`. The search never leaves the popup, so text next to it cannot match.
+pub(crate) fn popup_style_of(buffer: &Buffer, title: &str, needle: &str) -> (Color, Modifier) {
+    let inner = popup_inner(buffer, title);
+    let (x, y) = (inner.top..inner.bottom)
+        .find_map(|y| {
+            let cells = visible_cells(buffer, y, inner.left, inner.right);
+            let index = (0..cells.len()).find(|&index| shows_at(&cells, index, needle))?;
+            Some((cells[index].0, y))
+        })
+        .unwrap_or_else(|| panic!("{needle:?} is not inside the popup {title:?}"));
+    (buffer[(x, y)].fg, buffer[(x, y)].modifier)
 }

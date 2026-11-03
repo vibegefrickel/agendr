@@ -82,4 +82,13 @@ mod tests {
         assert_eq!(rule.frequency, RecurrenceFrequency::Monthly);
         assert!(rule.days_of_week.is_empty());
     }
+
+    #[test]
+    fn weekday_code_gives_the_icalendar_code_of_each_day() {
+        let days = std::iter::successors(Some(chrono::Weekday::Mon), |day| Some(day.succ()))
+            .take(7)
+            .map(weekday_code)
+            .collect::<Vec<_>>();
+        assert_eq!(days, ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]);
+    }
 }

@@ -175,7 +175,7 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
 #[cfg(test)]
 mod tests {
     use super::output::tests::FailingWriter;
-    use super::{cache_recovery_notice, log_filter, write_notice};
+    use super::{cache_recovery_notice, init_logging, log_filter, write_notice};
     use std::io;
     use tracing_subscriber::filter::LevelFilter;
 
@@ -234,5 +234,24 @@ mod tests {
              /tmp/cache.sqlite3-wal.corrupt-1. carl reloads the calendar data from EventKit."
         );
         assert!(cache_recovery_notice(&[]).starts_with("carl found a corrupt cache"));
+    }
+
+    #[test]
+    fn a_second_log_start_reports_the_problem() {
+        // This is the only test of the binary that sets the global subscriber. The first start
+        // also fails if a test ran before it in the same process, so both results count.
+        const PROBLEM: &str =
+            "carl cannot start the log: a global default trace dispatcher has already been set";
+        let directory = tempfile::tempdir().unwrap();
+        let first = init_logging(directory.path(), false);
+        assert!(
+            matches!(first.as_deref(), None | Some(PROBLEM)),
+            "{first:?}"
+        );
+        assert_eq!(
+            init_logging(directory.path(), false).as_deref(),
+            Some(PROBLEM)
+        );
+        assert!(directory.path().join("carl.log").is_file());
     }
 }

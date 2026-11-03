@@ -105,3 +105,127 @@ fn date_and_time_text(app: &App, time: &EventTimeInput) -> (String, String) {
         EventTimeInput::LegacyAllDayUnknown { .. } => ("legacy all-day".into(), "all-day".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        app::{App, View},
+        ui::{
+            test_support::{
+                fixed_berlin_app, popup_rows, popup_style_of, press, render_buffer, type_text,
+            },
+            theme::palette,
+        },
+    };
+    use crossterm::event::KeyCode;
+    use ratatui::{buffer::Buffer, style::Modifier};
+
+    const TITLE: &str = " Quick Add ";
+
+    /// The rows below the draft fields, the same for every ready draft.
+    const HINT: [&str; 2] = ["", " Ctrl-S saves · Ctrl-E opens structured editor"];
+
+    /// Opens Quick Add with `a` and types `input`, as the user does.
+    async fn quick_add_app(input: &str) -> App {
+        let mut app = fixed_berlin_app(|_| {}).await;
+        press(&mut app, KeyCode::Char('a'));
+        type_text(&mut app, input);
+        app
+    }
+
+    async fn quick_add(input: &str) -> Buffer {
+        render_buffer(&mut quick_add_app(input).await, 120, 40)
+    }
+
+    #[tokio::test]
+    async fn the_preview_lists_an_all_day_draft_with_its_location() {
+        let rows = popup_rows(&quick_add("Offsite tomorrow all-day @Berlin").await, TITLE);
+        assert_eq!(
+            rows[..8],
+            [
+                "",
+                " > Offsite tomorrow all-day @Berlin█",
+                "",
+                " Title       Offsite",
+                " Date        Thu 15 Jan 2026",
+                " Time        all-day through Thu 15 Jan 2026",
+                " Calendar    Work",
+                " Location    Berlin",
+            ]
+        );
+        assert_eq!(rows[8..10], HINT);
+    }
+
+    #[tokio::test]
+    async fn the_preview_of_a_timed_draft_shows_the_range_and_no_location() {
+        // The Week grid fills the popup area, so a missing clear shows in the blank cells.
+        let mut app = fixed_berlin_app(|_| {}).await;
+        type_text(&mut app, "gwa");
+        assert_eq!(app.view, View::Week);
+        type_text(&mut app, "Lunch tomorrow 12:30");
+        let buffer = render_buffer(&mut app, 120, 40);
+        let rows = popup_rows(&buffer, TITLE);
+        assert_eq!(
+            rows[3..8],
+            [
+                " Title       Lunch",
+                " Date        Thu 15 Jan 2026",
+                " Time        12:30 – 13:30",
+                " Calendar    Work",
+                " Location    —",
+            ]
+        );
+        assert_eq!(rows[8..], [HINT[0], HINT[1], "", "", "", ""]);
+        assert_eq!(
+            popup_style_of(&buffer, TITLE, "Ctrl-S"),
+            (palette().muted, Modifier::empty())
+        );
+        assert_eq!(
+            popup_style_of(&buffer, TITLE, "Title"),
+            (palette().text, Modifier::empty())
+        );
+    }
+
+    #[tokio::test]
+    async fn an_invalid_input_shows_the_first_parser_warning_in_the_error_color() {
+        let buffer = quick_add("Meeting @").await;
+        assert_eq!(
+            popup_rows(&buffer, TITLE)[..5],
+            ["", " > Meeting @█", "", " Location is empty", ""]
+        );
+        assert_eq!(
+            popup_style_of(&buffer, TITLE, "Location"),
+            (palette().error, Modifier::empty())
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "bug: the preview formats the draft times as 24h and ignores time_format = \"12h\""]
+    async fn the_preview_follows_the_12h_time_format() {
+        let mut app = quick_add_app("Lunch tomorrow 12:30").await;
+        app.config.time_format = "12h".into();
+        let rows = popup_rows(&render_buffer(&mut app, 120, 40), TITLE);
+        assert_eq!(rows[5], " Time        12:30 PM – 1:30 PM");
+    }
+
+    #[tokio::test]
+    #[ignore = "bug: at 80x24 the popup is 6 rows high, so the draft preview stays hidden"]
+    async fn an_80x24_terminal_shows_the_draft_preview() {
+        let mut app = quick_add_app("Lunch tomorrow 12:30").await;
+        let rows = popup_rows(&render_buffer(&mut app, 80, 24), TITLE);
+        assert_eq!(
+            rows.iter().skip(1).take(9).collect::<Vec<_>>(),
+            [
+                " > Lunch tomorrow 12:30█",
+                "",
+                " Title       Lunch",
+                " Date        Thu 15 Jan 2026",
+                " Time        12:30 – 13:30",
+                " Calendar    Work",
+                " Location    —",
+                HINT[0],
+                HINT[1],
+            ]
+        );
+    }
+}
