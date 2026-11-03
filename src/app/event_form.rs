@@ -444,6 +444,13 @@ pub enum EditorMode {
     Duplicate { source_id: String },
 }
 
+/// Whether a save accepts a blank title. An untitled event from Calendar.app can stay untitled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlankTitle {
+    Required,
+    Allowed,
+}
+
 #[derive(Debug, Clone)]
 pub struct EventForm {
     pub editor_mode: EditorMode,
@@ -482,6 +489,11 @@ pub struct EventForm {
     pub(super) all_day_switched: bool,
     /// The alarm state that the last switch to all-day replaced. A switch back restores it.
     pub(super) all_day_alarm_backup: Option<AlarmEditorState>,
+    /// An edit of an untitled event can keep it untitled.
+    pub(super) blank_title: BlankTitle,
+    /// The zone that the helper reported for a floating event. If the zone field still holds
+    /// it, the save sends no zone, so the event stays floating.
+    pub(super) fallback_time_zone: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -551,6 +563,8 @@ impl EventForm {
             dirty: false,
             all_day_switched: false,
             all_day_alarm_backup: None,
+            blank_title: BlankTitle::Required,
+            fallback_time_zone: None,
         }
     }
 
@@ -639,6 +653,13 @@ impl EventForm {
             dirty: false,
             all_day_switched: false,
             all_day_alarm_backup: None,
+            blank_title: if event.title.trim().is_empty() {
+                BlankTitle::Allowed
+            } else {
+                BlankTitle::Required
+            },
+            fallback_time_zone: (event.time_zone_provenance == TimeZoneProvenance::HelperFallback)
+                .then(|| event.time_zone.clone()),
         }
     }
 
@@ -654,6 +675,8 @@ impl EventForm {
         form.recurrence = RecurrenceEditorState::none();
         form.weekday_selection.clear();
         form.span = EventSpan::ThisEvent;
+        form.blank_title = BlankTitle::Required;
+        form.fallback_time_zone = None;
         form
     }
 
@@ -1009,6 +1032,16 @@ impl EventForm {
         }
     }
 
+    /// Sends no zone for a floating event whose zone field the user did not change.
+    fn draft_time_zone(&self) -> String {
+        let zone = self.time_zone.trim();
+        if self.fallback_time_zone.as_deref().map(str::trim) == Some(zone) {
+            String::new()
+        } else {
+            zone.into()
+        }
+    }
+
     pub fn to_draft(
         &self,
         calendars: &[CalendarInfo],
@@ -1017,7 +1050,7 @@ impl EventForm {
         if matches!(self.editor_mode, EditorMode::Edit { .. }) && self.id.is_none() {
             return Err("Event provider identity is unavailable; refresh before editing".into());
         }
-        if self.title.trim().is_empty() {
+        if self.title.trim().is_empty() && self.blank_title == BlankTitle::Required {
             return Err("Title is required".into());
         }
         let calendar = calendars
@@ -1109,7 +1142,7 @@ impl EventForm {
                 location: self.location.trim().into(),
                 notes: self.notes.trim().into(),
                 url: url.into(),
-                time_zone: self.time_zone.trim().into(),
+                time_zone: self.draft_time_zone(),
                 availability: self.availability,
                 // Public EventKit exposes attendees as read-only. Preserve them
                 // on the native object and never offer unsupported editing here.

@@ -89,6 +89,9 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 /// remain pure geometry.
 pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
+    if let Some(limit) = modals::details_scroll_limit(app, frame_area, layout.body) {
+        app.limit_details_scroll(limit);
+    }
     if app.view == View::Agenda && app.agenda_anchor == AgendaAnchor::Today {
         let height = content_inner(layout.content).height;
         let events = app.visible_events();
@@ -146,6 +149,50 @@ mod tests {
                 "{contents:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_details_scroll_stops_at_the_end_of_the_text() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = dense_day_app(1, false).await;
+        app.view = View::Agenda;
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            app.details_event_ref().is_some(),
+            "Enter opens the Details of the event"
+        );
+        let area = Rect::new(0, 0, 120, 40);
+        for _ in 0..40 {
+            sync_timeline_viewport(&mut app, area);
+            app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        }
+        sync_timeline_viewport(&mut app, area);
+        let Some(Modal::Details { scroll }) = app.modal() else {
+            panic!("Details stays open");
+        };
+        // A short event fits into the popup, so no press can scroll it.
+        assert_eq!(*scroll, 0);
+    }
+
+    #[tokio::test]
+    async fn an_untitled_event_shows_a_placeholder_in_every_view() {
+        let mut app = dense_day_app(1, false).await;
+        app.snapshot.events[0].title = String::new();
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        for view in [View::Day, View::Week, View::Month, View::Agenda] {
+            app.view = view;
+            terminal.draw(|frame| draw(frame, &app)).unwrap();
+            let contents = rendered(&terminal);
+            // The narrow month cell cuts the label after the time.
+            assert!(contents.contains("(Untit"), "{view:?}: {contents}");
+        }
+        app.view = View::Agenda;
+        app.handle_key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Enter,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        assert!(rendered(&terminal).contains("(Untitled)"));
     }
 
     #[tokio::test]

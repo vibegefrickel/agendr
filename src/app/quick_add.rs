@@ -4,7 +4,7 @@ use crate::{
     app::{
         App, AppCommand, Modal,
         alarm_editor::AlarmEditorState,
-        event_form::{EditorMode, EventForm},
+        event_form::{BlankTitle, EditorMode, EventForm},
         history::MutationState,
         recurrence_editor::{RecurrenceEditorState, WeekdayCursor},
         worker::EventMutation,
@@ -153,6 +153,8 @@ impl App {
                 dirty: true,
                 all_day_switched: false,
                 all_day_alarm_backup: None,
+                blank_title: BlankTitle::Required,
+                fallback_time_zone: None,
             })));
             return None;
         }

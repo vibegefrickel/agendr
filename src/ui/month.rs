@@ -39,12 +39,12 @@ fn month_event_label(
         // title in each cell spanned by a multi-day event.
         "›".to_owned()
     } else if event.all_day {
-        format!("• {}", event.title)
+        format!("• {}", event.display_title())
     } else {
         format!(
             "{} {}",
             time_text(app, &event.start.with_timezone(&app.clock.zone())),
-            event.title
+            event.display_title()
         )
     };
     truncate_display_width(

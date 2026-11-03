@@ -665,6 +665,7 @@ impl App {
             Some(RecurrenceMutationScope::FutureEvents) => EventSpan::FutureEvents,
             _ => EventSpan::ThisEvent,
         };
+        let time_zone = event.draft_time_zone();
         let mutation = EventMutation::Update {
             event: EventDraft {
                 id: event.provider_id.clone(),
@@ -677,7 +678,7 @@ impl App {
                 location: event.location,
                 notes: event.notes,
                 url: event.url,
-                time_zone: event.time_zone,
+                time_zone,
                 availability: event.availability,
                 attendees: vec![],
                 alarms: event.alarms,

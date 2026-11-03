@@ -185,7 +185,7 @@ impl App {
                 location: event.location.clone(),
                 notes: event.notes.clone(),
                 url: event.url.clone(),
-                time_zone: event.time_zone.clone(),
+                time_zone: event.draft_time_zone(),
                 availability: event.availability,
                 attendees: vec![],
                 alarms: event.alarms.clone(),

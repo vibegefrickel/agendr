@@ -736,3 +736,64 @@ async fn the_all_day_toggle_keeps_the_alarm_edits_of_the_user() {
     let (_, alarms, _) = saved_update(&mut app);
     assert_eq!(alarms, AlarmMutation::Replace(vec![]));
 }
+
+/// Loads the mock stand-up, the event that the follow-up tests below edit.
+async fn mock_standup() -> (Vec<CalendarInfo>, Event) {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let event = backend
+        .events(
+            Utc::now() - Duration::days(1),
+            Utc::now() + Duration::days(1),
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|event| event.id == "mock-standup")
+        .unwrap();
+    (calendars, event)
+}
+
+#[tokio::test]
+async fn an_untitled_event_saves_without_a_title_but_a_new_event_needs_one() {
+    let (calendars, mut event) = mock_standup().await;
+    event.title = String::new();
+    let edit = EventForm::from_event(&event, &calendars, Clock::System);
+    let (draft, _, _) = edit.to_draft(&calendars, Clock::System).unwrap();
+    assert_eq!(draft.title, "");
+
+    let duplicate = EventForm::duplicate_from(&event, &calendars, Clock::System);
+    assert_eq!(
+        duplicate.to_draft(&calendars, Clock::System).unwrap_err(),
+        "Title is required"
+    );
+
+    event.title = "Stand-up".into();
+    let mut cleared = EventForm::from_event(&event, &calendars, Clock::System);
+    cleared.title.clear();
+    assert_eq!(
+        cleared.to_draft(&calendars, Clock::System).unwrap_err(),
+        "Title is required"
+    );
+}
+
+#[tokio::test]
+async fn a_floating_event_saves_without_a_zone_until_the_user_picks_one() {
+    let (calendars, mut event) = mock_standup().await;
+    event.time_zone = "Europe/Berlin".into();
+    event.time_zone_provenance = TimeZoneProvenance::HelperFallback;
+    let form = EventForm::from_event(&event, &calendars, Clock::System);
+    let (draft, _, _) = form.to_draft(&calendars, Clock::System).unwrap();
+    assert_eq!(draft.time_zone, "");
+
+    let mut picked = EventForm::from_event(&event, &calendars, Clock::System);
+    picked.time_zone = "America/New_York".into();
+    let (draft, _, _) = picked.to_draft(&calendars, Clock::System).unwrap();
+    assert_eq!(draft.time_zone, "America/New_York");
+
+    event.time_zone_provenance = TimeZoneProvenance::ExplicitEvent;
+    let explicit = EventForm::from_event(&event, &calendars, Clock::System);
+    let (draft, _, _) = explicit.to_draft(&calendars, Clock::System).unwrap();
+    assert_eq!(draft.time_zone, "Europe/Berlin");
+}

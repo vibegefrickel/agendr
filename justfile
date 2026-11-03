@@ -38,9 +38,9 @@ test *ARGS: swift-debug
     export CARL_SERVICE="$PWD/{{service_dir}}/.build/debug/carl-service"; \
     if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
 
-# Re-render the insta snapshots (tests/snapshots) and accept them; cargo-insta is optional.
+# Re-render the insta snapshots (tests/snapshots) and accept them.
 snapshots: swift-debug
-    if command -v cargo-insta >/dev/null; then cargo insta test --release --accept; else INSTA_UPDATE=always cargo test --release; fi
+    INSTA_UPDATE=always cargo test --release
 
 # Lint of the Swift helper (swift-format, configuration in .swift-format).
 swift-lint:
@@ -61,10 +61,6 @@ doc:
 # Licenses, advisories, duplicate versions and sources, see deny.toml.
 deny:
     cargo deny check
-
-# Known vulnerabilities in the lock file (RustSec).
-audit:
-    cargo audit
 
 # What `cargo update` would change.
 outdated:

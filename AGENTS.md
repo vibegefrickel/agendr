@@ -35,7 +35,7 @@ just run [ARGS]      # build, then start the TUI (`just run --mock` uses demo ca
 just doctor          # build, then `carl doctor`
 just install         # into PREFIX (default ~/.local): bin/carl, libexec/carl/carl-service
 just hooks           # install the pre-commit hook (fmt + clippy); `git commit -n` skips it once
-just fmt | lint | doc | deny | audit | outdated   # the single steps; `just --list` has the rest
+just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
 just dist            # universal archive in dist/ (both targets, lipo, ad-hoc codesign, sha256)
 just render          # dist + the filled formula and install.sh in dist/, publishes nothing
 just release         # check + tag + Codeberg release + tap (maintainer only, see below)

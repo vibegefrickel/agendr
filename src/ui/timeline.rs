@@ -141,9 +141,9 @@ fn draw_timeline_all_day(
                     calendar_color(app.calendar(&event.calendar_id).map(|c| c.color.as_str()));
                 let rect = layout.all_day_lane(day_index, lane);
                 let label = if selected {
-                    format!("▶ {}", event.title)
+                    format!("▶ {}", event.display_title())
                 } else {
-                    format!(" {}", event.title)
+                    format!(" {}", event.display_title())
                 };
                 frame.render_widget(
                     Paragraph::new(if compact_week_labels {
@@ -247,18 +247,22 @@ fn draw_timeline_events(
             } else if rect.height >= 3 {
                 format!(
                     "{selection_prefix}{}\n{}–{}",
-                    event.title,
+                    event.display_title(),
                     time_text(app, &event.start.with_timezone(&app.clock.zone())),
                     time_text(app, &event.end.with_timezone(&app.clock.zone()))
                 )
             } else if rect.height == 2 {
-                format!("{selection_prefix}{}", event.title)
+                format!("{selection_prefix}{}", event.display_title())
             } else {
                 // A one-row event still needs an identifying label. The
                 // terminal clips this naturally in narrow Day/Week columns;
                 // replacing it with a bare bullet made short timed events
                 // look as though the overlap layout had dropped them.
-                format!("{}{}", if selected { "▶ " } else { "• " }, event.title)
+                format!(
+                    "{}{}",
+                    if selected { "▶ " } else { "• " },
+                    event.display_title()
+                )
             };
             let label = if compact_week_labels {
                 compact_week_timeline_label(&label, rect.width, rect.height, false)
@@ -320,14 +324,14 @@ fn draw_long_event_runs(
         let marker = if selected { "▶ " } else { "" };
         if paint.rail.is_some() {
             frame.render_widget(
-                Paragraph::new(format!(" {marker}{}  {times}", event.title))
+                Paragraph::new(format!(" {marker}{}  {times}", event.display_title()))
                     .wrap(Wrap { trim: true })
                     .style(style),
                 label_area,
             );
         } else {
             let continuation = if run.clipped_top { "↑ " } else { "" };
-            let label = format!("{marker}{continuation}{}  {times}", event.title);
+            let label = format!("{marker}{continuation}{}  {times}", event.display_title());
             frame.render_widget(
                 Paragraph::new(fit_timeline_label(&label, label_area.width))
                     .wrap(Wrap { trim: true })

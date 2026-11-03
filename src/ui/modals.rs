@@ -9,7 +9,7 @@ use crate::{
         App, DeleteFlow, DragPreview, EditorMode, EventForm, FormField, PaletteCommand, QueryList,
         humanize_recurrence,
     },
-    model::EventSpan,
+    model::{Event, EventSpan},
 };
 
 use ratatui::{
@@ -139,7 +139,7 @@ fn drag_target_label(app: &App, target: &crate::hit_test::CalendarHitTarget) -> 
                 .events
                 .iter()
                 .find(|event| event.id == *event_id)
-                .map_or("", |event| event.title.as_str())
+                .map_or("", |event| event.display_title())
         ),
         crate::hit_test::CalendarHitTarget::OutsideCalendar => "Target  outside calendar".into(),
     }
@@ -243,11 +243,36 @@ pub(super) fn draw_quick_add(frame: &mut Frame<'_>, app: &App, input: &str, body
 }
 
 pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: Rect) {
-    let area = fit_into(centered(frame.area(), 72, 82), body);
+    let area = details_area(frame.area(), body);
     frame.render_widget(Clear, area);
     let Some(event) = app.details_event_ref() else {
         return;
     };
+    frame.render_widget(
+        details_paragraph(app, event, area).scroll((scroll, 0)),
+        area,
+    );
+}
+
+/// Gives the largest Details scroll offset: the wrapped rows that do not fit into the popup.
+pub(super) fn details_scroll_limit(app: &App, frame_area: Rect, body: Rect) -> Option<u16> {
+    let event = app.details_event_ref()?;
+    let area = details_area(frame_area, body);
+    let rows = details_paragraph(app, event, area).line_count(area.width);
+    Some(
+        u16::try_from(rows)
+            .unwrap_or(u16::MAX)
+            .saturating_sub(area.height),
+    )
+}
+
+/// The one rect of the Details popup, so that the draw and the scroll limit agree.
+fn details_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(centered(frame_area, 72, 82), body)
+}
+
+/// Builds the Details text in its popup block, without the scroll offset.
+fn details_paragraph(app: &App, event: &Event, area: Rect) -> Paragraph<'static> {
     let calendar = app.calendar(&event.calendar_id);
     let local_start = event.start.with_timezone(&app.clock.zone());
     let local_end = event.end.with_timezone(&app.clock.zone());
@@ -262,7 +287,7 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: 
     };
     let mut lines = vec![
         Line::from(Span::styled(
-            event.title.clone(),
+            event.display_title().to_owned(),
             Style::default()
                 .fg(palette().text)
                 .add_modifier(Modifier::BOLD),
@@ -367,17 +392,13 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16, body: 
         )));
         lines.push(Line::from(event.notes.clone()));
     }
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(Wrap { trim: false })
-            .scroll((scroll, 0))
-            .block(popup_block(
-                " Event Details ",
-                " e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ",
-                area,
-            )),
-        area,
-    );
+    Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(popup_block(
+            " Event Details ",
+            " e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ",
+            area,
+        ))
 }
 
 pub(super) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
@@ -433,7 +454,7 @@ pub(super) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, 
             ListItem::new(Line::from(vec![
                 Span::styled(format!("{when}  "), Style::default().fg(palette().muted)),
                 Span::styled(
-                    event.title.clone(),
+                    event.display_title().to_owned(),
                     Style::default()
                         .fg(palette().text)
                         .add_modifier(Modifier::BOLD),
@@ -725,7 +746,7 @@ pub(super) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &DeleteFlow, b
         .events
         .iter()
         .find(|event| event.id == flow.event_id)
-        .map_or("event", |event| event.title.as_str());
+        .map_or("event", |event| event.display_title());
     let scope = match flow.span() {
         EventSpan::ThisEvent => "This occurrence",
         EventSpan::FutureEvents => "This and future events",

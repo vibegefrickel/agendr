@@ -85,7 +85,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 Style::default().fg(calendar_color(calendar.map(|c| c.color.as_str()))),
             ),
             Span::styled(
-                event.title.clone(),
+                event.display_title().to_owned(),
                 Style::default()
                     .fg(palette().text)
                     .add_modifier(Modifier::BOLD),
