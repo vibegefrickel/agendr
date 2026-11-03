@@ -52,6 +52,16 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- A date change of an all-day event works with the real helper. The helper
+  read other JSON keys than carl sent.
+- Updates keep monthly and yearly recurrence details, also after a change of
+  the interval or the end.
+- Updates keep floating time zones and empty titles.
+- Updates write availability only when it changed. A value that the calendar
+  does not support gives an error.
+- A helper with another protocol version no longer restarts in a loop, and a
+  helper that crashes at launch restarts with a growing delay.
+- The permission request no longer times out before the dialog.
 - A cache window longer than 4 years no longer drops the events after year 4.
   carl fetches the window in chunks of at most 3 years.
 - `carl cache prune` clips a fetched range at the window edge, so carl fetches
