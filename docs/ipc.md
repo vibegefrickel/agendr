@@ -139,6 +139,15 @@ data that carl does not show or edit.
   at the same index. A changed frequency or changed weekdays replace the rule
   with the reduced model.
 
+### Updates that the event form sends
+
+- A recurrence `endDate` from the editor is 23:59:59 local time on the end
+  date, in the zone of the event.
+- A switch of a timed event to all-day sends `replaceAllDay`. Its `event`
+  payload has `allDay: true` and the dates at 00:00 UTC.
+- A switch of an all-day event to timed sends `replaceLegacy` with
+  `allDay: false`.
+
 ## Create-time temporal input
 
 `EventDraft.time` is the sole temporal authority for new events. A timed draft

@@ -52,6 +52,13 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- Undo restores the right event after quick consecutive moves.
+- A late save reply no longer closes a newer editor. A late calendar reply no
+  longer closes a newer form or jumps to the Calendar Manager.
+- The all-day switch of an existing event saves, and the form shows dates.
+- Tab and Esc leave the Alerts field of an all-day event.
+- The repeat end date keeps the occurrence on that day.
+- `/calendar:` matches EventKit IDs and calendar titles.
 - The mouse and the wheel no longer act on the grid behind an open popup.
 - A plain click on an event selects it without an error, also after a small
   jitter and on a read-only calendar. A drag keeps the offset of the grabbed

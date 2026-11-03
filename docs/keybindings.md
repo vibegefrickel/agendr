@@ -260,7 +260,8 @@ explicit grammar, not arbitrary natural-language parsing.
 Search is offline-first: it searches cached events only and never triggers an
 EventKit fetch while typing. Text matches title, notes, location, and attendee
 metadata case-insensitively with Unicode-aware whitespace normalization.
-Optional deterministic filters are `/calendar:<stable-id>`,
+Optional deterministic filters are `/calendar:<id or title>` (case does not
+matter),
 `/location:Munich`, `/attendee:Ada`, `/from:2026-09-01`, `/to:2026-09-30`,
 `/all-day:true|false`, and `/recurring:true|false`. Quote values containing
 spaces, for example `/attendee:"Ada Lovelace" planning`. Calendar filtering
