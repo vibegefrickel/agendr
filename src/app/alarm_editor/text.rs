@@ -31,7 +31,12 @@ pub fn parse_alarms(text: &str) -> Result<Vec<Alarm>, String> {
                     is_editable: true,
                 });
             }
-            let (number, unit) = item.split_at(item.len().saturating_sub(1));
+            // Split off the last character, not the last byte: a byte split panics on "5ü".
+            let unit_start = item
+                .char_indices()
+                .next_back()
+                .map_or(0, |(index, _)| index);
+            let (number, unit) = item.split_at(unit_start);
             let amount: i64 = number
                 .parse()
                 .ok()

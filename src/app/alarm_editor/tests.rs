@@ -21,6 +21,14 @@ fn parses_relative_and_absolute_alarms() {
 }
 
 #[test]
+fn an_alarm_that_ends_with_a_multi_byte_character_is_an_error_and_no_panic() {
+    for item in ["5ü", "é", "10🕐", "ü"] {
+        assert!(parse_alarms(item).is_err(), "{item}");
+    }
+    assert_eq!(parse_alarms("5M").unwrap()[0].relative_seconds, Some(-300));
+}
+
+#[test]
 fn alarm_editor_preserves_unchanged_basic_alarms_and_protects_lossy_forms() {
     let basic = Alarm {
         relative_seconds: Some(-900),

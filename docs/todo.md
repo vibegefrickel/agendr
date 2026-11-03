@@ -106,6 +106,32 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
 - [ ] The drag ghost covers only timed drags in the day and week views. Decide if all-day
       lanes and month cells also get a ghost.
 
+### Found during the refactor (2026-11-03)
+
+The refactor workers found these defects and left them unfixed, because a refactor does not
+change behavior.
+
+- [ ] The Swift helper reports a denied calendar create as `permissionDenied`, but rename, color
+      and delete use `permission_denied`. Rust maps the two codes to different errors.
+- [ ] An undo of an update without a provider identity does nothing and shows no message
+      (`history_update` gives `None`).
+- [ ] A keyboard move or resize shifts an event in the repeated DST hour by one hour. The zero-day
+      shift converts through local time with `earliest()` (`src/app/move_event.rs`).
+- [ ] Quick Add `weekly` makes a rule without weekdays. Ctrl-E then shows "Custom / Unsupported
+      recurrence", and the form cannot edit the rule.
+- [ ] `MockBackend::events` also returns the fixture `mock-all-day-shifted` for the day before.
+      Its comment says that the dates decide.
+- [ ] The Swift helper drops unknown `calendarIds` of `fetchEvents` without an error. Make sure
+      what EventKit does with an empty calendar list.
+- [ ] The Swift helper gives a recurring occurrence the ID `occ-v1:…`, and `mutationEvent`
+      compares with `eventIdentifier`. A caller that sends `id` instead of `providerId` fails.
+- [ ] The cache search does not match the calendar title, but `Event::searchable_text` holds it.
+      Decide which one is right.
+- [ ] The calendar details popup shows only the account as "Source". The metadata pane shows
+      "account · provider".
+- [ ] `run_doctor` writes to stdout directly, so its tests cannot read the report. Give it a
+      writer argument.
+
 ### Open decisions
 
 - [x] The cache recovery notice does not name the quarantine path. `CacheRecovery` knows the
@@ -194,5 +220,9 @@ Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with 
 - [x] Timeline: when the rows from `timeline.day_start` to midnight fit with rows to spare,
       the rows below midnight stay blank (three rows at 120x40). Decision: the grid starts
       earlier in that case.
+- [ ] Coverage, batch 3: `src/app/event_form/`, `src/app/worker/` and `src/app/alarm_editor/`.
+      Use the normal tier or higher. Prove each new test with a mutation of the tested code.
+- [ ] `src/app/event_form/tests.rs` has 806 lines. Optional split into form tests, flow tests
+      and shared helpers.
 - [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
       `homebrew-tap` next to this repository, and run `just render` once more.
