@@ -60,6 +60,10 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- Details shows each line of a multi-line note in its own row.
+- Quick Add shows its preview at 80x24, and the preview follows
+  `time_format = "12h"`.
+- The Help scroll stops at the end of its text, like the Details scroll.
 - A timed drag back to its start no longer paints the ghost over the event.
 - A calendar create without calendar access reports the same permission error as
   the other calendar actions.
