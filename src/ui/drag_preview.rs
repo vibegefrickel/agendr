@@ -1,5 +1,5 @@
-use super::text::time_text;
-use super::theme::{emphasis_style, palette};
+use super::text::{time_text, truncate_display_width};
+use super::theme::{accent_style, emphasis_style, palette};
 use crate::{
     app::{App, DragPreview},
     hit_test::CalendarHitTarget,
@@ -13,24 +13,18 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
 
+/// The rows of the preview box: two borders, the four lines and one row for a wrapped title.
+const PREVIEW_ROWS: u16 = 7;
+
 /// Draws the drag state above a calendar grid. The drag session owns the data, so a draw changes
-/// no event.
-pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect) {
+/// no event. The box leaves the `ghosts` free, so that the target stays visible.
+pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect, ghosts: &[Rect]) {
     let Some(preview) = app.drag_preview() else {
         return;
     };
-    if content.width < 32 || content.height < 7 {
+    let Some(area) = preview_area(content, ghosts) else {
         return;
-    }
-    let width = content.width.min(58);
-    let area = Rect::new(
-        content
-            .x
-            .saturating_add(content.width.saturating_sub(width)),
-        content.y,
-        width,
-        7,
-    );
+    };
     frame.render_widget(Clear, area);
     frame.render_widget(
         Paragraph::new(preview_lines(app, &preview))
@@ -42,6 +36,40 @@ pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect)
             )
             .wrap(Wrap { trim: true }),
         area,
+    );
+}
+
+/// Places the box in the top right corner. A ghost under that corner moves the box to the
+/// bottom right corner.
+fn preview_area(content: Rect, ghosts: &[Rect]) -> Option<Rect> {
+    if content.width < 32 || content.height < PREVIEW_ROWS {
+        return None;
+    }
+    let width = content.width.min(58);
+    let x = content
+        .x
+        .saturating_add(content.width.saturating_sub(width));
+    let top = Rect::new(x, content.y, width, PREVIEW_ROWS);
+    if ghosts.iter().all(|ghost| !ghost.intersects(top)) {
+        return Some(top);
+    }
+    Some(Rect::new(
+        x,
+        content.bottom().saturating_sub(PREVIEW_ROWS),
+        width,
+        PREVIEW_ROWS,
+    ))
+}
+
+/// Paints one ghost rect with the event title, so that every view marks a drag target alike.
+pub(super) fn draw_drag_ghost_rect(frame: &mut Frame<'_>, title: &str, rect: Rect) {
+    let style = accent_style();
+    frame.render_widget(Clear, rect);
+    frame.render_widget(Block::default().style(style), rect);
+    let label = truncate_display_width(&format!("▷ {title}"), usize::from(rect.width));
+    frame.render_widget(
+        Paragraph::new(label).style(style),
+        Rect::new(rect.x, rect.y, rect.width, 1),
     );
 }
 

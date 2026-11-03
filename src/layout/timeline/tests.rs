@@ -15,6 +15,30 @@ async fn a_timed_range_maps_to_the_grid_rows_of_its_day() {
     assert!(layout.range_rects(at("01:00"), at("02:00")).is_empty());
 }
 
+#[tokio::test]
+async fn an_all_day_range_maps_to_the_first_lane_of_its_shown_days() {
+    let mut app = crate::ui::test_support::dense_day_app(1, true).await;
+    app.view = View::Week;
+    let events = app.visible_events();
+    let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &events).unwrap();
+    let last = layout.days.len() - 1;
+    // The range starts on the last shown day and runs past the view. Only that day shows it.
+    let rects =
+        layout.all_day_range_rects(layout.days[last], layout.days[last] + Duration::days(3));
+    assert_eq!(rects, [layout.all_day_lane(last, 0)]);
+    let rects = layout.all_day_range_rects(layout.days[1], layout.days[3]);
+    assert_eq!(
+        rects,
+        [layout.all_day_lane(1, 0), layout.all_day_lane(2, 0)]
+    );
+    let empty = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
+    assert!(
+        empty
+            .all_day_range_rects(layout.days[1], layout.days[3])
+            .is_empty()
+    );
+}
+
 #[test]
 fn the_viewport_aligns_to_the_row_step_and_stops_at_midnight() {
     let viewport = timeline_viewport(8 * 60 + 15, 26, 13 * 60);

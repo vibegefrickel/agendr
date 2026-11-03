@@ -151,3 +151,20 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     )));
     assert!(!rendered.contains("UTC"));
 }
+
+#[test]
+fn the_preview_box_moves_to_the_bottom_when_a_ghost_lies_under_the_top_corner() {
+    use ratatui::layout::Rect;
+    let content = Rect::new(0, 1, 100, 30);
+    let top = Rect::new(42, 1, 58, 7);
+    assert_eq!(super::preview_area(content, &[]), Some(top));
+    assert_eq!(
+        super::preview_area(content, &[Rect::new(0, 3, 40, 1)]),
+        Some(top)
+    );
+    assert_eq!(
+        super::preview_area(content, &[Rect::new(80, 3, 12, 1)]),
+        Some(Rect::new(42, 24, 58, 7))
+    );
+    assert_eq!(super::preview_area(Rect::new(0, 0, 31, 30), &[]), None);
+}

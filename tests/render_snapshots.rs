@@ -436,3 +436,33 @@ fn drag_preview() {
     assert!(app.drag_preview().is_some());
     insta::assert_snapshot!("drag_preview_week_120x40", render(&mut app, 120, 40));
 }
+
+#[test]
+fn drag_all_day_week() {
+    let mut app = fixture(View::Week);
+    let event_id = "fixture-conference".to_owned();
+    assert!(app.start_drag_session(
+        event_id.clone(),
+        CalendarHitTarget::ExistingEvent { event_id }
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
+        date: TODAY + Duration::days(1),
+    }));
+    insta::assert_snapshot!("drag_all_day_week_120x40", render(&mut app, 120, 40));
+}
+
+#[test]
+fn drag_month() {
+    let mut app = fixture(View::Month);
+    let event_id = "fixture-offsite".to_owned();
+    assert!(app.start_drag_session(
+        event_id.clone(),
+        CalendarHitTarget::ExistingEvent { event_id }
+    ));
+    assert!(
+        app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
+            date: TODAY + Duration::days(9),
+        })
+    );
+    insta::assert_snapshot!("drag_month_120x40", render(&mut app, 120, 40));
+}

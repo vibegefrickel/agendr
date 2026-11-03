@@ -318,3 +318,45 @@ fn month_renderer_marks_the_active_date_without_relying_on_color() {
         .collect::<String>();
     assert!(rendered.contains("▶ 10"), "{rendered:?}");
 }
+
+#[tokio::test]
+async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start() {
+    let mut app = dense_day_app(1, true).await;
+    app.view = View::Month;
+    let start = app.active_date;
+    let area = Rect::new(0, 0, 120, 40);
+    let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
+    let layout = month_grid_layout(&app, content).unwrap();
+    // The last cell of the first week lies under the corner of the preview box.
+    let cell = layout.cells[..7]
+        .iter()
+        .rev()
+        .find(|cell| cell.date != start)
+        .unwrap();
+    let row = cell.event_row(0);
+    assert!(app.start_drag_session(
+        "dense-0".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "dense-0".into(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: cell.date }));
+
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let text = (row.x..row.right())
+        .map(|x| buffer[(x, row.y)].symbol())
+        .collect::<String>();
+    assert!(text.starts_with("▷ Dense"), "{text}");
+    let cell = &buffer[(row.x, row.y)];
+    assert_eq!(Some(cell.fg), accent_style().fg);
+    assert!(cell.modifier.contains(accent_style().add_modifier));
+
+    assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: start }));
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let contents = buffer
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    assert!(!contents.contains('▷'), "{contents}");
+}

@@ -2,11 +2,8 @@ mod events;
 #[cfg(test)]
 mod tests;
 
-use super::drag_preview::draw_drag_preview;
-use super::text::{
-    TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text,
-    truncate_display_width,
-};
+use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
+use super::text::{TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text};
 use super::theme::{
     accent_style, emphasis_style, event_color, event_style, palette, selection_style,
 };
@@ -21,17 +18,18 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
-    widgets::{Block, Clear, Paragraph},
+    widgets::Paragraph,
 };
 
 /// Draws the Day or the Week view. `TimelineLayout` picks the days from the active view.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    draw_timeline(frame, app, area);
-    draw_drag_preview(frame, app, area);
+    let ghosts = draw_timeline(frame, app, area);
+    draw_drag_preview(frame, app, area, &ghosts);
 }
 
-/// Paints the view block, then the grid from the layout that the hit testing also uses.
-fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) {
+/// Paints the view block, then the grid from the layout that the hit testing also uses. It gives
+/// the drag ghost rects, so that the preview box does not cover them.
+fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -44,7 +42,7 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) {
             "The time grid needs more space",
             TOO_SMALL_HINT,
         );
-        return;
+        return Vec::new();
     };
     draw_timeline_day_headers(frame, app, &layout);
     if layout.all_day_rows > 0 {
@@ -52,30 +50,30 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) {
     }
     draw_timeline_grid_rows(frame, app, &layout);
     draw_timeline_events(frame, app, &events, &layout);
-    draw_drag_ghost(frame, app, &layout);
+    draw_drag_ghost(frame, app, &layout)
 }
 
-/// Paints the proposed slot of a timed drag over the grid, so that the target is visible.
-fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
-    let Some(DragPreview::Timed {
-        title,
-        proposed_start,
-        proposed_end,
-        ..
-    }) = app.drag_preview()
-    else {
-        return;
+/// Paints the proposed slot or days of a drag over the grid, so that the target is visible.
+fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) -> Vec<Rect> {
+    let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
+        return Vec::new();
     };
-    let style = accent_style();
-    for rect in layout.range_rects(proposed_start, proposed_end) {
-        frame.render_widget(Clear, rect);
-        frame.render_widget(Block::default().style(style), rect);
-        let label = truncate_display_width(&format!("▷ {title}"), usize::from(rect.width));
-        frame.render_widget(
-            Paragraph::new(label).style(style),
-            Rect::new(rect.x, rect.y, rect.width, 1),
-        );
+    let rects = match &preview {
+        DragPreview::Timed {
+            proposed_start,
+            proposed_end,
+            ..
+        } => layout.range_rects(*proposed_start, *proposed_end),
+        DragPreview::AllDay {
+            proposed_start_date,
+            proposed_end_date_exclusive,
+            ..
+        } => layout.all_day_range_rects(*proposed_start_date, *proposed_end_date_exclusive),
+    };
+    for rect in &rects {
+        draw_drag_ghost_rect(frame, preview.title(), *rect);
     }
+    rects
 }
 
 /// Tells whether the labels must fit the narrow columns of a seven-day week.

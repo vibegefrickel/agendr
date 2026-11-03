@@ -169,6 +169,35 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
     assert_eq!(end_date_exclusive, start + Duration::days(8));
 }
 
+#[tokio::test]
+async fn a_preview_at_the_start_does_not_move_the_event() {
+    let (mut app, _) = app_with_mock_events().await;
+    let start = Clock::System.today();
+    let mut event = app.snapshot.events[0].clone();
+    event.id = "drag-all-day".into();
+    event.calendar_id = "personal".into();
+    event.all_day = true;
+    event.all_day_start_date = Some(start);
+    event.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    app.snapshot.events = vec![event];
+    app.view = View::Day;
+    app.active_date = start;
+    assert!(app.start_drag_session(
+        "drag-all-day".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "drag-all-day".into(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow { date: start }));
+    let preview = app.drag_preview().unwrap();
+    assert!(!preview.moves_event());
+    assert_eq!(preview.title(), app.snapshot.events[0].title);
+    assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
+        date: start + Duration::days(1),
+    }));
+    assert!(app.drag_preview().unwrap().moves_event());
+}
+
 fn primary(x: u16, y: u16, action: PointerAction) -> PointerEvent {
     pointer(x, y, action, Some(PointerButton::Primary))
 }

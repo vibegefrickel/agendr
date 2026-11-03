@@ -43,6 +43,23 @@ pub(crate) struct MonthGridLayout {
     pub(crate) cells: Vec<MonthCellLayout>,
 }
 
+impl MonthGridLayout {
+    /// Gives the first event row of each cell in a date range, so that a drag ghost covers a row
+    /// of the cell that answers the drop. A cell without an event row gets no ghost.
+    pub(crate) fn range_rects(
+        &self,
+        start_date: NaiveDate,
+        end_date_exclusive: NaiveDate,
+    ) -> Vec<Rect> {
+        self.cells
+            .iter()
+            .filter(|cell| (start_date..end_date_exclusive).contains(&cell.date))
+            .filter(|cell| cell.content.height >= 2)
+            .map(|cell| cell.event_row(0))
+            .collect()
+    }
+}
+
 /// Lays out the month grid: a date header and a bounded list of event rows in each cell. The grid
 /// shares event IDs with the timeline, but no geometry.
 pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout> {
@@ -116,6 +133,28 @@ mod tests {
         assert_eq!(month_row_budget(3, 4), (3, 0));
         assert_eq!(month_row_budget(5, 4), (2, 3));
         assert_eq!(month_row_budget(3, 1), (0, 3));
+    }
+
+    #[test]
+    fn a_date_range_maps_to_the_first_event_row_of_its_cells() {
+        let date = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let cell = |offset: u16, height| MonthCellLayout {
+            date: date + Duration::days(offset.into()),
+            rect: Rect::new(10 + offset * 12, 5, 12, height + 1),
+            content: Rect::new(11 + offset * 12, 6, 11, height),
+        };
+        let layout = MonthGridLayout {
+            inner: Rect::default(),
+            week_number_column: Rect::default(),
+            day_columns: Vec::new(),
+            cells: vec![cell(0, 5), cell(1, 5), cell(2, 1), cell(3, 5)],
+        };
+        // The third cell holds only its date header, so it gets no ghost row.
+        assert_eq!(
+            layout.range_rects(date + Duration::days(1), date + Duration::days(3)),
+            [layout.cells[1].event_row(0)]
+        );
+        assert!(layout.range_rects(date, date).is_empty());
     }
 
     #[test]

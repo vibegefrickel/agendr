@@ -74,6 +74,39 @@ pub enum DragPreview {
     },
 }
 
+impl DragPreview {
+    /// Gives the title for the ghost label of each view.
+    pub fn title(&self) -> &str {
+        match self {
+            Self::Timed { title, .. } | Self::AllDay { title, .. } => title,
+        }
+    }
+
+    /// Tells whether a drop moves the event. A drag back to the start needs no ghost, because
+    /// the event itself marks that place.
+    pub fn moves_event(&self) -> bool {
+        match self {
+            Self::Timed {
+                original_start,
+                original_end,
+                proposed_start,
+                proposed_end,
+                ..
+            } => (original_start, original_end) != (proposed_start, proposed_end),
+            Self::AllDay {
+                original_start_date,
+                original_end_date_exclusive,
+                proposed_start_date,
+                proposed_end_date_exclusive,
+                ..
+            } => {
+                (original_start_date, original_end_date_exclusive)
+                    != (proposed_start_date, proposed_end_date_exclusive)
+            }
+        }
+    }
+}
+
 /// The reason why a drag cannot start, continue or drop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DragSessionError {

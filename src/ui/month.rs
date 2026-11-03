@@ -1,11 +1,11 @@
-use super::drag_preview::draw_drag_preview;
+use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
     TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
 };
 use super::theme::{accent_style, event_color, event_style, palette, selection_style};
 use crate::{
-    app::{App, ClockZone},
-    layout::{MonthCellLayout, month_grid_layout, month_row_budget},
+    app::{App, ClockZone, DragPreview},
+    layout::{MonthCellLayout, MonthGridLayout, month_grid_layout, month_row_budget},
     model::Event,
 };
 use chrono::Datelike;
@@ -105,7 +105,28 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         }
         draw_month_cell(frame, app, cell, selected_id);
     }
-    draw_drag_preview(frame, app, area);
+    let ghosts = draw_month_drag_ghost(frame, app, &layout);
+    draw_drag_preview(frame, app, area, &ghosts);
+}
+
+/// Paints the target cells of an all-day drag. A timed event has no drop target in the grid.
+fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &MonthGridLayout) -> Vec<Rect> {
+    let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
+        return Vec::new();
+    };
+    let DragPreview::AllDay {
+        proposed_start_date,
+        proposed_end_date_exclusive,
+        ..
+    } = &preview
+    else {
+        return Vec::new();
+    };
+    let rects = layout.range_rects(*proposed_start_date, *proposed_end_date_exclusive);
+    for rect in &rects {
+        draw_drag_ghost_rect(frame, preview.title(), *rect);
+    }
+    rects
 }
 
 /// Paints one month cell on its own, so an undersized cell can stop early without a `continue`.

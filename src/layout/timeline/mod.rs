@@ -286,6 +286,24 @@ impl TimelineLayout {
             .collect()
     }
 
+    /// Gives the first all-day lane of each shown day in a date range, so that an all-day drag
+    /// ghost covers the rows that answer the drop.
+    pub(crate) fn all_day_range_rects(
+        &self,
+        start_date: NaiveDate,
+        end_date_exclusive: NaiveDate,
+    ) -> Vec<Rect> {
+        if self.all_day_lanes == 0 {
+            return Vec::new();
+        }
+        self.days
+            .iter()
+            .enumerate()
+            .filter(|(_, day)| (start_date..end_date_exclusive).contains(*day))
+            .map(|(day_index, _)| self.all_day_lane(day_index, 0))
+            .collect()
+    }
+
     /// Gives the span from the first to the last day column with the given rows.
     pub(crate) fn day_span(&self, y: u16, height: u16) -> Rect {
         let first = self.day_column(0);
