@@ -230,6 +230,8 @@ advertises it.
 | `Ctrl-S` | Submit Create Calendar |
 
 Mouse-wheel scrolling is supported, but no feature requires a mouse.
+The wheel scrolls the Details and Help popups by one line, like `j` and `k`.
+The Details scroll stops at the same limit as the keys. Other popups ignore the wheel.
 
 ## Recurrence editor structure
 

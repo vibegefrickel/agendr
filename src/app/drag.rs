@@ -179,7 +179,9 @@ impl App {
             }
             _ => {
                 // The wheel belongs to the popup, not to the grid behind it.
-                if !self.popup_is_open() {
+                if self.popup_is_open() {
+                    self.scroll_popup_with_wheel(pointer);
+                } else {
                     self.handle_pointer_navigation(pointer);
                 }
                 None
@@ -275,6 +277,18 @@ impl App {
             PointerAction::Scroll { delta_y, .. } if delta_y > 0 => self.move_selection(1),
             PointerAction::Scroll { delta_y, .. } if delta_y < 0 => self.move_selection(-1),
             _ => {}
+        }
+    }
+
+    /// Scrolls the Details or Help popup by one key step. Other popups ignore the wheel.
+    fn scroll_popup_with_wheel(&mut self, pointer: PointerEvent) {
+        let PointerAction::Scroll { delta_y, .. } = pointer.action else {
+            return;
+        };
+        if delta_y > 0 {
+            self.scroll_modal(|scroll| scroll.saturating_add(1));
+        } else if delta_y < 0 {
+            self.scroll_modal(|scroll| scroll.saturating_sub(1));
         }
     }
 

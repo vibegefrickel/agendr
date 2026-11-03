@@ -353,6 +353,57 @@ async fn the_wheel_does_not_move_the_grid_behind_a_popup() {
     assert_ne!(app.timeline_start_minute, before);
 }
 
+fn wheel(delta_y: i16) -> PointerEvent {
+    PointerEvent {
+        position: None,
+        button: None,
+        action: PointerAction::Scroll {
+            delta_x: 0,
+            delta_y,
+        },
+    }
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_the_help_popup_by_the_key_step() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.enter_modal(Modal::Help { scroll: 5 });
+    let _ = app.handle_pointer(wheel(1));
+    assert_eq!(app.help_scroll(), Some(6));
+    let _ = app.handle_pointer(wheel(-1));
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.help_scroll(), Some(4));
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_the_details_popup_and_stops_at_the_limit() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.enter_modal(Modal::Details { scroll: 2 });
+    app.limit_details_scroll(4);
+    let _ = app.handle_pointer(wheel(1));
+    assert_eq!(app.detail_scroll(), Some(3));
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.detail_scroll(), Some(2));
+    for _ in 0..10 {
+        let _ = app.handle_pointer(wheel(1));
+    }
+    assert_eq!(app.detail_scroll(), Some(4));
+}
+
+#[tokio::test]
+async fn the_wheel_changes_nothing_in_other_popups() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.view = View::Day;
+    app.enter_modal(Modal::Details { scroll: 3 });
+    app.limit_details_scroll(9);
+    app.enter_modal(Modal::DateJump(String::new()));
+    let start = app.timeline_start_minute;
+    let _ = app.handle_pointer(wheel(1));
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.detail_scroll(), Some(3));
+    assert_eq!(app.timeline_start_minute, start);
+}
+
 #[tokio::test]
 async fn pointer_press_move_release_only_produces_a_move_intent() {
     let (mut app, _) = app_with_mock_events().await;
