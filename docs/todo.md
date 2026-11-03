@@ -113,11 +113,11 @@ change behavior.
 
 - [ ] The Swift helper reports a denied calendar create as `permissionDenied`, but rename, color
       and delete use `permission_denied`. Rust maps the two codes to different errors.
-- [ ] An undo of an update without a provider identity does nothing and shows no message
+- [x] An undo of an update without a provider identity does nothing and shows no message
       (`history_update` gives `None`).
-- [ ] A keyboard move or resize shifts an event in the repeated DST hour by one hour. The zero-day
+- [x] A keyboard move or resize shifts an event in the repeated DST hour by one hour. The zero-day
       shift converts through local time with `earliest()` (`src/app/move_event.rs`).
-- [ ] Quick Add `weekly` makes a rule without weekdays. Ctrl-E then shows "Custom / Unsupported
+- [x] Quick Add `weekly` makes a rule without weekdays. Ctrl-E then shows "Custom / Unsupported
       recurrence", and the form cannot edit the rule.
 - [ ] `MockBackend::events` also returns the fixture `mock-all-day-shifted` for the day before.
       Its comment says that the dates decide.
@@ -127,9 +127,9 @@ change behavior.
       compares with `eventIdentifier`. A caller that sends `id` instead of `providerId` fails.
 - [ ] The cache search does not match the calendar title, but `Event::searchable_text` holds it.
       Decide which one is right.
-- [ ] The calendar details popup shows only the account as "Source". The metadata pane shows
+- [x] The calendar details popup shows only the account as "Source". The metadata pane shows
       "account · provider".
-- [ ] `run_doctor` writes to stdout directly, so its tests cannot read the report. Give it a
+- [x] `run_doctor` writes to stdout directly, so its tests cannot read the report. Give it a
       writer argument.
 
 ### Open decisions

@@ -54,6 +54,14 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- Undo and redo say why an event without a provider identity cannot change yet,
+  and keep the step.
+- The keyboard move and resize keep the time of an event in the repeated hour of
+  a DST fall-back night.
+- Quick Add weekly repeats store the weekday of the start date, as Calendar.app
+  does. The event form can edit the rule after Ctrl-E.
+- The calendar details popup shows "account · provider" as Source, like the
+  metadata pane.
 - Undo restores the right event after quick consecutive moves.
 - A late save reply no longer closes a newer editor. A late calendar reply no
   longer closes a newer form or jumps to the Calendar Manager.
