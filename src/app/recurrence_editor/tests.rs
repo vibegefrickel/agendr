@@ -681,3 +681,298 @@ fn an_until_date_keeps_the_occurrence_on_that_local_day() {
     };
     assert_eq!(data.end_date_buffer, "2026-11-10");
 }
+
+/// Builds a rule without an end.
+fn plain_rule(frequency: RecurrenceFrequency, interval: u32, days: &[&str]) -> RecurrenceRule {
+    RecurrenceRule {
+        frequency,
+        interval,
+        days_of_week: days.iter().map(|day| (*day).to_owned()).collect(),
+        occurrence_count: None,
+        end_date: None,
+    }
+}
+
+#[test]
+fn validation_errors_have_the_exact_status_text() {
+    use RecurrenceValidationError as Error;
+    let texts = [
+        (Error::InvalidInterval, "Repeat interval must be at least 1"),
+        (
+            Error::MissingWeeklyDay,
+            "Select at least one weekday for weekly repeats",
+        ),
+        (Error::InvalidEndDate, "Repeat end date must use YYYY-MM-DD"),
+        (
+            Error::EndDateBeforeStart,
+            "Repeat end date must be on or after the event start date",
+        ),
+        (
+            Error::InvalidOccurrenceCount,
+            "Repeat occurrence count must be a positive integer",
+        ),
+        (
+            Error::InvalidExistingEndCondition,
+            "Resolve the existing recurrence end condition before saving",
+        ),
+    ];
+    for (error, text) in texts {
+        assert_eq!(error.to_string(), text);
+    }
+}
+
+#[test]
+fn a_rule_with_a_date_and_a_count_loads_as_an_invalid_end() {
+    let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
+    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
+    rule.occurrence_count = Some(3);
+    let RecurrenceEditorState::Structured(data) = RecurrenceEditorState::from_rules(&[rule]) else {
+        panic!("a rule with two ends is structured");
+    };
+    assert_eq!(data.end_mode, RecurrenceEndMode::InvalidExisting);
+    assert_eq!(data.end_date_buffer, "2026-12-24");
+    assert_eq!(data.occurrence_count_buffer, "3");
+}
+
+#[test]
+fn to_rule_rejects_a_zero_interval_and_a_weekly_rule_without_days() {
+    let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    // The load gives such rules as Unsupported, so the form never holds this state. The guards
+    // protect `to_rule` if a caller builds the data by hand.
+    let zero = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 0, &[]));
+    assert_eq!(
+        zero.to_rule(start, UTC_ZONE),
+        Err(RecurrenceValidationError::InvalidInterval)
+    );
+    let no_days = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Weekly, 1, &[]));
+    assert_eq!(
+        no_days.to_rule(start, UTC_ZONE),
+        Err(RecurrenceValidationError::MissingWeeklyDay)
+    );
+    // A daily rule needs no weekday.
+    let daily = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
+    assert!(daily.to_rule(start, UTC_ZONE).is_ok());
+}
+
+#[test]
+fn rules_that_the_controls_cannot_show_load_as_unsupported() {
+    let zero = plain_rule(RecurrenceFrequency::Daily, 0, &[]);
+    let no_days = plain_rule(RecurrenceFrequency::Weekly, 1, &[]);
+    for rule in [zero, no_days] {
+        assert!(matches!(
+            RecurrenceEditorState::from_rules(std::slice::from_ref(&rule)),
+            RecurrenceEditorState::Unsupported { .. }
+        ));
+    }
+    assert!(matches!(
+        RecurrenceEditorState::from_rules(&[plain_rule(RecurrenceFrequency::Monthly, 1, &[])]),
+        RecurrenceEditorState::Structured(_)
+    ));
+}
+
+#[test]
+fn weekday_codes_round_trip_and_unknown_codes_give_none() {
+    let codes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+    for (day, code) in WeekdayCursor::ALL.into_iter().zip(codes) {
+        assert_eq!(day.code(), code);
+        assert_eq!(WeekdayCursor::from_code(code), Some(day));
+    }
+    assert_eq!(WeekdayCursor::from_code("XX"), None);
+    assert_eq!(WeekdayCursor::from_code("mo"), None);
+}
+
+#[test]
+fn chrono_weekdays_map_to_the_weekday_row() {
+    // 2026-11-02 is a Monday.
+    let monday = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    for (offset, day) in WeekdayCursor::ALL.into_iter().enumerate() {
+        let date = monday + chrono::Duration::days(i64::try_from(offset).unwrap());
+        assert_eq!(WeekdayCursor::from_weekday(date.weekday()), day);
+    }
+}
+
+#[test]
+fn the_weekday_cursor_wraps_in_both_directions() {
+    assert_eq!(WeekdayCursor::Sunday.move_by(1), WeekdayCursor::Monday);
+    assert_eq!(WeekdayCursor::Monday.move_by(-1), WeekdayCursor::Sunday);
+    assert_eq!(WeekdayCursor::Tuesday.move_by(2), WeekdayCursor::Thursday);
+}
+
+#[test]
+fn summary_and_label_cover_none_unsupported_and_each_frequency() {
+    assert_eq!(RecurrenceEditorState::none().summary(), "Does not repeat");
+    assert_eq!(RecurrenceEditorState::none().picker_label(), "Never");
+
+    let unsupported = RecurrenceEditorState::Unsupported {
+        original_rules: vec![],
+        summary: "Repeats every day".into(),
+    };
+    assert_eq!(
+        unsupported.summary(),
+        "Custom / unsupported: Repeats every day"
+    );
+    assert_eq!(
+        unsupported.picker_label(),
+        "Custom / Unsupported recurrence"
+    );
+
+    let labels = [
+        (RecurrenceFrequency::Daily, "Daily"),
+        (RecurrenceFrequency::Weekly, "Weekly"),
+        (RecurrenceFrequency::Monthly, "Monthly"),
+        (RecurrenceFrequency::Yearly, "Yearly"),
+    ];
+    for (frequency, label) in labels {
+        let rule = plain_rule(frequency, 1, &["MO"]);
+        assert_eq!(
+            RecurrenceEditorState::from_rules(&[rule]).picker_label(),
+            label
+        );
+    }
+}
+
+#[test]
+fn summary_appends_the_end_only_when_it_is_valid() {
+    let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
+    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
+    let state = RecurrenceEditorState::from_rules(&[rule]);
+    assert_eq!(state.summary(), "Repeats every day Until 24 Dec 2026");
+
+    let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
+    rule.occurrence_count = Some(4);
+    let state = RecurrenceEditorState::from_rules(&[rule]);
+    assert_eq!(state.summary(), "Repeats every day For 4 occurrences");
+
+    // A count of 0 is not valid: the summary shows no end.
+    let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
+    rule.occurrence_count = Some(0);
+    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let RecurrenceEditorState::Structured(data) = &state else {
+        panic!("a rule with a zero count is structured");
+    };
+    assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
+    assert_eq!(data.validated_occurrence_count, None);
+    assert_eq!(state.summary(), "Repeats every day");
+
+    // A rule with two ends is not valid: the summary shows no end.
+    let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
+    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
+    rule.occurrence_count = Some(4);
+    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let RecurrenceEditorState::Structured(data) = &state else {
+        panic!("a rule with two ends is structured");
+    };
+    assert_eq!(data.end_mode, RecurrenceEndMode::InvalidExisting);
+    assert_eq!(state.summary(), "Repeats every day");
+}
+
+#[test]
+fn an_end_date_on_a_day_that_the_zone_skips_is_rejected() {
+    // Samoa skipped 2011-12-30 at the date line. 23:59:59 does not exist on that day.
+    let apia = ClockZone::Named(chrono_tz::Pacific::Apia);
+    let start = NaiveDate::from_ymd_opt(2011, 12, 1).unwrap();
+    let mut data = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
+    data.end_mode = RecurrenceEndMode::OnDate;
+    data.end_date_buffer = "2011-12-30".into();
+    assert_eq!(
+        data.to_rule(start, apia),
+        Err(RecurrenceValidationError::InvalidEndDate)
+    );
+    data.end_date_buffer = "2011-12-31".into();
+    assert!(data.to_rule(start, apia).is_ok());
+}
+
+#[test]
+fn an_end_date_covers_the_end_of_the_local_day() {
+    let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let mut data = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
+    data.end_mode = RecurrenceEndMode::OnDate;
+    data.end_date_buffer = "2026-12-24".into();
+    let rule = data.to_rule(start, UTC_ZONE).unwrap();
+    assert_eq!(
+        rule.end_date,
+        Some(Utc.with_ymd_and_hms(2026, 12, 24, 23, 59, 59).unwrap())
+    );
+}
+
+#[test]
+fn an_unsupported_state_ignores_the_mode_cycle() {
+    let rules = vec![
+        plain_rule(RecurrenceFrequency::Daily, 1, &[]),
+        plain_rule(RecurrenceFrequency::Monthly, 1, &[]),
+    ];
+    let mut state = RecurrenceEditorState::from_rules(&rules);
+    let before = state.clone();
+    state.cycle_mode(1, NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+    assert_eq!(state, before);
+}
+
+#[test]
+fn parse_recurrence_reads_none_and_rejects_bad_text() {
+    assert_eq!(parse_recurrence("").unwrap(), vec![]);
+    assert_eq!(parse_recurrence("  NONE ").unwrap(), vec![]);
+    assert_eq!(
+        parse_recurrence("fortnightly").unwrap_err(),
+        "Repeat must be none, daily, weekly, monthly, or yearly"
+    );
+    assert_eq!(
+        parse_recurrence("daily:abc").unwrap_err(),
+        "Repeat interval must be a number"
+    );
+    assert_eq!(
+        parse_recurrence("daily:0").unwrap_err(),
+        "Repeat interval must be at least 1"
+    );
+}
+
+#[test]
+fn parse_recurrence_defaults_the_interval_and_normalizes_days() {
+    let rule = parse_recurrence("Weekly::mo,,th").unwrap().remove(0);
+    assert_eq!(rule.interval, 1);
+    assert_eq!(rule.days_of_week, ["MO", "TH"]);
+    assert_eq!(
+        parse_recurrence("MONTHLY").unwrap(),
+        vec![plain_rule(RecurrenceFrequency::Monthly, 1, &[])]
+    );
+    assert_eq!(
+        parse_recurrence("daily:3").unwrap(),
+        vec![plain_rule(RecurrenceFrequency::Daily, 3, &[])]
+    );
+    assert_eq!(
+        parse_recurrence("yearly").unwrap(),
+        vec![plain_rule(RecurrenceFrequency::Yearly, 1, &[])]
+    );
+}
+
+#[test]
+fn humanize_covers_every_frequency_interval_and_weekday() {
+    assert_eq!(humanize_recurrence(&[]), "Does not repeat");
+    let cases = [
+        (RecurrenceFrequency::Daily, 1, "Repeats every day"),
+        (RecurrenceFrequency::Daily, 3, "Repeats every 3 days"),
+        (RecurrenceFrequency::Weekly, 1, "Repeats every week"),
+        (RecurrenceFrequency::Weekly, 2, "Repeats every 2 weeks"),
+        (RecurrenceFrequency::Monthly, 1, "Repeats every month"),
+        (RecurrenceFrequency::Monthly, 2, "Repeats every 2 months"),
+        (RecurrenceFrequency::Yearly, 1, "Repeats every year"),
+        (RecurrenceFrequency::Yearly, 5, "Repeats every 5 years"),
+        // An interval of 0 reads as 1.
+        (RecurrenceFrequency::Daily, 0, "Repeats every day"),
+    ];
+    for (frequency, interval, text) in cases {
+        assert_eq!(
+            humanize_recurrence(&[plain_rule(frequency, interval, &[])]),
+            text
+        );
+    }
+    let all = plain_rule(
+        RecurrenceFrequency::Weekly,
+        1,
+        &["MO", "TU", "WE", "TH", "FR", "SA", "SU", "XX"],
+    );
+    assert_eq!(
+        humanize_recurrence(&[all]),
+        "Repeats every week on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, \
+         Sunday, XX"
+    );
+}
