@@ -233,6 +233,10 @@ Mouse-wheel scrolling is supported, but no feature requires a mouse.
 The wheel scrolls the Details and Help popups by one line, like `j` and `k`.
 The Details scroll stops at the same limit as the keys. Other popups ignore the wheel.
 
+A drag moves an event. In the Month grid, a drop on another cell moves the event by the
+days that the pointer moved, also when you grab a multi-day event on a later day. A timed
+event keeps its start time and its duration.
+
 ## Recurrence editor structure
 
 The structured event editor derives its visible recurrence fields from the

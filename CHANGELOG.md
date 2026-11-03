@@ -55,11 +55,15 @@ All notable user-facing changes are documented here. This project follows
 ### Added
 
 - The mouse wheel scrolls the Details and Help popups.
+- A timed event drops on a month cell. It keeps its start time and its duration,
+  also across a DST change. A multi-day event keeps the day that you grabbed.
 - A drag shows a ghost in the all-day lanes and on the month cells, as for
   timed events. The preview box moves to the bottom when it covers the ghost.
 
 ### Fixed
 
+- A keyboard day move of an event that crosses a DST change keeps its duration
+  instead of failing.
 - The cache search matches the calendar title, also after a rename, like the
   search in the app.
 - `carl cache prune` shrinks the cache file with a VACUUM and reports the real
