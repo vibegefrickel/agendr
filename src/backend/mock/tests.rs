@@ -3,10 +3,10 @@ use super::calendar_backend::is_hex_color;
 use super::seed::fixture_start;
 use crate::backend::{BackendError, CalendarBackend};
 use crate::model::{
-    AlarmMutation, CalendarDateRange, CalendarError, CreateCalendarRequest, DeleteCalendarRequest,
-    EventDraft, EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest,
-    InstantRange, RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest,
-    SetCalendarColorRequest,
+    AlarmMutation, AuthorizationStatus, CalendarDateRange, CalendarError, CreateCalendarRequest,
+    DeleteCalendarRequest, EventDraft, EventMutationTarget, EventSpan, EventTimeInput,
+    EventTimeMutation, FetchRequest, InstantRange, InvitationResponse, InvitationStatus,
+    RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest,
 };
 use chrono::{Duration, Local, NaiveDate, TimeZone, Utc};
 
@@ -444,4 +444,200 @@ async fn all_day_fetch_uses_the_requested_calendar_dates() {
     // The instants touch 2026-09-10 in UTC, but the requested dates start on 2026-09-11.
     assert!(!ids.iter().any(|id| id == "mock-all-day-one"), "{ids:?}");
     assert!(ids.iter().any(|id| id == "mock-all-day-multi"), "{ids:?}");
+}
+
+#[tokio::test]
+async fn reports_full_access_for_a_status_query_and_for_an_access_request() {
+    let backend = MockBackend::seeded();
+
+    assert_eq!(
+        backend.authorization_status().await.unwrap(),
+        AuthorizationStatus::FullAccess
+    );
+    assert_eq!(
+        backend.request_access().await.unwrap(),
+        AuthorizationStatus::FullAccess
+    );
+}
+
+#[tokio::test]
+async fn the_default_backend_holds_the_seeded_calendars() {
+    let default_ids = MockBackend::default()
+        .calendars()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|calendar| calendar.id)
+        .collect::<Vec<_>>();
+    let seeded_ids = MockBackend::seeded()
+        .calendars()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|calendar| calendar.id)
+        .collect::<Vec<_>>();
+
+    assert!(!seeded_ids.is_empty());
+    assert_eq!(default_ids, seeded_ids);
+}
+
+#[tokio::test]
+async fn update_of_an_unknown_event_reports_not_found() {
+    let backend = MockBackend::seeded();
+    let mut update = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    update.id = Some("no-such-event".into());
+
+    let error = backend
+        .update_event(
+            update,
+            EventSpan::ThisEvent,
+            AlarmMutation::Preserve,
+            EventTimeMutation::Preserve,
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, BackendError::NotFound(id) if id == "no-such-event"),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn invitation_responses_set_the_matching_status_and_notify_once() {
+    let backend = MockBackend::seeded();
+    let mut draft = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    draft.title = "Invitation".into();
+    let created = backend.create_event(draft).await.unwrap();
+    let mut changes = backend.subscribe_changes();
+
+    for (response, expected) in [
+        (InvitationResponse::Accept, InvitationStatus::Accepted),
+        (InvitationResponse::Decline, InvitationStatus::Declined),
+        (InvitationResponse::Maybe, InvitationStatus::Tentative),
+    ] {
+        backend
+            .respond_to_invitation(&created.id, response)
+            .await
+            .unwrap();
+
+        assert_eq!(changes.try_recv(), Ok(()));
+        assert!(changes.try_recv().is_err());
+        let start = created.start - Duration::hours(1);
+        let events = backend
+            .events(start, created.end + Duration::hours(1), &[])
+            .await
+            .unwrap();
+        let stored = events.iter().find(|event| event.id == created.id).unwrap();
+        assert_eq!(stored.invitation_status, expected);
+    }
+}
+
+#[tokio::test]
+async fn invitation_response_for_an_unknown_event_reports_not_found_without_a_notification() {
+    let backend = MockBackend::seeded();
+    let mut changes = backend.subscribe_changes();
+
+    let error = backend
+        .respond_to_invitation("no-such-event", InvitationResponse::Accept)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, BackendError::NotFound(id) if id == "no-such-event"),
+        "{error:?}"
+    );
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn created_attendees_start_as_pending_required_persons() {
+    let backend = MockBackend::seeded();
+    let mut draft = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    draft.title = "Attendees".into();
+    draft.attendees = vec!["anna@example.com".into(), "ben@example.com".into()];
+
+    let created = backend.create_event(draft).await.unwrap();
+
+    assert_eq!(created.attendees.len(), 2);
+    for (attendee, email) in created
+        .attendees
+        .iter()
+        .zip(["anna@example.com", "ben@example.com"])
+    {
+        assert_eq!(attendee.email, email);
+        assert_eq!(attendee.name, "");
+        assert_eq!(attendee.status, InvitationStatus::Pending);
+        assert!(!attendee.is_current_user);
+        assert_eq!(attendee.role, "required");
+        assert_eq!(attendee.participant_type, "person");
+        assert_eq!(attendee.schedule_status, "pending");
+    }
+}
+
+#[tokio::test]
+async fn a_legacy_all_day_update_stores_the_instants_without_floating_dates() {
+    let backend = MockBackend::seeded();
+    let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let mut draft = EventDraft::new("work".into(), date);
+    draft.title = "Timed".into();
+    let created = backend.create_event(draft).await.unwrap();
+    let mut update = EventDraft::new("work".into(), date);
+    update.id = created.provider_id.clone();
+    update.title = "Legacy all-day".into();
+    let start = Utc.with_ymd_and_hms(2026, 9, 10, 0, 0, 0).unwrap();
+    let end = Utc.with_ymd_and_hms(2026, 9, 11, 0, 0, 0).unwrap();
+    update.time = EventTimeInput::LegacyAllDayUnknown { start, end };
+
+    let updated = backend
+        .update_event(
+            update,
+            EventSpan::ThisEvent,
+            AlarmMutation::Replace(vec![]),
+            EventTimeMutation::ReplaceLegacy,
+        )
+        .await
+        .unwrap();
+
+    assert!(updated.all_day);
+    assert_eq!((updated.start, updated.end), (start, end));
+    assert_eq!(updated.all_day_start_date, None);
+    assert_eq!(updated.all_day_end_date_exclusive, None);
+}
+
+#[tokio::test]
+async fn a_change_notification_reaches_a_subscriber() {
+    let backend = MockBackend::seeded();
+    let mut changes = backend.subscribe_changes();
+    assert!(changes.try_recv().is_err());
+
+    backend.notify_change_for_test();
+
+    assert_eq!(changes.try_recv(), Ok(()));
+}
+
+#[tokio::test]
+async fn an_update_records_its_time_mutation() {
+    let backend = MockBackend::seeded();
+    let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let mut draft = EventDraft::new("work".into(), date);
+    draft.title = "Mutation".into();
+    let created = backend.create_event(draft.clone()).await.unwrap();
+    assert_eq!(backend.last_update_time_mutation(), None);
+    draft.id = created.provider_id;
+
+    backend
+        .update_event(
+            draft,
+            EventSpan::ThisEvent,
+            AlarmMutation::Preserve,
+            EventTimeMutation::ReplaceLegacy,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        backend.last_update_time_mutation(),
+        Some(EventTimeMutation::ReplaceLegacy)
+    );
 }
