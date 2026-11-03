@@ -116,7 +116,7 @@ that sets `CARL_SERVICE`.
   `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`) and pass the zone to the
   `_in` variants. They never read `Local` or `Utc::now()`.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
-  (`spawn_worker` in `src/app/worker.rs`) talks to the backend and the cache and sends `WorkerUpdate`
+  (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
 - **The cache is disposable.** A corrupt cache moves aside, and carl starts with a new one
   (`Cache::open_with_recovery`). A cache from a newer schema is refused, not deleted.
@@ -194,15 +194,21 @@ src/cli/debug_events.rs  `carl debug-events`
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
 src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
 src/lib.rs             the library: module list
-src/app/mod.rs         App state, constructors, apply_update, queries, navigation; re-exports
+src/app/mod.rs         App state, constructors, apply_update; re-exports
+src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
+src/app/selection.rs   the visible events, the selected event and its moves
+src/app/navigation.rs  the visible range and its request, the date and view moves
+src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
 src/app/clock.rs       Clock (the time source) and ClockZone (the machine zone or a named zone)
-src/app/worker.rs      WorkerCommand, WorkerUpdate, spawn_worker, WorkerTask (the background worker)
+src/app/worker/       the background worker: mod.rs (commands, updates, the loop), event_change.rs,
+                       calendar.rs, sync.rs (cache window and visible ranges), open_url.rs
 src/app/history.rs     undo and redo, the mutation session
 src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
 src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to the worker
-src/app/keys.rs        key handling per mode, UserAction, the action dispatcher
+src/app/keys.rs        key handling per mode
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
-src/app/drag.rs        mouse drag, move and resize of events
+src/app/drag.rs        the pointer input and the drag session
+src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
 src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
@@ -214,6 +220,7 @@ src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs
                        confirmations.rs (delete and recurring-scope questions)
 src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the alarm text syntax)
 src/app/recurrence_editor.rs  the recurrence editor
+src/app/tests/         App tests by topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
