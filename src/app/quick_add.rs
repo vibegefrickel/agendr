@@ -9,10 +9,12 @@ use crate::{
         recurrence_editor::{RecurrenceEditorState, WeekdayCursor},
         worker::EventMutation,
     },
-    model::{Availability, EventDraft, EventSpan, EventTimeInput, TimeZoneProvenance},
+    model::{
+        Availability, EventDraft, EventSpan, EventTimeInput, NamedTimeZone as _, TimeZoneProvenance,
+    },
     quick_add::{self, QuickAddContext, QuickAddParseResult, QuickAddStatus},
 };
-use chrono::{Duration, Local};
+use chrono::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::BTreeSet;
 
@@ -31,7 +33,7 @@ impl App {
         quick_add::parse(
             input,
             QuickAddContext {
-                reference: self.clock.now(),
+                reference: self.clock.zoned_now(),
                 selected_date: self.active_date,
                 event: &self.config.event,
                 calendars: &self.snapshot.calendars,
@@ -80,7 +82,7 @@ impl App {
                 location: draft.location,
                 notes: draft.notes,
                 url: String::new(),
-                time_zone: iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
+                time_zone: self.clock.zone().iana_name(),
                 availability: Availability::Busy,
                 attendees: vec![],
                 alarms: draft.alarms,
@@ -102,10 +104,10 @@ impl App {
             let (start, end, all_day) = match draft.time {
                 EventTimeInput::Timed { start, end } => (
                     start
-                        .with_timezone(&Local)
+                        .with_timezone(&self.clock.zone())
                         .format("%Y-%m-%d %H:%M")
                         .to_string(),
-                    end.with_timezone(&Local)
+                    end.with_timezone(&self.clock.zone())
                         .format("%Y-%m-%d %H:%M")
                         .to_string(),
                     false,
@@ -140,7 +142,7 @@ impl App {
                 recurrence: RecurrenceEditorState::from_rules(&draft.recurrence),
                 weekday_cursor: WeekdayCursor::Monday,
                 weekday_selection: BTreeSet::new(),
-                time_zone: iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
+                time_zone: self.clock.zone().iana_name(),
                 time_zone_provenance: TimeZoneProvenance::ExplicitEvent,
                 availability: Availability::Busy,
                 span: EventSpan::ThisEvent,
@@ -189,6 +191,40 @@ mod tests {
                 ..Snapshot::default()
             },
         )
+    }
+
+    #[tokio::test]
+    async fn quick_add_parses_in_the_zone_of_the_clock() {
+        use chrono::TimeZone as _;
+        // Kiritimati is UTC+14, so 12:30 there is 22:30 UTC on the day before.
+        let zone = chrono_tz::Pacific::Kiritimati;
+        let instant = zone.with_ymd_and_hms(2026, 9, 1, 9, 0, 0).single().unwrap();
+        let mut app = app_with_mock_calendars().await;
+        app.clock = crate::app::Clock::Fixed(instant);
+        app.active_date = app.clock.today();
+        app.begin_quick_add();
+        for character in "Lunch 2026-09-10 12:30".chars() {
+            app.handle_quick_add(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+        }
+        let preview = app.quick_add_preview();
+        let draft = preview.draft.expect("the input is a complete event");
+        let EventTimeInput::Timed { start, .. } = draft.time else {
+            panic!("a timed draft");
+        };
+        assert_eq!(
+            start,
+            chrono::Utc
+                .with_ymd_and_hms(2026, 9, 9, 22, 30, 0)
+                .single()
+                .unwrap()
+        );
+
+        app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        let Some(Modal::Form(form)) = app.modal() else {
+            panic!("Ctrl-E opens the event form");
+        };
+        assert_eq!(form.start, "2026-09-10 12:30");
+        assert_eq!(form.time_zone, "Pacific/Kiritimati");
     }
 
     #[tokio::test]

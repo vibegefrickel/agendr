@@ -1,13 +1,13 @@
 //! Deterministic, offline Quick Add parsing. The parser receives all context
-//! explicitly so it never depends on the machine clock or `EventKit`.
+//! explicitly, the zone included, so it never depends on the machine clock or `EventKit`.
 
 use crate::{
+    app::ClockZone,
     config::EventConfig,
     model::{Alarm, CalendarInfo, EventTimeInput, RecurrenceFrequency, RecurrenceRule},
 };
 use chrono::{
-    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
-    Weekday,
+    DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +39,8 @@ pub struct QuickAddParseResult {
 
 #[derive(Debug, Clone, Copy)]
 pub struct QuickAddContext<'a> {
-    pub reference: DateTime<Local>,
+    /// The current time in the zone of the app clock. Dates and times parse in this zone.
+    pub reference: DateTime<ClockZone>,
     pub selected_date: NaiveDate,
     pub event: &'a EventConfig,
     pub calendars: &'a [CalendarInfo],
@@ -154,7 +155,8 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
             vec!["Relative reminders for all-day events are not supported yet".into()],
         );
     }
-    let time = match event_time(date, time, range_end, all_day, context.event) {
+    let zone = context.reference.timezone();
+    let time = match event_time(zone, date, time, range_end, all_day, context.event) {
         Ok(time) => time,
         Err(message) => return invalid(recognized, vec![message]),
     };
@@ -255,8 +257,9 @@ fn take_times(
     Ok((time, range_end))
 }
 
-/// Build the event time from the parsed date and times.
+/// Build the event time from the parsed date and times, in the zone of the app clock.
 fn event_time(
+    zone: ClockZone,
     date: NaiveDate,
     time: Option<NaiveTime>,
     range_end: Option<NaiveTime>,
@@ -270,11 +273,11 @@ fn event_time(
         return EventTimeInput::all_day(date, end_date_exclusive);
     }
     let start_time = time.unwrap_or_else(|| default_time(event));
-    let Some(start) = local_datetime(date, start_time) else {
+    let Some(start) = local_datetime(zone, date, start_time) else {
         return Err("Time is invalid in the local timezone".into());
     };
     let end = if let Some(end_time) = range_end {
-        local_datetime(date, end_time)
+        local_datetime(zone, date, end_time)
     } else {
         Some(start + Duration::minutes(i64::from(event.default_duration_minutes)))
     };
@@ -409,8 +412,12 @@ const FALLBACK_START: NaiveTime = NaiveTime::from_hms_opt(9, 0, 0).expect("valid
 fn default_time(config: &EventConfig) -> NaiveTime {
     NaiveTime::parse_from_str(&config.default_start_time, "%H:%M").unwrap_or(FALLBACK_START)
 }
-fn local_datetime(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
-    match Local.from_local_datetime(&NaiveDateTime::new(date, time)) {
+fn local_datetime(
+    zone: ClockZone,
+    date: NaiveDate,
+    time: NaiveTime,
+) -> Option<DateTime<ClockZone>> {
+    match zone.from_local_datetime(&NaiveDateTime::new(date, time)) {
         chrono::LocalResult::Single(value) | chrono::LocalResult::Ambiguous(value, _) => {
             Some(value)
         }
@@ -421,6 +428,7 @@ fn local_datetime(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Local;
     fn calendars() -> Vec<CalendarInfo> {
         vec![CalendarInfo {
             id: "personal".into(),
@@ -439,7 +447,7 @@ mod tests {
     }
     fn ctx(calendars: &[CalendarInfo]) -> QuickAddContext<'_> {
         QuickAddContext {
-            reference: Local
+            reference: ClockZone::Machine
                 .with_ymd_and_hms(2026, 8, 22, 16, 0, 0)
                 .single()
                 .unwrap(),
@@ -556,7 +564,7 @@ mod tests {
         };
         let first = parse("Holiday 2026-09-10 all-day", ctx(&calendars));
         let later_context = QuickAddContext {
-            reference: Local
+            reference: ClockZone::Machine
                 .with_ymd_and_hms(2026, 12, 31, 23, 0, 0)
                 .single()
                 .unwrap(),

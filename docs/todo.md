@@ -92,11 +92,14 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
 - [x] The time zone is not injectable: `layout.rs` (`item_for_day`), `model.rs` (`occurs_on`,
       `display_start_date`, `EventDraft::new`) and `parse_date_jump` read `Local`. Pass the zone
       or the `Clock` in. The `_in(zone, ..)` variants exist now.
-- [ ] Use the zone variants: `Clock::Fixed` needs a zone type, then the App passes it to
+- [x] Use the zone variants: `Clock::Fixed` needs a zone type, then the App passes it to
       `item_for_day_in`, `occurs_on_in`, `display_start_date_in` and `EventDraft::new_in`
       (about 30 call sites in `src/app/`, `src/ui/`, `src/layout/timeline.rs` and
       `src/cli/debug_events.rs`). Then `tests/render_snapshots.rs` drops its manual
       `form.time_zone`. `EventDraft::new_in` still reads `Utc::now()`.
+- [x] Quick Add reads `Clock::now()` in the machine zone. Use `Clock::zoned_now()` and the clock
+      zone in `src/app/quick_add.rs` and `src/quick_add.rs`, then delete `Clock::now()`. Until
+      then, the snapshot `quick_add_with_input` passes only on a machine in Europe/Berlin.
 - [x] `src/app/recurrence_editor.rs` has its own `weekday_code`. Use `crate::model::weekday_code`.
 - [x] On a day with a DST gap at 00:00, `item_for_day_in` returns `None` (`.earliest()?`).
       The day before the gap lost its events too, because its end was `None`.
@@ -114,16 +117,17 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 92.2% after the refactor and the fixes (2026-10-17, `just coverage`). The split
+- [ ] Line coverage is 92.0% (2026-10-30, `just coverage`). The split
       shows the weak spots inside the old `app.rs`. The lowest files:
 
       | File | Lines |
       |---|---|
       | `src/app/quick_add.rs` | 54.7% |
+      | `src/cli/debug_events.rs` | 67.1% |
       | `src/app/keys.rs` | 70.7% |
       | `src/cli/doctor.rs` | 71.0% |
-      | `src/cli/debug_events.rs` | 76.2% |
       | `src/app/event_form.rs` | 76.7% |
+      | `src/app/worker.rs` | 78.8% |
       | `src/app/worker.rs` | 78.8% |
       | `src/cli/mod.rs` | 82.5% |
       | `src/app/alarm_editor.rs` | 83.3% |

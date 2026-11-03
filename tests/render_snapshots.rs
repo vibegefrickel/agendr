@@ -2,9 +2,8 @@
 //!
 //! The fixture fixes the clock (`Clock::Fixed`) in Europe/Berlin and seeds the mock events at
 //! Berlin wall-clock times in January, a month without DST changes. The rendered text is then
-//! the same on every machine, with one exception: Quick Add still parses in the zone of the
-//! machine, so `quick_add_with_input` passes only on a machine in Europe/Berlin. Run
-//! `just snapshots` to write the snapshots after an intended change.
+//! the same on every machine. Run `just snapshots` to write the snapshots after an intended
+//! change.
 
 #![expect(
     unused_crate_dependencies,

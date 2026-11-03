@@ -34,12 +34,6 @@ impl Clock {
         }
     }
 
-    /// Gives the current instant in the zone of the machine. Only `src/app/quick_add.rs` reads
-    /// it. Delete it when Quick Add reads `zoned_now`.
-    pub fn now(self) -> DateTime<Local> {
-        self.zoned_now().with_timezone(&Local)
-    }
-
     /// Gives the current date in the zone of the clock, so the today marker and the today keys agree.
     pub fn today(self) -> NaiveDate {
         self.zoned_now().date_naive()
