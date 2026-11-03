@@ -175,4 +175,62 @@ mod tests {
             instant.with_timezone(&Local).naive_local()
         );
     }
+
+    /// Gives the offset in seconds of a mapped local date, or `None` without a single offset.
+    fn local_date_seconds(zone: ClockZone, date: NaiveDate) -> Option<i32> {
+        zone.offset_from_local_date(&date)
+            .single()
+            .map(|offset| offset.fix().local_minus_utc())
+    }
+
+    #[test]
+    fn named_zone_gives_the_offset_of_a_local_date() {
+        let zone = ClockZone::Named(chrono_tz::Europe::Berlin);
+        let winter = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let summer = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        assert_eq!(local_date_seconds(zone, winter), Some(3600));
+        assert_eq!(local_date_seconds(zone, summer), Some(7200));
+        let offset = zone.offset_from_local_date(&summer).single().unwrap();
+        assert_eq!(ClockZone::from_offset(&offset), zone);
+    }
+
+    #[test]
+    fn named_zone_gives_the_offset_of_a_utc_date() {
+        let zone = ClockZone::Named(chrono_tz::Europe::Berlin);
+        let winter = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let summer = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        assert_eq!(
+            zone.offset_from_utc_date(&winter).fix().local_minus_utc(),
+            3600
+        );
+        assert_eq!(
+            zone.offset_from_utc_date(&summer).fix().local_minus_utc(),
+            7200
+        );
+        assert_eq!(zone.offset_from_utc_date(&summer).zone, zone);
+    }
+
+    #[test]
+    fn machine_zone_gives_the_offset_of_the_local_zone_for_a_date() {
+        for (month, day) in [(1, 15), (7, 15)] {
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let expected = Local
+                .offset_from_local_date(&date)
+                .single()
+                .map(|offset| offset.fix().local_minus_utc());
+            assert!(expected.is_some());
+            assert_eq!(local_date_seconds(ClockZone::Machine, date), expected);
+            assert_eq!(
+                ClockZone::Machine
+                    .offset_from_utc_date(&date)
+                    .fix()
+                    .local_minus_utc(),
+                Local.offset_from_utc_date(&date).fix().local_minus_utc()
+            );
+            assert_eq!(
+                ClockZone::Machine.offset_from_utc_date(&date).zone,
+                ClockZone::Machine
+            );
+        }
+    }
 }

@@ -370,3 +370,39 @@ async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() 
         Some("month-occurrence-0")
     );
 }
+
+#[test]
+fn month_period_move_keeps_the_date_when_the_month_is_out_of_range() {
+    let mut app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(
+            chrono_tz::Europe::Berlin
+                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
+                .unwrap(),
+        ),
+    );
+    app.view = View::Month;
+
+    app.active_date = NaiveDate::MAX;
+    app.navigate_period(1);
+    assert_eq!(app.active_date, NaiveDate::MAX);
+
+    app.active_date = NaiveDate::MIN;
+    app.navigate_period(-1);
+    assert_eq!(app.active_date, NaiveDate::MIN);
+
+    // In range, the same move changes the date by one month.
+    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.navigate_period(-1);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2026, 8, 10).unwrap()
+    );
+    app.navigate_period(1);
+    app.navigate_period(1);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2026, 10, 10).unwrap()
+    );
+}

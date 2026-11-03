@@ -779,3 +779,225 @@ async fn an_unreadable_start_stays_as_typed_across_two_all_day_switches() {
         );
     }
 }
+
+#[test]
+fn a_form_key_without_an_open_form_does_nothing() {
+    let mut app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(
+            chrono_tz::Europe::Berlin
+                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
+                .unwrap(),
+        ),
+    );
+    let command = app.handle_form(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    assert!(command.is_none());
+    assert_eq!(app.mode(), Mode::Normal);
+    assert!(app.status().is_none());
+}
+
+#[tokio::test]
+async fn keys_without_an_action_leave_the_form_untouched() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    let before = open_form(&app).title.clone();
+    press(&mut app, KeyCode::Delete);
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
+    let form = open_form(&app);
+    assert_eq!(form.title, before);
+    assert!(!form.dirty);
+    assert_eq!(app.mode(), Mode::Form);
+}
+
+#[tokio::test]
+async fn a_locked_reminder_field_rejects_edits_but_not_navigation() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    open_form_mut(&mut app).all_day = true;
+    select_form_field(&mut app, FormField::Alarms);
+    assert!(!open_form(&app).alarm_state.allows_all_day_actions());
+
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("Reminders are unavailable for all-day events")
+    );
+    assert!(!open_form(&app).dirty);
+
+    press(&mut app, KeyCode::BackTab);
+    assert_ne!(open_form(&app).field(), FormField::Alarms);
+}
+
+#[tokio::test]
+async fn an_alarm_editor_error_shows_in_the_status_line_and_keeps_the_form_clean() {
+    let (mut app, _) = app_with_mock_events().await;
+    let mut event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    event.alarms = vec![Alarm {
+        relative_seconds: None,
+        absolute_date: Some(event.start - Duration::hours(1)),
+        is_editable: true,
+    }];
+    app.begin_edit_event(event);
+    select_form_field(&mut app, FormField::Alarms);
+    open_form_mut(&mut app).time_zone = "Nowhere/Land".into();
+
+    assert!(
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            .is_none()
+    );
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("Event time zone is invalid")
+    );
+    assert!(!open_form(&app).dirty);
+}
+
+#[tokio::test]
+async fn a_second_save_during_a_save_sends_nothing() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    open_form_mut(&mut app).title = "Planning".into();
+    app.mutation_state = MutationState::Saving;
+    let command = app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(command.is_none());
+    assert_eq!(app.mutation_state, MutationState::Saving);
+    assert!(app.status().is_none());
+}
+
+#[tokio::test]
+async fn a_save_with_an_invalid_draft_shows_the_error_and_keeps_the_form() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    let command = app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(command.is_none());
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("Title is required")
+    );
+    assert_eq!(app.mutation_state, MutationState::Idle);
+    assert_eq!(app.mode(), Mode::Form);
+}
+
+#[tokio::test]
+async fn a_save_with_invalid_all_day_dates_shows_the_time_error() {
+    let (mut app, backend) = app_with_mock_events().await;
+    let event = september_event(&backend, "mock-all-day-multi").await;
+    app.begin_edit_event(event);
+    open_form_mut(&mut app).end = "not a date".into();
+    let command = app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(command.is_none());
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("All-day end date must use YYYY-MM-DD")
+    );
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn answering_yes_to_the_discard_question_saves_the_form() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    for character in "Planning".chars() {
+        app.handle_key(key(character));
+    }
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.mode(), Mode::DiscardConfirm);
+
+    let command = app.handle_key(key('y'));
+    let Some(EventMutation::Create { event }) = event_mutation(command) else {
+        panic!("yes must save the new event as a create");
+    };
+    assert_eq!(event.title, "Planning");
+    assert_eq!(app.mutation_state, MutationState::Saving);
+    assert_eq!(app.mode(), Mode::Form);
+}
+
+#[tokio::test]
+async fn other_keys_keep_the_discard_question_open() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.begin_new_form();
+    open_form_mut(&mut app).dirty = true;
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.mode(), Mode::DiscardConfirm);
+
+    assert!(app.handle_key(key('x')).is_none());
+    assert_eq!(app.mode(), Mode::DiscardConfirm);
+    assert!(app.event_form().is_some());
+}
+
+#[test]
+fn a_new_form_needs_a_writable_calendar() {
+    let mut app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(
+            chrono_tz::Europe::Berlin
+                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
+                .unwrap(),
+        ),
+    );
+    app.begin_new_form();
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("No writable calendars are available")
+    );
+}
+
+#[tokio::test]
+async fn a_duplicate_is_refused_for_a_read_only_calendar() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    for calendar in &mut app.snapshot.calendars {
+        if calendar.id == event.calendar_id {
+            calendar.is_writable = false;
+        }
+    }
+    app.begin_duplicate_event(&event);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("This calendar is read-only")
+    );
+}
+
+#[tokio::test]
+async fn a_duplicate_is_refused_for_protected_alarms() {
+    let (mut app, _) = app_with_mock_events().await;
+    let mut event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    event.alarms = vec![Alarm {
+        relative_seconds: Some(-300),
+        absolute_date: None,
+        is_editable: false,
+    }];
+    app.begin_duplicate_event(&event);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("This event has custom/protected alarms and cannot be duplicated")
+    );
+}
+
+/// Gives the open event form for a change.
+fn open_form_mut(app: &mut App) -> &mut EventForm {
+    app.event_form_mut().expect("the event form must stay open")
+}
