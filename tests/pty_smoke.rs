@@ -797,6 +797,20 @@ async fn tui_drags_an_event_and_a_focus_loss_cancels_the_drag_in_a_pseudo_termin
 #[tokio::test]
 async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
+    let start_of_review = |snapshot: &agendr::model::Snapshot| {
+        snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .map(|event| event.start)
+    };
+    // The cache holds the seeded start time after the first sync.
+    session
+        .wait_for_cache("the seeded review in the cache", |snapshot| {
+            start_of_review(snapshot).is_some()
+        })
+        .await;
+    let before = start_of_review(&session.cached_snapshot()).unwrap();
     let (column, row) = session.position_of("Architecture");
     session.send(&mouse_report(0, column, row, false)).await;
     session
@@ -805,14 +819,15 @@ async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
     session
         .press_until_gone(&mouse_report(0, column, row + 4, true), "Drag preview")
         .await;
+    // The worker saves the cache after the success update, so the cache shows the new start.
     session
-        .wait_until("the event on the new time", |screen| {
-            screen
-                .lines()
-                .position(|line| line.contains("Architecture"))
-                .is_some_and(|moved| moved == row - 1 + 4)
+        .wait_for_cache("the review on a new start time", |snapshot| {
+            start_of_review(snapshot).is_some_and(|start| start != before)
         })
         .await;
+    // Four rows of 30 minutes each at this terminal size.
+    let after = start_of_review(&session.cached_snapshot()).unwrap();
+    assert_eq!((after - before).num_minutes(), 120);
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -822,6 +837,9 @@ async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     session.press(b"c", "Calendars").await;
     // The sidebar hides when the terminal gets narrower than the content minimum.
+    // Limit: no test can detect the removal of the `Event::Resize` arm. The catch-all arm also
+    // wakes the loop, and `Terminal::draw` calls `autoresize` itself. The arm is redundant.
+    // This test proves the redraw with the new size, not the arm.
     session.resize_columns(60);
     session
         .wait_until("no sidebar on the narrow screen", |screen| {
