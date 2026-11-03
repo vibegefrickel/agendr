@@ -1202,3 +1202,110 @@ async fn three_timeouts_in_a_row_drop_the_helper() {
     assert_eq!(states.try_recv(), Ok(BackendState::Disconnected));
     assert_eq!(backend.pending_request_count().await, 0);
 }
+
+/// A log writer that collects the formatted lines for a test to read.
+#[cfg(unix)]
+#[derive(Clone, Default)]
+struct LogCapture(Arc<std::sync::Mutex<Vec<u8>>>);
+
+#[cfg(unix)]
+impl std::io::Write for LogCapture {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut lines = self
+            .0
+            .lock()
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        lines.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn helper_start_logs_the_binary_path_the_build_time_and_the_ids() {
+    let capture = LogCapture::default();
+    let writer = capture.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+
+    let _backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    drop(guard);
+
+    let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("helper started"), "{log}");
+    assert!(log.contains("agendr::backend::eventkit"), "{log}");
+    assert!(
+        log.contains(&format!("path={}", helper.path().display())),
+        "{log}"
+    );
+    assert!(log.contains("mtime_unix="), "{log}");
+    assert!(!log.contains("mtime_unix=unavailable"), "{log}");
+    assert!(
+        log.contains(&format!("parent_pid={}", std::process::id())),
+        "{log}"
+    );
+    assert!(!log.contains("child_pid=0 "), "{log}");
+    assert!(log.contains("child_pid="), "{log}");
+    assert!(
+        log.contains(&format!("protocol={IPC_PROTOCOL_VERSION}")),
+        "{log}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn start_connection_does_not_start_a_second_helper_while_one_runs() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let child_id = async || {
+        backend
+            .resources
+            .child
+            .lock()
+            .await
+            .as_ref()
+            .and_then(tokio::process::Child::id)
+    };
+    let first_child = child_id().await;
+    assert!(first_child.is_some());
+
+    let result = EventKitBackend::start_connection(&backend.resources).await;
+
+    // A second start replaces the child before it returns, so the pid shows it at once.
+    assert!(result.is_ok());
+    assert_eq!(child_id().await, first_child);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unreadable_helper_output_ends_the_connection_as_unavailable() {
+    // A line with invalid UTF-8 makes the read of the stdout fail.
+    let helper = helper_script("IFS= read -r _line\nprintf '\\377\\376\\n'\nsleep 5");
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let (sender, receiver) = oneshot::channel();
+    backend.resources.pending.lock().await.insert(1, sender);
+    {
+        use tokio::io::AsyncWriteExt as _;
+        let mut writer = backend.resources.writer.lock().await;
+        writer.as_mut().unwrap().write_all(b"go\n").await.unwrap();
+    }
+
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), receiver)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        matches!(result, Err(BackendError::Unavailable(_))),
+        "{result:?}"
+    );
+}
