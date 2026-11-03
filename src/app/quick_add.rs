@@ -160,7 +160,12 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{backend::CalendarBackend, config::Config, model::Snapshot};
+    use crate::{
+        app::recurrence_editor::RecurrenceEditorState,
+        backend::CalendarBackend,
+        config::Config,
+        model::{RecurrenceFrequency, Snapshot},
+    };
     use chrono::NaiveDate;
 
     async fn app_with_mock_calendars() -> App {
@@ -283,6 +288,22 @@ mod tests {
             app.handle_quick_add(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         assert!(command.is_none());
         assert_eq!(app.status().unwrap().text, "Calendar is read-only");
+    }
+
+    #[tokio::test]
+    async fn control_e_shows_a_weekly_repeat_on_the_weekday_of_the_start() {
+        let mut app = app_with_mock_calendars().await;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        app.enter_modal(Modal::QuickAdd("Standup 9:00 /repeat:weekly".into()));
+        app.handle_quick_add(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        let Some(Modal::Form(form)) = app.modal() else {
+            panic!("Ctrl-E must open the event form");
+        };
+        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
+            panic!("a weekly repeat from Quick Add must be editable");
+        };
+        assert_eq!(data.rule.frequency, RecurrenceFrequency::Weekly);
+        assert_eq!(data.rule.days_of_week, ["TH"], "2026-09-10 is a Thursday");
     }
 
     #[tokio::test]

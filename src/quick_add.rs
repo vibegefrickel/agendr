@@ -4,7 +4,9 @@
 use crate::{
     app::ClockZone,
     config::EventConfig,
-    model::{Alarm, CalendarInfo, EventTimeInput, RecurrenceFrequency, RecurrenceRule},
+    model::{
+        Alarm, CalendarInfo, EventTimeInput, RecurrenceFrequency, RecurrenceRule, weekday_code,
+    },
 };
 use chrono::{
     DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday,
@@ -62,7 +64,7 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
     let Controls {
         calendar_id,
         location,
-        recurrence,
+        mut recurrence,
         alarms,
     } = controls;
 
@@ -101,6 +103,13 @@ pub fn parse(input: &str, context: QuickAddContext<'_>) -> QuickAddParseResult {
         return invalid(recognized, vec!["No writable calendar is available".into()]);
     };
     let date = date.unwrap_or(context.selected_date);
+    // Like Calendar.app, a weekly repeat without days repeats on the weekday of the start. The
+    // event form can edit only a weekly rule with days.
+    for rule in &mut recurrence {
+        if rule.frequency == RecurrenceFrequency::Weekly && rule.days_of_week.is_empty() {
+            rule.days_of_week = vec![weekday_code(date.weekday()).into()];
+        }
+    }
     if all_day && !alarms.is_empty() {
         return invalid(
             recognized,

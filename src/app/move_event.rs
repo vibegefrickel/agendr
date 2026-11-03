@@ -10,15 +10,27 @@ use crate::{
         RecurrenceMutationScope,
     },
 };
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, LocalResult, NaiveDate, TimeZone, Utc};
 
 /// Moves an instant by local calendar days, because a day is not 24 hours across a DST change.
 fn shift_local_days(zone: ClockZone, instant: DateTime<Utc>, days: i64) -> DateTime<Utc> {
-    let shifted = instant
-        .with_timezone(&zone)
-        .naive_local()
+    // A local round trip moves the second hour of a fall-back night to the first hour.
+    if days == 0 {
+        return instant;
+    }
+    let local = instant.with_timezone(&zone).naive_local();
+    let second_fold = matches!(
+        zone.from_local_datetime(&local),
+        LocalResult::Ambiguous(_, later) if later == instant
+    );
+    let shifted = local
         .checked_add_signed(Duration::days(days))
-        .and_then(|local| zone.from_local_datetime(&local).earliest());
+        .and_then(|local| match zone.from_local_datetime(&local) {
+            LocalResult::Ambiguous(earlier, later) => {
+                Some(if second_fold { later } else { earlier })
+            }
+            result => result.earliest(),
+        });
     shifted.map_or_else(
         || instant + Duration::days(days),
         |shifted| shifted.with_timezone(&Utc),
@@ -123,9 +135,7 @@ impl App {
             self.set_error("Use the event editor for recurring or all-day events");
             return None;
         }
-        // The zero shift keeps the local-time round trip of the old move path, also its DST
-        // error in the repeated hour. A DST fix removes this call.
-        let (start, end) = shifted_interval(self.clock.zone(), &event, 0, 0);
+        let (start, end) = (event.start, event.end);
         // Like a move intent, the resize reads the event again from the visible events.
         let event = self.action_event(&event.id)?;
         let target = EventMoveTarget::Timed { start, end };

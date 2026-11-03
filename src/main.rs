@@ -80,7 +80,8 @@ async fn run(arguments: Cli) -> Result<()> {
             cli::end_on_closed_pipe(cli::run_debug_events(options, &config, &cache, use_mock).await)
         }
         Some(Command::Doctor { .. }) => {
-            cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock).await)
+            let mut out = cli::CommandOutput::unlocked();
+            cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock, &mut out).await)
         }
         // `config path` returned above.
         Some(Command::Config { .. }) | None => {

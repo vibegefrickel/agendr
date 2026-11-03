@@ -319,7 +319,8 @@ impl App {
         Some(command)
     }
 
-    /// Tells why the top record cannot run: its event is gone or its calendar is read-only.
+    /// Tells why the top record cannot run: its event is gone, its event has no provider
+    /// identity yet, or its calendar is read-only.
     fn history_unavailable_reason(&self, undo: bool) -> Option<&'static str> {
         let record = if undo {
             self.undo_stack.last()
@@ -329,6 +330,14 @@ impl App {
         let Some(target) = self.history_target(record, undo) else {
             return Some("Provider state changed; event no longer exists");
         };
+        // An update needs the provider identity. A later refresh can give it, so the record stays.
+        if matches!(record, UndoRecord::Updated { .. })
+            && target
+                .event
+                .is_some_and(|event| event.provider_id.is_none())
+        {
+            return Some("Event has no provider identity yet. Refresh and try again");
+        }
         (!self
             .calendar(target.calendar_id)
             .is_some_and(|calendar| calendar.is_writable))

@@ -8,12 +8,11 @@ mod output;
 pub(crate) use args::{CacheAction, Cli, Command, ConfigAction, DebugEventsArgs};
 pub(crate) use debug_events::run as run_debug_events;
 pub(crate) use doctor::run_doctor;
-pub(crate) use output::end_on_closed_pipe;
+pub(crate) use output::{CommandOutput, end_on_closed_pipe};
 
 use crate::log_file::{CappedLog, LOG_CAP};
 use anyhow::Result;
 use carl::{cache::Cache, config::Config};
-use output::CommandOutput;
 use std::{
     io::{self, Write},
     path::Path,

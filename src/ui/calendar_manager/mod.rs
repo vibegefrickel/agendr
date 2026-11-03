@@ -130,13 +130,6 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
         );
         return;
     };
-    let source = if calendar.account.is_empty() {
-        calendar.provider.clone()
-    } else if calendar.provider.is_empty() {
-        calendar.account.clone()
-    } else {
-        format!("{} · {}", calendar.account, calendar.provider)
-    };
     let mut lines = vec![
         Line::from(vec![
             Span::styled(
@@ -146,7 +139,7 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
             Span::styled(calendar.title.clone(), emphasis_style()),
         ]),
         Line::from(""),
-        detail_line("Source", &source, palette().text),
+        detail_line("Source", &calendar_source(calendar), palette().text),
         detail_line("ID", &calendar.id, palette().muted),
         Line::from(""),
         Line::from(Span::styled("Permissions", heading_style())),
@@ -194,7 +187,7 @@ fn calendar_detail_lines(calendar: Option<&CalendarInfo>, app: &App) -> Vec<Line
     let mut lines = vec![
         Line::from(Span::styled(calendar.title.clone(), emphasis_style())),
         Line::from(""),
-        detail_line("Source", &calendar.account, palette().text),
+        detail_line("Source", &calendar_source(calendar), palette().text),
         detail_line("ID", &calendar.id, palette().muted),
         permission_line("Event changes", calendar.permissions.can_modify_events),
         permission_line("Metadata", calendar.permissions.can_modify_metadata),
@@ -203,6 +196,17 @@ fn calendar_detail_lines(calendar: Option<&CalendarInfo>, app: &App) -> Vec<Line
     ];
     lines.extend(backend_capability_lines(app));
     lines
+}
+
+/// Gives the "Source" text, so that the metadata pane and the details popup agree.
+fn calendar_source(calendar: &CalendarInfo) -> String {
+    if calendar.account.is_empty() {
+        calendar.provider.clone()
+    } else if calendar.provider.is_empty() {
+        calendar.account.clone()
+    } else {
+        format!("{} · {}", calendar.account, calendar.provider)
+    }
 }
 
 /// Builds a line that shows whether the calendar allows an action.
@@ -279,5 +283,25 @@ mod tests {
         assert!(rendered.contains("Shared Calendar"));
         assert!(rendered.contains("not allowed"));
         assert!(rendered.contains("Backend capabilities"));
+    }
+
+    #[tokio::test]
+    async fn calendar_details_popup_shows_the_account_and_the_provider_as_source() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let app = App::new(Config::default(), Snapshot::default());
+        let work = calendars
+            .iter()
+            .find(|calendar| calendar.id == "work")
+            .unwrap();
+        let source_line = super::calendar_detail_lines(Some(work), &app)
+            .into_iter()
+            .map(|line| line.to_string())
+            .find(|line| line.starts_with("Source"))
+            .unwrap();
+        assert_eq!(
+            source_line.trim_end(),
+            "Source        Google Workspace · CalDAV"
+        );
     }
 }

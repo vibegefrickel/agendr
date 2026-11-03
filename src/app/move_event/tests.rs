@@ -311,3 +311,44 @@ async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
         Some("This event has no valid time interval")
     );
 }
+
+#[tokio::test]
+async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
+    use chrono::TimeZone as _;
+    let berlin = chrono_tz::Europe::Berlin;
+    let zone = ClockZone::Named(berlin);
+    let utc = |year, month, day, hour| Utc.with_ymd_and_hms(year, month, day, hour, 30, 0).unwrap();
+    // 2026-10-25 02:30 exists twice in Berlin: 00:30 UTC (CEST) and 01:30 UTC (CET).
+    let (first, second) = (utc(2026, 10, 25, 0), utc(2026, 10, 25, 1));
+    assert_eq!(shift_local_days(zone, second, 0), second);
+    assert_eq!(shift_local_days(zone, second, 1), utc(2026, 10, 26, 1));
+    // 364 days earlier is 2025-10-26, the fall-back night of 2025.
+    assert_eq!(shift_local_days(zone, first, -364), utc(2025, 10, 26, 0));
+    assert_eq!(shift_local_days(zone, second, -364), utc(2025, 10, 26, 1));
+
+    let (mut app, _) = app_with_mock_events().await;
+    app.clock = Clock::Fixed(berlin.from_utc_datetime(&second.naive_utc()));
+    app.view = View::Day;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+    let id = {
+        let event = app
+            .snapshot
+            .events
+            .iter_mut()
+            .find(|event| event.id == "mock-review")
+            .unwrap();
+        event.start = second;
+        event.end = second + Duration::hours(1);
+        event.id.clone()
+    };
+    app.select_visible_event_id(&id);
+    let Some(AppCommand::Event(EventMutation::Update { event: draft, .. })) =
+        app.resize_selected_event(15)
+    else {
+        panic!("a timed resize must produce an update request");
+    };
+    assert_eq!(
+        draft.time.as_timed_range(),
+        Some((second, second + Duration::minutes(75)))
+    );
+}

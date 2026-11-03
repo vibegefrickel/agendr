@@ -898,3 +898,47 @@ async fn a_save_reply_still_closes_the_editor_that_saved() {
     app.apply_update(moved_one_hour_later(session, &event));
     assert_eq!(app.mode(), crate::app::Mode::Normal);
 }
+
+#[tokio::test]
+async fn undo_of_an_event_without_provider_identity_explains_and_keeps_the_record() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    let session = move_one_hour_later(&mut app, &event);
+    app.apply_update(moved_one_hour_later(session, &event));
+    let provider_id = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|candidate| candidate.id == event.id)
+        .unwrap()
+        .provider_id
+        .take();
+
+    assert!(app.execute_action(UserAction::Undo).is_none());
+    assert_eq!(
+        app.undo_stack.len(),
+        1,
+        "the record must wait for a refresh"
+    );
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("Event has no provider identity yet. Refresh and try again")
+    );
+
+    app.snapshot
+        .events
+        .iter_mut()
+        .find(|candidate| candidate.id == event.id)
+        .unwrap()
+        .provider_id = provider_id;
+    assert!(matches!(
+        app.execute_action(UserAction::Undo),
+        Some(AppCommand::Event(EventMutation::Update { .. }))
+    ));
+}

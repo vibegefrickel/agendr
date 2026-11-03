@@ -263,6 +263,16 @@ fn repeat_accepts_the_four_frequencies_in_any_case() {
 }
 
 #[test]
+fn weekly_repeat_takes_the_weekday_of_the_typed_start_date() {
+    let c = calendars();
+    // The selected date 2026-09-20 is a Sunday. "friday" gives Friday 2026-08-28.
+    let draft = parse("Standup friday 9:00 /repeat:weekly", ctx(&c))
+        .draft
+        .unwrap();
+    assert_eq!(draft.recurrence[0].days_of_week, ["FR"]);
+}
+
+#[test]
 fn calendar_token_matches_one_title_without_ascii_case() {
     let c = vec![calendar("work", "Team Büro"), calendar("home", "Zuhause")];
     let result = parse("Planung #\"team büro\"", ctx(&c));

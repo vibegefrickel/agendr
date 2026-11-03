@@ -1,6 +1,5 @@
 //! The `carl doctor` health report.
 
-use super::output::CommandOutput;
 use anyhow::Result;
 use carl::{
     backend::{
@@ -30,7 +29,13 @@ struct DoctorReport<'a> {
 }
 
 /// Probes the system, the cache and the backend. A failed connection still gives a report.
-pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -> Result<()> {
+/// The caller gives the writer, so that the tests can read the report.
+pub(crate) async fn run_doctor(
+    config: &Config,
+    cache: &Cache,
+    use_mock: bool,
+    out: &mut impl Write,
+) -> Result<()> {
     let macos = std::process::Command::new("sw_vers")
         .arg("-productVersion")
         .output()
@@ -58,7 +63,7 @@ pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -
             Ok(backend) => Arc::new(backend),
             Err(error) => {
                 print_doctor(
-                    &mut CommandOutput::locked(),
+                    out,
                     &DoctorReport {
                         macos: &macos,
                         cache,
@@ -84,7 +89,7 @@ pub(crate) async fn run_doctor(config: &Config, cache: &Cache, use_mock: bool) -
     );
     let capabilities = backend.calendar_capabilities().await.ok();
     print_doctor(
-        &mut CommandOutput::locked(),
+        out,
         &DoctorReport {
             macos: &macos,
             cache,
@@ -169,11 +174,23 @@ mod tests {
         assert!(doctor_is_healthy("OK", "FullAccess", "OK (schema v3)"));
     }
 
+    /// Runs the doctor and gives its report as text.
+    async fn doctor_report(config: &Config, cache: &Cache, use_mock: bool) -> String {
+        let mut output = Vec::new();
+        run_doctor(config, cache, use_mock, &mut output)
+            .await
+            .unwrap();
+        String::from_utf8(output).unwrap()
+    }
+
     #[tokio::test]
-    async fn mock_doctor_runs_without_error() {
+    async fn mock_doctor_reports_a_connected_backend_and_a_sound_cache() {
         let (_dir, cache) = temp_cache();
-        let result = run_doctor(&Config::default(), &cache, true).await;
-        assert!(result.is_ok());
+        let text = doctor_report(&Config::default(), &cache, true).await;
+        assert!(text.contains("EventKit helper        mock backend"));
+        assert!(text.contains("EventKit backend       OK"));
+        assert!(text.contains("SQLite                 OK (schema v"));
+        assert!(text.contains("Status: healthy"));
     }
 
     #[tokio::test]
@@ -187,8 +204,10 @@ mod tests {
             service_path: Some(helper_path),
             ..Config::default()
         };
-        let result = run_doctor(&config, &cache, false).await;
-        assert!(result.is_ok());
+        let text = doctor_report(&config, &cache, false).await;
+        assert!(text.contains("EventKit backend       FAILED: "));
+        assert!(text.contains("Calendar permission    unavailable"));
+        assert!(text.contains("Status: needs attention"));
     }
 
     #[tokio::test]
@@ -198,8 +217,9 @@ mod tests {
         let cache = Cache::open(&cache_path).unwrap();
         std::fs::write(&cache_path, b"not a database").unwrap();
         assert!(cache.health_check().is_err());
-        let result = run_doctor(&Config::default(), &cache, true).await;
-        assert!(result.is_ok());
+        let text = doctor_report(&Config::default(), &cache, true).await;
+        assert!(text.contains("SQLite                 FAILED: "));
+        assert!(text.contains("Status: needs attention"));
     }
 
     #[test]
