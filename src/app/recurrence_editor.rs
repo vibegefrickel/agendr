@@ -7,34 +7,35 @@ use crate::{
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
 
+/// The repeat rule of the form: none, one rule that the controls can edit, or rules that
+/// stay as they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurrenceEditorState {
     None,
     Structured(RecurrenceEditorData),
-    /// The exact provider-neutral payload is retained so opening and saving an
-    /// event cannot silently simplify a rule the structured controls do not
-    /// yet understand.
+    /// Rules that the controls cannot show. The save sends them back unchanged, so an open and
+    /// a save never simplify them.
     Unsupported {
         original_rules: Vec<RecurrenceRule>,
         summary: String,
     },
 }
 
-/// Owns provider-neutral recurrence data plus future editor-only state.  UI
-/// code should use the accessors below rather than depending on the payload.
+/// One editable rule and the text of its end controls.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecurrenceEditorData {
     pub rule: RecurrenceRule,
     pub end_mode: RecurrenceEndMode,
     pub end_date_buffer: String,
-    /// Parsed editor state only. The provider-neutral rule is not changed
-    /// until the existing save conversion is invoked.
+    /// The parsed end date for the summary. Only `to_rule` writes the end into the rule.
     pub validated_end_date: Option<NaiveDate>,
     pub occurrence_count_buffer: String,
-    /// Parsed editor state only; see `validated_end_date` above.
+    /// The parsed count for the summary. Only `to_rule` writes the end into the rule.
     pub validated_occurrence_count: Option<u32>,
 }
 
+/// The end of a rule. `InvalidExisting` is a rule from the helper with both an end date and a
+/// count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecurrenceEndMode {
     Never,
@@ -43,6 +44,7 @@ pub enum RecurrenceEndMode {
     InvalidExisting,
 }
 
+/// The reason why the save refuses a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecurrenceValidationError {
     InvalidInterval,
@@ -99,6 +101,7 @@ impl RecurrenceEditorData {
             end_mode,
         }
     }
+
     /// Converts the editor into a rule. `zone` is the zone of the event: the end date covers
     /// the whole local day in it, so that an occurrence on that day stays.
     pub fn to_rule(
@@ -152,9 +155,8 @@ impl RecurrenceEditorData {
         Ok(rule)
     }
 
-    /// Changes only editor state. The provider rule and the two input buffers
-    /// are retained until the end-value editing and conversion workflow is
-    /// introduced, so switching modes cannot discard in-progress input.
+    /// Moves to the next end mode. The rule and both texts stay, so a switch back keeps the
+    /// typed input.
     pub(super) fn cycle_end_mode(&mut self, direction: i32) {
         let modes = [
             RecurrenceEndMode::Never,
@@ -165,8 +167,7 @@ impl RecurrenceEditorData {
             RecurrenceEndMode::Never => 0,
             RecurrenceEndMode::OnDate => 1,
             RecurrenceEndMode::AfterOccurrences => 2,
-            // Choosing a direction is an explicit resolution of the invalid
-            // existing condition; it never silently picks a mode on load.
+            // The first arrow key resolves an invalid end. The load never picks a mode itself.
             RecurrenceEndMode::InvalidExisting => {
                 if direction < 0 {
                     0
@@ -178,6 +179,7 @@ impl RecurrenceEditorData {
         self.end_mode = modes[(current + direction).rem_euclid(modes.len() as i32) as usize];
     }
 
+    /// Parses the end date text again after an edit.
     pub(super) fn refresh_end_date_validation(&mut self, event_start: NaiveDate) {
         self.validated_end_date = (self.end_mode == RecurrenceEndMode::OnDate)
             .then(|| parse_recurrence_end_date(&self.end_date_buffer).ok())
@@ -185,6 +187,7 @@ impl RecurrenceEditorData {
             .filter(|date| *date >= event_start);
     }
 
+    /// Parses the count text again after an edit.
     pub(super) fn refresh_occurrence_count_validation(&mut self) {
         self.validated_occurrence_count = (self.end_mode == RecurrenceEndMode::AfterOccurrences)
             .then(|| self.occurrence_count_buffer.trim().parse::<u32>().ok())
@@ -193,12 +196,14 @@ impl RecurrenceEditorData {
     }
 }
 
+/// Parses the end date text of the form.
 fn parse_recurrence_end_date(text: &str) -> Result<NaiveDate, String> {
     NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
         .ok()
         .ok_or_else(|| "Repeat end date must use YYYY-MM-DD".into())
 }
 
+/// One day of the weekday row, in the order Monday to Sunday.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WeekdayCursor {
     Monday,
@@ -211,6 +216,7 @@ pub enum WeekdayCursor {
 }
 
 impl WeekdayCursor {
+    /// The days in the order of the weekday row.
     pub const ALL: [Self; 7] = [
         Self::Monday,
         Self::Tuesday,
@@ -220,6 +226,8 @@ impl WeekdayCursor {
         Self::Saturday,
         Self::Sunday,
     ];
+
+    /// Gives the iCalendar code of the day, the form that `RecurrenceRule::days_of_week` holds.
     pub fn code(self) -> &'static str {
         match self {
             Self::Monday => "MO",
@@ -231,9 +239,13 @@ impl WeekdayCursor {
             Self::Sunday => "SU",
         }
     }
+
+    /// Reads an iCalendar code. An unknown code gives `None`.
     pub(super) fn from_code(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|day| day.code() == value)
     }
+
+    /// Gives the day of a chrono weekday.
     pub(super) fn from_weekday(day: chrono::Weekday) -> Self {
         match day {
             chrono::Weekday::Mon => Self::Monday,
@@ -245,6 +257,8 @@ impl WeekdayCursor {
             chrono::Weekday::Sun => Self::Sunday,
         }
     }
+
+    /// Moves the cursor by `direction` days and wraps around the week.
     #[must_use]
     pub fn move_by(self, direction: i32) -> Self {
         let index = Self::ALL.iter().position(|day| *day == self).unwrap_or(0);
@@ -253,9 +267,11 @@ impl WeekdayCursor {
 }
 
 impl RecurrenceEditorState {
+    /// Gives the state of an event that does not repeat.
     pub fn none() -> Self {
         Self::None
     }
+
     /// Reads the rules with their end dates in UTC.
     pub fn from_rules(rules: &[RecurrenceRule]) -> Self {
         Self::from_rules_in(rules, ClockZone::Named(chrono_tz::UTC))
@@ -278,6 +294,8 @@ impl RecurrenceEditorState {
             },
         }
     }
+
+    /// Gives the rules of the save. Unsupported rules go back unchanged.
     pub fn to_rules(
         &self,
         event_start: NaiveDate,
@@ -289,6 +307,8 @@ impl RecurrenceEditorState {
             Self::Unsupported { original_rules, .. } => Ok(original_rules.clone()),
         }
     }
+
+    /// Gives the sentence that describes the rule and its end.
     pub fn summary(&self) -> String {
         match self {
             Self::None => "Does not repeat".into(),
@@ -311,6 +331,8 @@ impl RecurrenceEditorState {
             Self::Unsupported { summary, .. } => format!("Custom / unsupported: {summary}"),
         }
     }
+
+    /// Gives the value of the repeat row.
     pub fn picker_label(&self) -> &'static str {
         match self {
             Self::None => "Never",
@@ -323,10 +345,10 @@ impl RecurrenceEditorState {
             Self::Unsupported { .. } => "Custom / Unsupported recurrence",
         }
     }
+
+    /// Moves to the next repeat preset. A weekly preset repeats on the weekday of `event_date`.
+    /// Unsupported rules stay.
     pub(super) fn cycle_mode(&mut self, direction: i32, event_date: NaiveDate) {
-        if matches!(self, Self::Unsupported { .. }) {
-            return;
-        }
         let modes = [
             None,
             Some(RecurrenceFrequency::Daily),
@@ -360,6 +382,7 @@ impl RecurrenceEditorState {
     }
 }
 
+/// Parses the repeat syntax `frequency[:interval[:days]]`, for example `weekly:2:MO,TH`.
 pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
     let text = text.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("none") {
@@ -375,8 +398,8 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
     };
     let interval = parts
         .get(1)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<u32>())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<u32>())
         .transpose()
         .ok()
         .ok_or_else(|| "Repeat interval must be a number".to_owned())?
@@ -388,7 +411,7 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
         .get(2)
         .map(|days| {
             days.split(',')
-                .filter(|s| !s.is_empty())
+                .filter(|day| !day.is_empty())
                 .map(str::to_ascii_uppercase)
                 .collect()
         })
@@ -402,6 +425,7 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
     }])
 }
 
+/// Gives the sentence of the first rule, such as `Repeats every 2 weeks on Monday`.
 pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {
     let Some(rule) = rules.first() else {
         return "Does not repeat".into();
@@ -445,689 +469,4 @@ pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::Clock;
-    use crate::{
-        app::{
-            App, Modal,
-            event_form::{EventForm, FormField},
-        },
-        config::Config,
-        model::{CalendarInfo, CalendarPermissions, Snapshot},
-    };
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    /// The zone of the rule tests that need no local day.
-    const UTC_ZONE: ClockZone = ClockZone::Named(chrono_tz::UTC);
-
-    #[test]
-    fn parses_native_recurrence_description() {
-        let rule = parse_recurrence("weekly:2:TU,TH").unwrap().remove(0);
-        assert_eq!(rule.frequency, RecurrenceFrequency::Weekly);
-        assert_eq!(rule.interval, 2);
-        assert_eq!(rule.days_of_week, ["TU", "TH"]);
-    }
-
-    #[test]
-    fn weekly_mode_selects_the_weekday_of_the_event() {
-        let mut state = RecurrenceEditorState::None;
-        // 2026-10-14 is a Wednesday. None -> Daily -> Weekly.
-        let wednesday = NaiveDate::from_ymd_opt(2026, 10, 14).unwrap();
-        state.cycle_mode(1, wednesday);
-        state.cycle_mode(1, wednesday);
-        let RecurrenceEditorState::Structured(data) = state else {
-            panic!("weekly mode is structured");
-        };
-        assert_eq!(data.rule.frequency, RecurrenceFrequency::Weekly);
-        assert_eq!(data.rule.days_of_week, vec!["WE".to_owned()]);
-    }
-
-    #[test]
-    fn describes_weekly_recurrence_for_details() {
-        let rule = parse_recurrence("weekly:2:TU,TH").unwrap();
-        assert_eq!(
-            humanize_recurrence(&rule),
-            "Repeats every 2 weeks on Tuesday, Thursday"
-        );
-    }
-
-    #[test]
-    fn recurrence_end_fields_follow_structured_state_and_keep_cursor_valid() {
-        let calendars = vec![CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        }];
-        let mut form = EventForm::new(
-            0,
-            &calendars,
-            Clock::System.today(),
-            9 * 60,
-            60,
-            Clock::System,
-        );
-        let rule = RecurrenceRule {
-            frequency: RecurrenceFrequency::Weekly,
-            interval: 1,
-            days_of_week: vec!["MO".into()],
-            occurrence_count: None,
-            end_date: None,
-        };
-        form.recurrence = RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(rule));
-
-        let fields = form.visible_fields();
-        assert!(fields.contains(&FormField::Weekdays));
-        assert!(fields.contains(&FormField::RecurrenceEnds));
-        assert!(!fields.contains(&FormField::RecurrenceEndDate));
-        assert!(!fields.contains(&FormField::RecurrenceOccurrences));
-
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::OnDate;
-        let fields = form.visible_fields();
-        assert!(fields.contains(&FormField::Weekdays));
-        assert!(fields.contains(&FormField::RecurrenceEndDate));
-        assert!(!fields.contains(&FormField::RecurrenceOccurrences));
-        form.selected = fields
-            .iter()
-            .position(|field| *field == FormField::RecurrenceEndDate)
-            .unwrap();
-
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::Never;
-        form.normalize_cursor();
-        let fields = form.visible_fields();
-        assert!(form.selected < fields.len());
-        assert_ne!(form.field(), FormField::RecurrenceEndDate);
-
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::AfterOccurrences;
-        let fields = form.visible_fields();
-        assert!(fields.contains(&FormField::RecurrenceOccurrences));
-        assert!(!fields.contains(&FormField::RecurrenceEndDate));
-
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::InvalidExisting;
-        let fields = form.visible_fields();
-        assert!(fields.contains(&FormField::RecurrenceEnds));
-        assert!(!fields.contains(&FormField::RecurrenceEndDate));
-        assert!(!fields.contains(&FormField::RecurrenceOccurrences));
-
-        form.recurrence = RecurrenceEditorState::Unsupported {
-            original_rules: Vec::new(),
-            summary: "Custom recurrence".into(),
-        };
-        let fields = form.visible_fields();
-        assert!(!fields.contains(&FormField::RecurrenceEnds));
-        assert!(!fields.contains(&FormField::RecurrenceEndDate));
-        assert!(!fields.contains(&FormField::RecurrenceOccurrences));
-    }
-
-    #[test]
-    fn recurrence_end_mode_cycles_without_mutating_the_rule_or_buffers() {
-        let rule = RecurrenceRule {
-            frequency: RecurrenceFrequency::Daily,
-            interval: 1,
-            days_of_week: vec![],
-            occurrence_count: None,
-            end_date: None,
-        };
-        let mut data = RecurrenceEditorData::from_rule(rule);
-        data.end_date_buffer = "2030-01-31".into();
-        data.occurrence_count_buffer = "12".into();
-
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::Never);
-        assert_eq!(data.end_date_buffer, "2030-01-31");
-        assert_eq!(data.occurrence_count_buffer, "12");
-        assert_eq!(data.rule.end_date, None);
-        assert_eq!(data.rule.occurrence_count, None);
-
-        data.end_mode = RecurrenceEndMode::InvalidExisting;
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::Never);
-        data.end_mode = RecurrenceEndMode::InvalidExisting;
-        data.cycle_end_mode(-1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
-    }
-
-    #[test]
-    fn changing_ends_marks_the_form_dirty_but_navigation_does_not() {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        let mut app = App::new(
-            Config::default(),
-            Snapshot {
-                calendars: vec![calendar],
-                ..Snapshot::default()
-            },
-        );
-        let mut form = EventForm::new(
-            0,
-            &app.snapshot.calendars,
-            app.active_date,
-            9 * 60,
-            60,
-            app.clock,
-        );
-        form.recurrence =
-            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
-                frequency: RecurrenceFrequency::Daily,
-                interval: 1,
-                days_of_week: vec![],
-                occurrence_count: None,
-                end_date: None,
-            }));
-        form.selected = form
-            .visible_fields()
-            .iter()
-            .position(|field| *field == FormField::RecurrenceEnds)
-            .unwrap();
-        app.enter_modal(Modal::Form(Box::new(form)));
-
-        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
-        assert!(app.event_form().unwrap().dirty);
-        assert!(
-            app.event_form()
-                .unwrap()
-                .visible_fields()
-                .contains(&FormField::RecurrenceEndDate)
-        );
-
-        app.event_form_mut().unwrap().dirty = false;
-        app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-        assert!(!app.event_form().unwrap().dirty);
-        app.handle_key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
-        assert!(app.event_form().unwrap().dirty);
-
-        app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE));
-        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
-        app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-        assert_eq!(
-            app.event_form().unwrap().field(),
-            FormField::RecurrenceOccurrences
-        );
-        app.event_form_mut().unwrap().dirty = false;
-        app.handle_key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
-        assert!(app.event_form().unwrap().dirty);
-    }
-
-    #[test]
-    fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        let mut form = EventForm::new(
-            0,
-            &[calendar],
-            NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
-            9 * 60,
-            60,
-            Clock::System,
-        );
-        form.recurrence =
-            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
-                frequency: RecurrenceFrequency::Daily,
-                interval: 1,
-                days_of_week: vec![],
-                occurrence_count: None,
-                end_date: None,
-            }));
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::OnDate;
-        form.selected = form
-            .visible_fields()
-            .iter()
-            .position(|field| *field == FormField::RecurrenceEndDate)
-            .unwrap();
-
-        for character in "2026-12-".chars() {
-            form.push(character, Clock::System);
-        }
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(data.end_date_buffer, "2026-12-");
-        assert_eq!(data.validated_end_date, None);
-        assert_eq!(data.rule.end_date, None);
-
-        for character in "31".chars() {
-            form.push(character, Clock::System);
-        }
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(
-            data.validated_end_date,
-            Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
-        );
-        assert_eq!(data.rule.end_date, None);
-        assert_eq!(form.value(&[]), "2026-12-31");
-        assert!(form.recurrence.summary().contains("Until 31 Dec 2026"));
-    }
-
-    #[test]
-    fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        let mut form = EventForm::new(
-            0,
-            std::slice::from_ref(&calendar),
-            NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
-            9 * 60,
-            60,
-            Clock::System,
-        );
-        form.title = "Planning".into();
-        form.recurrence =
-            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
-                frequency: RecurrenceFrequency::Daily,
-                interval: 1,
-                days_of_week: vec![],
-                occurrence_count: None,
-                end_date: None,
-            }));
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::OnDate;
-        form.selected = form
-            .visible_fields()
-            .iter()
-            .position(|field| *field == FormField::RecurrenceEndDate)
-            .unwrap();
-
-        for character in "2026-02-30".chars() {
-            form.push(character, Clock::System);
-        }
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(data.validated_end_date, None);
-        assert_eq!(data.end_date_buffer, "2026-02-30");
-
-        for _ in 0..10 {
-            form.backspace(Clock::System);
-        }
-        for character in "2026-11-30".chars() {
-            form.push(character, Clock::System);
-        }
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(data.validated_end_date, None);
-        assert_eq!(data.end_date_buffer, "2026-11-30");
-        assert!(form.to_draft(&[calendar], Clock::System).is_err());
-    }
-
-    #[test]
-    fn switching_end_modes_preserves_the_end_date_buffer() {
-        let mut data = RecurrenceEditorData::from_rule(RecurrenceRule {
-            frequency: RecurrenceFrequency::Daily,
-            interval: 1,
-            days_of_week: vec![],
-            occurrence_count: None,
-            end_date: None,
-        });
-        data.end_mode = RecurrenceEndMode::OnDate;
-        data.end_date_buffer = "2026-12-31".into();
-        data.refresh_end_date_validation(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
-
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::Never);
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
-        assert_eq!(data.end_date_buffer, "2026-12-31");
-        assert_eq!(
-            data.validated_end_date,
-            Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
-        );
-    }
-
-    #[test]
-    fn occurrence_buffer_validates_without_mutating_the_recurrence_rule() {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        let mut form = EventForm::new(
-            0,
-            &[calendar],
-            Clock::System.today(),
-            9 * 60,
-            60,
-            Clock::System,
-        );
-        form.recurrence =
-            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
-                frequency: RecurrenceFrequency::Daily,
-                interval: 1,
-                days_of_week: vec![],
-                occurrence_count: None,
-                end_date: None,
-            }));
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::AfterOccurrences;
-        form.selected = form
-            .visible_fields()
-            .iter()
-            .position(|field| *field == FormField::RecurrenceOccurrences)
-            .unwrap();
-
-        form.push('1', Clock::System);
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(data.validated_occurrence_count, Some(1));
-        assert_eq!(data.rule.occurrence_count, None);
-
-        form.push('0', Clock::System);
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            unreachable!();
-        };
-        assert_eq!(data.occurrence_count_buffer, "10");
-        assert_eq!(data.validated_occurrence_count, Some(10));
-        assert_eq!(data.rule.occurrence_count, None);
-        assert_eq!(form.value(&[]), "10");
-        assert!(form.recurrence.summary().contains("For 10 occurrences"));
-    }
-
-    #[test]
-    fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        for value in ["", "0", "-1", "abc"] {
-            let mut form = EventForm::new(
-                0,
-                std::slice::from_ref(&calendar),
-                Clock::System.today(),
-                9 * 60,
-                60,
-                Clock::System,
-            );
-            form.title = "Planning".into();
-            form.recurrence = RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(
-                RecurrenceRule {
-                    frequency: RecurrenceFrequency::Daily,
-                    interval: 1,
-                    days_of_week: vec![],
-                    occurrence_count: None,
-                    end_date: None,
-                },
-            ));
-            let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-                unreachable!();
-            };
-            data.end_mode = RecurrenceEndMode::AfterOccurrences;
-            form.selected = form
-                .visible_fields()
-                .iter()
-                .position(|field| *field == FormField::RecurrenceOccurrences)
-                .unwrap();
-            for character in value.chars() {
-                form.push(character, Clock::System);
-            }
-            let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-                unreachable!();
-            };
-            assert_eq!(data.occurrence_count_buffer, value);
-            assert_eq!(data.validated_occurrence_count, None);
-            assert!(
-                form.to_draft(std::slice::from_ref(&calendar), Clock::System)
-                    .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn switching_end_modes_preserves_the_occurrence_buffer() {
-        let mut data = RecurrenceEditorData::from_rule(RecurrenceRule {
-            frequency: RecurrenceFrequency::Weekly,
-            interval: 2,
-            days_of_week: vec!["MO".into()],
-            occurrence_count: None,
-            end_date: None,
-        });
-        data.end_mode = RecurrenceEndMode::AfterOccurrences;
-        data.occurrence_count_buffer = "5".into();
-        data.refresh_occurrence_count_validation();
-
-        data.cycle_end_mode(-1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
-        data.cycle_end_mode(1);
-        assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
-        assert_eq!(data.occurrence_count_buffer, "5");
-        assert_eq!(data.validated_occurrence_count, Some(5));
-    }
-
-    #[test]
-    fn recurrence_save_conversion_materializes_each_end_condition() {
-        let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
-        let base = RecurrenceRule {
-            frequency: RecurrenceFrequency::Weekly,
-            interval: 2,
-            days_of_week: vec!["MO".into(), "WE".into()],
-            occurrence_count: None,
-            end_date: None,
-        };
-
-        let data = RecurrenceEditorData::from_rule(base.clone());
-        assert_eq!(data.to_rule(start, UTC_ZONE).unwrap(), base);
-
-        let mut until = RecurrenceEditorData::from_rule(base.clone());
-        until.end_mode = RecurrenceEndMode::OnDate;
-        until.end_date_buffer = "2026-12-31".into();
-        let rule = until.to_rule(start, UTC_ZONE).unwrap();
-        assert_eq!(rule.interval, 2);
-        assert_eq!(rule.days_of_week, ["MO", "WE"]);
-        assert_eq!(rule.occurrence_count, None);
-        assert_eq!(
-            rule.end_date.unwrap().date_naive(),
-            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
-        );
-
-        let mut count = RecurrenceEditorData::from_rule(base);
-        count.end_mode = RecurrenceEndMode::AfterOccurrences;
-        count.occurrence_count_buffer = "10".into();
-        let rule = count.to_rule(start, UTC_ZONE).unwrap();
-        assert_eq!(rule.occurrence_count, Some(10));
-        assert_eq!(rule.end_date, None);
-    }
-
-    #[test]
-    fn recurrence_save_conversion_rejects_invalid_buffers_and_existing_conflicts() {
-        let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
-        let base = RecurrenceRule {
-            frequency: RecurrenceFrequency::Daily,
-            interval: 1,
-            days_of_week: vec![],
-            occurrence_count: None,
-            end_date: None,
-        };
-        let mut date = RecurrenceEditorData::from_rule(base.clone());
-        date.end_mode = RecurrenceEndMode::OnDate;
-        for buffer in ["", "2026-", "2026-02-30"] {
-            date.end_date_buffer = buffer.into();
-            assert_eq!(
-                date.to_rule(start, UTC_ZONE),
-                Err(RecurrenceValidationError::InvalidEndDate)
-            );
-        }
-        date.end_date_buffer = "2026-11-30".into();
-        assert_eq!(
-            date.to_rule(start, UTC_ZONE),
-            Err(RecurrenceValidationError::EndDateBeforeStart)
-        );
-
-        let mut count = RecurrenceEditorData::from_rule(base.clone());
-        count.end_mode = RecurrenceEndMode::AfterOccurrences;
-        for buffer in ["", "0", "abc"] {
-            count.occurrence_count_buffer = buffer.into();
-            assert_eq!(
-                count.to_rule(start, UTC_ZONE),
-                Err(RecurrenceValidationError::InvalidOccurrenceCount)
-            );
-        }
-        let mut invalid_existing = RecurrenceEditorData::from_rule(base);
-        invalid_existing.end_mode = RecurrenceEndMode::InvalidExisting;
-        assert_eq!(
-            invalid_existing.to_rule(start, UTC_ZONE),
-            Err(RecurrenceValidationError::InvalidExistingEndCondition)
-        );
-    }
-
-    #[test]
-    fn recurrence_state_preserves_existing_and_unsupported_rules_on_save() {
-        let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
-        let existing = RecurrenceRule {
-            frequency: RecurrenceFrequency::Weekly,
-            interval: 2,
-            days_of_week: vec!["MO".into(), "WE".into()],
-            occurrence_count: Some(5),
-            end_date: None,
-        };
-        let state = RecurrenceEditorState::from_rules(std::slice::from_ref(&existing));
-        assert_eq!(
-            state.to_rules(start, UTC_ZONE).unwrap(),
-            vec![existing.clone()]
-        );
-
-        let unsupported = vec![existing.clone(), existing];
-        let state = RecurrenceEditorState::from_rules(&unsupported);
-        assert_eq!(state.to_rules(start, UTC_ZONE).unwrap(), unsupported);
-    }
-
-    /// Saves a weekly 09:00 form that repeats until `until` and gives its rule.
-    fn saved_until_rule(zone: chrono_tz::Tz, until: &str) -> RecurrenceRule {
-        let calendar = CalendarInfo {
-            id: "work".into(),
-            source_id: "mock-work".into(),
-            permissions: CalendarPermissions::default(),
-            title: "Work".into(),
-            account: String::new(),
-            provider: String::new(),
-            color: "#336699".into(),
-            is_writable: true,
-            enabled: true,
-        };
-        let clock = Clock::Fixed(zone.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
-        let date = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
-        let mut form = EventForm::new(0, std::slice::from_ref(&calendar), date, 9 * 60, 60, clock);
-        form.title = "Planning".into();
-        form.time_zone = zone.name().into();
-        form.recurrence =
-            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
-                frequency: RecurrenceFrequency::Daily,
-                interval: 1,
-                days_of_week: vec![],
-                occurrence_count: None,
-                end_date: None,
-            }));
-        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
-            unreachable!();
-        };
-        data.end_mode = RecurrenceEndMode::OnDate;
-        data.end_date_buffer = until.into();
-        let (draft, _, _) = form
-            .to_draft(std::slice::from_ref(&calendar), clock)
-            .unwrap();
-        draft.recurrence[0].clone()
-    }
-
-    #[test]
-    fn an_until_date_keeps_the_occurrence_on_that_local_day() {
-        let berlin = chrono_tz::Europe::Berlin;
-        let rule = saved_until_rule(berlin, "2026-11-10");
-        let last_occurrence = berlin.with_ymd_and_hms(2026, 11, 10, 9, 0, 0).unwrap();
-        assert!(rule.end_date.unwrap() >= last_occurrence);
-        let next_day = berlin.with_ymd_and_hms(2026, 11, 11, 0, 0, 0).unwrap();
-        assert!(rule.end_date.unwrap() < next_day);
-
-        // A zone west of UTC reads the same date back, so that a second save keeps the end.
-        let los_angeles = chrono_tz::America::Los_Angeles;
-        let rule = saved_until_rule(los_angeles, "2026-11-10");
-        let event: crate::model::Event = serde_json::from_value(serde_json::json!({
-            "id": "repeating",
-            "calendarId": "work",
-            "title": "Planning",
-            "start": "2026-11-03T17:00:00Z",
-            "end": "2026-11-03T18:00:00Z",
-            "timeZone": "America/Los_Angeles",
-            "hasRecurrence": true,
-            "recurrence": [rule],
-        }))
-        .unwrap();
-        let clock = Clock::Fixed(los_angeles.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
-        let form = EventForm::from_event(&event, &[], clock);
-        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
-            panic!("a daily rule must open in the structured editor");
-        };
-        assert_eq!(data.end_date_buffer, "2026-11-10");
-    }
-}
+mod tests;

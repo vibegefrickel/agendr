@@ -1,0 +1,123 @@
+//! The worker results of the calendar changes: the status text and the forms that close.
+
+use crate::{
+    app::{App, Modal, Mode, history::MutationState},
+    model::CalendarError,
+};
+
+/// The four calendar changes, so that one handler applies the worker result of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum CalendarChange {
+    Create,
+    Rename,
+    Color,
+    Delete,
+}
+
+impl CalendarChange {
+    /// Gives the mode of the form that sends this change.
+    fn form_mode(self) -> Mode {
+        match self {
+            Self::Create => Mode::CalendarCreate,
+            Self::Rename => Mode::CalendarRename,
+            Self::Color => Mode::CalendarColor,
+            Self::Delete => Mode::CalendarDeleteConfirm,
+        }
+    }
+
+    /// Gives the status text after the provider accepted the change.
+    fn success_message(self) -> &'static str {
+        match self {
+            Self::Create => "Calendar created",
+            Self::Rename => "Calendar renamed",
+            Self::Color => "Calendar color updated",
+            Self::Delete => "Calendar deleted",
+        }
+    }
+
+    /// Gives the status text for a provider error. Each change knows other errors.
+    fn error_message(self, error: &CalendarError) -> &'static str {
+        match self {
+            Self::Create => match error {
+                CalendarError::InvalidTitle => "Calendar title is required",
+                CalendarError::InvalidColor => "Calendar color must use #RRGGBB",
+                CalendarError::SourceNotFound => "Selected calendar source was not found",
+                CalendarError::PermissionDenied => "Calendar access was denied",
+                CalendarError::Unsupported => "Calendar creation is not supported",
+                CalendarError::SourceUnavailable => "Selected calendar source is unavailable",
+                _ => "Calendar could not be created",
+            },
+            Self::Rename => match error {
+                CalendarError::InvalidTitle => "Calendar title is required",
+                CalendarError::NotFound => "Calendar was not found",
+                CalendarError::PermissionDenied => "Calendar access was denied",
+                CalendarError::CannotModifyMetadata => {
+                    "This calendar's metadata cannot be modified"
+                }
+                CalendarError::Unsupported => "Calendar renaming is not supported",
+                _ => "Calendar could not be renamed",
+            },
+            Self::Color => match error {
+                CalendarError::InvalidColor => "Calendar color must use #RRGGBB",
+                CalendarError::NotFound => "Calendar was not found",
+                CalendarError::PermissionDenied => "Calendar access was denied",
+                CalendarError::CannotModifyMetadata => "Calendar metadata is read-only",
+                CalendarError::Unsupported => "Calendar color changes are not supported",
+                _ => "Calendar color could not be updated",
+            },
+            Self::Delete => match error {
+                CalendarError::NotFound => "Calendar no longer exists",
+                CalendarError::PermissionDenied
+                | CalendarError::CannotDelete
+                | CalendarError::ReadOnly => "Calendar deletion is not permitted",
+                CalendarError::Unsupported => "Calendar deletion is not supported",
+                _ => "Calendar could not be deleted",
+            },
+        }
+    }
+}
+
+impl App {
+    /// Closes the form of a confirmed calendar change and selects its calendar, if it has one.
+    /// Only the form that sent the change closes.
+    pub(in crate::app) fn apply_calendar_success(
+        &mut self,
+        change: CalendarChange,
+        calendar_id: Option<String>,
+    ) {
+        if let Some(id) = calendar_id {
+            self.pending_calendar_selection = Some(id);
+        }
+        if self.calendar_change_form_is_open(change) {
+            self.mutation_state = MutationState::Idle;
+            self.reset_modals_to(Modal::CalendarManager);
+        }
+        self.set_notice(change.success_message());
+    }
+
+    /// Keeps the form of a failed change open for a retry. A failed delete closes its
+    /// confirmation and goes back to the calendar manager.
+    pub(in crate::app) fn apply_calendar_failure(
+        &mut self,
+        change: CalendarChange,
+        error: &CalendarError,
+    ) {
+        if self.calendar_change_form_is_open(change) {
+            self.mutation_state = MutationState::Failed;
+            if change == CalendarChange::Delete {
+                self.reset_modals_to(Modal::CalendarManager);
+            }
+        }
+        self.set_error(change.error_message(error));
+    }
+
+    /// Tells if the form that sent `change` is still on top. A calendar change has no session.
+    /// Each form open resets the state to `Idle`, so a reopened form is not the sender.
+    fn calendar_change_form_is_open(&self, change: CalendarChange) -> bool {
+        self.mode() == change.form_mode()
+            && matches!(
+                self.mutation_state,
+                MutationState::Saving | MutationState::Deleting
+            )
+    }
+}

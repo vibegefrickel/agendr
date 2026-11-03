@@ -3,22 +3,18 @@
 use crate::{
     app::{
         App, AppCommand, Modal,
-        alarm_editor::AlarmEditorState,
-        event_form::{BlankTitle, EditorMode, EventForm},
+        event_form::{EventForm, timed_text},
         history::MutationState,
-        recurrence_editor::{RecurrenceEditorState, WeekdayCursor},
         worker::EventMutation,
     },
-    model::{
-        Availability, EventDraft, EventSpan, EventTimeInput, NamedTimeZone as _, TimeZoneProvenance,
-    },
+    model::{Availability, EventDraft, EventTimeInput, NamedTimeZone as _},
     quick_add::{self, QuickAddContext, QuickAddParseResult, QuickAddStatus},
 };
 use chrono::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::collections::BTreeSet;
 
 impl App {
+    /// Opens an empty Quick Add input with a clean save state.
     pub(super) fn begin_quick_add(&mut self) {
         self.mutation_state = MutationState::Idle;
         self.enter_modal(Modal::QuickAdd(String::new()));
@@ -41,122 +37,13 @@ impl App {
         )
     }
 
+    /// Handles a key in the Quick Add input. Ctrl-S saves, Ctrl-E opens the full editor.
     pub(super) fn handle_quick_add(&mut self, key: KeyEvent) -> Option<AppCommand> {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
-            if self.mutation_state == MutationState::Saving {
-                return None;
-            }
-            let parsed = self.quick_add_preview();
-            let Some(draft) = parsed.draft else {
-                self.set_error(
-                    parsed
-                        .warnings
-                        .first()
-                        .cloned()
-                        .unwrap_or_else(|| "Quick Add needs more information".into()),
-                );
-                return None;
-            };
-            if parsed.status != QuickAddStatus::Ready {
-                return None;
-            }
-            if !self
-                .snapshot
-                .calendars
-                .iter()
-                .find(|calendar| calendar.id == draft.calendar_id)
-                .is_some_and(|calendar| calendar.permissions.can_create_events)
-            {
-                self.set_error("Calendar is read-only");
-                return None;
-            }
-            self.mutation_state = MutationState::Saving;
-            let event = EventDraft {
-                id: None,
-                occurrence_id: None,
-                occurrence_start: None,
-                occurrence_calendar_id: None,
-                calendar_id: draft.calendar_id,
-                title: draft.title,
-                time: draft.time,
-                location: draft.location,
-                notes: draft.notes,
-                url: String::new(),
-                time_zone: self.clock.zone().iana_name(),
-                availability: Availability::Busy,
-                attendees: vec![],
-                alarms: draft.alarms,
-                recurrence: draft.recurrence,
-            };
-            return Some(EventMutation::Create { event }.into());
+            return self.save_quick_add();
         }
         if key.code == KeyCode::Char('e') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            let parsed = self.quick_add_preview();
-            let Some(draft) = parsed.draft else {
-                self.set_error("Fix Quick Add before editing details");
-                return None;
-            };
-            let calendar_index = self
-                .snapshot
-                .calendars
-                .iter()
-                .position(|c| c.id == draft.calendar_id)?;
-            let (start, end, all_day) = match draft.time {
-                EventTimeInput::Timed { start, end } => (
-                    start
-                        .with_timezone(&self.clock.zone())
-                        .format("%Y-%m-%d %H:%M")
-                        .to_string(),
-                    end.with_timezone(&self.clock.zone())
-                        .format("%Y-%m-%d %H:%M")
-                        .to_string(),
-                    false,
-                ),
-                EventTimeInput::AllDay {
-                    start_date,
-                    end_date_exclusive,
-                } => {
-                    let inclusive_end = end_date_exclusive.checked_sub_signed(Duration::days(1))?;
-                    (start_date.to_string(), inclusive_end.to_string(), true)
-                }
-                EventTimeInput::LegacyAllDayUnknown { .. } => {
-                    self.set_error("Quick Add cannot edit a legacy all-day draft");
-                    return None;
-                }
-            };
-            self.replace_modal(Modal::Form(Box::new(EventForm {
-                editor_mode: EditorMode::Create,
-                id: None,
-                occurrence_id: None,
-                occurrence_start: None,
-                occurrence_calendar_id: None,
-                title: draft.title,
-                calendar_index,
-                start,
-                end,
-                all_day,
-                location: draft.location,
-                notes: draft.notes,
-                url: String::new(),
-                alarm_state: AlarmEditorState::from_existing(&draft.alarms),
-                recurrence: RecurrenceEditorState::from_rules(&draft.recurrence),
-                weekday_cursor: WeekdayCursor::Monday,
-                weekday_selection: BTreeSet::new(),
-                time_zone: self.clock.zone().iana_name(),
-                time_zone_provenance: TimeZoneProvenance::ExplicitEvent,
-                availability: Availability::Busy,
-                span: EventSpan::ThisEvent,
-                recurrence_scope: None,
-                selected: 0,
-                all_day_editor: None,
-                all_day_timed_backup: None,
-                dirty: true,
-                all_day_switched: false,
-                all_day_alarm_backup: None,
-                blank_title: BlankTitle::Required,
-                fallback_time_zone: None,
-            })));
-            return None;
+            return self.edit_quick_add_details();
         }
         match key.code {
             KeyCode::Esc => {
@@ -175,6 +62,97 @@ impl App {
             }
             _ => {}
         }
+        None
+    }
+
+    /// Creates the parsed event if the parse is complete and the calendar takes new events.
+    fn save_quick_add(&mut self) -> Option<AppCommand> {
+        if self.mutation_state == MutationState::Saving {
+            return None;
+        }
+        let parsed = self.quick_add_preview();
+        let Some(draft) = parsed.draft else {
+            self.set_error(
+                parsed
+                    .warnings
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "Quick Add needs more information".into()),
+            );
+            return None;
+        };
+        if parsed.status != QuickAddStatus::Ready {
+            return None;
+        }
+        if !self
+            .snapshot
+            .calendars
+            .iter()
+            .find(|calendar| calendar.id == draft.calendar_id)
+            .is_some_and(|calendar| calendar.permissions.can_create_events)
+        {
+            self.set_error("Calendar is read-only");
+            return None;
+        }
+        self.mutation_state = MutationState::Saving;
+        let event = EventDraft {
+            id: None,
+            occurrence_id: None,
+            occurrence_start: None,
+            occurrence_calendar_id: None,
+            calendar_id: draft.calendar_id,
+            title: draft.title,
+            time: draft.time,
+            location: draft.location,
+            notes: draft.notes,
+            url: String::new(),
+            time_zone: self.clock.zone().iana_name(),
+            availability: Availability::Busy,
+            attendees: vec![],
+            alarms: draft.alarms,
+            recurrence: draft.recurrence,
+        };
+        Some(EventMutation::Create { event }.into())
+    }
+
+    /// Replaces the Quick Add input with the full editor that holds the parsed values.
+    fn edit_quick_add_details(&mut self) -> Option<AppCommand> {
+        let parsed = self.quick_add_preview();
+        let Some(draft) = parsed.draft else {
+            self.set_error("Fix Quick Add before editing details");
+            return None;
+        };
+        let calendar_index = self
+            .snapshot
+            .calendars
+            .iter()
+            .position(|calendar| calendar.id == draft.calendar_id)?;
+        let (start, end, all_day) = match &draft.time {
+            EventTimeInput::Timed { start, end } => (
+                timed_text(*start, self.clock.zone()),
+                timed_text(*end, self.clock.zone()),
+                false,
+            ),
+            EventTimeInput::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => {
+                let inclusive_end = end_date_exclusive.checked_sub_signed(Duration::days(1))?;
+                (start_date.to_string(), inclusive_end.to_string(), true)
+            }
+            EventTimeInput::LegacyAllDayUnknown { .. } => {
+                self.set_error("Quick Add cannot edit a legacy all-day draft");
+                return None;
+            }
+        };
+        self.replace_modal(Modal::Form(Box::new(EventForm::from_quick_add(
+            draft,
+            calendar_index,
+            start,
+            end,
+            all_day,
+            self.clock.zone().iana_name(),
+        ))));
         None
     }
 }

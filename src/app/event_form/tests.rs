@@ -1,13 +1,20 @@
-use super::*;
+use super::{draft::parse_local, *};
 use crate::{
     app::{
+        App, AppCommand, ClockZone, Modal, Mode,
+        history::MutationState,
         test_support::{app_with_mock_events, dispatch_session, event_mutation, key},
-        worker::{WorkerCommand, WorkerUpdate},
+        worker::{EventMutation, WorkerCommand, WorkerUpdate},
     },
     backend::CalendarBackend,
     config::Config,
-    model::{Alarm, AuthorizationStatus, CalendarPermissions, EventMutationTarget, Snapshot},
+    model::{
+        Alarm, AlarmMutation, AuthorizationStatus, CalendarPermissions, EventMutationTarget,
+        EventTimeInput, EventTimeMutation, Snapshot,
+    },
 };
+use chrono::TimeZone;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[tokio::test]
 async fn duplicate_copies_lossless_relative_and_absolute_alarms_into_create_payload() {
@@ -371,7 +378,7 @@ async fn recurring_edit_scope_requires_a_choice_and_preserves_it_for_retry() {
             action: RecurrenceMutationAction::Edit,
         })
     );
-    // Scope modals own their input: normal commands cannot leak through.
+    // Scope modals own their input. Other commands do not reach the app.
     app.handle_key(key('j'));
     app.handle_key(key('d'));
     assert_eq!(app.mode(), Mode::RecurringEditScope);
@@ -383,8 +390,8 @@ async fn recurring_edit_scope_requires_a_choice_and_preserves_it_for_retry() {
     assert!(app.recurring_mutation().is_none());
     let form = app.event_form_mut().unwrap();
     form.title.push_str(" changed");
-    // The mock fixture's provider-facing weekday token is deliberately
-    // opaque; this test exercises scope transport, not recurrence parsing.
+    // The weekday token of the mock fixture is opaque. The test checks the scope transport,
+    // not the recurrence parser.
     form.recurrence = RecurrenceEditorState::none();
     let command = app
         .handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
@@ -477,7 +484,7 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
     assert_eq!(app.mode(), Mode::Delete);
     assert_eq!(app.delete_flow().unwrap().span(), EventSpan::FutureEvents);
     assert_eq!(app.delete_flow().unwrap().event_id, "mock-standup");
-    // Confirmation cancellation clears the stable target and scope.
+    // A cancel of the confirmation clears the stable target and the scope.
     app.handle_key(key('n'));
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.delete_flow().is_none());
@@ -485,7 +492,7 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
 
     app.handle_key(key('d'));
     app.handle_key(key('1'));
-    // A selection change while a modal is open must not retarget deletion.
+    // A selection change while a modal is open must not change the delete target.
     app.selected_event = 1;
     let command = event_mutation(app.handle_key(key('y')));
     let Some(EventMutation::Delete {

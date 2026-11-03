@@ -1,0 +1,178 @@
+//! The delete confirmation and the scope question of a recurring event.
+
+use super::EventForm;
+use crate::{
+    app::{App, AppCommand, Modal, Mode, drag::EventMoveTarget, worker::EventMutation},
+    model::{Event, EventSpan, RecurrenceMutationScope},
+};
+use crossterm::event::{KeyCode, KeyEvent};
+
+/// The change that waits for the scope of a recurring event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecurrenceMutationAction {
+    Edit,
+    Delete,
+    Move(EventMoveTarget),
+}
+
+/// The change of a recurring event that waits for its scope: this occurrence or the future ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecurringMutation {
+    pub event_id: String,
+    pub action: RecurrenceMutationAction,
+}
+
+impl RecurringMutation {
+    /// Gives the mode of the scope question. A delete asks another title than an edit or a move.
+    pub(in crate::app) fn mode(&self) -> Mode {
+        match self.action {
+            RecurrenceMutationAction::Delete => Mode::RecurringDeleteScope,
+            RecurrenceMutationAction::Edit | RecurrenceMutationAction::Move(_) => {
+                Mode::RecurringEditScope
+            }
+        }
+    }
+}
+
+/// The delete confirmation of one event. The stable ID keeps the target when a refresh changes
+/// the selected row while the confirmation is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteFlow {
+    pub event_id: String,
+    /// The answer of the scope question. Only a recurring event has one.
+    pub recurrence_scope: Option<RecurrenceMutationScope>,
+}
+
+impl DeleteFlow {
+    /// Gives the span of the delete. Only a recurring delete can cover the future events.
+    pub fn span(&self) -> EventSpan {
+        match self.recurrence_scope {
+            Some(RecurrenceMutationScope::FutureEvents) => EventSpan::FutureEvents,
+            Some(RecurrenceMutationScope::ThisEvent) | None => EventSpan::ThisEvent,
+        }
+    }
+}
+
+/// Gives the mutation scope that matches the chosen span of a recurring event.
+fn recurrence_scope_for(span: EventSpan) -> RecurrenceMutationScope {
+    match span {
+        EventSpan::ThisEvent => RecurrenceMutationScope::ThisEvent,
+        EventSpan::FutureEvents => RecurrenceMutationScope::FutureEvents,
+    }
+}
+
+impl App {
+    /// Asks before a delete. A recurring event asks for the scope first.
+    pub(in crate::app) fn begin_delete_event(&mut self, event: Event) {
+        if !self.require_writable_calendar(&event) {
+            return;
+        }
+        self.ensure_interaction_context(&event);
+        if event.has_recurrence {
+            self.ask_recurring_scope(event.id, RecurrenceMutationAction::Delete);
+            return;
+        }
+        self.enter_modal(Modal::Delete(DeleteFlow {
+            event_id: event.id,
+            recurrence_scope: None,
+        }));
+    }
+
+    /// Opens the scope question for `action` on the recurring event `event_id`.
+    pub(super) fn ask_recurring_scope(
+        &mut self,
+        event_id: String,
+        action: RecurrenceMutationAction,
+    ) {
+        self.enter_modal(Modal::RecurringScope(RecurringMutation {
+            event_id,
+            action,
+        }));
+    }
+
+    /// Answers the delete confirmation. The event must still exist when the user confirms.
+    pub(in crate::app) fn handle_delete(&mut self, key: KeyEvent) -> Option<AppCommand> {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q' | 'n' | 'N') => self.cancel_event_question(),
+            KeyCode::Enter | KeyCode::Char('y') => {
+                let Some(Modal::Delete(flow)) = self.modal().cloned() else {
+                    return None;
+                };
+                self.close_all_modals();
+                if self
+                    .visible_events()
+                    .iter()
+                    .any(|event| event.id == flow.event_id)
+                {
+                    return Some(
+                        EventMutation::Delete {
+                            span: flow.span(),
+                            event_id: flow.event_id,
+                            recurrence_scope: flow.recurrence_scope,
+                        }
+                        .into(),
+                    );
+                }
+                self.set_error("Event no longer exists");
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// Answers the scope question: `1` for this event, `2` for this and the future events.
+    pub(in crate::app) fn handle_recurring_scope(&mut self, key: KeyEvent) -> Option<AppCommand> {
+        if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
+            self.cancel_event_question();
+            return None;
+        }
+        let span = match key.code {
+            KeyCode::Char('1') => EventSpan::ThisEvent,
+            KeyCode::Char('2') => EventSpan::FutureEvents,
+            _ => return None,
+        };
+        let Some(Modal::RecurringScope(RecurringMutation { event_id, action })) =
+            self.modal().cloned()
+        else {
+            return None;
+        };
+        let Some(event) = self
+            .visible_events()
+            .into_iter()
+            .find(|event| event.id == event_id)
+            .cloned()
+        else {
+            self.set_error("Event no longer exists");
+            self.leave_modal();
+            return None;
+        };
+        let recurrence_scope = recurrence_scope_for(span);
+        match action {
+            RecurrenceMutationAction::Edit => {
+                let mut form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
+                form.span = span;
+                form.recurrence_scope = Some(recurrence_scope);
+                self.replace_modal(Modal::Form(Box::new(form)));
+            }
+            RecurrenceMutationAction::Delete => {
+                self.replace_modal(Modal::Delete(DeleteFlow {
+                    event_id: event.id,
+                    recurrence_scope: Some(recurrence_scope),
+                }));
+            }
+            RecurrenceMutationAction::Move(target) => {
+                self.leave_modal();
+                return self.begin_move_event(event, target, Some(recurrence_scope));
+            }
+        }
+        None
+    }
+
+    /// Closes a delete or scope question. Opened from the details, the details stay open.
+    fn cancel_event_question(&mut self) {
+        self.leave_modal();
+        if self.mode() != Mode::Details {
+            self.finish_interaction_return();
+        }
+    }
+}
