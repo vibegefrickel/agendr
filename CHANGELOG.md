@@ -19,7 +19,8 @@ All notable user-facing changes are documented here. This project follows
   `cargo deny`, nextest, `cargo llvm-cov` coverage, a pre-commit hook, and a
   Codeberg release flow with a Homebrew formula and `install.sh`. The GitHub
   release workflow and the upstream release documents are removed.
-- Dependencies: ratatui 0.30, rusqlite 0.40, toml 1, dirs 7.
+- Dependencies: ratatui 0.30, rusqlite 0.41 (bundled SQLite 3.54.1), tokio 1.54,
+  uuid 1.29, toml 1, dirs 7.
 - Diagnostics go to `agendr.log` in the data directory (capped at 10 MB, with
   `agendr.log.1`). `AGENDR_LOG` sets the filter. The variables `AGENDR_DEBUG`,
   `AGENDR_DEBUG_PIPELINE`, `AGENDR_DEBUG_IDENTITY`, `AGENDR_DEBUG_UI` and
