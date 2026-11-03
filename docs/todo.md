@@ -158,9 +158,9 @@ change behavior.
       | `src/backend/mock/mod.rs` | 89.5% |
       | `src/app/snapshot.rs` | 90.3% |
       | `src/app/drag.rs` | 91.2% |
-- [ ] `tests/pty_smoke.rs`: the resize test still passes without the `Event::Resize` arm,
-      because the tick of 1 s also redraws. The drop test expects the event exactly 4 rows
-      lower and does not read the new start time. Make both tests check the behavior.
+- [x] `tests/pty_smoke.rs`: the drop test now reads the new start time from the cache. The
+      resize test proves the redraw. `Terminal::draw` calls `autoresize` itself, so the event
+      loop needs no `Event::Resize` arm.
 - [x] `src/backend/eventkit/mod.rs` showed 88.5% in `just coverage`, because llvm-cov counts
       each instance of the generic `call<T>`. The non-generic `call_value` now holds the
       request path, and the file shows 98.4%.
@@ -168,9 +168,8 @@ change behavior.
       after 5 s. The test now holds the spawn lock and waits until the writer is `None`.
 - [x] A dropped `EventKitBackend` kept the supervisor task, the reader task and the helper
       process alive. Both tasks now hold a `Weak<ConnectionResources>`.
-- [ ] Other EventKit tests start a new helper script with a short limit (for example 2 s).
-      macOS checks a new executable file at its first exec, and this can take about 6 s.
-      Give the first start of a new script a limit of 30 s.
+- [x] Other EventKit tests started a new helper script with a short limit. Each wait for a
+      first start now uses `FIRST_EXEC_LIMIT` (30 s).
 - [x] No test made sure that `open_with` passes `--` and then the URL to the program. A
       script in a `tempfile` directory now records its arguments.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
