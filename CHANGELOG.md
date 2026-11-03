@@ -54,6 +54,11 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- A calendar create without calendar access reports the same permission error as
+  the other calendar actions.
+- A fetch for calendars that no longer exist returns no events instead of all
+  events.
+- A call after a helper version mismatch fails at once instead of after 30 s.
 - Undo and redo say why an event without a provider identity cannot change yet,
   and keep the step.
 - The keyboard move and resize keep the time of an event in the repeated hour of

@@ -175,7 +175,8 @@ that sets `CARL_SERVICE`.
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
   - `eventkit_ipc.rs` talks to the debug helper (`CARL_SERVICE`). It skips when the helper is
     not built. `just test` builds it first. It also runs `carl-service --self-test` (debug
-    build only), which checks the update rules without calendar access.
+    build only), which checks the update rules and the request errors without
+    calendar access.
   - `performance_audit.rs` is `#[ignore]`. Run it with
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,

@@ -111,7 +111,7 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
 The refactor workers found these defects and left them unfixed, because a refactor does not
 change behavior.
 
-- [ ] The Swift helper reports a denied calendar create as `permissionDenied`, but rename, color
+- [x] The Swift helper reports a denied calendar create as `permissionDenied`, but rename, color
       and delete use `permission_denied`. Rust maps the two codes to different errors.
 - [x] An undo of an update without a provider identity does nothing and shows no message
       (`history_update` gives `None`).
@@ -119,11 +119,11 @@ change behavior.
       shift converts through local time with `earliest()` (`src/app/move_event.rs`).
 - [x] Quick Add `weekly` makes a rule without weekdays. Ctrl-E then shows "Custom / Unsupported
       recurrence", and the form cannot edit the rule.
-- [ ] `MockBackend::events` also returns the fixture `mock-all-day-shifted` for the day before.
+- [x] `MockBackend::events` also returns the fixture `mock-all-day-shifted` for the day before.
       Its comment says that the dates decide.
-- [ ] The Swift helper drops unknown `calendarIds` of `fetchEvents` without an error. Make sure
+- [x] The Swift helper drops unknown `calendarIds` of `fetchEvents` without an error. Make sure
       what EventKit does with an empty calendar list.
-- [ ] The Swift helper gives a recurring occurrence the ID `occ-v1:…`, and `mutationEvent`
+- [x] The Swift helper gives a recurring occurrence the ID `occ-v1:…`, and `mutationEvent`
       compares with `eventIdentifier`. A caller that sends `id` instead of `providerId` fails.
 - [ ] The cache search does not match the calendar title, but `Event::searchable_text` holds it.
       Decide which one is right.
