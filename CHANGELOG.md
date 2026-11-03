@@ -60,6 +60,10 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- The cache search matches the calendar title, also after a rename, like the
+  search in the app.
+- `carl cache prune` shrinks the cache file with a VACUUM and reports the real
+  size. If the VACUUM fails, the prune still succeeds and names the error.
 - Details shows each line of a multi-line note in its own row.
 - Quick Add shows its preview at 80x24, and the preview follows
   `time_format = "12h"`.

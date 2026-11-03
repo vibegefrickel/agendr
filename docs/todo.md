@@ -125,8 +125,8 @@ change behavior.
       what EventKit does with an empty calendar list.
 - [x] The Swift helper gives a recurring occurrence the ID `occ-v1:…`, and `mutationEvent`
       compares with `eventIdentifier`. A caller that sends `id` instead of `providerId` fails.
-- [ ] The cache search does not match the calendar title, but `Event::searchable_text` holds it.
-      Decide which one is right.
+- [x] The cache search does not match the calendar title, but `Event::searchable_text` holds it.
+      Decision: both match it. The cache query joins the current calendar title.
 - [x] The calendar details popup shows only the account as "Source". The metadata pane shows
       "account · provider".
 - [x] `run_doctor` writes to stdout directly, so its tests cannot read the report. Give it a
