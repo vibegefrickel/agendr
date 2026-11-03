@@ -383,6 +383,26 @@ pub enum TimeZoneProvenance {
 }
 
 impl Event {
+    /// Gives the title for the screen. The helper sends the real title, also an empty one, so
+    /// that a save does not write a placeholder into the calendar.
+    pub fn display_title(&self) -> &str {
+        if self.title.trim().is_empty() {
+            "(Untitled)"
+        } else {
+            &self.title
+        }
+    }
+
+    /// Gives the zone for a draft of this event. A floating event has only the helper fallback
+    /// zone, and an empty zone keeps it floating on save, also after the machine zone changed.
+    pub fn draft_time_zone(&self) -> String {
+        if self.time_zone_provenance == TimeZoneProvenance::HelperFallback {
+            String::new()
+        } else {
+            self.time_zone.clone()
+        }
+    }
+
     /// Returns the trusted provider-normalized all-day interval only when the
     /// payload explicitly supplied a valid calendar-date range. This must not
     /// fall back to `start`/`end`: those compatibility instants do not retain
@@ -804,7 +824,11 @@ pub struct UpdateEventRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum EventTimeMutation {
     /// Existing provider temporal state is untouched.
     Preserve,
@@ -1097,6 +1121,27 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&all_day_only).unwrap()["allDayRange"],
             serde_json::json!({ "startDate": "2026-03-28", "endDateExclusive": "2026-03-31" })
+        );
+    }
+
+    #[test]
+    fn all_day_time_mutation_uses_the_camel_case_keys_of_the_helper() {
+        let mutation = EventTimeMutation::ReplaceAllDay {
+            start_date: NaiveDate::from_ymd_opt(2026, 3, 28).unwrap(),
+            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+        };
+        let wire = serde_json::to_value(&mutation).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({
+                "kind": "replaceAllDay",
+                "startDate": "2026-03-28",
+                "endDateExclusive": "2026-03-31",
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<EventTimeMutation>(wire).unwrap(),
+            mutation
         );
     }
 
@@ -1462,6 +1507,31 @@ mod tests {
         assert!(matches!(draft.time, EventTimeInput::Timed { .. }));
         assert_eq!(draft.title, "Café ☕");
         assert_eq!(draft.availability, Availability::Busy);
+    }
+
+    #[test]
+    fn untitled_event_keeps_an_empty_title_and_shows_a_placeholder() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let mut event = zoned_event(&chrono_tz::Europe::Berlin, (day, 9), (day, 10));
+        String::new().clone_into(&mut event.title);
+        assert_eq!(event.display_title(), "(Untitled)");
+        let decoded: Event = serde_json::from_value(serde_json::to_value(&event).unwrap()).unwrap();
+        assert_eq!(decoded.title, "");
+        "Probe 🎻".clone_into(&mut event.title);
+        assert_eq!(event.display_title(), "Probe 🎻");
+    }
+
+    #[test]
+    fn floating_event_drafts_send_no_zone_and_zoned_events_send_their_zone() {
+        let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
+        let mut event = zoned_event(&chrono_tz::Europe::Berlin, (day, 9), (day, 10));
+        "Europe/Berlin".clone_into(&mut event.time_zone);
+        event.time_zone_provenance = TimeZoneProvenance::HelperFallback;
+        assert_eq!(event.draft_time_zone(), "");
+        event.time_zone_provenance = TimeZoneProvenance::ExplicitEvent;
+        assert_eq!(event.draft_time_zone(), "Europe/Berlin");
+        event.time_zone_provenance = TimeZoneProvenance::Unknown;
+        assert_eq!(event.draft_time_zone(), "Europe/Berlin");
     }
 
     #[test]

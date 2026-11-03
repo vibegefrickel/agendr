@@ -44,12 +44,25 @@ other than v2 is a **version mismatch**. These are transport failures, not
 calendar-domain errors, and no EventKit mutation is retried or synthesized.
 
 For a helper exit, corrupted response, or version mismatch, all pending IPC
-requests fail immediately, the backend reports its disconnected/restarting
-state, and the existing reconnect supervisor starts a fresh helper when
-possible. Cached UI state remains available while it reconnects. If a
-version mismatch persists, rebuild or reinstall the matching helper; for a
-helper crash or malformed response, use `carl doctor` and the helper
+requests fail immediately. Cached UI state remains available.
+
+- After a helper exit or a corrupted response, the backend reports its
+  disconnected/restarting state, and the reconnect supervisor starts a fresh
+  helper. The delay before each start grows from 1 s to 30 s (1, 2, 5, 10,
+  30). Only a helper that sent at least one message resets the delay to 1 s.
+  A helper that crashes at launch thus does not restart once per second.
+- After a version mismatch, the client does not start the helper again,
+  because a new start of the same helper gives the same mismatch. The state
+  stays `ProtocolMismatch`, and each later request fails with the same
+  version mismatch. Rebuild or reinstall the matching helper, then start carl
+  again.
+
+For a helper crash or malformed response, use `carl doctor` and the helper
 path reported there when collecting diagnostics.
+
+Each request waits 30 s for its reply. `requestAccess` waits 75 s, because the
+helper waits up to 60 s for the answer to the permission dialog. Thus the
+helper reports a permission timeout before the client reports a timeout.
 
 ## Alarm update intent
 
@@ -91,6 +104,40 @@ the helper performs provider-date construction and never requires Rust to send
 UTC midnight instants. Existing timed updates retain `replaceLegacy` behavior.
 Ambiguous legacy all-day payloads use `preserve` for unrelated edits rather
 than being silently reconstructed from compatibility timestamps.
+
+## Fields that an update keeps
+
+An `updateEvent` request carries the full draft, but the helper writes only
+the fields that the user changed. Thus a move or an edit keeps the EventKit
+data that carl does not show or edit.
+
+- **Title.** The helper sends the real title. An event without a title has
+  the title `""`. The Rust UI shows a placeholder (`Event::display_title`).
+  An update with an empty title succeeds only when the stored title is empty
+  or missing. Then the stored title stays unchanged. A create needs a title
+  that is not blank.
+- **Time zone.** An empty or unknown `timeZone` keeps the stored zone. A
+  floating event stays floating. A draft of a floating event
+  (`timeZoneProvenance` is `helperFallback`) sends `""`
+  (`Event::draft_time_zone`). Older drafts send the fallback zone back. When the
+  event has no zone and the request zone is the machine zone of the save, the
+  event also stays floating. Another zone in the request pins the event to that
+  zone.
+- **Availability.** The helper writes the availability only when the value
+  changed. The helper never writes `notSupported` or an unknown value. When
+  the calendar supports no availability
+  (`EKCalendar.supportedEventAvailabilities` is empty), the helper ignores the
+  value. When the calendar supports availability but not the changed value,
+  the update fails with `invalid`. A create does not fail, because its value
+  is the default and not a choice of the user.
+- **Recurrence.** carl models only the frequency, the interval, the weekdays
+  and the end. When the `recurrence` array of the request equals the reduced
+  form of the existing rules, the helper keeps the existing rules. When a rule
+  keeps its frequency and its weekdays, only its interval or its end changed.
+  Then the helper copies `daysOfTheMonth`, `monthsOfTheYear`,
+  `weeksOfTheYear`, `daysOfTheYear` and `setPositions` from the existing rule
+  at the same index. A changed frequency or changed weekdays replace the rule
+  with the reduced model.
 
 ## Create-time temporal input
 

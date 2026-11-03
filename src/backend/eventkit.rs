@@ -17,7 +17,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 use tokio::{
@@ -28,6 +28,20 @@ use tokio::{
 
 type Pending = HashMap<u64, oneshot::Sender<Result<Value, BackendError>>>;
 pub const IPC_PROTOCOL_VERSION: u64 = 2;
+
+/// The time that the helper waits for an answer to the permission dialog (`requestAccess` in
+/// `main.swift`).
+const HELPER_PERMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Gives the time to wait for a reply. The permission dialog waits for the user, so its request
+/// waits longer than the helper. Then the helper reports the timeout, not the client.
+fn response_timeout(method: &str) -> std::time::Duration {
+    if method == "requestAccess" {
+        HELPER_PERMISSION_WAIT + std::time::Duration::from_secs(15)
+    } else {
+        std::time::Duration::from_secs(30)
+    }
+}
 
 enum IncomingMessage {
     StoreChanged,
@@ -143,6 +157,12 @@ struct ConnectionResources {
     states: broadcast::Sender<BackendState>,
     reconnect: mpsc::Sender<()>,
     spawn_lock: Mutex<()>,
+    /// Tells if the current helper sent a message. A helper that dies before its first message
+    /// keeps the restart delay growing.
+    answered: AtomicBool,
+    /// Holds the version mismatch of a helper. A new start of the same helper gives the same
+    /// mismatch, so carl does not start it again.
+    mismatch: Mutex<Option<ProtocolError>>,
 }
 
 pub struct EventKitBackend {
@@ -177,6 +197,8 @@ impl EventKitBackend {
             states,
             reconnect,
             spawn_lock: Mutex::new(()),
+            answered: AtomicBool::new(false),
+            mismatch: Mutex::new(None),
         });
         Self::start_connection(&resources).await?;
         Self::spawn_reconnect_supervisor(Arc::clone(&resources), reconnect_rx);
@@ -194,20 +216,30 @@ impl EventKitBackend {
     ) {
         tokio::spawn(async move {
             const BACKOFF: [u64; 5] = [1, 2, 5, 10, 30];
+            let mut attempt = 0;
             while requests.recv().await.is_some() {
-                let mut attempt = 0;
+                // A request of a caller can come after the reconnect succeeded. A request is
+                // never dropped here, because a helper that exits at once sends its request
+                // directly after the start.
+                let connected = resources.writer.lock().await.is_some();
+                let mismatch = resources.mismatch.lock().await.is_some();
+                if connected || mismatch {
+                    continue;
+                }
+                // Only a helper that answered resets the backoff. A spawn alone is no proof
+                // that the helper works.
+                if resources.answered.load(Ordering::Relaxed) {
+                    attempt = 0;
+                }
                 loop {
                     resources.states.send_or_drop(BackendState::Restarting);
                     tokio::time::sleep(std::time::Duration::from_secs(BACKOFF[attempt])).await;
+                    attempt = (attempt + 1).min(BACKOFF.len() - 1);
                     if matches!(Self::start_connection(&resources).await, Ok(())) {
                         break;
                     }
                     resources.states.send_or_drop(BackendState::Disconnected);
-                    attempt = (attempt + 1).min(BACKOFF.len() - 1);
                 }
-                // Collapse any failures received while a single supervisor was
-                // reconnecting; a successful connection resets the backoff.
-                while requests.try_recv().is_ok() {}
             }
         });
     }
@@ -249,6 +281,7 @@ impl EventKitBackend {
             .stdout
             .take()
             .ok_or_else(|| BackendError::Unavailable("service stdout unavailable".into()))?;
+        resources.answered.store(false, Ordering::Relaxed);
         *resources.writer.lock().await = Some(writer);
         *resources.child.lock().await = Some(child);
         let reader_resources = Arc::clone(resources);
@@ -256,30 +289,35 @@ impl EventKitBackend {
             let mut lines = BufReader::new(stdout).lines();
             let terminal_error = loop {
                 match lines.next_line().await {
-                    Ok(Some(line)) => match decode_message(&line) {
-                        Ok(IncomingMessage::StoreChanged) => {
-                            reader_resources.changes.send_or_drop(());
-                        }
-                        Ok(IncomingMessage::Response { id, result }) => {
-                            let sender = reader_resources.pending.lock().await.remove(&id);
-                            if let Some(sender) = sender {
-                                reply(sender, result);
+                    Ok(Some(line)) => {
+                        let message = match decode_message(&line) {
+                            Ok(message) => message,
+                            Err(error) => break BackendError::Protocol(error),
+                        };
+                        reader_resources.answered.store(true, Ordering::Relaxed);
+                        match message {
+                            IncomingMessage::StoreChanged => {
+                                reader_resources.changes.send_or_drop(());
+                            }
+                            IncomingMessage::Response { id, result } => {
+                                let sender = reader_resources.pending.lock().await.remove(&id);
+                                if let Some(sender) = sender {
+                                    reply(sender, result);
+                                }
                             }
                         }
-                        Err(error) => break BackendError::Protocol(error),
-                    },
+                    }
                     Ok(None) => break BackendError::HelperExited,
                     Err(error) => break BackendError::Unavailable(error.to_string()),
                 }
             };
-            if matches!(
-                &terminal_error,
-                BackendError::Protocol(ProtocolError::VersionMismatch { .. })
-            ) {
-                reader_resources
-                    .states
-                    .send_or_drop(BackendState::ProtocolMismatch);
-            }
+            let mismatch = match terminal_error {
+                BackendError::Protocol(error @ ProtocolError::VersionMismatch { .. }) => {
+                    *reader_resources.mismatch.lock().await = Some(error);
+                    true
+                }
+                _ => false,
+            };
             let mut waiting = reader_resources.pending.lock().await;
             #[expect(
                 clippy::iter_over_hash_type,
@@ -291,6 +329,13 @@ impl EventKitBackend {
             drop(waiting);
             *reader_resources.writer.lock().await = None;
             *reader_resources.child.lock().await = None;
+            // A restart does not repair a version mismatch, so the mismatch stays the last state.
+            if mismatch {
+                reader_resources
+                    .states
+                    .send_or_drop(BackendState::ProtocolMismatch);
+                return;
+            }
             reader_resources
                 .states
                 .send_or_drop(BackendState::Disconnected);
@@ -301,6 +346,9 @@ impl EventKitBackend {
     }
 
     async fn disconnect(&self) {
+        if self.resources.mismatch.lock().await.is_some() {
+            return;
+        }
         *self.resources.writer.lock().await = None;
         *self.resources.child.lock().await = None;
         self.resources
@@ -338,6 +386,10 @@ impl EventKitBackend {
             let Some(writer) = guard.as_mut() else {
                 drop(guard);
                 self.pending.lock().await.remove(&id);
+                let mismatch = *self.resources.mismatch.lock().await;
+                if let Some(error) = mismatch {
+                    return Err(BackendError::Protocol(error));
+                }
                 self.resources.reconnect.send_or_drop(());
                 return Err(BackendError::Unavailable(
                     "calendar service is reconnecting".into(),
@@ -358,7 +410,7 @@ impl EventKitBackend {
             self.disconnect().await;
             return Err(BackendError::Unavailable(error));
         }
-        let value = match tokio::time::timeout(std::time::Duration::from_secs(30), receive).await {
+        let value = match tokio::time::timeout(response_timeout(method), receive).await {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
                 if matches!(
@@ -783,22 +835,72 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn version_mismatch_is_typed_and_the_helper_recovers() {
+    async fn version_mismatch_stops_the_reconnect_and_keeps_the_state() {
         let directory = tempfile::tempdir().unwrap();
-        let helper = helper_with_one_fault(&directory, "{\"protocol\":1,\"id\":1,\"result\":[]}");
-        let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
-        let mut states = backend.subscribe_backend_state();
-
-        assert!(matches!(
-            backend.calendars().await,
-            Err(BackendError::Protocol(ProtocolError::VersionMismatch {
-                expected: IPC_PROTOCOL_VERSION,
-                received: Some(1),
-            }))
+        let launches = directory.path().join("launches");
+        let helper = helper_script(&format!(
+            "echo launch >> {launches:?}\nwhile IFS= read -r _line; do\n  printf '%s\\n' '{{\"protocol\":1,\"id\":1,\"result\":[]}}'\ndone",
+            launches = launches.display().to_string(),
         ));
+        let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        let mut states = backend.subscribe_backend_state();
+        let mismatch = ProtocolError::VersionMismatch {
+            expected: IPC_PROTOCOL_VERSION,
+            received: Some(1),
+        };
+
+        let result = backend.calendars().await;
+        assert!(
+            matches!(&result, Err(BackendError::Protocol(error)) if *error == mismatch),
+            "{result:?}"
+        );
+        // Without the stop, the supervisor restarts the helper after one second.
+        tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+        let mut observed = Vec::new();
+        while let Ok(state) = states.try_recv() {
+            observed.push(state);
+        }
+        assert_eq!(observed.last(), Some(&BackendState::ProtocolMismatch));
+        assert!(!observed.contains(&BackendState::Connected), "{observed:?}");
+        let again = backend.calendars().await;
+        assert!(
+            matches!(&again, Err(BackendError::Protocol(error)) if *error == mismatch),
+            "{again:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        assert_eq!(fs::read_to_string(&launches).unwrap().lines().count(), 1);
         assert_eq!(backend.pending_request_count().await, 0);
-        wait_for_reconnect(&mut states).await;
-        assert_eq!(backend.pending_request_count().await, 0);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn helper_that_exits_at_launch_restarts_with_a_growing_delay() {
+        let directory = tempfile::tempdir().unwrap();
+        let launches = directory.path().join("launches");
+        let helper = helper_script(&format!(
+            "echo launch >> {launches:?}\nexit 0",
+            launches = launches.display().to_string(),
+        ));
+        let _backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+        // The first exec of a new script can wait for the system, so the window starts at the
+        // first launch.
+        while !launches.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // A fixed delay of one second gives about six launches in this window. The backoff of
+        // 1 s, 2 s and 5 s gives three: at 0 s, 1 s and 3 s, and the next one at 8 s.
+        tokio::time::sleep(std::time::Duration::from_millis(5500)).await;
+        let count = fs::read_to_string(&launches).unwrap().lines().count();
+        assert!((2..=3).contains(&count), "{count} launches");
+    }
+
+    #[test]
+    fn permission_request_waits_longer_than_the_helper_permission_dialog() {
+        assert!(response_timeout("requestAccess") > HELPER_PERMISSION_WAIT);
+        assert_eq!(
+            response_timeout("listCalendars"),
+            std::time::Duration::from_secs(30)
+        );
     }
 
     #[cfg(unix)]
