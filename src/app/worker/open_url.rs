@@ -1,5 +1,7 @@
 //! The event links that open outside the terminal.
 
+use std::ffi::OsStr;
+
 use super::{WorkerTask, WorkerUpdate};
 use crate::channel::SendOrDrop as _;
 
@@ -12,26 +14,22 @@ impl WorkerTask {
             ));
             return;
         }
-        let status = tokio::process::Command::new("open")
-            .arg("--")
-            .arg(url)
-            .status()
-            .await;
-        match status {
-            Ok(status) if status.success() => {
-                self.updates
-                    .send_or_drop(WorkerUpdate::Status("Opened event link".into()));
-            }
-            Ok(status) => {
-                self.updates.send_or_drop(WorkerUpdate::Error(format!(
-                    "macOS open exited with {status}"
-                )));
-            }
-            Err(error) => {
-                self.updates
-                    .send_or_drop(WorkerUpdate::Error(format!("Could not open link: {error}")));
-            }
-        }
+        self.updates
+            .send_or_drop(open_with(OsStr::new("open"), url).await);
+    }
+}
+
+/// Tests start another program than `open`, so no test opens a browser or a mail app.
+async fn open_with(program: &OsStr, url: &str) -> WorkerUpdate {
+    let status = tokio::process::Command::new(program)
+        .arg("--")
+        .arg(url)
+        .status()
+        .await;
+    match status {
+        Ok(status) if status.success() => WorkerUpdate::Status("Opened event link".into()),
+        Ok(status) => WorkerUpdate::Error(format!("macOS open exited with {status}")),
+        Err(error) => WorkerUpdate::Error(format!("Could not open link: {error}")),
     }
 }
 
@@ -43,4 +41,36 @@ pub(super) fn is_openable_link(url: &str) -> bool {
             .iter()
             .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_program_that_exits_with_success_reports_an_opened_link() {
+        let update = open_with(OsStr::new("/usr/bin/true"), "https://example.com").await;
+        assert!(matches!(&update, WorkerUpdate::Status(text) if text == "Opened event link"));
+    }
+
+    #[tokio::test]
+    async fn a_program_that_exits_with_failure_reports_its_exit_status() {
+        let update = open_with(OsStr::new("/usr/bin/false"), "https://example.com").await;
+        assert!(matches!(
+            &update,
+            WorkerUpdate::Error(text) if text == "macOS open exited with exit status: 1"
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_program_that_does_not_exist_reports_the_spawn_error() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let program = directory.path().join("missing-open");
+        let update = open_with(program.as_os_str(), "https://example.com").await;
+        assert!(matches!(
+            &update,
+            WorkerUpdate::Error(text)
+                if text == "Could not open link: No such file or directory (os error 2)"
+        ));
+    }
 }
