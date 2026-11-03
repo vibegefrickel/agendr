@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     app::{
         Clock, Mode,
-        test_support::app_with_mock_events,
+        test_support::{FIXED_DAY, app_on_fixed_day, app_with_mock_events},
         worker::{EventMutation, WorkerUpdate},
     },
     model::{AlarmMutation, EventSpan, EventTimeMutation},
@@ -1023,4 +1023,291 @@ async fn a_month_drop_of_an_all_day_event_keeps_the_grabbed_day() {
             },
         })
     );
+}
+
+fn status_text(app: &App) -> Option<&str> {
+    app.status().map(|status| status.text.as_str())
+}
+
+fn existing_event(event_id: &str) -> CalendarHitTarget {
+    CalendarHitTarget::ExistingEvent {
+        event_id: event_id.into(),
+    }
+}
+
+#[tokio::test]
+async fn a_drag_cannot_start_on_another_target_or_another_event() {
+    let mut app = app_on_fixed_day().await;
+    assert!(!app.start_drag_session("mock-review".into(), CalendarHitTarget::OutsideCalendar));
+    assert_eq!(
+        status_text(&app),
+        Some("Drag must start on the selected event")
+    );
+    assert_eq!(app.drag_session, DragSession::default());
+
+    app.clear_status();
+    assert!(!app.start_drag_session("mock-review".into(), existing_event("mock-other")));
+    assert_eq!(
+        status_text(&app),
+        Some("Drag must start on the selected event")
+    );
+    assert_eq!(app.drag_session, DragSession::default());
+}
+
+#[tokio::test]
+async fn a_preview_or_a_drop_without_a_session_shows_the_session_error() {
+    let mut app = app_on_fixed_day().await;
+    let target = CalendarHitTarget::TimedSlot {
+        date: FIXED_DAY,
+        minute: 15 * 60,
+    };
+    assert!(!app.update_drag_preview(target));
+    assert_eq!(status_text(&app), Some("No active drag session"));
+    assert_eq!(app.drag_session, DragSession::default());
+
+    app.clear_status();
+    assert!(app.drop_drag_session().is_none());
+    assert_eq!(status_text(&app), Some("No active drag session"));
+    assert_eq!(app.drag_session, DragSession::default());
+}
+
+#[tokio::test]
+async fn a_drop_before_any_preview_shows_the_target_error_and_keeps_the_session() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    assert!(app.drop_drag_session().is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Drop target cannot move this event")
+    );
+    assert_eq!(app.drag_session.state, DragState::Pressed);
+    assert!(app.drag_session.current_target.is_none());
+}
+
+#[tokio::test]
+async fn a_legacy_all_day_event_cannot_start_a_drag() {
+    let mut app = app_on_fixed_day().await;
+    let event = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == "mock-review")
+        .unwrap();
+    event.all_day = true;
+    event.all_day_start_date = None;
+    event.all_day_end_date_exclusive = None;
+    assert!(!app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    assert_eq!(
+        status_text(&app),
+        Some("Legacy all-day events must be refreshed before moving")
+    );
+    assert_eq!(app.drag_session, DragSession::default());
+}
+
+#[tokio::test]
+async fn a_drop_in_a_daylight_saving_gap_shows_the_local_time_error() {
+    let (mut app, _) = timed_month_app("mock-review").await;
+    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    // Berlin skips 02:00 to 03:00 on 29 Mar 2026.
+    let gap = CalendarHitTarget::TimedSlot {
+        date: NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        minute: 2 * 60 + 30,
+    };
+    assert!(!app.update_drag_preview(gap));
+    assert_eq!(app.drag_session.state, DragState::Dragging);
+    assert!(app.drop_drag_session().is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Drop time is ambiguous or invalid in the local time zone")
+    );
+}
+
+#[tokio::test]
+async fn a_drop_before_the_first_representable_date_shows_the_range_error() {
+    let (mut app, _) = timed_month_app("mock-review").await;
+    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    app.drag_session.grab_offset_minutes = 30;
+    let first = CalendarHitTarget::TimedSlot {
+        date: NaiveDate::MIN,
+        minute: 0,
+    };
+    assert!(!app.update_drag_preview(first));
+    assert!(app.drop_drag_session().is_none());
+    assert_eq!(status_text(&app), Some("Drop target is out of range"));
+}
+
+#[tokio::test]
+async fn an_all_day_event_rejects_a_timed_slot_as_a_target() {
+    let mut app = app_on_fixed_day().await;
+    let day = FIXED_DAY;
+    let event = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == "mock-review")
+        .unwrap();
+    event.all_day = true;
+    event.all_day_start_date = Some(day);
+    event.all_day_end_date_exclusive = Some(day + Duration::days(1));
+    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    let slot = CalendarHitTarget::TimedSlot {
+        date: day,
+        minute: 9 * 60,
+    };
+    assert!(!app.update_drag_preview(slot.clone()));
+    assert_eq!(app.drag_session.state, DragState::Dragging);
+    assert_eq!(app.drag_session.current_target, Some(slot));
+    assert!(app.drag_preview().is_none());
+    assert!(app.drop_drag_session().is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Drop target cannot move this event")
+    );
+}
+
+#[tokio::test]
+async fn the_preview_disappears_when_the_calendar_turns_read_only() {
+    let mut app = app_on_fixed_day().await;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    assert!(app.start_drag_session(event.id.clone(), existing_event(&event.id)));
+    assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+        date: event.start.with_timezone(&app.clock.zone()).date_naive(),
+        minute: 15 * 60,
+    }));
+    assert!(app.drag_preview().is_some());
+    app.snapshot
+        .calendars
+        .iter_mut()
+        .find(|calendar| calendar.id == event.calendar_id)
+        .unwrap()
+        .is_writable = false;
+    assert!(app.drag_preview().is_none());
+}
+
+#[tokio::test]
+async fn a_move_or_release_without_geometry_keeps_or_ends_the_session() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    let moved = app.handle_pointer(primary(12, 10, PointerAction::Move));
+    assert!(moved.is_none());
+    assert_eq!(app.drag_session.state, DragState::Pressed);
+    assert!(app.drag_session.current_target.is_none());
+    assert!(app.status().is_none());
+
+    let released = app.handle_pointer(primary(12, 10, PointerAction::Release));
+    assert!(released.is_none());
+    assert_eq!(app.drag_session, DragSession::default());
+    assert_eq!(
+        status_text(&app),
+        Some("Drop target cannot move this event")
+    );
+}
+
+#[tokio::test]
+async fn a_month_press_on_an_unknown_event_restores_the_active_date() {
+    let (mut app, mut geometry) = timed_month_app("mock-review").await;
+    let before = app.active_date;
+    let selected_before = app.selected_event;
+    if let CalendarHitGeometry::Month(month) = &mut geometry {
+        month.event_regions[0].event_id = "ghost".into();
+        month.event_regions[0].rect = crate::hit_test::ScreenRect::new(30, 11, 20, 1);
+    }
+    let action =
+        app.handle_pointer_with_hit_test(primary(32, 11, PointerAction::Press), Some(&geometry));
+    assert!(action.is_none());
+    assert_eq!(app.active_date, before);
+    assert_eq!(app.selected_event, selected_before);
+    assert_eq!(app.drag_session.event_id.as_deref(), Some("ghost"));
+    assert_eq!(app.drag_session.state, DragState::Pressed);
+    assert_eq!(
+        app.drag_session.press_target,
+        Some(CalendarHitTarget::EmptyCalendarCell {
+            date: NaiveDate::from_ymd_opt(2026, 10, 23).unwrap(),
+        })
+    );
+    assert_eq!(app.drag_session.grab_offset_days, 0);
+}
+
+#[tokio::test]
+async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
+    let (app, _) = timed_month_app("mock-review").await;
+    let slot = |minute| CalendarHitTarget::TimedSlot {
+        date: NaiveDate::from_ymd_opt(2026, 10, 21).unwrap(),
+        minute,
+    };
+    // The slot lies 30 minutes after the start, so a found event gives 30.
+    assert_eq!(app.grab_offset_minutes("mock-review", &slot(10 * 60)), 30);
+    assert_eq!(app.grab_offset_minutes("ghost", &slot(10 * 60)), 0);
+    // A minute past the end of the day has no time.
+    assert_eq!(app.grab_offset_minutes("mock-review", &slot(24 * 60)), 0);
+
+    let mut all_day_app = app;
+    all_day_app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .all_day = true;
+    assert_eq!(
+        all_day_app.grab_offset_minutes("mock-review", &slot(10 * 60)),
+        0
+    );
+
+    let (month_app, _) = two_day_month_app(false).await;
+    let second_day = CalendarHitTarget::EmptyCalendarCell {
+        date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
+    };
+    assert_eq!(month_app.grab_offset_days("mock-review", &second_day), 1);
+    assert_eq!(month_app.grab_offset_days("ghost", &second_day), 0);
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_the_timeline_in_both_directions() {
+    let mut app = app_on_fixed_day().await;
+    app.view = View::Day;
+    app.timeline_start_minute = 6 * 60;
+    let _ = app.handle_pointer(wheel(1));
+    assert_eq!(app.timeline_start_minute, 7 * 60);
+    let _ = app.handle_pointer(wheel(-1));
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.timeline_start_minute, 5 * 60);
+}
+
+#[tokio::test]
+async fn the_wheel_moves_the_selection_in_the_agenda_and_ignores_a_zero_step() {
+    let mut app = app_on_fixed_day().await;
+    app.view = View::Agenda;
+    assert!(app.visible_events().len() > 2);
+    app.selected_event = 1;
+    let _ = app.handle_pointer(wheel(1));
+    assert_eq!(app.selected_event, 2);
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.selected_event, 1);
+    let _ = app.handle_pointer(wheel(-1));
+    assert_eq!(app.selected_event, 0);
+    let _ = app.handle_pointer(wheel(0));
+    assert_eq!(app.selected_event, 0);
+
+    app.view = View::Day;
+    app.timeline_start_minute = 6 * 60;
+    let _ = app.handle_pointer(wheel(0));
+    let _ = app.handle_pointer(pointer(1, 1, PointerAction::Move, None));
+    assert_eq!(app.timeline_start_minute, 6 * 60);
+    assert_eq!(app.selected_event, 0);
+}
+
+#[tokio::test]
+async fn a_popup_ignores_a_zero_wheel_step_and_a_pointer_move() {
+    let mut app = app_on_fixed_day().await;
+    app.enter_modal(Modal::Help { scroll: 5 });
+    let _ = app.handle_pointer(wheel(0));
+    let _ = app.handle_pointer(pointer(1, 1, PointerAction::Move, None));
+    assert_eq!(app.help_scroll(), Some(5));
 }

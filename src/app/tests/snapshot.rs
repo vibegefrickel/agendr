@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::test_support::app_on_fixed_day;
 
 fn recurring_occurrences(source: &Event) -> Vec<Event> {
     (1..=5)
@@ -173,4 +174,108 @@ async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
     }));
     assert!(app.selected_event_ref().is_none());
     assert_ne!(app.selected_event, 0);
+}
+
+/// Gives a snapshot with the app events and the given calendars.
+fn snapshot_with_calendars(app: &App, calendars: Vec<CalendarInfo>) -> Snapshot {
+    Snapshot {
+        calendars,
+        events: app.snapshot.events.clone(),
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(Utc::now()),
+    }
+}
+
+#[tokio::test]
+async fn the_open_form_follows_its_calendar_when_the_calendar_order_changes() {
+    let mut app = app_on_fixed_day().await;
+    app.begin_new_form();
+    let form_index = app.event_form().unwrap().calendar_index;
+    let form_calendar_id = app.snapshot.calendars[form_index].id.clone();
+
+    let mut reordered = app.snapshot.calendars.clone();
+    reordered.reverse();
+    let expected_index = reordered
+        .iter()
+        .position(|calendar| calendar.id == form_calendar_id)
+        .unwrap();
+    assert_ne!(expected_index, form_index);
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, reordered,
+    )));
+
+    assert_eq!(app.event_form().unwrap().calendar_index, expected_index);
+    assert!(app.status().is_none());
+}
+
+#[tokio::test]
+async fn a_removed_form_calendar_gets_an_invalid_index_and_an_error() {
+    let mut app = app_on_fixed_day().await;
+    app.begin_new_form();
+    app.clear_event_selection();
+    let form_index = app.event_form().unwrap().calendar_index;
+    let form_calendar_id = app.snapshot.calendars[form_index].id.clone();
+
+    let mut remaining = app.snapshot.calendars.clone();
+    remaining.retain(|calendar| calendar.id != form_calendar_id);
+    let remaining_count = remaining.len();
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, remaining,
+    )));
+
+    assert_eq!(app.event_form().unwrap().calendar_index, remaining_count);
+    assert_eq!(
+        app.visible_status(),
+        Some(VisibleStatus::Error(
+            "The draft calendar was removed; choose another calendar"
+        ))
+    );
+}
+
+#[tokio::test]
+async fn a_removed_calendar_in_the_manager_details_shows_a_notice() {
+    let mut app = app_on_fixed_day().await;
+    app.selected_calendar = 0;
+    app.clear_event_selection();
+    app.enter_modal(Modal::CalendarManagerDetails);
+    let removed_id = app.snapshot.calendars[0].id.clone();
+
+    let mut remaining = app.snapshot.calendars.clone();
+    remaining.retain(|calendar| calendar.id != removed_id);
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, remaining,
+    )));
+
+    assert_eq!(app.mode(), Mode::CalendarManagerDetails);
+    assert_eq!(
+        app.visible_status(),
+        Some(VisibleStatus::Notice("Selected calendar was removed"))
+    );
+}
+
+#[tokio::test]
+async fn the_details_context_event_closes_the_details_when_it_is_removed() {
+    let mut app = app_on_fixed_day().await;
+    let occurrences = recurring_occurrences(&app.snapshot.events[0]);
+    app.snapshot.events = occurrences.clone();
+    app.view = View::Agenda;
+    app.selected_event = 0;
+    let opened = app.selected_event_ref().unwrap().clone();
+    assert_eq!(opened.id, "A1");
+    app.ensure_interaction_context(&opened);
+    app.enter_modal(Modal::Details { scroll: 0 });
+    // The selection moved away from the event of the Details. Only the context names it.
+    app.selected_event = 1;
+    assert_eq!(app.selected_event_ref().unwrap().id, "A2");
+
+    app.apply_update(WorkerUpdate::Snapshot(Snapshot {
+        calendars: app.snapshot.calendars.clone(),
+        events: occurrences[1..].to_vec(),
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(Utc::now()),
+    }));
+
+    assert_eq!(app.mode(), Mode::Normal);
+    assert!(app.interaction_context.is_none());
+    assert!(app.selected_event_ref().is_none());
 }
