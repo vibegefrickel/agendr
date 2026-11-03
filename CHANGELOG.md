@@ -52,6 +52,10 @@ All notable user-facing changes are documented here. This project follows
   densest cluster of events is removed. PgUp and PgDn scroll through the rest
   of the day.
 
+### Added
+
+- The mouse wheel scrolls the Details and Help popups.
+
 ### Fixed
 
 - A calendar create without calendar access reports the same permission error as

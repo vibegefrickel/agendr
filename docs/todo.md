@@ -204,8 +204,9 @@ Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with 
           result lives for one dispatch and a `Box` breaks 23 nested test patterns.
   - [x] Each form lives with its modal. All mode changes go through the modal stack. The six
         `bool` flags become enums where they belong together. One path for the calendar forms.
-    - [ ] Question: after a calendar change succeeds, carl jumps to the Calendar Manager from
-          any mode (`apply_calendar_success`). Keep this?
+    - [x] Question: after a calendar change succeeds, carl jumps to the Calendar Manager from
+          any mode (`apply_calendar_success`). Keep this? Decision: only a change that a
+          Calendar Manager form sent returns there (`calendar_change_form_is_open`).
   - [x] One shared frame and timeline layout for drawing, hit testing and the viewport. Pure
         geometry moves to `src/layout/`.
 - [x] The Swift helper has no lint. Add `swift format lint --strict` to `just check`.
