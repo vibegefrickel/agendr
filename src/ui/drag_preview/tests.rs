@@ -168,3 +168,52 @@ fn the_preview_box_moves_to_the_bottom_when_a_ghost_lies_under_the_top_corner() 
     );
     assert_eq!(super::preview_area(Rect::new(0, 0, 31, 30), &[]), None);
 }
+
+#[tokio::test]
+async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
+    let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+    app.view = View::Month;
+    let start = app.snapshot.events[0]
+        .start
+        .with_timezone(&app.clock.zone());
+    let date = start.date_naive() + Duration::days(2);
+    assert!(app.start_drag_session(
+        "dense-0".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "dense-0".into(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date }));
+
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let rendered = buffer
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    let expected = format!(
+        "Target  {} {}",
+        date.format("%a %-d %b"),
+        start.format("%H:%M")
+    );
+    assert!(rendered.contains(&expected), "{rendered}");
+}
+
+#[tokio::test]
+async fn a_month_target_names_the_new_start_and_not_the_grabbed_cell() {
+    let app = crate::ui::test_support::dense_day_app(1, false).await;
+    let start = app.snapshot.events[0].start;
+    let local = start.with_timezone(&app.clock.zone());
+    // A grab on the second day of the event drops it one day before the cell.
+    let target = CalendarHitTarget::EmptyCalendarCell {
+        date: local.date_naive() + Duration::days(1),
+    };
+    assert_eq!(
+        super::timed_target_label(&app, &target, &start),
+        format!(
+            "Target  {} {}",
+            local.format("%a %-d %b"),
+            local.format("%H:%M")
+        )
+    );
+}

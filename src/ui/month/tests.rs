@@ -10,7 +10,7 @@ use crate::{
         test_support::{dense_day_app, fixture_local_time, rendered},
     },
 };
-use chrono::{Duration, NaiveDate};
+use chrono::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
 use unicode_width::UnicodeWidthChar;
@@ -359,4 +359,34 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
     assert!(!contents.contains('▷'), "{contents}");
+}
+
+#[tokio::test]
+async fn a_timed_month_drag_paints_the_ghost_on_the_target_cell() {
+    let mut app = dense_day_app(1, false).await;
+    app.view = View::Month;
+    let start = app.active_date;
+    let area = Rect::new(0, 0, 120, 40);
+    let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
+    let layout = month_grid_layout(&app, content).unwrap();
+    let cell = layout
+        .cells
+        .iter()
+        .find(|cell| cell.date != start && cell.content.height >= 2)
+        .unwrap();
+    let row = cell.event_row(0);
+    assert!(app.start_drag_session(
+        "dense-0".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "dense-0".into(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: cell.date }));
+
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let text = (row.x..row.right())
+        .map(|x| buffer[(x, row.y)].symbol())
+        .collect::<String>();
+    assert!(text.starts_with("▷ Dense"), "{text}");
+    assert_eq!(Some(buffer[(row.x, row.y)].fg), accent_style().fg);
 }

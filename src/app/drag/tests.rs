@@ -812,3 +812,215 @@ async fn pointer_press_rejects_a_read_only_calendar_without_a_drag_session() {
         Some("This calendar is read-only")
     );
 }
+
+/// A Month app on a fixed Berlin clock. `mock-review` runs on Wed 21 Oct 2026 from 09:30 to
+/// 10:45. The cells of 21, 23 and 26 Oct lie side by side, and the event fills a row of 21 Oct.
+async fn timed_month_app(event_id: &str) -> (App, CalendarHitGeometry) {
+    use chrono::TimeZone as _;
+    let (mut app, _) = app_with_mock_events().await;
+    let berlin = chrono_tz::Europe::Berlin;
+    let start = berlin.with_ymd_and_hms(2026, 10, 21, 9, 30, 0).unwrap();
+    app.clock = Clock::Fixed(start);
+    app.view = View::Month;
+    app.active_date = start.date_naive();
+    let event = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == event_id)
+        .unwrap();
+    event.start = start.with_timezone(&Utc);
+    event.end = event.start + Duration::minutes(75);
+    let cell = |day: u32, x: u16| crate::hit_test::CalendarMonthCell {
+        date: NaiveDate::from_ymd_opt(2026, 10, day).unwrap(),
+        rect: crate::hit_test::ScreenRect::new(x, 10, 20, 3),
+    };
+    let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
+        cells: vec![cell(21, 10), cell(23, 30), cell(26, 50)],
+        event_regions: vec![crate::hit_test::CalendarEventRegion {
+            event_id: event_id.into(),
+            rect: crate::hit_test::ScreenRect::new(10, 11, 20, 1),
+        }],
+    });
+    (app, geometry)
+}
+
+/// Presses the event in the Month grid and releases the pointer at `x`.
+fn month_drag_to(app: &mut App, geometry: &CalendarHitGeometry, x: u16) -> Option<UserAction> {
+    let _ = app.handle_pointer_with_hit_test(primary(12, 11, PointerAction::Press), Some(geometry));
+    let _ = app.handle_pointer_with_hit_test(primary(x, 12, PointerAction::Move), Some(geometry));
+    app.handle_pointer_with_hit_test(primary(x, 12, PointerAction::Release), Some(geometry))
+}
+
+#[tokio::test]
+async fn a_month_drop_moves_a_timed_event_to_the_cell_date_with_its_time_and_duration() {
+    use chrono::TimeZone as _;
+    let (mut app, geometry) = timed_month_app("mock-review").await;
+    let berlin = chrono_tz::Europe::Berlin;
+    let expected = berlin
+        .with_ymd_and_hms(2026, 10, 23, 9, 30, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        month_drag_to(&mut app, &geometry, 32),
+        Some(UserAction::MoveEvent {
+            event_id: "mock-review".into(),
+            target: EventMoveTarget::Timed {
+                start: expected,
+                end: expected + Duration::minutes(75),
+            },
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_month_drop_across_a_dst_change_keeps_the_wall_clock_time() {
+    use chrono::TimeZone as _;
+    let (mut app, geometry) = timed_month_app("mock-review").await;
+    let berlin = chrono_tz::Europe::Berlin;
+    // Berlin leaves summer time on 25 Oct. Five days of 24 hours land at 08:30 on 26 Oct.
+    let expected = berlin
+        .with_ymd_and_hms(2026, 10, 26, 9, 30, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    let Some(UserAction::MoveEvent {
+        target: EventMoveTarget::Timed { start, end },
+        ..
+    }) = month_drag_to(&mut app, &geometry, 52)
+    else {
+        panic!("a timed Month drop must give a timed move");
+    };
+    assert_eq!(start, expected);
+    assert_eq!(end - start, Duration::minutes(75));
+}
+
+#[tokio::test]
+async fn a_month_release_on_the_start_cell_is_a_click() {
+    let (mut app, geometry) = timed_month_app("mock-review").await;
+    let _ =
+        app.handle_pointer_with_hit_test(primary(12, 11, PointerAction::Press), Some(&geometry));
+    let _ = app.handle_pointer_with_hit_test(primary(32, 12, PointerAction::Move), Some(&geometry));
+    assert_eq!(app.drag_session.state, DragState::Preview);
+    let _ = app.handle_pointer_with_hit_test(primary(14, 12, PointerAction::Move), Some(&geometry));
+    let released =
+        app.handle_pointer_with_hit_test(primary(14, 12, PointerAction::Release), Some(&geometry));
+    assert_eq!(released, None);
+    assert!(app.status().is_none());
+    assert_eq!(app.drag_session, DragSession::default());
+}
+
+#[tokio::test]
+async fn a_month_drop_of_a_read_only_timed_event_shows_the_read_only_error() {
+    let (mut app, geometry) = timed_month_app("mock-review").await;
+    let calendar_id = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .calendar_id
+        .clone();
+    app.snapshot
+        .calendars
+        .iter_mut()
+        .find(|calendar| calendar.id == calendar_id)
+        .unwrap()
+        .is_writable = false;
+    assert_eq!(month_drag_to(&mut app, &geometry, 32), None);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("This calendar is read-only")
+    );
+    assert_eq!(app.drag_session, DragSession::default());
+}
+
+#[tokio::test]
+async fn a_month_drop_of_a_recurring_timed_event_asks_for_the_scope() {
+    let (mut app, geometry) = timed_month_app("mock-standup").await;
+    let action = month_drag_to(&mut app, &geometry, 32).expect("a Month drop gives a move");
+    app.cancel_drag_session();
+    assert!(app.execute_action(action).is_none());
+    assert_eq!(app.mode(), Mode::RecurringEditScope);
+}
+
+/// A Month app whose `mock-review` spans 21 and 22 Oct 2026. The cells of 21, 22 and 24 Oct lie
+/// side by side, and the event fills a row of 21 and of 22 Oct.
+async fn two_day_month_app(all_day: bool) -> (App, CalendarHitGeometry) {
+    use chrono::TimeZone as _;
+    let (mut app, _) = timed_month_app("mock-review").await;
+    let berlin = chrono_tz::Europe::Berlin;
+    let event = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == "mock-review")
+        .unwrap();
+    let first_day = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
+    if all_day {
+        event.all_day = true;
+        event.all_day_start_date = Some(first_day);
+        event.all_day_end_date_exclusive = Some(first_day + Duration::days(2));
+    } else {
+        let start = berlin.with_ymd_and_hms(2026, 10, 21, 22, 0, 0).unwrap();
+        event.start = start.with_timezone(&Utc);
+        event.end = event.start + Duration::hours(4);
+    }
+    let cell = |day: u32, x: u16| crate::hit_test::CalendarMonthCell {
+        date: NaiveDate::from_ymd_opt(2026, 10, day).unwrap(),
+        rect: crate::hit_test::ScreenRect::new(x, 10, 20, 3),
+    };
+    let region = |x: u16| crate::hit_test::CalendarEventRegion {
+        event_id: "mock-review".into(),
+        rect: crate::hit_test::ScreenRect::new(x, 11, 20, 1),
+    };
+    let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
+        cells: vec![cell(21, 10), cell(22, 30), cell(24, 50)],
+        event_regions: vec![region(10), region(30)],
+    });
+    (app, geometry)
+}
+
+/// Presses the event in the cell of 22 Oct and releases the pointer in the cell of 24 Oct.
+fn month_drag_from_the_second_day(
+    app: &mut App,
+    geometry: &CalendarHitGeometry,
+) -> Option<UserAction> {
+    let _ = app.handle_pointer_with_hit_test(primary(32, 11, PointerAction::Press), Some(geometry));
+    let _ = app.handle_pointer_with_hit_test(primary(52, 12, PointerAction::Move), Some(geometry));
+    app.handle_pointer_with_hit_test(primary(52, 12, PointerAction::Release), Some(geometry))
+}
+
+#[tokio::test]
+async fn a_month_drop_of_a_timed_event_keeps_the_grabbed_day() {
+    use chrono::TimeZone as _;
+    let (mut app, geometry) = two_day_month_app(false).await;
+    let expected = chrono_tz::Europe::Berlin
+        .with_ymd_and_hms(2026, 10, 23, 22, 0, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        month_drag_from_the_second_day(&mut app, &geometry),
+        Some(UserAction::MoveEvent {
+            event_id: "mock-review".into(),
+            target: EventMoveTarget::Timed {
+                start: expected,
+                end: expected + Duration::hours(4),
+            },
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_month_drop_of_an_all_day_event_keeps_the_grabbed_day() {
+    let (mut app, geometry) = two_day_month_app(true).await;
+    assert_eq!(
+        month_drag_from_the_second_day(&mut app, &geometry),
+        Some(UserAction::MoveEvent {
+            event_id: "mock-review".into(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 10, 23).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+            },
+        })
+    );
+}

@@ -467,3 +467,19 @@ fn drag_month() {
     );
     insta::assert_snapshot!("drag_month_120x40", render(&mut app, 120, 40));
 }
+
+#[test]
+fn drag_timed_month() {
+    let mut app = fixture(View::Month);
+    let event_id = "mock-review".to_owned();
+    assert!(app.start_drag_session(
+        event_id.clone(),
+        CalendarHitTarget::ExistingEvent { event_id }
+    ));
+    assert!(
+        app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
+            date: TODAY + Duration::days(8),
+        })
+    );
+    insta::assert_snapshot!("drag_timed_month_120x40", render(&mut app, 120, 40));
+}

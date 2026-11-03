@@ -13,7 +13,11 @@ use crate::{
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, TimeZone, Utc};
 
 /// Moves an instant by local calendar days, because a day is not 24 hours across a DST change.
-fn shift_local_days(zone: ClockZone, instant: DateTime<Utc>, days: i64) -> DateTime<Utc> {
+pub(super) fn shift_local_days(
+    zone: ClockZone,
+    instant: DateTime<Utc>,
+    days: i64,
+) -> DateTime<Utc> {
     // A local round trip moves the second hour of a fall-back night to the first hour.
     if days == 0 {
         return instant;
@@ -37,18 +41,16 @@ fn shift_local_days(zone: ClockZone, instant: DateTime<Utc>, days: i64) -> DateT
     )
 }
 
-/// Gives the interval of a timed event after a move by local days and by minutes.
+/// Gives the interval of a timed event after a move by local days and by minutes. The end
+/// follows the start, so that the duration stays across a DST change.
 fn shifted_interval(
     zone: ClockZone,
     event: &Event,
     day_delta: i64,
     minute_delta: i64,
 ) -> (DateTime<Utc>, DateTime<Utc>) {
-    let minutes = Duration::minutes(minute_delta);
-    (
-        shift_local_days(zone, event.start, day_delta) + minutes,
-        shift_local_days(zone, event.end, day_delta) + minutes,
-    )
+    let start = shift_local_days(zone, event.start, day_delta) + Duration::minutes(minute_delta);
+    (start, start + (event.end - event.start))
 }
 
 /// Builds the update that gives the event a new time and keeps all its other fields.

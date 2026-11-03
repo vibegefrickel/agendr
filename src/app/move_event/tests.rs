@@ -85,6 +85,43 @@ async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
 }
 
 #[tokio::test]
+async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() {
+    use chrono::TimeZone as _;
+    let (mut app, _) = app_with_mock_events().await;
+    let berlin = chrono_tz::Europe::Berlin;
+    // 24 Oct 01:00-04:00 is 3 hours. On 25 Oct, the same wall-clock range is 4 hours.
+    let start = berlin.with_ymd_and_hms(2026, 10, 24, 1, 0, 0).unwrap();
+    app.clock = Clock::Fixed(start);
+    app.view = View::Day;
+    app.active_date = start.date_naive();
+    let id = {
+        let event = app
+            .snapshot
+            .events
+            .iter_mut()
+            .find(|event| event.id == "mock-review")
+            .unwrap();
+        event.start = start.with_timezone(&Utc);
+        event.end = event.start + Duration::hours(3);
+        event.id.clone()
+    };
+    app.select_visible_event_id(&id);
+    let Some(AppCommand::Event(EventMutation::Update { event: draft, .. })) =
+        app.move_selected_event(1, 0)
+    else {
+        panic!("a day move across a DST change must produce an update request");
+    };
+    let (moved_start, moved_end) = draft.time.as_timed_range().unwrap();
+    let expected = berlin
+        .with_ymd_and_hms(2026, 10, 25, 1, 0, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(moved_start, expected);
+    assert_eq!(moved_end - moved_start, Duration::hours(3));
+    assert!(app.status().is_none());
+}
+
+#[tokio::test]
 async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
     let (mut app, backend) = app_with_mock_events().await;
     let event = app

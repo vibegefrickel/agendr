@@ -75,7 +75,7 @@ pub(super) fn draw_drag_ghost_rect(frame: &mut Frame<'_>, title: &str, rect: Rec
 
 /// Builds the four rows of the preview: the title, the old range, the new range and the target.
 fn preview_lines(app: &App, preview: &DragPreview) -> Vec<Line<'static>> {
-    let (title, from, to, current_target) = match preview {
+    let (title, from, to, target) = match preview {
         DragPreview::Timed {
             title,
             original_start,
@@ -99,7 +99,7 @@ fn preview_lines(app: &App, preview: &DragPreview) -> Vec<Line<'static>> {
                 title,
                 range(original_start, original_end),
                 range(proposed_start, proposed_end),
-                current_target,
+                timed_target_label(app, current_target, proposed_start),
             )
         }
         DragPreview::AllDay {
@@ -114,18 +114,29 @@ fn preview_lines(app: &App, preview: &DragPreview) -> Vec<Line<'static>> {
             title,
             format!("[{original_start_date}, {original_end_date_exclusive})"),
             format!("[{proposed_start_date}, {proposed_end_date_exclusive})"),
-            current_target,
+            drag_target_label(app, current_target),
         ),
     };
     vec![
         Line::from(Span::styled(title.clone(), emphasis_style())),
         Line::from(format!("From  {from}")),
         Line::from(format!("To    {to}")),
-        Line::from(Span::styled(
-            drag_target_label(app, current_target),
-            Style::default().fg(palette().muted),
-        )),
+        Line::from(Span::styled(target, Style::default().fg(palette().muted))),
     ]
+}
+
+/// Names the target of a timed drag. A Month cell has no time, and a grab on a later day moves
+/// the start away from the cell, so the label names the new start.
+fn timed_target_label(app: &App, target: &CalendarHitTarget, start: &DateTime<Utc>) -> String {
+    if !matches!(target, CalendarHitTarget::EmptyCalendarCell { .. }) {
+        return drag_target_label(app, target);
+    }
+    let start = start.with_timezone(&app.clock.zone());
+    format!(
+        "Target  {} {}",
+        start.format("%a %-d %b"),
+        time_text(app, &start)
+    )
 }
 
 /// Names the target of a drag. An event target shows its title, never its internal ID.

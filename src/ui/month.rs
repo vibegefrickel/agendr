@@ -8,7 +8,7 @@ use crate::{
     layout::{MonthCellLayout, MonthGridLayout, month_grid_layout, month_row_budget},
     model::Event,
 };
-use chrono::Datelike;
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -16,11 +16,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 
-fn month_event_continues_from_previous(
-    event: &Event,
-    date: chrono::NaiveDate,
-    zone: ClockZone,
-) -> bool {
+fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
     event.all_day_date_range().map_or_else(
         || event.start.with_timezone(&zone).date_naive() < date,
         |(start, _)| start < date,
@@ -30,7 +26,7 @@ fn month_event_continues_from_previous(
 fn month_event_label(
     app: &App,
     event: &Event,
-    date: chrono::NaiveDate,
+    date: NaiveDate,
     selected: bool,
     width: u16,
 ) -> String {
@@ -109,24 +105,47 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     draw_drag_preview(frame, app, area, &ghosts);
 }
 
-/// Paints the target cells of an all-day drag. A timed event has no drop target in the grid.
+/// Paints the target cells of a drag. A timed drag covers the cells of its new local dates.
 fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &MonthGridLayout) -> Vec<Rect> {
     let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
         return Vec::new();
     };
-    let DragPreview::AllDay {
-        proposed_start_date,
-        proposed_end_date_exclusive,
-        ..
-    } = &preview
-    else {
-        return Vec::new();
+    let (start_date, end_date_exclusive) = match &preview {
+        DragPreview::AllDay {
+            proposed_start_date,
+            proposed_end_date_exclusive,
+            ..
+        } => (*proposed_start_date, *proposed_end_date_exclusive),
+        DragPreview::Timed {
+            proposed_start,
+            proposed_end,
+            ..
+        } => timed_date_range(app.clock.zone(), *proposed_start, *proposed_end),
     };
-    let rects = layout.range_rects(*proposed_start_date, *proposed_end_date_exclusive);
+    let rects = layout.range_rects(start_date, end_date_exclusive);
     for rect in &rects {
         draw_drag_ghost_rect(frame, preview.title(), *rect);
     }
     rects
+}
+
+/// Gives the local dates of a timed interval with an exclusive end, so that the ghost covers
+/// the same cells as the event. An end at 00:00 does not reach into the next day.
+fn timed_date_range(
+    zone: ClockZone,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> (NaiveDate, NaiveDate) {
+    let start_date = start.with_timezone(&zone).date_naive();
+    let local_end = end.with_timezone(&zone);
+    let last_date = if end > start && local_end.time() == NaiveTime::MIN {
+        local_end.date_naive().pred_opt().unwrap_or(NaiveDate::MIN)
+    } else {
+        local_end.date_naive()
+    };
+    let last_date = last_date.max(start_date);
+    let end_date_exclusive = last_date.succ_opt().unwrap_or(last_date);
+    (start_date, end_date_exclusive)
 }
 
 /// Paints one month cell on its own, so an undersized cell can stop early without a `continue`.

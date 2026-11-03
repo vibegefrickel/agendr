@@ -3,7 +3,7 @@
 use crate::{
     app::{
         AgendaAnchor, App, AppCommand, ClockZone, Modal, View, action::UserAction,
-        worker::WorkerCommand,
+        move_event::shift_local_days, worker::WorkerCommand,
     },
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     input::{PointerAction, PointerButton, PointerEvent, PointerPosition},
@@ -47,6 +47,9 @@ pub struct DragSession {
     pub press_target: Option<CalendarHitTarget>,
     /// The minutes between the event start and the grabbed slot. A drop keeps this offset.
     pub grab_offset_minutes: i64,
+    /// The days between the first day of the event and the grabbed Month cell. A Month drop
+    /// keeps this offset.
+    pub grab_offset_days: i64,
     pub state: DragState,
 }
 
@@ -142,6 +145,7 @@ impl DragSession {
         self.current_target = None;
         self.press_target = None;
         self.grab_offset_minutes = 0;
+        self.grab_offset_days = 0;
         self.state = DragState::Pressed;
     }
 
@@ -244,12 +248,14 @@ impl App {
         // drag error appears only when the pointer leaves the press target.
         let press_target = geometry.drop_hit_test(position.x, position.y);
         let grab_offset = self.grab_offset_minutes(&event_id, &press_target);
+        let grab_offset_days = self.grab_offset_days(&event_id, &press_target);
         self.drag_session.start(
             event_id.clone(),
             CalendarHitTarget::ExistingEvent { event_id },
         );
         self.drag_session.press_target = Some(press_target);
         self.drag_session.grab_offset_minutes = grab_offset;
+        self.drag_session.grab_offset_days = grab_offset_days;
     }
 
     /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
@@ -292,6 +298,26 @@ impl App {
             .num_minutes();
         let last_minute = (event.end - event.start).num_minutes().saturating_sub(1);
         grabbed.clamp(0, last_minute.max(0))
+    }
+
+    /// Measures on which day a Month press grabbed a multi-day event, so that a drop keeps it.
+    fn grab_offset_days(&self, event_id: &str, press: &CalendarHitTarget) -> i64 {
+        let CalendarHitTarget::EmptyCalendarCell { date } = press else {
+            return 0;
+        };
+        let zone = self.clock.zone();
+        let Some(event) = self
+            .visible_events()
+            .into_iter()
+            .find(|event| event.id == event_id && event.occurs_on_in(&zone, *date))
+        else {
+            return 0;
+        };
+        let first_date = event.all_day_date_range().map_or_else(
+            || event.start.with_timezone(&zone).date_naive(),
+            |(start_date, _)| start_date,
+        );
+        date.signed_duration_since(first_date).num_days().max(0)
     }
 
     /// Scrolls the timeline in Day and Week. The other views move the selection.
@@ -360,6 +386,7 @@ impl App {
             &event,
             &target,
             self.drag_session.grab_offset_minutes,
+            self.drag_session.grab_offset_days,
         )
         .is_ok();
         self.drag_session.update(target, valid);
@@ -393,6 +420,7 @@ impl App {
             event,
             &current_target,
             self.drag_session.grab_offset_minutes,
+            self.drag_session.grab_offset_days,
         )
         .ok()?;
         match target {
@@ -442,6 +470,7 @@ impl App {
             &event,
             &target,
             self.drag_session.grab_offset_minutes,
+            self.drag_session.grab_offset_days,
         ) {
             Ok(target) => target,
             Err(error) => {
@@ -493,17 +522,23 @@ impl App {
         Ok(event)
     }
 
-    /// Gives the move target under the pointer. A timed drop keeps the grabbed offset.
+    /// Gives the move target under the pointer. A timed drop on a slot keeps the grabbed offset.
+    /// A drop on a Month cell keeps the grabbed day, and a timed one keeps the local start time.
     fn drag_move_target(
         zone: ClockZone,
         event: &Event,
         hit_target: &CalendarHitTarget,
         grab_offset_minutes: i64,
+        grab_offset_days: i64,
     ) -> Result<EventMoveTarget, DragSessionError> {
+        let grabbed_first_date = |date: &NaiveDate| {
+            date.checked_sub_signed(Duration::days(grab_offset_days))
+                .ok_or(DragSessionError::OutOfRange)
+        };
         if event.all_day {
             let date = match hit_target {
                 CalendarHitTarget::AllDayRow { date }
-                | CalendarHitTarget::EmptyCalendarCell { date } => *date,
+                | CalendarHitTarget::EmptyCalendarCell { date } => grabbed_first_date(date)?,
                 _ => return Err(DragSessionError::InvalidTarget),
             };
             let (old_start, old_end_exclusive) = event
@@ -519,8 +554,16 @@ impl App {
             });
         }
 
-        let CalendarHitTarget::TimedSlot { date, minute } = hit_target else {
-            return Err(DragSessionError::InvalidTarget);
+        let (date, minute) = match hit_target {
+            CalendarHitTarget::TimedSlot { date, minute } => (date, minute),
+            CalendarHitTarget::EmptyCalendarCell { date } => {
+                return Ok(Self::timed_cell_target(
+                    zone,
+                    event,
+                    grabbed_first_date(date)?,
+                ));
+            }
+            _ => return Err(DragSessionError::InvalidTarget),
         };
         let time = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
             .ok_or(DragSessionError::InvalidTarget)?;
@@ -537,6 +580,18 @@ impl App {
             start,
             end: start + (event.end - event.start),
         })
+    }
+
+    /// Moves a timed event to a Month cell. The keyboard day shift keeps the wall-clock start
+    /// across a DST change, and the end follows the start, so that the duration stays.
+    fn timed_cell_target(zone: ClockZone, event: &Event, date: NaiveDate) -> EventMoveTarget {
+        let start_date = event.start.with_timezone(&zone).date_naive();
+        let days = date.signed_duration_since(start_date).num_days();
+        let start = shift_local_days(zone, event.start, days);
+        EventMoveTarget::Timed {
+            start,
+            end: start + (event.end - event.start),
+        }
     }
 }
 
