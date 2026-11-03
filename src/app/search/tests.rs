@@ -1,0 +1,253 @@
+use super::*;
+use crate::{
+    app::{Clock, View, action::UserAction, test_support::open_search},
+    backend::CalendarBackend,
+    config::Config,
+    model::Snapshot,
+};
+use chrono::{TimeZone, Utc};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+#[test]
+fn a_date_jump_reads_today_from_the_app_clock() {
+    let end_of_year = chrono_tz::Europe::Berlin
+        .with_ymd_and_hms(2026, 12, 31, 23, 30, 0)
+        .unwrap();
+    let app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(end_of_year),
+    );
+    let today = app.clock.today();
+    let date = |year, month, day| NaiveDate::from_ymd_opt(year, month, day);
+    assert_eq!(parse_date_jump_on(" Today ", today), date(2026, 12, 31));
+    assert_eq!(parse_date_jump_on("tomorrow", today), date(2027, 1, 1));
+    assert_eq!(parse_date_jump_on("yesterday", today), date(2026, 12, 30));
+    assert_eq!(parse_date_jump_on("Mar 5", today), date(2026, 3, 5));
+    assert_eq!(parse_date_jump_on("05.03.2025", today), date(2025, 3, 5));
+    assert_eq!(parse_date_jump_on("2024-02-29", today), date(2024, 2, 29));
+    assert_eq!(parse_date_jump_on("next week", today), None);
+}
+
+#[tokio::test]
+async fn trusted_all_day_search_and_defaults_never_use_compatibility_start() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "trusted-search-event",
+        "calendarId": "personal",
+        "title": "Timezone-safe holiday",
+        "start": "2026-09-09T00:00:00Z",
+        "end": "2026-09-10T00:00:00Z",
+        "allDay": true,
+        "allDayStartDate": "2026-09-10",
+        "allDayEndDateExclusive": "2026-09-11",
+    }))
+    .unwrap();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events: vec![event],
+            ..Snapshot::default()
+        },
+    );
+    open_search(&mut app, "holiday");
+    app.handle_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+        "search navigation must use the trusted floating start date"
+    );
+    assert_eq!(
+        app.selected_event_ref().map(|event| event.id.as_str()),
+        Some("trusted-search-event")
+    );
+    let _ = app.execute_action(UserAction::ChangeView(View::Month));
+    assert_eq!(
+        app.selected_event_ref().map(|event| event.id.as_str()),
+        Some("trusted-search-event"),
+        "search activation must retain the same occurrence across a view switch"
+    );
+
+    app.view = View::Day;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    assert_eq!(app.suggested_start_minute(), 9 * 60);
+}
+
+#[test]
+fn parses_deterministic_search_filters_with_quotes() {
+    let query = SearchQuery::parse(
+        "/calendar:calendar-work /attendee:\"Ada Lovelace\" /recurring:true /all-day:false /from:2026-09-01 /to:2026-09-30 /location:Munich migration",
+    );
+    assert_eq!(query.calendar.as_deref(), Some("calendar-work"));
+    assert_eq!(query.location.as_deref(), Some("munich"));
+    assert_eq!(query.attendee.as_deref(), Some("ada lovelace"));
+    assert_eq!(query.recurring, Some(true));
+    assert_eq!(query.all_day, Some(false));
+    assert_eq!(query.from.unwrap().to_string(), "2026-09-01");
+    assert_eq!(query.to.unwrap().to_string(), "2026-09-30");
+    assert_eq!(query.terms, ["migration"]);
+}
+
+#[tokio::test]
+async fn offline_search_filters_and_ranks_cached_events_deterministically() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let event = |id: &str,
+                 calendar_id: &str,
+                 title: &str,
+                 start: &str,
+                 notes: &str,
+                 location: &str,
+                 all_day: bool,
+                 recurring: bool| {
+        let mut value = serde_json::json!({
+            "id": id, "calendarId": calendar_id, "title": title,
+            "start": start, "end": "2026-09-10T11:00:00Z",
+            "allDay": all_day, "notes": notes, "location": location,
+            "hasRecurrence": recurring,
+            "attendees": [{"name": "Ada Lovelace", "email": "ada@example.test"}],
+        });
+        if all_day {
+            value["allDayStartDate"] = serde_json::json!("2026-09-10");
+            value["allDayEndDateExclusive"] = serde_json::json!("2026-09-13");
+        }
+        serde_json::from_value::<Event>(value).unwrap()
+    };
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events: vec![
+                event(
+                    "contains",
+                    "work",
+                    "Planning notes",
+                    "2026-09-10T12:00:00Z",
+                    "Unicode CAFÉ",
+                    "München",
+                    false,
+                    false,
+                ),
+                event(
+                    "exact",
+                    "work",
+                    "Planning",
+                    "2026-09-10T09:00:00Z",
+                    "",
+                    "Berlin",
+                    false,
+                    true,
+                ),
+                event(
+                    "all-day",
+                    "personal",
+                    "Holiday",
+                    "2026-09-09T00:00:00Z",
+                    "",
+                    "",
+                    true,
+                    true,
+                ),
+            ],
+            ..Snapshot::default()
+        },
+    );
+    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+
+    open_search(&mut app, "planning");
+    assert_eq!(
+        app.search_results()
+            .iter()
+            .map(|event| event.id.as_str())
+            .collect::<Vec<_>>(),
+        ["exact", "contains"]
+    );
+    open_search(&mut app, "café");
+    assert_eq!(app.search_results()[0].id, "contains");
+    open_search(&mut app, "münchen");
+    assert_eq!(app.search_results()[0].id, "contains");
+    open_search(&mut app, "/attendee:ada");
+    assert_eq!(app.search_results().len(), 3);
+    open_search(&mut app, "/calendar:work /recurring:true");
+    assert_eq!(app.search_results()[0].id, "exact");
+    open_search(&mut app, "/all-day:true /from:2026-09-12 /to:2026-09-12");
+    assert_eq!(app.search_results()[0].id, "all-day");
+    open_search(&mut app, "/all-day:false /from:2026-09-10 /to:2026-09-10");
+    assert_eq!(app.search_results().len(), 2);
+    open_search(&mut app, "");
+    assert!(app.search_results().is_empty());
+    open_search(&mut app, "missing");
+    assert!(app.search_results().is_empty());
+}
+
+#[test]
+fn trusted_all_day_search_filters_use_date_coverage_not_legacy_start() {
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "all-day-search",
+        "calendarId": "personal",
+        "title": "Trip",
+        "start": "2026-09-09T22:00:00Z",
+        "end": "2026-09-12T22:00:00Z",
+        "allDay": true,
+        "allDayStartDate": "2026-09-10",
+        "allDayEndDateExclusive": "2026-09-13",
+        "hasRecurrence": true,
+        "recurrence": [{"frequency": "weekly", "interval": 1}],
+    }))
+    .unwrap();
+    let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
+    assert!(event_matches_search_dates(
+        &event,
+        Some(date(10)),
+        Some(date(12)),
+        event.display_start_date_in(&Utc),
+    ));
+    assert!(event_matches_search_dates(
+        &event,
+        Some(date(12)),
+        Some(date(12)),
+        event.display_start_date_in(&Utc),
+    ));
+    assert!(!event_matches_search_dates(
+        &event,
+        Some(date(13)),
+        Some(date(13)),
+        event.display_start_date_in(&Utc),
+    ));
+    assert!(event.has_recurrence);
+}
+
+#[tokio::test]
+async fn the_calendar_filter_matches_an_uppercase_id_and_the_calendar_title() {
+    let backend = crate::backend::MockBackend::seeded();
+    let mut calendar = backend.calendars().await.unwrap().remove(0);
+    calendar.id = "8F3A2C1E-UPPER-CASE".into();
+    calendar.title = "Team Work".into();
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "filtered",
+        "calendarId": "8F3A2C1E-UPPER-CASE",
+        "title": "Planning",
+        "start": "2026-09-10T09:00:00Z",
+        "end": "2026-09-10T10:00:00Z",
+    }))
+    .unwrap();
+    let app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars: vec![calendar],
+            events: vec![event],
+            ..Snapshot::default()
+        },
+    );
+    for query in [
+        "/calendar:8F3A2C1E-UPPER-CASE",
+        "/calendar:8f3a2c1e-upper-case",
+        "/calendar:\"Team Work\"",
+        "/calendar:\"team work\" planning",
+    ] {
+        assert_eq!(app.search_results_for(query).len(), 1, "{query}");
+    }
+    assert!(app.search_results_for("/calendar:other").is_empty());
+}

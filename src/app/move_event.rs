@@ -1,0 +1,238 @@
+//! The keyboard move and resize of the selected event, and the update that moves an event.
+
+use crate::{
+    app::{
+        App, AppCommand, ClockZone, Modal, RecurringMutation, action::UserAction,
+        drag::EventMoveTarget, event_form::RecurrenceMutationAction, worker::EventMutation,
+    },
+    model::{
+        AlarmMutation, Event, EventDraft, EventSpan, EventTimeInput, EventTimeMutation,
+        RecurrenceMutationScope,
+    },
+};
+use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+
+/// Moves an instant by local calendar days, because a day is not 24 hours across a DST change.
+fn shift_local_days(zone: ClockZone, instant: DateTime<Utc>, days: i64) -> DateTime<Utc> {
+    let shifted = instant
+        .with_timezone(&zone)
+        .naive_local()
+        .checked_add_signed(Duration::days(days))
+        .and_then(|local| zone.from_local_datetime(&local).earliest());
+    shifted.map_or_else(
+        || instant + Duration::days(days),
+        |shifted| shifted.with_timezone(&Utc),
+    )
+}
+
+/// Gives the interval of a timed event after a move by local days and by minutes.
+fn shifted_interval(
+    zone: ClockZone,
+    event: &Event,
+    day_delta: i64,
+    minute_delta: i64,
+) -> (DateTime<Utc>, DateTime<Utc>) {
+    let minutes = Duration::minutes(minute_delta);
+    (
+        shift_local_days(zone, event.start, day_delta) + minutes,
+        shift_local_days(zone, event.end, day_delta) + minutes,
+    )
+}
+
+/// Builds the update that gives the event a new time and keeps all its other fields.
+fn moved_event_update(
+    event: Event,
+    time: EventTimeInput,
+    time_mutation: EventTimeMutation,
+    recurrence_scope: Option<RecurrenceMutationScope>,
+) -> EventMutation {
+    let span = match recurrence_scope {
+        Some(RecurrenceMutationScope::FutureEvents) => EventSpan::FutureEvents,
+        _ => EventSpan::ThisEvent,
+    };
+    let time_zone = event.draft_time_zone();
+    EventMutation::Update {
+        event: EventDraft {
+            id: event.provider_id.clone(),
+            occurrence_id: Some(event.id),
+            occurrence_start: Some(event.start),
+            occurrence_calendar_id: Some(event.calendar_id.clone()),
+            calendar_id: event.calendar_id,
+            title: event.title,
+            time,
+            location: event.location,
+            notes: event.notes,
+            url: event.url,
+            time_zone,
+            availability: event.availability,
+            attendees: vec![],
+            alarms: event.alarms,
+            recurrence: event.recurrence,
+        },
+        span,
+        recurrence_scope,
+        alarms: AlarmMutation::Preserve,
+        time_mutation,
+    }
+}
+
+impl App {
+    /// Moves the selected event by days and minutes through the same intent as a drop.
+    pub(super) fn move_selected_event(
+        &mut self,
+        day_delta: i64,
+        minute_delta: i64,
+    ) -> Option<AppCommand> {
+        let Some(event) = self.selected_event_ref().cloned() else {
+            self.set_error("Select an event first");
+            return None;
+        };
+        let target = if event.all_day {
+            let Some((start_date, end_date_exclusive)) = event.all_day_date_range() else {
+                self.set_error("Legacy all-day events must be refreshed before moving");
+                return None;
+            };
+            let shifted = start_date
+                .checked_add_signed(Duration::days(day_delta))
+                .zip(end_date_exclusive.checked_add_signed(Duration::days(day_delta)));
+            let Some((start_date, end_date_exclusive)) = shifted else {
+                self.set_error("All-day move is out of range");
+                return None;
+            };
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            }
+        } else {
+            let (start, end) = shifted_interval(self.clock.zone(), &event, day_delta, minute_delta);
+            EventMoveTarget::Timed { start, end }
+        };
+        self.execute_action(UserAction::MoveEvent {
+            event_id: event.id,
+            target,
+        })
+    }
+
+    /// Moves the end of the selected timed event. The start stays where it is.
+    pub(super) fn resize_selected_event(&mut self, duration_delta: i64) -> Option<AppCommand> {
+        let Some(event) = self.selected_event_ref().cloned() else {
+            self.set_error("Select an event first");
+            return None;
+        };
+        if event.has_recurrence || event.all_day {
+            self.set_error("Use the event editor for recurring or all-day events");
+            return None;
+        }
+        // The zero shift keeps the local-time round trip of the old move path, also its DST
+        // error in the repeated hour. A DST fix removes this call.
+        let (start, end) = shifted_interval(self.clock.zone(), &event, 0, 0);
+        // Like a move intent, the resize reads the event again from the visible events.
+        let event = self.action_event(&event.id)?;
+        let target = EventMoveTarget::Timed { start, end };
+        let (_, time_mutation) = self.checked_move(&event, target, None)?;
+        let Ok(time) = EventTimeInput::timed(start, end + Duration::minutes(duration_delta)) else {
+            self.set_error("Event duration must remain positive");
+            return None;
+        };
+        Some(moved_event_update(event, time, time_mutation, None).into())
+    }
+
+    /// Gives the update that moves `event` to `target`, or asks for the scope of a series.
+    pub(super) fn begin_move_event(
+        &mut self,
+        event: Event,
+        target: EventMoveTarget,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+    ) -> Option<AppCommand> {
+        let (time, time_mutation) = self.checked_move(&event, target, recurrence_scope)?;
+        Some(moved_event_update(event, time, time_mutation, recurrence_scope).into())
+    }
+
+    /// Gives the new time of a move. A rejected move sets the error, and a series without a
+    /// scope opens the scope question.
+    fn checked_move(
+        &mut self,
+        event: &Event,
+        target: EventMoveTarget,
+        recurrence_scope: Option<RecurrenceMutationScope>,
+    ) -> Option<(EventTimeInput, EventTimeMutation)> {
+        if !self
+            .calendar(&event.calendar_id)
+            .is_some_and(|calendar| calendar.is_writable)
+        {
+            self.set_error("This calendar is read-only");
+            return None;
+        }
+        if event.has_recurrence && recurrence_scope.is_none() {
+            self.enter_modal(Modal::RecurringScope(RecurringMutation {
+                event_id: event.id.clone(),
+                action: RecurrenceMutationAction::Move(target),
+            }));
+            return None;
+        }
+        match target {
+            EventMoveTarget::Timed { start, end } => self.timed_move(event, start, end),
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => self.all_day_move(event, start_date, end_date_exclusive),
+        }
+    }
+
+    /// Accepts a timed move only if it keeps the duration of the event.
+    fn timed_move(
+        &mut self,
+        event: &Event,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Option<(EventTimeInput, EventTimeMutation)> {
+        if event.all_day {
+            self.set_error("All-day events require a calendar-date move target");
+            return None;
+        }
+        // `timed` rejects an end at or before the start.
+        let time = EventTimeInput::timed(start, end)
+            .ok()
+            .filter(|_| end - start == event.end - event.start);
+        let Some(time) = time else {
+            self.set_error("Timed moves must preserve event duration");
+            return None;
+        };
+        Some((time, EventTimeMutation::ReplaceLegacy))
+    }
+
+    /// Accepts an all-day move only if it keeps the number of calendar days.
+    fn all_day_move(
+        &mut self,
+        event: &Event,
+        start_date: NaiveDate,
+        end_date_exclusive: NaiveDate,
+    ) -> Option<(EventTimeInput, EventTimeMutation)> {
+        let Some((old_start, old_end_exclusive)) = event.all_day_date_range() else {
+            self.set_error("Legacy all-day events must be refreshed before moving");
+            return None;
+        };
+        if end_date_exclusive <= start_date
+            || end_date_exclusive.signed_duration_since(start_date)
+                != old_end_exclusive.signed_duration_since(old_start)
+        {
+            self.set_error("All-day moves must preserve the calendar-date span");
+            return None;
+        }
+        // The dates carry the change. The legacy instants stay as the provider sent them.
+        let Ok(time) = EventTimeInput::legacy_all_day_unknown(event.start, event.end) else {
+            self.set_error("This event has no valid time interval");
+            return None;
+        };
+        Some((
+            time,
+            EventTimeMutation::ReplaceAllDay {
+                start_date,
+                end_date_exclusive,
+            },
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests;

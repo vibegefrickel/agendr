@@ -103,7 +103,7 @@ impl App {
         });
     }
 
-    /// Names the range or backend state that hides a notice; `true` marks a failure.
+    /// Names the range or backend state that hides a notice. `true` marks a failure.
     fn backend_status(&self) -> Option<(&'static str, bool)> {
         if matches!(self.visible_range_state, VisibleRangeState::Failed(_)) {
             Some(("RANGE FAILED · R retry", true))

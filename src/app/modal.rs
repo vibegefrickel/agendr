@@ -186,10 +186,8 @@ impl App {
         self.modal_stack.push(modal);
     }
 
-    /// Turn the current overlay into its next step without adding another
-    /// return level. Selecting a recurrence scope, for example, replaces the
-    /// scope picker with the event form; cancelling the form returns to the
-    /// original caller, not to a stale scope picker.
+    /// Replaces the top overlay with its next step and adds no return level. The event form
+    /// that follows a scope question returns to the caller of the question, not to the question.
     pub(super) fn replace_modal(&mut self, modal: Modal) {
         self.release_editor_session_for(&modal);
         if let Some(top) = self.modal_stack.last_mut() {
@@ -233,6 +231,7 @@ impl App {
         self.event_form().is_some() || self.mode() == Mode::QuickAdd
     }
 
+    /// Records the occurrence of an overlay and the view that the overlay returns to.
     pub(super) fn interaction_context_for(&self, event: &Event) -> InteractionContext {
         InteractionContext {
             source_view: self.view,
@@ -245,6 +244,7 @@ impl App {
         }
     }
 
+    /// Anchors the overlay to `event`. An anchor on the same occurrence stays as it is.
     pub(super) fn ensure_interaction_context(&mut self, event: &Event) {
         if self
             .interaction_context
@@ -255,6 +255,8 @@ impl App {
         }
     }
 
+    /// Returns to the source view and selects the occurrence. Gives `false` when the
+    /// occurrence is not visible there.
     fn restore_interaction_context(&mut self) -> bool {
         let Some((view, date, id)) = self.interaction_context.as_ref().map(|context| {
             (
@@ -270,6 +272,7 @@ impl App {
         self.select_visible_event_id(&id)
     }
 
+    /// Closes the Details and returns to the source view with the occurrence selected.
     pub(super) fn close_details(&mut self) {
         let context = self.interaction_context.clone();
         self.leave_modal();
@@ -287,14 +290,14 @@ impl App {
     pub(super) fn finish_editor_cancel(&mut self) {
         self.mutation_state = MutationState::Idle;
         self.leave_modal();
-        // A Details-origin editor returns to its still-live Details frame.
-        // A direct editor return restores the concrete occurrence to its
-        // source view and then releases the short-lived anchor.
+        // An editor from the Details returns to the Details frame. An editor from the normal
+        // mode restores the occurrence in its source view and then drops the anchor.
         if self.mode() != Mode::Details {
             self.finish_interaction_return();
         }
     }
 
+    /// Restores the source view of the interaction and drops the anchor.
     pub(super) fn finish_interaction_return(&mut self) {
         self.restore_interaction_context();
         self.interaction_context = None;
@@ -324,192 +327,4 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::{
-        View,
-        palette::PaletteCommand,
-        test_support::{app_with_mock_events, key},
-        timeline::TimelineViewportOwner,
-    };
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    #[tokio::test]
-    async fn modal_stack_returns_palette_after_cancelling_date_jump() {
-        let (mut app, _) = app_with_mock_events().await;
-
-        app.handle_key(key(':'));
-        assert_eq!(app.mode(), Mode::Palette);
-        assert_eq!(app.modal_stack.len(), 1);
-        app.execute_palette(PaletteCommand::GoToDate);
-        assert_eq!(app.mode(), Mode::DateJump);
-        assert_eq!(app.modal_stack.len(), 2);
-
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Palette);
-        assert_eq!(app.modal_stack.len(), 1);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Normal);
-        assert!(app.modal_stack.is_empty());
-    }
-
-    #[tokio::test]
-    async fn details_actions_return_to_details_without_losing_context() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.selected_event = 1;
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        app.scroll_modal(|_| 4);
-        let selected_id = app.selected_event_ref().unwrap().id.clone();
-
-        app.handle_key(key('e'));
-        assert_eq!(app.mode(), Mode::Form);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        assert_eq!(app.detail_scroll(), Some(4));
-        assert_eq!(app.selected_event_ref().unwrap().id, selected_id);
-
-        app.handle_key(key('d'));
-        assert_eq!(app.mode(), Mode::Delete);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        assert_eq!(app.selected_event_ref().unwrap().id, selected_id);
-    }
-
-    #[tokio::test]
-    async fn recurring_scope_and_dirty_discard_confirm_restore_their_callers() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.selected_event = 0;
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        app.handle_key(key('e'));
-        assert_eq!(app.mode(), Mode::RecurringEditScope);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-
-        app.leave_modal();
-        app.selected_event = 1;
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        app.handle_key(key('e'));
-        app.handle_key(key('x'));
-        assert!(app.event_form().unwrap().dirty);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::DiscardConfirm);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Form);
-        assert!(app.event_form().is_some());
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::DiscardConfirm);
-        app.handle_key(key('n'));
-        assert_eq!(app.mode(), Mode::Details);
-        assert!(app.event_form().is_none());
-    }
-
-    #[tokio::test]
-    async fn details_anchor_survives_row_changes_and_close_restores_the_occurrence() {
-        let (mut app, _) = app_with_mock_events().await;
-        let original_id = app.selected_event_ref().unwrap().id.clone();
-        app.view = View::Day;
-        app.timeline_start_minute = 11 * 60;
-        app.timeline_viewport_owner = TimelineViewportOwner::Manual;
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-
-        // A refresh can reorder the stored selection index while Details is
-        // open. Its action must still resolve the anchored occurrence.
-        app.selected_event = 1;
-        assert_eq!(app.details_event_ref().unwrap().id, original_id);
-        app.handle_key(key('e'));
-        assert_eq!(
-            app.recurring_mutation()
-                .map(|pending| pending.event_id.as_str()),
-            Some(original_id.as_str())
-        );
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Normal);
-        assert_eq!(app.selected_event_ref().unwrap().id, original_id);
-        assert_eq!(app.timeline_start_minute, 11 * 60);
-        assert_eq!(app.timeline_viewport_owner, TimelineViewportOwner::Manual);
-    }
-
-    #[tokio::test]
-    async fn duplicate_cancel_returns_to_details_with_the_original_occurrence() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.selected_event = app
-            .visible_events()
-            .iter()
-            .position(|event| !event.has_recurrence)
-            .unwrap();
-        let original_id = app.selected_event_ref().unwrap().id.clone();
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        app.handle_key(KeyEvent::new(KeyCode::Char('D'), KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Form);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        assert_eq!(app.details_event_ref().unwrap().id, original_id);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.selected_event_ref().unwrap().id, original_id);
-    }
-
-    #[tokio::test]
-    async fn the_date_jump_types_into_its_own_buffer_and_not_into_the_palette() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.handle_key(key(':'));
-        for character in "date".chars() {
-            app.handle_key(key(character));
-        }
-        app.execute_palette(PaletteCommand::GoToDate);
-        for character in "2026".chars() {
-            app.handle_key(key(character));
-        }
-        assert_eq!(app.input_line(), Some("2026"));
-
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Palette);
-        assert_eq!(app.query_list().unwrap().query, "");
-    }
-
-    #[tokio::test]
-    async fn a_confirmed_save_closes_the_editor_below_the_discard_question() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.handle_key(key('n'));
-        app.handle_key(key('x'));
-        let save = app
-            .handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
-            .unwrap();
-        let session = crate::app::test_support::dispatch_session(&mut app, save);
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::DiscardConfirm);
-
-        app.apply_update(crate::app::WorkerUpdate::MutationSucceeded {
-            session,
-            effect: crate::app::MutationEffect::Created {
-                event_id: "created".into(),
-                interval: (chrono::Utc::now(), chrono::Utc::now()),
-            },
-        });
-        assert_eq!(app.mode(), Mode::Normal);
-        assert!(app.event_form().is_none());
-    }
-
-    #[tokio::test]
-    async fn the_details_scroll_stops_at_the_limit_of_the_renderer() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.selected_event = 1;
-        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Details);
-        app.limit_details_scroll(3);
-
-        for _ in 0..40 {
-            app.handle_key(key('j'));
-        }
-        assert_eq!(app.detail_scroll(), Some(3));
-        app.handle_key(key('k'));
-        assert_eq!(app.detail_scroll(), Some(2));
-
-        // A smaller limit, for example after a resize, pulls the offset back at once.
-        app.limit_details_scroll(1);
-        assert_eq!(app.detail_scroll(), Some(1));
-    }
-}
+mod tests;

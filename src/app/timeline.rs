@@ -6,9 +6,8 @@ use crate::{
 };
 use chrono::Timelike;
 
-/// Who currently owns the Day/Week timeline position.  Automatic positioning
-/// is deliberately opt-in at navigation boundaries; a backend redraw must
-/// never take the viewport away from someone who has scrolled it manually.
+/// The owner of the Day and Week timeline position. Only a navigation sets the automatic
+/// position, so that a redraw never takes the position away from a manual scroll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TimelineViewportOwner {
     #[default]
@@ -17,12 +16,15 @@ pub enum TimelineViewportOwner {
 }
 
 impl App {
+    /// Scrolls the timeline by minutes. A manual scroll keeps its position until the date
+    /// changes.
     pub fn scroll_timeline(&mut self, delta: i32) {
         let next = (i32::from(self.timeline_start_minute) + delta).clamp(0, 24 * 60 - 60);
         self.timeline_start_minute = next as u16;
         self.timeline_viewport_owner = TimelineViewportOwner::Manual;
     }
 
+    /// Gives the timeline position back to the automatic position after a navigation.
     pub(super) fn reset_timeline_viewport_if_needed(&mut self) {
         if matches!(self.view, View::Day | View::Week) {
             self.timeline_viewport_owner = TimelineViewportOwner::Auto;
@@ -39,6 +41,8 @@ impl App {
         }
     }
 
+    /// Gives the start minute of a new event: the start of the selected timed event on the
+    /// active date, else the rounded current time today, else the configured default start.
     pub fn suggested_start_minute(&self) -> u16 {
         let zone = self.clock.zone();
         self.selected_event_ref()
@@ -65,6 +69,7 @@ impl App {
     }
 }
 
+/// Rounds to the nearest step, but never past the last minute of the day.
 fn round_minute(minute: u16, step: u16) -> u16 {
     let step = step.max(1);
     (((minute + step / 2) / step) * step).min(23 * 60 + 59)

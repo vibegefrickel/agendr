@@ -11,7 +11,7 @@ use crate::app::{
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,
-    reason = "a handler result lives for one dispatch; a Box breaks the nested test patterns"
+    reason = "a handler result lives for one dispatch, and a Box breaks the nested test patterns"
 )]
 pub enum AppCommand {
     /// A command that the worker runs as it is.

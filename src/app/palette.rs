@@ -1,6 +1,8 @@
 //! The command palette: its commands, its entries and their execution.
 
-use crate::app::{App, AppCommand, Modal, View, alarm_editor::AlarmEditorState, keys::UserAction};
+use crate::app::{
+    App, AppCommand, Modal, View, action::UserAction, alarm_editor::AlarmEditorState,
+};
 
 impl App {
     /// Gives the entries for the query of the open palette, or every entry without a palette.
@@ -65,6 +67,7 @@ impl App {
         .then_some("This calendar is read-only")
     }
 
+    /// Runs a palette command through the same action as its key.
     pub(super) fn execute_palette(&mut self, command: PaletteCommand) -> Option<AppCommand> {
         let action = match command {
             PaletteCommand::Today => UserAction::Today,
@@ -93,6 +96,7 @@ impl App {
     }
 }
 
+/// A command of the palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteCommand {
     Today,
@@ -115,6 +119,7 @@ pub enum PaletteCommand {
 }
 
 impl PaletteCommand {
+    /// Every command in the order of the palette.
     pub const ALL: [Self; 17] = [
         Self::Today,
         Self::GoToDate,
@@ -134,6 +139,8 @@ impl PaletteCommand {
         Self::Month,
         Self::Agenda,
     ];
+
+    /// Gives the text of the palette row.
     pub fn label(self) -> &'static str {
         match self {
             Self::Today => "Go to today",
@@ -156,9 +163,8 @@ impl PaletteCommand {
         }
     }
 
-    /// The displayed equivalent keybinding, when the command has one. This
-    /// small metadata source is shared by palette presentation and Help so a
-    /// renamed command cannot quietly drift from its discovery affordances.
+    /// Gives the key of the command, or an empty text. The palette and the Help read the key
+    /// from here, so that both show the same key.
     pub fn key_hint(self) -> &'static str {
         match self {
             Self::Today => "gg / t",
@@ -206,6 +212,7 @@ impl PaletteCommand {
     }
 }
 
+/// One row of the palette: a command and whether it can run now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaletteEntry {
     pub command: PaletteCommand,
@@ -214,6 +221,7 @@ pub struct PaletteEntry {
 }
 
 impl PaletteEntry {
+    /// Gives the reason why the command cannot run now.
     pub fn unavailable_reason(self) -> &'static str {
         self.unavailable_reason
             .unwrap_or("This command is unavailable")

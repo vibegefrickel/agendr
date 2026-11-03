@@ -7,7 +7,8 @@ use chrono::{
 use chrono_tz::Tz;
 use std::{fmt, time::Instant};
 
-/// The time source of the app. A fixed instant makes renders and tests independent of the wall clock.
+/// The time source of the app. A fixed instant makes the renders and the tests independent of
+/// the wall clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Clock {
     /// The system clock in the zone of the machine.
@@ -26,7 +27,8 @@ impl Clock {
         }
     }
 
-    /// Gives the current time in the zone of the clock, so every reader of the time uses the same source.
+    /// Gives the current time in the zone of the clock, so that every reader of the time uses the
+    /// same source.
     pub fn zoned_now(self) -> DateTime<ClockZone> {
         match self {
             Self::System => Utc::now().with_timezone(&ClockZone::Machine),
@@ -34,7 +36,8 @@ impl Clock {
         }
     }
 
-    /// Gives the current date in the zone of the clock, so the today marker and the today keys agree.
+    /// Gives the current date in the zone of the clock, so that the today marker and the today
+    /// keys agree.
     pub fn today(self) -> NaiveDate {
         self.zoned_now().date_naive()
     }
