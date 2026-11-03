@@ -161,6 +161,11 @@ change behavior.
       (`src/backend/eventkit/tests.rs`) fails sometimes after 5 s. The test subscribes to the
       backend state after `connect`. If the helper exits before the subscribe, the test does
       not get the `Restarting` state. Subscribe before the helper can exit.
+- [ ] `src/backend/eventkit/connection.rs`: the supervisor task holds an `Arc` of
+      `ConnectionResources`, and the resources hold the `reconnect` sender. The receiver never
+      gets `None`, so the task never ends. A dropped `EventKitBackend` keeps the task, the
+      writer and the helper process alive until the runtime stops. Use a weak reference in the
+      supervisor or a shutdown signal, and add a `Drop` for `EventKitBackend`.
 - [ ] No test makes sure that `open_with` passes `--` and then the URL to the program. Use a
       small script in a `tempfile` directory that writes its arguments to a file.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
