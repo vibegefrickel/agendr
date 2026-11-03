@@ -162,22 +162,64 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
                 now - chrono::Duration::days(i64::from(config.cache.past_days)),
                 now + chrono::Duration::days(i64::from(config.cache.future_days)),
             )?;
+            // SQLite keeps the freed pages in the file. Only a vacuum shrinks it.
+            let vacuum = if removed > 0 { cache.vacuum() } else { Ok(()) };
             let after = cache.stats()?.bytes;
-            writeln!(
-                out,
-                "Pruned {removed} cached events ({before} → {after} bytes)"
-            )?;
-            Ok(())
+            write_prune_report(&mut out, removed, before, after, vacuum)
         }
     }
+}
+
+/// Writes the result of `carl cache prune`. The rows are gone also after a failed vacuum, so
+/// that failure gives a hint and no error.
+fn write_prune_report(
+    out: &mut impl Write,
+    removed: usize,
+    before: u64,
+    after: u64,
+    vacuum: Result<()>,
+) -> Result<()> {
+    writeln!(
+        out,
+        "Pruned {removed} cached events ({before} → {after} bytes)"
+    )?;
+    if let Err(error) = vacuum {
+        tracing::warn!("cache vacuum after prune failed: {error}");
+        writeln!(
+            out,
+            "The vacuum failed, so the file keeps its size: {error}. Run `carl cache vacuum` later."
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::output::tests::FailingWriter;
-    use super::{cache_recovery_notice, init_logging, log_filter, write_notice};
+    use super::{
+        Cache, cache_recovery_notice, init_logging, log_filter, write_notice, write_prune_report,
+    };
     use std::io;
     use tracing_subscriber::filter::LevelFilter;
+
+    #[test]
+    fn a_failed_vacuum_after_a_prune_keeps_the_report_and_names_the_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::open(directory.path().join("cache.sqlite3")).unwrap();
+        // A second writer holds the write lock longer than the busy timeout.
+        let writer = rusqlite::Connection::open(cache.path()).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let vacuum = cache.vacuum();
+        assert!(vacuum.is_err());
+
+        let mut out = Vec::new();
+        write_prune_report(&mut out, 2, 4096, 4096, vacuum).unwrap();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "Pruned 2 cached events (4096 → 4096 bytes)\nThe vacuum failed, so the file keeps its size: database is locked. Run `carl cache vacuum` later.\n"
+        );
+    }
 
     #[test]
     fn without_carl_log_carl_logs_warnings_and_errors_only() {

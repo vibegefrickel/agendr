@@ -213,6 +213,7 @@ impl Event {
     }
 
     /// Gives the lowercase text that the search matches, with single spaces between the words.
+    /// The cache stores the text without a calendar and adds the calendar title at query time.
     pub fn searchable_text(&self, calendar: Option<&CalendarInfo>) -> String {
         let attendees = self
             .attendees

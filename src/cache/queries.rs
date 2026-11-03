@@ -149,7 +149,7 @@ impl Cache {
                     "INSERT OR REPLACE INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
                      VALUES(?1,?2,?3,?4,?5,?6,?7)",
                     params![event.id, event.calendar_id, event.title, event.start.to_rfc3339(),
-                        event.end.to_rfc3339(), search_text(event), serde_json::to_string(event)?]
+                        event.end.to_rfc3339(), event.searchable_text(None), serde_json::to_string(event)?]
                 )?;
             }
             transaction.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('updated_at',?1)",
@@ -171,8 +171,8 @@ impl Cache {
         })
     }
 
-    /// Finds up to `limit` events, in the order of their start, whose text holds every word of
-    /// `query`. The match ignores case.
+    /// Finds up to `limit` events, in the order of their start, whose text or calendar title
+    /// holds every word of `query`. The match ignores case.
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Event>> {
         let words = query
             .split_whitespace()
@@ -183,13 +183,24 @@ impl Cache {
             return Ok(vec![]);
         }
         self.with_connection(|connection| {
-            let mut statement = connection
-                .prepare("SELECT raw_json, search_text FROM events ORDER BY starts_at")?;
+            // The join reads the current calendar title, so a rename needs no row update.
+            let mut statement = connection.prepare(
+                "SELECT events.raw_json, events.search_text, calendars.title FROM events
+                 LEFT JOIN calendars ON calendars.id = events.calendar_id
+                 ORDER BY events.starts_at",
+            )?;
             let mut found = Vec::new();
             for row in statement.query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
             })? {
-                let (raw, text) = row?;
+                let (raw, mut text, calendar_title) = row?;
+                if let Some(title) = calendar_title {
+                    text = format!("{text} {}", title.to_lowercase());
+                }
                 if words.iter().all(|word| text.contains(word)) {
                     found.push(serde_json::from_str(&raw)?);
                     if found.len() >= limit {
@@ -200,21 +211,6 @@ impl Cache {
             Ok(found)
         })
     }
-}
-
-/// Gives the lowercase text of the `search_text` column.
-fn search_text(event: &Event) -> String {
-    let attendees = event
-        .attendees
-        .iter()
-        .map(|attendee| format!("{} {}", attendee.name, attendee.email))
-        .collect::<Vec<_>>()
-        .join(" ");
-    format!(
-        "{} {} {} {}",
-        event.title, event.location, event.notes, attendees
-    )
-    .to_lowercase()
 }
 
 /// Reads one value of the metadata table. A missing key gives `None`.

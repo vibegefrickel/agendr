@@ -202,7 +202,7 @@ fn cache_vacuum_gives_the_free_pages_back_and_names_the_cache_file() {
 }
 
 #[test]
-fn cache_prune_removes_only_the_events_outside_the_retention_window() {
+fn cache_prune_removes_only_the_events_outside_the_retention_window_and_shrinks_the_file() {
     let directory = tempdir().unwrap();
     let path = cache_path(directory.path()).unwrap();
     let before = {
@@ -237,7 +237,10 @@ fn cache_prune_removes_only_the_events_outside_the_retention_window() {
         .and_then(|rest| rest.split_once(" → "))
         .unwrap_or_else(|| panic!("{text}"));
     assert_eq!(sizes.0, before.to_string());
-    assert!(sizes.1.parse::<u64>().is_ok(), "{text}");
+    // The prune gives the pages of the deleted rows back, so the file shrinks.
+    let after = std::fs::metadata(&path).unwrap().len();
+    assert_eq!(sizes.1, after.to_string());
+    assert!(after < before, "{text}");
     let snapshot = Cache::open(&path).unwrap().load_snapshot().unwrap();
     let mut kept: Vec<&str> = snapshot
         .events

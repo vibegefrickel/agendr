@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
-    app::{Clock, View, action::UserAction, test_support::open_search},
+    app::{Clock, View, WorkerUpdate, action::UserAction, test_support::open_search},
     backend::CalendarBackend,
     config::Config,
-    model::Snapshot,
+    model::{CalendarInfo, Snapshot},
 };
 use chrono::{TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -250,4 +250,38 @@ async fn the_calendar_filter_matches_an_uppercase_id_and_the_calendar_title() {
         assert_eq!(app.search_results_for(query).len(), 1, "{query}");
     }
     assert!(app.search_results_for("/calendar:other").is_empty());
+}
+
+#[tokio::test]
+async fn a_term_matches_the_current_calendar_title_after_a_rename() {
+    let backend = crate::backend::MockBackend::seeded();
+    let mut calendar = backend.calendars().await.unwrap().remove(0);
+    calendar.id = "team".into();
+    calendar.title = "Team Work".into();
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "standup",
+        "calendarId": "team",
+        "title": "Standup",
+        "start": "2026-09-10T09:00:00Z",
+        "end": "2026-09-10T10:00:00Z",
+    }))
+    .unwrap();
+    let snapshot = |calendar: CalendarInfo| Snapshot {
+        calendars: vec![calendar],
+        events: vec![event.clone()],
+        ..Snapshot::default()
+    };
+    let mut app = App::new(Config::default(), snapshot(calendar.clone()));
+    let ids = |app: &App, query: &str| {
+        app.search_results_for(query)
+            .into_iter()
+            .map(|event| event.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&app, "WORK standup"), ["standup"]);
+
+    calendar.title = "Büro".into();
+    app.apply_update(WorkerUpdate::Snapshot(snapshot(calendar)));
+    assert_eq!(ids(&app, "work"), Vec::<String>::new());
+    assert_eq!(ids(&app, "büro"), ["standup"]);
 }

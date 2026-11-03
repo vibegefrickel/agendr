@@ -552,6 +552,166 @@ fn search_matches_every_word_without_case_also_for_umlauts() {
     assert_eq!(cache.search("grüße", 1).unwrap().len(), 1);
 }
 
+/// Builds a writable local calendar with `id` and `title`.
+fn calendar_titled(id: &str, title: &str) -> CalendarInfo {
+    CalendarInfo {
+        id: id.into(),
+        source_id: "source-1".into(),
+        permissions: crate::model::CalendarPermissions::default(),
+        title: title.into(),
+        account: String::new(),
+        provider: "Local".into(),
+        color: "#fff".into(),
+        is_writable: true,
+        enabled: true,
+    }
+}
+
+#[test]
+fn search_finds_the_events_of_a_calendar_by_its_current_title() {
+    let (_dir, cache) = temporary_cache();
+    let start: DateTime<Utc> = "2026-08-21T09:00:00Z".parse().unwrap();
+    let in_team = event_between(
+        "in-team",
+        "Standup",
+        start,
+        start + chrono::Duration::hours(1),
+    );
+    let elsewhere = Event {
+        calendar_id: "cal-2".into(),
+        ..event_between(
+            "elsewhere",
+            "Standup",
+            start,
+            start + chrono::Duration::hours(2),
+        )
+    };
+    cache
+        .save_calendars(&[
+            calendar_titled("cal-1", "Team Work"),
+            calendar_titled("cal-2", "Home"),
+        ])
+        .unwrap();
+    cache
+        .replace_events(
+            start,
+            start + chrono::Duration::days(1),
+            &[in_team, elsewhere],
+        )
+        .unwrap();
+    let ids = |query: &str| {
+        cache
+            .search(query, 10)
+            .unwrap()
+            .into_iter()
+            .map(|event| event.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("WORK standup"), ["in-team"]);
+    assert_eq!(ids("home"), ["elsewhere"]);
+
+    cache
+        .save_calendars(&[
+            calendar_titled("cal-1", "Büro"),
+            calendar_titled("cal-2", "Home"),
+        ])
+        .unwrap();
+    assert_eq!(ids("work"), Vec::<String>::new());
+    assert_eq!(ids("büro"), ["in-team"]);
+}
+
+#[test]
+fn a_v3_row_without_the_calendar_title_in_its_search_text_matches_the_calendar() {
+    let (_dir, cache) = temporary_cache();
+    cache
+        .save_calendars(&[calendar_titled("cal-1", "Work")])
+        .unwrap();
+    // A v3 release stored title, location, notes and attendees, but no calendar title.
+    let row = event("Review");
+    Connection::open(cache.path())
+        .unwrap()
+        .execute(
+            "INSERT INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
+             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            rusqlite::params![
+                row.id,
+                row.calendar_id,
+                row.title,
+                row.start.to_rfc3339(),
+                row.end.to_rfc3339(),
+                "review berlin migration plan ",
+                serde_json::to_string(&row).unwrap()
+            ],
+        )
+        .unwrap();
+
+    let cache = Cache::open(cache.path()).unwrap();
+    assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+    assert_eq!(cache.search("work review", 10).unwrap().len(), 1);
+    assert_eq!(cache.search("plan berlin", 10).unwrap().len(), 1);
+}
+
+/// Fills the cache with 200 events with long notes. The WAL stays below the auto-checkpoint.
+fn fill_with_large_events(cache: &Cache) -> (DateTime<Utc>, DateTime<Utc>) {
+    let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
+    let end = start + chrono::Duration::days(30);
+    let events = (0..200)
+        .map(|index| Event {
+            notes: "x".repeat(2000),
+            ..event_between(
+                &format!("event-{index}"),
+                "Fixture",
+                start + chrono::Duration::hours(index),
+                start + chrono::Duration::hours(index + 1),
+            )
+        })
+        .collect::<Vec<_>>();
+    cache.replace_events(start, end, &events).unwrap();
+    (start, end)
+}
+
+/// Gives the size of a file, or zero for a missing file.
+fn file_size(path: impl AsRef<Path>) -> u64 {
+    std::fs::metadata(path).map_or(0, |metadata| metadata.len())
+}
+
+#[test]
+fn stats_count_the_wal_file_that_another_connection_keeps() {
+    let (_dir, cache) = temporary_cache();
+    // The last connection that closes checkpoints the WAL. This one stays open.
+    let other = Connection::open(cache.path()).unwrap();
+    other
+        .query_row("SELECT COUNT(*) FROM events", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap();
+    fill_with_large_events(&cache);
+
+    let wal = file_size(format!("{}-wal", cache.path().display()));
+    assert!(wal > 0);
+    assert_eq!(cache.stats().unwrap().bytes, file_size(cache.path()) + wal);
+}
+
+#[test]
+fn vacuum_shrinks_the_file_while_another_connection_stays_open() {
+    let (_dir, cache) = temporary_cache();
+    let other = Connection::open(cache.path()).unwrap();
+    other
+        .query_row("SELECT COUNT(*) FROM events", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap();
+    let (start, end) = fill_with_large_events(&cache);
+    cache.replace_events(start, end, &[]).unwrap();
+    let before = cache.stats().unwrap().bytes;
+
+    cache.vacuum().unwrap();
+
+    assert_eq!(file_size(format!("{}-wal", cache.path().display())), 0);
+    let after = cache.stats().unwrap().bytes;
+    assert!(after * 4 < before, "{before} -> {after} bytes");
+}
+
 #[test]
 fn empty_or_reversed_ranges_are_never_fetched_and_never_missing() {
     let (_dir, cache) = temporary_cache();

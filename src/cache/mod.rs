@@ -83,7 +83,8 @@ impl Cache {
             )?;
             let fetched_range_count = row_count(connection, "fetched_ranges")?;
             Ok(CacheStats {
-                bytes: std::fs::metadata(&self.path).map_or(0, |metadata| metadata.len()),
+                // Another open connection keeps committed pages in the WAL, so the size counts it.
+                bytes: file_size(&self.path) + file_size(&self.wal_path()),
                 event_count,
                 calendar_count,
                 oldest_event,
@@ -99,6 +100,10 @@ impl Cache {
     pub fn vacuum(&self) -> Result<()> {
         self.with_connection(|connection| {
             connection.execute_batch("VACUUM")?;
+            // The VACUUM writes the new file into the WAL. Only the last connection that closes
+            // checkpoints it, so this checkpoint shrinks the file also while carl runs. A busy
+            // reader blocks it, and the file then shrinks later.
+            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
             Ok(())
         })
     }
@@ -106,6 +111,13 @@ impl Cache {
     /// Gives the path of the cache file.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Gives the path of the WAL file that SQLite keeps next to the cache file.
+    fn wal_path(&self) -> PathBuf {
+        let mut path = self.path.clone().into_os_string();
+        path.push("-wal");
+        PathBuf::from(path)
     }
 
     fn with_connection<T>(
@@ -117,6 +129,11 @@ impl Cache {
         connection.busy_timeout(std::time::Duration::from_secs(2))?;
         operation(&mut connection)
     }
+}
+
+/// Gives the size of a file. A missing file has no size.
+fn file_size(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |metadata| metadata.len())
 }
 
 /// Counts the rows of one table. SQLite counts as `i64`, and rusqlite reads no `u64`.
