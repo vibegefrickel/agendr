@@ -119,8 +119,8 @@ that sets `CARL_SERVICE`.
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
 - **The cache is disposable.** A corrupt cache moves aside, and carl starts with a new one
-  (`Cache::open_with_recovery`). A cache from a newer schema is refused, not deleted.
-- **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache.rs`) and adds a
+  (`Cache::open_with_recovery` in `src/cache/recovery.rs`). A cache from a newer schema is refused, not deleted.
+- **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
   migration step. Never change an old step.
 - **Writes keep what carl does not understand.** Custom, absolute or provider-specific alarms
   and attendee data stay untouched on save. A field without an editor is read-only.
@@ -190,7 +190,7 @@ src/main.rs            process entry: argument dispatch, the terminal session, t
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `carl doctor`
-src/cli/debug_events.rs  `carl debug-events`
+src/cli/debug_events/  `carl debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
 src/log_file.rs        CappedLog: the capped carl.log of the tracing subscriber
 src/lib.rs             the library: module list
@@ -240,17 +240,22 @@ src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
 src/quick_add.rs       offline Quick Add parser (`a`)
-src/range.rs           loads EventKit ranges into the cache
-src/cache.rs           the SQLite cache: schema, migrations, recovery, stats
+src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
+src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
+                       recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
 src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
 src/config.rs          config.toml, defaults, validation
-src/model.rs           calendars, events, recurrence, alarms, requests
+src/model/             mod.rs (fetch types, Snapshot), calendar.rs, event.rs, draft.rs, mutation.rs,
+                       recurrence.rs, alarm.rs
 src/backend/mod.rs     CalendarBackend trait, BackendError, OfflineBackend
-src/backend/eventkit.rs  the IPC client of the Swift helper, helper path search
-src/backend/mock.rs    demo calendars for --mock and the tests
+src/backend/eventkit/  the IPC client: mod.rs, connection.rs (helper process), protocol.rs (wire
+                       format), service_path.rs (helper path search)
+src/backend/mock/      demo calendars for --mock and the tests: seed.rs, calendar_backend.rs
 
 macos-calendar-service/  the Swift helper (SwiftPM, one executable, embedded Info.plist)
-  Sources/CalendarService/UpdateRules.swift  the rules that decide which fields an update writes
+  Sources/CalendarService/  main.swift (dispatch, stdin loop), EventCodec, RecurrenceCodec,
+                       CalendarCodec, AllDayDates, EventFields, EventRequests, CalendarManagement,
+                       CalendarAccess, Failures, SelfTest, UpdateRules (fields that an update writes)
 packaging/             Homebrew formula and install.sh templates (`just render`)
 docs/ipc.md            the IPC protocol
 docs/keybindings.md    all key bindings

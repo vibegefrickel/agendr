@@ -7,6 +7,8 @@ All notable user-facing changes are documented here. This project follows
 
 ### Changed
 
+- `carl debug-events` reports one rendered rectangle per event, with the full
+  height of the event, instead of one per 15-minute segment.
 - The project is renamed from `tui-calendar` to `carl`. The binary is `carl`,
   the helper is `carl-service` in `libexec/carl/`, the configuration and data
   directories are `carl`, and the environment variables use the `CARL_`
