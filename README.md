@@ -279,7 +279,9 @@ The bundled helper is native EventKit code and is installed beside the binary;
 no source-tree helper path is required. `just uninstall` with the same
 `PREFIX` removes both files.
 
-agendr has no published release yet. Releases will be universal macOS archives on
+agendr has no published release yet. The maintainer tests agendr until the end of
+2026. The first release comes in Q1 2027 at the earliest. Until then, build agendr
+from source. Releases will be universal macOS archives on
 [Codeberg](https://codeberg.org/webgefrickel/agendr), with a Homebrew formula in
 `webgefrickel/homebrew-tap` and an `install.sh` (templates in [packaging/](packaging)).
 The upstream Homebrew tap installs the original `tui-calendar`, not `agendr`.

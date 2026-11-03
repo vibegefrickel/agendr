@@ -22,6 +22,10 @@ The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled
 chrono. Releases are universal macOS archives on Codeberg with a Homebrew tap (`just release`,
 no CI).
 
+agendr is not published. The maintainer tests agendr until the end of 2026. The first release
+comes in Q1 2027 at the earliest. Until then, the Codeberg repository holds only the source.
+The dotfiles install clones it and runs `just install`.
+
 ## Build, test, run
 
 ```sh
@@ -72,6 +76,10 @@ Files at run time:
 
 CAUTION: Do not run `just release` or `just publish` unless the maintainer asks for it. They
 publish to Codeberg.
+
+The release is postponed to Q1 2027 at the earliest. Until then, there is no Codeberg release,
+no Homebrew tap and no `install.sh`. Do not prepare or change release steps unless the
+maintainer asks for it. Keep the recipes and the templates in `packaging/` as they are.
 
 There is no CI. The maintainer builds and publishes each release from their own machine.
 
