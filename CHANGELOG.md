@@ -55,9 +55,12 @@ All notable user-facing changes are documented here. This project follows
 ### Added
 
 - The mouse wheel scrolls the Details and Help popups.
+- A drag shows a ghost in the all-day lanes and on the month cells, as for
+  timed events. The preview box moves to the bottom when it covers the ghost.
 
 ### Fixed
 
+- A timed drag back to its start no longer paints the ghost over the event.
 - A calendar create without calendar access reports the same permission error as
   the other calendar actions.
 - A fetch for calendars that no longer exist returns no events instead of all

@@ -103,7 +103,7 @@ unchanged. Each fix updates its snapshot (`just snapshots`).
 - [x] `src/app/recurrence_editor.rs` has its own `weekday_code`. Use `crate::model::weekday_code`.
 - [x] On a day with a DST gap at 00:00, `item_for_day_in` returns `None` (`.earliest()?`).
       The day before the gap lost its events too, because its end was `None`.
-- [ ] The drag ghost covers only timed drags in the day and week views. Decide if all-day
+- [x] The drag ghost covers only timed drags in the day and week views. Decide if all-day
       lanes and month cells also get a ghost.
 
 ### Found during the refactor (2026-11-03)
@@ -221,9 +221,9 @@ Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with 
 - [x] Timeline: when the rows from `timeline.day_start` to midnight fit with rows to spare,
       the rows below midnight stay blank (three rows at 120x40). Decision: the grid starts
       earlier in that case.
-- [ ] Coverage, batch 3: `src/app/event_form/`, `src/app/worker/` and `src/app/alarm_editor/`.
+- [x] Coverage, batch 3: `src/app/event_form/`, `src/app/worker/` and `src/app/alarm_editor/`.
       Use the normal tier or higher. Prove each new test with a mutation of the tested code.
-- [ ] `src/app/event_form/tests.rs` has 806 lines. Optional split into form tests, flow tests
+- [x] `src/app/event_form/tests.rs` has 806 lines. Optional split into form tests, flow tests
       and shared helpers.
 - [ ] Before the first release: create `webgefrickel/carl` on Codeberg, clone
       `homebrew-tap` next to this repository, and run `just render` once more.
