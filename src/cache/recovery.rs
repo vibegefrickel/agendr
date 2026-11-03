@@ -16,18 +16,27 @@ impl Cache {
     /// A permission error or another file system error stays an error, so that no data goes
     /// away without need.
     pub fn open_with_recovery(path: impl AsRef<Path>) -> Result<(Self, Option<CacheRecovery>)> {
+        Self::open_with_recovery_using(path, |opened| Self::open_checked(opened))
+    }
+
+    /// Runs the recovery with a given open step, so that a test can change the files between the
+    /// backup and the open.
+    pub(super) fn open_with_recovery_using(
+        path: impl AsRef<Path>,
+        open: impl Fn(&Path) -> Result<Self>,
+    ) -> Result<(Self, Option<CacheRecovery>)> {
         let path = path.as_ref().to_path_buf();
         // SQLite can delete an invalid WAL pair when it opens a corrupt database. The copies keep
         // every file of the cache for the quarantine.
         let companion_backups = preserve_companion_files(&path)?;
-        match Self::open_checked(&path) {
+        match open(&path) {
             Ok(cache) => {
                 discard_companion_backups(&companion_backups)?;
                 Ok((cache, None))
             }
             Err(error) if is_sqlite_corruption(&error) => {
                 let recovery = quarantine(&path, &companion_backups)?;
-                let cache = Self::open_checked(&path)?;
+                let cache = open(&path)?;
                 Ok((cache, Some(recovery)))
             }
             Err(error) => {
@@ -134,7 +143,7 @@ fn recovery_timestamp() -> String {
 }
 
 /// Gives `parent/name`, or `parent/name.1`, `parent/name.2` and so on if the path exists.
-fn free_path(parent: &Path, name: &str) -> PathBuf {
+pub(super) fn free_path(parent: &Path, name: &str) -> PathBuf {
     let mut candidate = parent.join(name);
     let mut duplicate = 1_u32;
     while candidate.exists() {

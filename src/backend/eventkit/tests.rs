@@ -1094,3 +1094,111 @@ async fn failed_request_write_drops_the_helper_and_restarts_it() {
     assert!(helper_is_gone(), "helper {first_helper} still runs");
     wait_for_reconnect(&mut states).await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn disconnect_after_a_version_mismatch_keeps_the_connection_closed() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mut states = backend.subscribe_backend_state();
+    *backend.resources.mismatch.lock().await = Some(ProtocolError::VersionMismatch {
+        expected: IPC_PROTOCOL_VERSION,
+        received: Some(1),
+    });
+
+    backend.disconnect().await;
+
+    assert!(backend.resources.writer.lock().await.is_some());
+    assert!(backend.resources.child.lock().await.is_some());
+    assert_eq!(
+        states.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn mismatch_recorded_while_a_call_waits_for_the_writer_fails_the_call() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = Arc::new(EventKitBackend::connect(Some(helper.path())).await.unwrap());
+    let mismatch = ProtocolError::VersionMismatch {
+        expected: IPC_PROTOCOL_VERSION,
+        received: Some(1),
+    };
+    // The call passes the first mismatch check and then waits for the writer lock.
+    let mut writer = backend.resources.writer.lock().await;
+    let call = tokio::spawn({
+        let backend = Arc::clone(&backend);
+        async move { backend.calendar_capabilities().await }
+    });
+    while backend.pending_request_count().await == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // The reader records the mismatch, and then it clears the writer.
+    *backend.resources.mismatch.lock().await = Some(mismatch);
+    *writer = None;
+    drop(writer);
+
+    let result = call.await.unwrap();
+    assert!(
+        matches!(&result, Err(BackendError::Protocol(error)) if *error == mismatch),
+        "{result:?}"
+    );
+    assert_eq!(backend.pending_request_count().await, 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn call_whose_response_channel_closes_reports_a_disconnect() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let backend = Arc::new(EventKitBackend::connect(Some(helper.path())).await.unwrap());
+    let call = tokio::spawn({
+        let backend = Arc::clone(&backend);
+        async move { backend.calendars().await }
+    });
+    while backend.pending_request_count().await == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    // A dropped sender closes the channel without an answer.
+    backend.pending.lock().await.clear();
+
+    let result = tokio::time::timeout(std::time::Duration::from_secs(5), call)
+        .await
+        .expect("the call must not wait for the timeout")
+        .unwrap();
+    assert!(
+        matches!(&result, Err(BackendError::Unavailable(text)) if text == "calendar service disconnected"),
+        "{result:?}"
+    );
+    assert_eq!(backend.pending_request_count().await, 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn three_timeouts_in_a_row_drop_the_helper() {
+    let helper = helper_script("while IFS= read -r _line; do :; done");
+    let mut backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    backend.request_timeout = Some(std::time::Duration::from_millis(200));
+    let mut states = backend.subscribe_backend_state();
+
+    for _ in 0..2 {
+        let result = backend.calendars().await;
+        assert!(
+            matches!(&result, Err(BackendError::Timeout(method)) if method == "listCalendars"),
+            "{result:?}"
+        );
+        assert_eq!(
+            states.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        );
+    }
+    let result = backend.calendars().await;
+
+    assert!(
+        matches!(result, Err(BackendError::Timeout(_))),
+        "{result:?}"
+    );
+    assert_eq!(states.try_recv(), Ok(BackendState::Disconnected));
+    assert_eq!(backend.pending_request_count().await, 0);
+}

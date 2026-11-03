@@ -59,6 +59,9 @@ pub struct EventKitBackend {
     pending: Arc<Mutex<Pending>>,
     sequence: AtomicU64,
     consecutive_timeouts: AtomicU64,
+    /// Lets a test shorten the reply timeout, so that a timeout test ends fast.
+    #[cfg(test)]
+    request_timeout: Option<std::time::Duration>,
 }
 
 impl EventKitBackend {
@@ -97,6 +100,8 @@ impl EventKitBackend {
             pending,
             sequence: AtomicU64::new(1),
             consecutive_timeouts: AtomicU64::new(0),
+            #[cfg(test)]
+            request_timeout: None,
         })
     }
 
@@ -175,7 +180,13 @@ impl EventKitBackend {
             self.disconnect().await;
             return Err(BackendError::Unavailable(error));
         }
-        let value = match tokio::time::timeout(response_timeout(method), receive).await {
+        #[cfg(test)]
+        let timeout = self
+            .request_timeout
+            .unwrap_or_else(|| response_timeout(method));
+        #[cfg(not(test))]
+        let timeout = response_timeout(method);
+        let value = match tokio::time::timeout(timeout, receive).await {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
                 if matches!(

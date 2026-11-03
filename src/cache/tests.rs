@@ -1,4 +1,4 @@
-use super::recovery::is_sqlite_corruption;
+use super::recovery::{free_path, is_sqlite_corruption};
 use super::schema::CACHE_SCHEMA_VERSION;
 use super::*;
 use crate::model::{
@@ -1114,4 +1114,133 @@ fn a_companion_file_that_sqlite_keeps_moves_aside_with_the_corrupt_cache() {
             format!("cache.sqlite3.corrupt.{timestamp}"),
         ]
     );
+}
+
+/// Replaces each temporary companion copy in `directory` with a directory that is not empty.
+/// `remove_file` cannot remove it.
+fn block_probe_copy_removal(directory: &Path) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let probe = entry.unwrap().path();
+        if probe.to_string_lossy().contains("recovery-probe") {
+            std::fs::remove_file(&probe).unwrap();
+            std::fs::create_dir(&probe).unwrap();
+            std::fs::write(probe.join("keep"), "x").unwrap();
+        }
+    }
+}
+
+fn corruption_error() -> anyhow::Error {
+    anyhow::anyhow!("file is not a database")
+}
+
+#[test]
+fn a_probe_copy_that_cannot_go_away_fails_the_open_of_a_healthy_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "stand-in").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |opened| {
+        block_probe_copy_removal(dir.path());
+        Ok(Cache {
+            path: opened.to_path_buf(),
+        })
+    });
+
+    let error = result.expect_err("the removal of the copy must fail");
+    assert!(
+        format!("{error:#}").starts_with("discarding temporary cache backup "),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn a_probe_copy_that_cannot_go_away_fails_the_quarantine_of_a_companion() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |_| {
+        block_probe_copy_removal(dir.path());
+        Err(corruption_error())
+    });
+
+    let error = result.expect_err("the removal of the copy must fail");
+    assert!(
+        format!("{error:#}").starts_with("discarding temporary cache backup "),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn the_copy_takes_the_place_of_a_companion_that_sqlite_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let wal = dir.path().join("cache.sqlite3-wal");
+    std::fs::write(&wal, "saved wal").unwrap();
+    let calls = std::cell::Cell::new(0_u32);
+
+    let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            // This is what SQLite does with an invalid WAL.
+            std::fs::remove_file(&wal).unwrap();
+            Err(corruption_error())
+        } else {
+            Ok(Cache {
+                path: opened.to_path_buf(),
+            })
+        }
+    })
+    .unwrap();
+
+    let quarantined = recovery.unwrap().quarantined_paths;
+    assert_eq!(quarantined.len(), 2);
+    let wal_copy = quarantined
+        .iter()
+        .find(|moved| {
+            moved
+                .to_string_lossy()
+                .contains("cache.sqlite3-wal.corrupt.")
+        })
+        .expect("the copy of the WAL must be in the quarantine");
+    assert_eq!(std::fs::read(wal_copy).unwrap(), b"saved wal");
+    assert_eq!(
+        file_names(dir.path()).len(),
+        2,
+        "{:?}",
+        file_names(dir.path())
+    );
+}
+
+#[test]
+fn a_database_that_cannot_move_aside_is_an_error() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let writable = std::fs::metadata(dir.path()).unwrap().permissions();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |_| Err(corruption_error()));
+
+    std::fs::set_permissions(dir.path(), writable).unwrap();
+    let error = result.expect_err("the rename must fail");
+    assert!(
+        format!("{error:#}").starts_with("quarantining corrupted cache "),
+        "{error:#}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"not a sqlite database");
+}
+
+#[test]
+fn free_path_counts_up_until_the_name_is_free() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name"));
+    std::fs::write(dir.path().join("name"), "").unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name.1"));
+    std::fs::write(dir.path().join("name.1"), "").unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name.2"));
 }
