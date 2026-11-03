@@ -149,8 +149,10 @@ impl App {
                 recurrence_scope: None,
                 selected: 0,
                 all_day_editor: None,
-                create_all_day_timed_backup: None,
+                all_day_timed_backup: None,
                 dirty: true,
+                all_day_switched: false,
+                all_day_alarm_backup: None,
             })));
             return None;
         }

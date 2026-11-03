@@ -61,14 +61,23 @@ pub enum MutationState {
 impl App {
     /// Stages a reversible record when an event mutation enters the worker.
     /// The record is not visible to undo/redo until `MutationSucceeded`
-    /// confirms the provider accepted that exact command.
-    pub(super) fn note_dispatched_mutation(&mut self, mutation: &EventMutation) {
-        if self.pending_history.is_some() {
+    /// confirms the provider accepted that exact command. The session key lets
+    /// each reply complete only its own record.
+    pub(super) fn note_dispatched_mutation(&mut self, session: u64, mutation: &EventMutation) {
+        if self
+            .pending_history
+            .iter()
+            .any(|(pending_session, _)| *pending_session == session)
+        {
             return;
         }
-        self.pending_history = self
-            .undo_record_for_mutation(mutation)
-            .map(PendingHistory::Initial);
+        let pending = self.staged_history.take().or_else(|| {
+            self.undo_record_for_mutation(mutation)
+                .map(PendingHistory::Initial)
+        });
+        if let Some(pending) = pending {
+            self.pending_history.push((session, pending));
+        }
     }
 
     /// Builds the undo record of a mutation. Series changes have none, because they cannot be
@@ -311,7 +320,7 @@ impl App {
             }
             return None;
         };
-        self.pending_history = Some(if undo {
+        self.staged_history = Some(if undo {
             PendingHistory::Undo(record)
         } else {
             PendingHistory::Redo(record)
@@ -377,7 +386,7 @@ impl App {
     }
 
     pub(super) fn history_available_reason(&self, undo: bool) -> Option<&'static str> {
-        if self.pending_history.is_some() {
+        if self.staged_history.is_some() || !self.pending_history.is_empty() {
             return Some("A calendar change is still in progress");
         }
         let stack_empty = if undo {
@@ -395,8 +404,17 @@ impl App {
         self.history_unavailable_reason(undo)
     }
 
-    fn complete_history(&mut self, effect: &MutationEffect) {
-        let Some(pending) = self.pending_history.take() else {
+    /// Takes the pending record of `session` out of the waiting list.
+    fn take_pending_history(&mut self, session: u64) -> Option<PendingHistory> {
+        let index = self
+            .pending_history
+            .iter()
+            .position(|(pending_session, _)| *pending_session == session)?;
+        Some(self.pending_history.remove(index).1)
+    }
+
+    pub(super) fn complete_history(&mut self, session: u64, effect: &MutationEffect) {
+        let Some(pending) = self.take_pending_history(session) else {
             return;
         };
         let (mut record, push_to_undo, clears_redo) = match pending {
@@ -448,8 +466,8 @@ impl App {
         }
     }
 
-    fn fail_history(&mut self) {
-        match self.pending_history.take() {
+    pub(super) fn fail_history(&mut self, session: u64) {
+        match self.take_pending_history(session) {
             Some(PendingHistory::Undo(record)) => Self::push_history(&mut self.undo_stack, record),
             Some(PendingHistory::Redo(record)) => Self::push_history(&mut self.redo_stack, record),
             Some(PendingHistory::Initial(_)) | None => {}
@@ -463,8 +481,8 @@ impl App {
         stack.push(record);
     }
 
-    pub(super) fn apply_mutation_success(&mut self, effect: &MutationEffect) {
-        self.complete_history(effect);
+    pub(super) fn apply_mutation_success(&mut self, session: u64, effect: &MutationEffect) {
+        self.complete_history(session, effect);
         self.mutation_state = MutationState::Idle;
         self.active_mutation_session = None;
         if matches!(effect, MutationEffect::Deleted { .. }) {
@@ -474,16 +492,17 @@ impl App {
             // EventKit exception ID produced by a recurring ThisEvent edit.
             self.pending_selection = Some(effect.event_id().to_owned());
         }
-        // A confirmed change ends the open editor, also below its discard question.
-        if self.editor_is_open() {
+        // A confirmed change ends the editor that saved it, also below its discard question.
+        // An editor that opened after the change stays open.
+        if self.editor_mutation_session == Some(session) {
             self.close_all_modals();
             self.interaction_context = None;
         }
         self.set_notice(effect.label());
     }
 
-    pub(super) fn apply_mutation_failure(&mut self, text: String) {
-        self.fail_history();
+    pub(super) fn apply_mutation_failure(&mut self, session: u64, text: String) {
+        self.fail_history(session);
         self.mutation_state = MutationState::Failed;
         self.active_mutation_session = None;
         self.set_error(text);
@@ -947,7 +966,7 @@ mod tests {
             panic!("a move is an event change");
         };
         // A second note for the change in flight must not stage a second record.
-        app.note_dispatched_mutation(&mutation);
+        app.note_dispatched_mutation(session, &mutation);
         app.apply_update(WorkerUpdate::MutationSucceeded {
             session,
             effect: MutationEffect::Updated {
@@ -1289,5 +1308,107 @@ mod tests {
             panic!("editable alarm state must be restored exactly");
         };
         assert_eq!(alarms, event.alarms);
+    }
+
+    /// Moves `event` one hour later through the key path and gives the session of the move.
+    fn move_one_hour_later(app: &mut App, event: &Event) -> u64 {
+        let command = app
+            .execute_action(UserAction::MoveEvent {
+                event_id: event.id.clone(),
+                target: EventMoveTarget::Timed {
+                    start: event.start + Duration::hours(1),
+                    end: event.end + Duration::hours(1),
+                },
+            })
+            .expect("a movable event must produce an update");
+        dispatch_session(app, command)
+    }
+
+    /// Gives the provider reply of a one-hour move of `event`.
+    fn moved_one_hour_later(session: u64, event: &Event) -> WorkerUpdate {
+        WorkerUpdate::MutationSucceeded {
+            session,
+            effect: MutationEffect::Updated {
+                event_id: event.id.clone(),
+                before_interval: (event.start, event.end),
+                after_interval: (
+                    event.start + Duration::hours(1),
+                    event.end + Duration::hours(1),
+                ),
+                recurrence_scope: None,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn each_reply_completes_only_the_undo_record_of_its_own_session() {
+        let (mut app, _) = app_with_mock_events().await;
+        let find = |app: &App, id: &str| {
+            app.snapshot
+                .events
+                .iter()
+                .find(|event| event.id == id)
+                .unwrap()
+                .clone()
+        };
+        let first = find(&app, "mock-review");
+        let second = find(&app, "mock-gym");
+        let first_session = move_one_hour_later(&mut app, &first);
+        let second_session = move_one_hour_later(&mut app, &second);
+
+        app.apply_update(moved_one_hour_later(first_session, &first));
+        app.apply_update(moved_one_hour_later(second_session, &second));
+        assert_eq!(app.undo_stack.len(), 2, "each confirmed move is undoable");
+
+        let Some(AppCommand::Event(EventMutation::Update { event: draft, .. })) =
+            app.execute_action(UserAction::Undo)
+        else {
+            panic!("the second move must be reversible");
+        };
+        assert_eq!(draft.occurrence_id.as_deref(), Some(second.id.as_str()));
+        assert_eq!(
+            draft.time.as_timed_range(),
+            Some((second.start, second.end)),
+            "undo must restore the old state of the second event, not of the first"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_move_reply_keeps_an_editor_that_opened_after_the_move() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let session = move_one_hour_later(&mut app, &event);
+        app.begin_new_form();
+        app.event_form_mut().unwrap().title = "New draft".into();
+
+        app.apply_update(moved_one_hour_later(session, &event));
+        assert_eq!(app.mode(), crate::app::Mode::Form);
+        assert_eq!(app.event_form().unwrap().title, "New draft");
+    }
+
+    #[tokio::test]
+    async fn a_save_reply_still_closes_the_editor_that_saved() {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        app.begin_edit_event(event.clone());
+        let command = app
+            .handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+            .expect("an unchanged form still saves");
+        let session = dispatch_session(&mut app, command);
+
+        app.apply_update(moved_one_hour_later(session, &event));
+        assert_eq!(app.mode(), crate::app::Mode::Normal);
     }
 }

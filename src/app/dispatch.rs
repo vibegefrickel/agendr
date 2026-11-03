@@ -42,7 +42,9 @@ impl App {
             AppCommand::Worker(command) => command,
             AppCommand::Event(mutation) => {
                 let session = self.begin_mutation_session();
-                self.note_dispatched_mutation(&mutation);
+                // Only the editor that sends this change closes on its reply.
+                self.editor_mutation_session = self.editor_is_open().then_some(session);
+                self.note_dispatched_mutation(session, &mutation);
                 WorkerCommand::MutateEvent {
                     session,
                     mutation: Box::new(mutation),

@@ -179,12 +179,20 @@ pub struct App {
     interaction_context: Option<InteractionContext>,
     next_mutation_session: u64,
     active_mutation_session: Option<u64>,
+    /// The session of the change that the open editor saved. Only its reply closes the editor.
+    editor_mutation_session: Option<u64>,
     pending_calendar_selection: Option<String>,
     /// The first key of a two-key command, while the second key is still to come.
     pending_prefix: Option<KeyPrefix>,
     undo_stack: Vec<UndoRecord>,
     redo_stack: Vec<UndoRecord>,
-    pending_history: Option<PendingHistory>,
+    /// The largest Details scroll offset that still shows text. Only the renderer knows the
+    /// wrapped height, so it reports the limit. `None` means that no limit is known yet.
+    details_scroll_limit: Option<u16>,
+    /// The undo or redo record that the next dispatch sends to the worker.
+    staged_history: Option<PendingHistory>,
+    /// The records that wait for the reply of their session.
+    pending_history: Vec<(u64, PendingHistory)>,
 }
 
 impl App {
@@ -232,11 +240,14 @@ impl App {
             interaction_context: None,
             next_mutation_session: 0,
             active_mutation_session: None,
+            editor_mutation_session: None,
             pending_calendar_selection: None,
             pending_prefix: None,
             undo_stack: vec![],
             redo_stack: vec![],
-            pending_history: None,
+            details_scroll_limit: None,
+            staged_history: None,
+            pending_history: Vec::new(),
         }
     }
 
@@ -396,23 +407,25 @@ impl App {
             WorkerUpdate::MutationSucceeded { session, effect }
                 if self.mutation_session_is_current(session) =>
             {
-                self.apply_mutation_success(&effect);
+                self.apply_mutation_success(session, &effect);
             }
             WorkerUpdate::MutationFailed { session, error }
                 if self.mutation_session_is_current(session) =>
             {
-                self.apply_mutation_failure(error);
+                self.apply_mutation_failure(session, error);
             }
+            // The provider decided an older change. Only its own undo record follows it.
+            WorkerUpdate::MutationSucceeded { session, effect } => {
+                self.complete_history(session, &effect);
+            }
+            WorkerUpdate::MutationFailed { session, .. } => self.fail_history(session),
             WorkerUpdate::RangeStarted(_)
             | WorkerUpdate::RangeLoaded(_)
             | WorkerUpdate::RangeFailed(_, _)
-            | WorkerUpdate::MutationSaving { .. }
-            | WorkerUpdate::MutationSucceeded { .. }
-            | WorkerUpdate::MutationFailed { .. } => {
+            | WorkerUpdate::MutationSaving { .. } => {
                 // A stale range result belongs to a range that is no longer visible.
-                // A previous request completed after its editor was cancelled
-                // or replaced. Its provider result is still reconciled by the
-                // worker, but it cannot mutate this newer UI session.
+                // A stale saving notice belongs to an older change. It cannot
+                // change the state of this newer UI session.
             }
             WorkerUpdate::CalendarCreateSucceeded(calendar) => {
                 self.apply_calendar_success(CalendarChange::Create, Some(calendar.id));

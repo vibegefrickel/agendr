@@ -178,6 +178,11 @@ impl App {
 
     /// Opens an overlay on top of the current one. Leaving it returns to the current one.
     pub(crate) fn enter_modal(&mut self, modal: Modal) {
+        self.release_editor_session_for(&modal);
+        if matches!(modal, Modal::Details { .. }) {
+            // The limit of the last Details event does not fit the new event.
+            self.details_scroll_limit = None;
+        }
         self.modal_stack.push(modal);
     }
 
@@ -186,6 +191,7 @@ impl App {
     /// scope picker with the event form; cancelling the form returns to the
     /// original caller, not to a stale scope picker.
     pub(super) fn replace_modal(&mut self, modal: Modal) {
+        self.release_editor_session_for(&modal);
         if let Some(top) = self.modal_stack.last_mut() {
             *top = modal;
         } else {
@@ -196,18 +202,30 @@ impl App {
     /// Closes the top overlay and returns to the overlay below it, or to the normal mode.
     pub(super) fn leave_modal(&mut self) {
         self.modal_stack.pop();
+        if !self.editor_is_open() {
+            self.editor_mutation_session = None;
+        }
     }
 
     /// Closes every overlay and returns to the normal mode.
     pub(crate) fn close_all_modals(&mut self) {
         self.modal_stack.clear();
+        self.editor_mutation_session = None;
     }
 
     /// Closes every overlay and opens `modal` as the only one. The sidebar focus and the
     /// Calendar Manager are screens that never return to an older overlay.
     pub(super) fn reset_modals_to(&mut self, modal: Modal) {
         self.modal_stack.clear();
+        self.editor_mutation_session = None;
         self.modal_stack.push(modal);
+    }
+
+    /// Forgets the saving editor when a new editor opens, so that an old reply cannot close it.
+    fn release_editor_session_for(&mut self, modal: &Modal) {
+        if matches!(modal, Modal::Form(_) | Modal::QuickAdd(_)) {
+            self.editor_mutation_session = None;
+        }
     }
 
     /// Tells whether the stack holds the event editor, also below the discard question.
@@ -283,9 +301,24 @@ impl App {
     }
 
     /// Changes the scroll offset of the Details or the Help overlay on top of the stack.
+    /// The Details offset stops at its limit, so that `k` moves the text at once.
     pub(super) fn scroll_modal(&mut self, change: impl FnOnce(u16) -> u16) {
-        if let Some(Modal::Details { scroll } | Modal::Help { scroll }) = self.modal_mut() {
-            *scroll = change(*scroll);
+        let limit = self.details_scroll_limit.unwrap_or(u16::MAX);
+        match self.modal_mut() {
+            Some(Modal::Details { scroll }) => *scroll = change(*scroll).min(limit),
+            Some(Modal::Help { scroll }) => *scroll = change(*scroll),
+            _ => {}
+        }
+    }
+
+    /// Sets the largest Details scroll offset. The renderer calls it with the wrapped height
+    /// of the Details text minus the visible rows. A smaller limit moves the offset back.
+    pub fn limit_details_scroll(&mut self, limit: u16) {
+        self.details_scroll_limit = Some(limit);
+        for modal in &mut self.modal_stack {
+            if let Modal::Details { scroll } = modal {
+                *scroll = (*scroll).min(limit);
+            }
         }
     }
 }
@@ -458,5 +491,25 @@ mod tests {
         });
         assert_eq!(app.mode(), Mode::Normal);
         assert!(app.event_form().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_details_scroll_stops_at_the_limit_of_the_renderer() {
+        let (mut app, _) = app_with_mock_events().await;
+        app.selected_event = 1;
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.mode(), Mode::Details);
+        app.limit_details_scroll(3);
+
+        for _ in 0..40 {
+            app.handle_key(key('j'));
+        }
+        assert_eq!(app.detail_scroll(), Some(3));
+        app.handle_key(key('k'));
+        assert_eq!(app.detail_scroll(), Some(2));
+
+        // A smaller limit, for example after a resize, pulls the offset back at once.
+        app.limit_details_scroll(1);
+        assert_eq!(app.detail_scroll(), Some(1));
     }
 }

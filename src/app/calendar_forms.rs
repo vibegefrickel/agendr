@@ -375,6 +375,16 @@ pub(super) enum CalendarChange {
 }
 
 impl CalendarChange {
+    /// Gives the mode of the form that sends this change.
+    fn form_mode(self) -> Mode {
+        match self {
+            Self::Create => Mode::CalendarCreate,
+            Self::Rename => Mode::CalendarRename,
+            Self::Color => Mode::CalendarColor,
+            Self::Delete => Mode::CalendarDeleteConfirm,
+        }
+    }
+
     /// Gives the status text after the provider accepted the change.
     fn success_message(self) -> &'static str {
         match self {
@@ -429,27 +439,42 @@ impl CalendarChange {
 
 impl App {
     /// Closes the form of a confirmed calendar change and selects its calendar, if it has one.
+    /// Only the form that sent the change closes.
     pub(super) fn apply_calendar_success(
         &mut self,
         change: CalendarChange,
         calendar_id: Option<String>,
     ) {
-        self.mutation_state = MutationState::Idle;
         if let Some(id) = calendar_id {
             self.pending_calendar_selection = Some(id);
         }
-        self.reset_modals_to(Modal::CalendarManager);
+        if self.calendar_change_form_is_open(change) {
+            self.mutation_state = MutationState::Idle;
+            self.reset_modals_to(Modal::CalendarManager);
+        }
         self.set_notice(change.success_message());
     }
 
     /// Keeps the form of a failed change open for a retry. A failed delete closes its
     /// confirmation and goes back to the calendar manager.
     pub(super) fn apply_calendar_failure(&mut self, change: CalendarChange, error: &CalendarError) {
-        self.mutation_state = MutationState::Failed;
-        if change == CalendarChange::Delete {
-            self.reset_modals_to(Modal::CalendarManager);
+        if self.calendar_change_form_is_open(change) {
+            self.mutation_state = MutationState::Failed;
+            if change == CalendarChange::Delete {
+                self.reset_modals_to(Modal::CalendarManager);
+            }
         }
         self.set_error(change.error_message(error));
+    }
+
+    /// Tells whether the form that sent `change` is still on top. A calendar change has no
+    /// session. Each form open resets the state to `Idle`, so a reopened form is not the sender.
+    fn calendar_change_form_is_open(&self, change: CalendarChange) -> bool {
+        self.mode() == change.form_mode()
+            && matches!(
+                self.mutation_state,
+                MutationState::Saving | MutationState::Deleting
+            )
     }
 }
 
@@ -695,6 +720,7 @@ mod tests {
     fn calendar_create_selects_the_created_calendar_after_metadata_refresh() {
         let mut app = App::new(Config::default(), Snapshot::default());
         app.enter_modal(Modal::CalendarCreate(CalendarForm::new()));
+        app.mutation_state = MutationState::Saving;
         let created = CalendarInfo {
             id: "calendar-created".into(),
             source_id: "source-test-1".into(),
@@ -808,6 +834,7 @@ mod tests {
             &original,
             CalendarAttribute::Title,
         )));
+        app.mutation_state = MutationState::Saving;
         let mut renamed = original;
         renamed.title = "Work Renamed".into();
         app.apply_update(WorkerUpdate::CalendarRenameSucceeded(renamed.clone()));
@@ -926,6 +953,12 @@ mod tests {
                 updated_at: Some(Utc::now()),
             },
         );
+        app.reset_modals_to(Modal::CalendarManager);
+        app.enter_modal(Modal::CalendarEdit(CalendarTextForm::new(
+            &calendar,
+            CalendarAttribute::Color,
+        )));
+        app.mutation_state = MutationState::Saving;
         let mut updated = calendar;
         updated.color = "#FF5500".into();
         app.apply_update(WorkerUpdate::CalendarColorSucceeded(updated.clone()));
@@ -1022,6 +1055,7 @@ mod tests {
             calendar_id: "calendar-delete-test".into(),
             title: "Delete Me".into(),
         }));
+        app.mutation_state = MutationState::Deleting;
         app.apply_update(WorkerUpdate::CalendarDeleteSucceeded(
             DeleteCalendarResponse {
                 calendar_id: "calendar-delete-test".into(),
@@ -1080,8 +1114,88 @@ mod tests {
             calendar_id: "missing-calendar".into(),
             title: "Missing".into(),
         }));
+        app.mutation_state = MutationState::Deleting;
         app.apply_update(WorkerUpdate::CalendarDeleteFailed(CalendarError::NotFound));
         assert_eq!(app.mode(), Mode::CalendarManager);
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Calendar no longer exists")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_late_calendar_reply_keeps_an_event_editor_open() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars: calendars.clone(),
+                events: vec![],
+                authorization: AuthorizationStatus::FullAccess,
+                updated_at: Some(Utc::now()),
+            },
+        );
+        app.reset_modals_to(Modal::CalendarManager);
+        app.enter_modal(Modal::CalendarCreate(CalendarForm::new()));
+        app.close_all_modals();
+        app.begin_new_form();
+        app.event_form_mut().unwrap().title = "New draft".into();
+
+        app.apply_update(WorkerUpdate::CalendarCreateSucceeded(calendars[0].clone()));
+        assert_eq!(app.mode(), Mode::Form);
+        assert_eq!(app.event_form().unwrap().title, "New draft");
+    }
+
+    #[tokio::test]
+    async fn a_late_calendar_reply_keeps_a_reopened_form_of_the_same_kind() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars: calendars.clone(),
+                events: vec![],
+                authorization: AuthorizationStatus::FullAccess,
+                updated_at: Some(Utc::now()),
+            },
+        );
+        app.calendar_sources = vec![CalendarSource {
+            id: "source-test-1".into(),
+            title: "Test Source".into(),
+            source_type: "local".into(),
+            is_writable: true,
+        }];
+        app.reset_modals_to(Modal::CalendarManager);
+        app.open_calendar_create();
+        app.mutation_state = MutationState::Saving;
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        app.open_calendar_create();
+        app.calendar_form_mut().unwrap().title = "Second draft".into();
+
+        app.apply_update(WorkerUpdate::CalendarCreateSucceeded(calendars[0].clone()));
+        assert_eq!(app.mode(), Mode::CalendarCreate);
+        assert_eq!(app.calendar_form_mut().unwrap().title, "Second draft");
+    }
+
+    #[tokio::test]
+    async fn a_late_calendar_delete_failure_keeps_an_event_editor_open() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events: vec![],
+                authorization: AuthorizationStatus::FullAccess,
+                updated_at: Some(Utc::now()),
+            },
+        );
+        app.begin_new_form();
+
+        app.apply_update(WorkerUpdate::CalendarDeleteFailed(CalendarError::NotFound));
+        assert_eq!(app.mode(), Mode::Form);
+        assert_eq!(app.mutation_state, MutationState::Idle);
         assert_eq!(
             app.status().map(|status| status.text.as_str()),
             Some("Calendar no longer exists")

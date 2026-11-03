@@ -1,7 +1,10 @@
 //! The recurrence editor of the event form.
 
-use crate::model::{RecurrenceFrequency, RecurrenceRule, weekday_code};
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use crate::{
+    app::ClockZone,
+    model::{RecurrenceFrequency, RecurrenceRule, weekday_code},
+};
+use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +69,13 @@ impl fmt::Display for RecurrenceValidationError {
 }
 
 impl RecurrenceEditorData {
+    /// Reads the end date in UTC. Rules without an event zone, such as Quick Add rules, use it.
     fn from_rule(rule: RecurrenceRule) -> Self {
+        Self::from_rule_in(rule, ClockZone::Named(chrono_tz::UTC))
+    }
+
+    /// Reads the end date as a local date in `zone`, the same zone that the save uses.
+    fn from_rule_in(rule: RecurrenceRule, zone: ClockZone) -> Self {
         let end_mode = match (&rule.end_date, rule.occurrence_count) {
             (None, None) => RecurrenceEndMode::Never,
             (Some(_), None) => RecurrenceEndMode::OnDate,
@@ -76,9 +85,11 @@ impl RecurrenceEditorData {
         Self {
             end_date_buffer: rule
                 .end_date
-                .map(|date| date.format("%Y-%m-%d").to_string())
+                .map(|date| date.with_timezone(&zone).format("%Y-%m-%d").to_string())
                 .unwrap_or_default(),
-            validated_end_date: rule.end_date.as_ref().map(DateTime::date_naive),
+            validated_end_date: rule
+                .end_date
+                .map(|date| date.with_timezone(&zone).date_naive()),
             occurrence_count_buffer: rule
                 .occurrence_count
                 .map(|value| value.to_string())
@@ -88,9 +99,12 @@ impl RecurrenceEditorData {
             end_mode,
         }
     }
+    /// Converts the editor into a rule. `zone` is the zone of the event: the end date covers
+    /// the whole local day in it, so that an occurrence on that day stays.
     pub fn to_rule(
         &self,
         event_start: NaiveDate,
+        zone: ClockZone,
     ) -> Result<RecurrenceRule, RecurrenceValidationError> {
         let mut rule = self.rule.clone();
         if rule.interval == 0 {
@@ -111,11 +125,14 @@ impl RecurrenceEditorData {
                 if date < event_start {
                     return Err(RecurrenceValidationError::EndDateBeforeStart);
                 }
-                rule.end_date = Some(DateTime::<Utc>::from_naive_utc_and_offset(
-                    date.and_hms_opt(0, 0, 0)
-                        .ok_or(RecurrenceValidationError::InvalidEndDate)?,
-                    Utc,
-                ));
+                let end_of_day = date
+                    .and_hms_opt(23, 59, 59)
+                    .ok_or(RecurrenceValidationError::InvalidEndDate)?;
+                let end = zone
+                    .from_local_datetime(&end_of_day)
+                    .latest()
+                    .ok_or(RecurrenceValidationError::InvalidEndDate)?;
+                rule.end_date = Some(end.with_timezone(&Utc));
                 rule.occurrence_count = None;
             }
             RecurrenceEndMode::AfterOccurrences => {
@@ -239,7 +256,13 @@ impl RecurrenceEditorState {
     pub fn none() -> Self {
         Self::None
     }
+    /// Reads the rules with their end dates in UTC.
     pub fn from_rules(rules: &[RecurrenceRule]) -> Self {
+        Self::from_rules_in(rules, ClockZone::Named(chrono_tz::UTC))
+    }
+
+    /// Reads the rules with their end dates as local dates in the zone of the event.
+    pub fn from_rules_in(rules: &[RecurrenceRule], zone: ClockZone) -> Self {
         match rules {
             [] => Self::None,
             [rule]
@@ -247,7 +270,7 @@ impl RecurrenceEditorState {
                     && (rule.frequency != RecurrenceFrequency::Weekly
                         || !rule.days_of_week.is_empty()) =>
             {
-                Self::Structured(RecurrenceEditorData::from_rule(rule.clone()))
+                Self::Structured(RecurrenceEditorData::from_rule_in(rule.clone(), zone))
             }
             _ => Self::Unsupported {
                 original_rules: rules.to_vec(),
@@ -258,10 +281,11 @@ impl RecurrenceEditorState {
     pub fn to_rules(
         &self,
         event_start: NaiveDate,
+        zone: ClockZone,
     ) -> Result<Vec<RecurrenceRule>, RecurrenceValidationError> {
         match self {
             Self::None => Ok(vec![]),
-            Self::Structured(data) => Ok(vec![data.to_rule(event_start)?]),
+            Self::Structured(data) => Ok(vec![data.to_rule(event_start, zone)?]),
             Self::Unsupported { original_rules, .. } => Ok(original_rules.clone()),
         }
     }
@@ -433,6 +457,9 @@ mod tests {
         model::{CalendarInfo, CalendarPermissions, Snapshot},
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    /// The zone of the rule tests that need no local day.
+    const UTC_ZONE: ClockZone = ClockZone::Named(chrono_tz::UTC);
 
     #[test]
     fn parses_native_recurrence_description() {
@@ -951,12 +978,12 @@ mod tests {
         };
 
         let data = RecurrenceEditorData::from_rule(base.clone());
-        assert_eq!(data.to_rule(start).unwrap(), base);
+        assert_eq!(data.to_rule(start, UTC_ZONE).unwrap(), base);
 
         let mut until = RecurrenceEditorData::from_rule(base.clone());
         until.end_mode = RecurrenceEndMode::OnDate;
         until.end_date_buffer = "2026-12-31".into();
-        let rule = until.to_rule(start).unwrap();
+        let rule = until.to_rule(start, UTC_ZONE).unwrap();
         assert_eq!(rule.interval, 2);
         assert_eq!(rule.days_of_week, ["MO", "WE"]);
         assert_eq!(rule.occurrence_count, None);
@@ -968,7 +995,7 @@ mod tests {
         let mut count = RecurrenceEditorData::from_rule(base);
         count.end_mode = RecurrenceEndMode::AfterOccurrences;
         count.occurrence_count_buffer = "10".into();
-        let rule = count.to_rule(start).unwrap();
+        let rule = count.to_rule(start, UTC_ZONE).unwrap();
         assert_eq!(rule.occurrence_count, Some(10));
         assert_eq!(rule.end_date, None);
     }
@@ -988,13 +1015,13 @@ mod tests {
         for buffer in ["", "2026-", "2026-02-30"] {
             date.end_date_buffer = buffer.into();
             assert_eq!(
-                date.to_rule(start),
+                date.to_rule(start, UTC_ZONE),
                 Err(RecurrenceValidationError::InvalidEndDate)
             );
         }
         date.end_date_buffer = "2026-11-30".into();
         assert_eq!(
-            date.to_rule(start),
+            date.to_rule(start, UTC_ZONE),
             Err(RecurrenceValidationError::EndDateBeforeStart)
         );
 
@@ -1003,14 +1030,14 @@ mod tests {
         for buffer in ["", "0", "abc"] {
             count.occurrence_count_buffer = buffer.into();
             assert_eq!(
-                count.to_rule(start),
+                count.to_rule(start, UTC_ZONE),
                 Err(RecurrenceValidationError::InvalidOccurrenceCount)
             );
         }
         let mut invalid_existing = RecurrenceEditorData::from_rule(base);
         invalid_existing.end_mode = RecurrenceEndMode::InvalidExisting;
         assert_eq!(
-            invalid_existing.to_rule(start),
+            invalid_existing.to_rule(start, UTC_ZONE),
             Err(RecurrenceValidationError::InvalidExistingEndCondition)
         );
     }
@@ -1026,10 +1053,81 @@ mod tests {
             end_date: None,
         };
         let state = RecurrenceEditorState::from_rules(std::slice::from_ref(&existing));
-        assert_eq!(state.to_rules(start).unwrap(), vec![existing.clone()]);
+        assert_eq!(
+            state.to_rules(start, UTC_ZONE).unwrap(),
+            vec![existing.clone()]
+        );
 
         let unsupported = vec![existing.clone(), existing];
         let state = RecurrenceEditorState::from_rules(&unsupported);
-        assert_eq!(state.to_rules(start).unwrap(), unsupported);
+        assert_eq!(state.to_rules(start, UTC_ZONE).unwrap(), unsupported);
+    }
+
+    /// Saves a weekly 09:00 form that repeats until `until` and gives its rule.
+    fn saved_until_rule(zone: chrono_tz::Tz, until: &str) -> RecurrenceRule {
+        let calendar = CalendarInfo {
+            id: "work".into(),
+            source_id: "mock-work".into(),
+            permissions: CalendarPermissions::default(),
+            title: "Work".into(),
+            account: String::new(),
+            provider: String::new(),
+            color: "#336699".into(),
+            is_writable: true,
+            enabled: true,
+        };
+        let clock = Clock::Fixed(zone.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
+        let date = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+        let mut form = EventForm::new(0, std::slice::from_ref(&calendar), date, 9 * 60, 60, clock);
+        form.title = "Planning".into();
+        form.time_zone = zone.name().into();
+        form.recurrence =
+            RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
+                frequency: RecurrenceFrequency::Daily,
+                interval: 1,
+                days_of_week: vec![],
+                occurrence_count: None,
+                end_date: None,
+            }));
+        let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
+            unreachable!();
+        };
+        data.end_mode = RecurrenceEndMode::OnDate;
+        data.end_date_buffer = until.into();
+        let (draft, _, _) = form
+            .to_draft(std::slice::from_ref(&calendar), clock)
+            .unwrap();
+        draft.recurrence[0].clone()
+    }
+
+    #[test]
+    fn an_until_date_keeps_the_occurrence_on_that_local_day() {
+        let berlin = chrono_tz::Europe::Berlin;
+        let rule = saved_until_rule(berlin, "2026-11-10");
+        let last_occurrence = berlin.with_ymd_and_hms(2026, 11, 10, 9, 0, 0).unwrap();
+        assert!(rule.end_date.unwrap() >= last_occurrence);
+        let next_day = berlin.with_ymd_and_hms(2026, 11, 11, 0, 0, 0).unwrap();
+        assert!(rule.end_date.unwrap() < next_day);
+
+        // A zone west of UTC reads the same date back, so that a second save keeps the end.
+        let los_angeles = chrono_tz::America::Los_Angeles;
+        let rule = saved_until_rule(los_angeles, "2026-11-10");
+        let event: crate::model::Event = serde_json::from_value(serde_json::json!({
+            "id": "repeating",
+            "calendarId": "work",
+            "title": "Planning",
+            "start": "2026-11-03T17:00:00Z",
+            "end": "2026-11-03T18:00:00Z",
+            "timeZone": "America/Los_Angeles",
+            "hasRecurrence": true,
+            "recurrence": [rule],
+        }))
+        .unwrap();
+        let clock = Clock::Fixed(los_angeles.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
+        let form = EventForm::from_event(&event, &[], clock);
+        let RecurrenceEditorState::Structured(data) = &form.recurrence else {
+            panic!("a daily rule must open in the structured editor");
+        };
+        assert_eq!(data.end_date_buffer, "2026-11-10");
     }
 }

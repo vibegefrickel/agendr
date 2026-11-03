@@ -30,7 +30,7 @@ impl App {
                 query
                     .calendar
                     .as_ref()
-                    .is_none_or(|filter| event.calendar_id == *filter)
+                    .is_none_or(|filter| self.event_in_calendar(event, filter))
                     && query.location.as_ref().is_none_or(|filter| {
                         normalized_search_text(&event.location).contains(filter)
                     })
@@ -69,6 +69,15 @@ impl App {
         events.sort_by_key(|event| search_rank(event, &query, self.active_date, zone));
         events
     }
+
+    /// Matches the normalized `/calendar:` value with the calendar ID or the calendar title.
+    /// `EventKit` IDs are uppercase UUIDs, and the query is lowercase.
+    fn event_in_calendar(&self, event: &Event, filter: &str) -> bool {
+        normalized_search_text(&event.calendar_id) == filter
+            || self
+                .calendar(&event.calendar_id)
+                .is_some_and(|calendar| normalized_search_text(&calendar.title) == filter)
+    }
 }
 
 /// Takes `today` from the caller, so that `App::clock` fixes the relative dates and the year.
@@ -90,7 +99,7 @@ pub fn parse_date_jump_on(input: &str, today: NaiveDate) -> Option<NaiveDate> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SearchQuery {
     pub terms: Vec<String>,
-    /// Stable calendar ID, never a display title.
+    /// A calendar ID or a calendar title, in normalized lowercase text.
     pub calendar: Option<String>,
     pub location: Option<String>,
     pub attendee: Option<String>,
@@ -454,5 +463,38 @@ mod tests {
             event.display_start_date_in(&Utc),
         ));
         assert!(event.has_recurrence);
+    }
+
+    #[tokio::test]
+    async fn the_calendar_filter_matches_an_uppercase_id_and_the_calendar_title() {
+        let backend = crate::backend::MockBackend::seeded();
+        let mut calendar = backend.calendars().await.unwrap().remove(0);
+        calendar.id = "8F3A2C1E-UPPER-CASE".into();
+        calendar.title = "Team Work".into();
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "id": "filtered",
+            "calendarId": "8F3A2C1E-UPPER-CASE",
+            "title": "Planning",
+            "start": "2026-09-10T09:00:00Z",
+            "end": "2026-09-10T10:00:00Z",
+        }))
+        .unwrap();
+        let app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars: vec![calendar],
+                events: vec![event],
+                ..Snapshot::default()
+            },
+        );
+        for query in [
+            "/calendar:8F3A2C1E-UPPER-CASE",
+            "/calendar:8f3a2c1e-upper-case",
+            "/calendar:\"Team Work\"",
+            "/calendar:\"team work\" planning",
+        ] {
+            assert_eq!(app.search_results_for(query).len(), 1, "{query}");
+        }
+        assert!(app.search_results_for("/calendar:other").is_empty());
     }
 }

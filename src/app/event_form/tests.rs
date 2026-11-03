@@ -579,3 +579,160 @@ async fn non_recurring_edits_bypass_scope_and_recurring_future_scope_does_not_le
     assert_eq!(app.event_form().unwrap().span, EventSpan::ThisEvent);
     assert!(app.recurring_mutation().is_none());
 }
+
+/// Loads one of the September fixtures of the mock backend, which `app_with_mock_events` skips.
+async fn september_event(backend: &crate::backend::MockBackend, id: &str) -> Event {
+    backend
+        .events(
+            "2026-09-01T00:00:00Z".parse().unwrap(),
+            "2026-10-01T00:00:00Z".parse().unwrap(),
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|event| event.id == id)
+        .unwrap()
+}
+
+/// Selects `field` in the open event form.
+fn select_form_field(app: &mut App, field: FormField) {
+    let form = app.event_form_mut().unwrap();
+    form.selected = form
+        .visible_fields()
+        .iter()
+        .position(|candidate| *candidate == field)
+        .unwrap();
+}
+
+/// Presses Ctrl-S and gives the update that the form sends.
+fn saved_update(app: &mut App) -> (EventDraft, AlarmMutation, EventTimeMutation) {
+    let command = app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    let Some(EventMutation::Update {
+        event,
+        alarms,
+        time_mutation,
+        ..
+    }) = event_mutation(command)
+    else {
+        panic!("an existing event must save as an update");
+    };
+    (event, alarms, time_mutation)
+}
+
+#[tokio::test]
+async fn navigation_keys_leave_the_locked_alerts_field_of_an_all_day_form() {
+    let (mut app, backend) = app_with_mock_events().await;
+    let event = september_event(&backend, "mock-all-day-one").await;
+    app.begin_edit_event(event);
+    assert!(
+        !app.event_form()
+            .unwrap()
+            .alarm_state
+            .allows_all_day_actions()
+    );
+    select_form_field(&mut app, FormField::Alarms);
+
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert_ne!(app.event_form().unwrap().field(), FormField::Alarms);
+    app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE));
+    assert_eq!(app.event_form().unwrap().field(), FormField::Alarms);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Normal);
+}
+
+#[tokio::test]
+async fn a_timed_event_switched_to_all_day_saves_its_all_day_dates() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    let date = event.start.with_timezone(&app.clock.zone()).date_naive();
+    app.begin_edit_event(event);
+    let timed_start = app.event_form().unwrap().start.clone();
+    select_form_field(&mut app, FormField::AllDay);
+    app.handle_key(key(' '));
+    assert!(app.event_form().unwrap().all_day);
+    assert_eq!(app.event_form().unwrap().start, date.to_string());
+
+    // A switch back gives the timed text of the user again.
+    app.handle_key(key(' '));
+    assert_eq!(app.event_form().unwrap().start, timed_start);
+    app.handle_key(key(' '));
+
+    // The user types a date-only end, as every all-day form shows it.
+    let end = date + Duration::days(1);
+    app.event_form_mut().unwrap().end = end.to_string();
+    let (draft, _, time_mutation) = saved_update(&mut app);
+    assert_eq!(
+        time_mutation,
+        EventTimeMutation::ReplaceAllDay {
+            start_date: date,
+            end_date_exclusive: end + Duration::days(1),
+        }
+    );
+    assert!(matches!(
+        draft.time,
+        EventTimeInput::LegacyAllDayUnknown { .. }
+    ));
+}
+
+#[tokio::test]
+async fn an_all_day_event_switched_to_timed_saves_a_timed_range() {
+    let (mut app, backend) = app_with_mock_events().await;
+    let event = september_event(&backend, "mock-all-day-one").await;
+    app.begin_edit_event(event);
+    select_form_field(&mut app, FormField::AllDay);
+    app.handle_key(key(' '));
+    assert!(!app.event_form().unwrap().all_day);
+
+    let (draft, _, time_mutation) = saved_update(&mut app);
+    assert_eq!(time_mutation, EventTimeMutation::ReplaceLegacy);
+    let (start, end) = draft
+        .time
+        .as_timed_range()
+        .expect("a timed save must send a timed range");
+    let zone = app.clock.zone();
+    assert_eq!(
+        start.with_timezone(&zone).naive_local(),
+        NaiveDate::from_ymd_opt(2026, 9, 10)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap()
+    );
+    assert!(end > start);
+}
+
+#[tokio::test]
+async fn the_all_day_toggle_keeps_the_alarm_edits_of_the_user() {
+    let (mut app, _) = app_with_mock_events().await;
+    let mut event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    event.alarms = vec![Alarm {
+        relative_seconds: None,
+        absolute_date: Some(event.start - Duration::hours(1)),
+        is_editable: true,
+    }];
+    app.begin_edit_event(event);
+    select_form_field(&mut app, FormField::Alarms);
+    app.handle_key(key('d'));
+    let edited = app.event_form().unwrap().alarm_state.clone();
+    select_form_field(&mut app, FormField::AllDay);
+
+    app.handle_key(key(' '));
+    assert_eq!(app.event_form().unwrap().alarm_state, edited);
+    app.handle_key(key(' '));
+    assert_eq!(app.event_form().unwrap().alarm_state, edited);
+    app.handle_key(key(' '));
+    let (_, alarms, _) = saved_update(&mut app);
+    assert_eq!(alarms, AlarmMutation::Replace(vec![]));
+}

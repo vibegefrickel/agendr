@@ -430,6 +430,13 @@ impl AlarmEditorState {
         matches!(self, Self::ProtectedExisting)
     }
 
+    /// Tells whether the list holds a relative alarm. An all-day event cannot keep one, because
+    /// its offset counts from midnight.
+    pub(super) fn has_relative_alarm(&self) -> bool {
+        matches!(self, Self::NoAlarms { data } | Self::EditableBasic { data }
+            if data.alarms.iter().any(|alarm| matches!(alarm, EditableAlarm::Relative { .. })))
+    }
+
     pub(super) fn allows_all_day_actions(&self) -> bool {
         matches!(self, Self::EditableBasic { data } if !data.alarms.is_empty() && data.alarms.iter().all(|alarm| matches!(alarm, EditableAlarm::Absolute { .. })))
     }

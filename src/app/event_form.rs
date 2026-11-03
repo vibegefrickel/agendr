@@ -80,14 +80,20 @@ impl App {
         let Some(Modal::Form(form)) = self.modal_stack.last_mut() else {
             return None;
         };
-        if form.field() == FormField::Alarms
+        let alarms_locked = form.field() == FormField::Alarms
             && form.all_day
-            && !form.alarm_state.allows_all_day_actions()
-        {
+            && !form.alarm_state.allows_all_day_actions();
+        // The navigation keys and Esc must leave a locked field.
+        let navigates = matches!(
+            key.code,
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Up | KeyCode::Down | KeyCode::Esc
+        );
+        if alarms_locked && !navigates {
             self.set_error("Reminders are unavailable for all-day events");
             return None;
         }
         if form.field() == FormField::Alarms
+            && !alarms_locked
             && let Some(result) = form.alarm_state.handle_key(key, &form.time_zone)
         {
             match result {
@@ -466,12 +472,16 @@ pub struct EventForm {
     pub recurrence_scope: Option<RecurrenceMutationScope>,
     pub selected: usize,
     pub(super) all_day_editor: Option<AllDayEditorState>,
-    /// Timed buffers are retained only while a newly-created form is toggled
-    /// into all-day mode, so toggling back restores exact timed input without
+    /// Timed buffers are retained only while a timed form is toggled into
+    /// all-day mode, so toggling back restores exact timed input without
     /// treating those instants as all-day date identity.
-    pub(super) create_all_day_timed_backup: Option<(String, String)>,
+    pub(super) all_day_timed_backup: Option<(String, String)>,
     /// The user changed a value since the form opened. Esc then asks before it discards.
     pub dirty: bool,
+    /// The all-day value differs from the opened event. The save then replaces the time.
+    pub(super) all_day_switched: bool,
+    /// The alarm state that the last switch to all-day replaced. A switch back restores it.
+    pub(super) all_day_alarm_backup: Option<AlarmEditorState>,
 }
 
 #[derive(Debug, Clone)]
@@ -537,8 +547,10 @@ impl EventForm {
             recurrence_scope: None,
             selected: 0,
             all_day_editor: None,
-            create_all_day_timed_backup: None,
+            all_day_timed_backup: None,
             dirty: false,
+            all_day_switched: false,
+            all_day_alarm_backup: None,
         }
     }
 
@@ -605,7 +617,10 @@ impl EventForm {
                 event.all_day,
                 event.time_zone_provenance,
             ),
-            recurrence: RecurrenceEditorState::from_rules(&event.recurrence),
+            recurrence: RecurrenceEditorState::from_rules_in(
+                &event.recurrence,
+                event_zone(&event.time_zone, clock),
+            ),
             weekday_cursor,
             weekday_selection,
             time_zone: event.time_zone.clone(),
@@ -620,8 +635,10 @@ impl EventForm {
                     original_end_exclusive,
                 }
             }),
-            create_all_day_timed_backup: None,
+            all_day_timed_backup: None,
             dirty: false,
+            all_day_switched: false,
+            all_day_alarm_backup: None,
         }
     }
 
@@ -857,6 +874,64 @@ impl EventForm {
         false
     }
 
+    /// Switches the all-day value. The text and the alarm state follow, so that a switch back
+    /// gives the values of the user again.
+    fn toggle_all_day(&mut self) {
+        self.all_day = !self.all_day;
+        self.all_day_switched = !self.all_day_switched;
+        self.switch_all_day_text();
+        if !self.all_day {
+            if let Some(alarm_state) = self.all_day_alarm_backup.take() {
+                self.alarm_state = alarm_state;
+            }
+        } else if self.alarm_state.has_relative_alarm() {
+            // A relative alarm counts from midnight on an all-day event. Absolute alarms stay.
+            let replacement = if self.id.is_some() {
+                AlarmEditorState::ProtectedExisting
+            } else {
+                AlarmEditorState::from_existing(&[])
+            };
+            self.all_day_alarm_backup = Some(std::mem::replace(&mut self.alarm_state, replacement));
+        }
+    }
+
+    /// Turns the timed text into dates and back. Without a timed backup, the timed text of an
+    /// all-day event starts at 09:00, because a timed event needs a time.
+    fn switch_all_day_text(&mut self) {
+        if self.all_day {
+            // A legacy all-day event without trusted dates keeps its timed text, because its
+            // save keeps the time.
+            let legacy = !matches!(self.editor_mode, EditorMode::Create)
+                && self.all_day_editor.is_none()
+                && !self.all_day_switched;
+            if legacy {
+                return;
+            }
+            if let (Some(start), Some(end)) = (
+                form_calendar_date(&self.start),
+                form_calendar_date(&self.end),
+            ) {
+                let (start, end) = (start.to_string(), end.to_string());
+                if (&start, &end) != (&self.start, &self.end) {
+                    let timed = (
+                        std::mem::replace(&mut self.start, start),
+                        std::mem::replace(&mut self.end, end),
+                    );
+                    self.all_day_timed_backup = Some(timed);
+                }
+            }
+        } else if let Some((start, end)) = self.all_day_timed_backup.take() {
+            self.start = start;
+            self.end = end;
+        } else if let (Ok(start), Ok(end)) = (
+            NaiveDate::parse_from_str(self.start.trim(), "%Y-%m-%d"),
+            NaiveDate::parse_from_str(self.end.trim(), "%Y-%m-%d"),
+        ) {
+            self.start = format!("{start} 09:00");
+            self.end = format!("{end} 10:00");
+        }
+    }
+
     pub fn adjust(&mut self, direction: i32, calendars: &[CalendarInfo], clock: Clock) {
         match self.field() {
             FormField::Calendar if !calendars.is_empty() => {
@@ -871,32 +946,7 @@ impl EventForm {
                     }
                 }
             }
-            FormField::AllDay => {
-                self.all_day = !self.all_day;
-                if matches!(self.editor_mode, EditorMode::Create) {
-                    if self.all_day {
-                        let backup = (self.start.clone(), self.end.clone());
-                        if let (Some(start), Some(end)) = (
-                            form_calendar_date(&self.start),
-                            form_calendar_date(&self.end),
-                        ) {
-                            self.start = start.to_string();
-                            self.end = end.to_string();
-                            self.create_all_day_timed_backup = Some(backup);
-                        }
-                    } else if let Some((start, end)) = self.create_all_day_timed_backup.take() {
-                        self.start = start;
-                        self.end = end;
-                    }
-                }
-                if self.all_day {
-                    self.alarm_state = if self.id.is_some() {
-                        AlarmEditorState::ProtectedExisting
-                    } else {
-                        AlarmEditorState::from_existing(&[])
-                    };
-                }
-            }
+            FormField::AllDay => self.toggle_all_day(),
             FormField::Availability => {
                 // The four editable values form a ring; any other value restarts at Busy.
                 let ring = [
@@ -1004,13 +1054,23 @@ impl EventForm {
                     start_date,
                 )
             } else {
-                let (start, end) = if let Some(state) = &self.all_day_editor {
+                let (start, end) = if self.all_day
+                    && let Some(state) = &self.all_day_editor
+                {
                     (
                         state.original_start.and_time(NaiveTime::MIN).and_utc(),
                         state
                             .original_end_exclusive
                             .and_time(NaiveTime::MIN)
                             .and_utc(),
+                    )
+                } else if self.all_day && self.all_day_switched {
+                    // A timed event that became all-day. `ReplaceAllDay` carries the dates;
+                    // the update payload needs instants, so they come from the same dates.
+                    let (start_date, end_date_exclusive) = self.all_day_text_dates()?;
+                    (
+                        start_date.and_time(NaiveTime::MIN).and_utc(),
+                        end_date_exclusive.and_time(NaiveTime::MIN).and_utc(),
                     )
                 } else {
                     let zone = clock.zone();
@@ -1055,15 +1115,35 @@ impl EventForm {
                 // on the native object and never offer unsupported editing here.
                 attendees: vec![],
                 alarms,
-                recurrence: self.rules_for_save(recurrence_start)?,
+                recurrence: self
+                    .rules_for_save(recurrence_start, event_zone(&self.time_zone, clock))?,
             },
             self.span,
             alarm_mutation,
         ))
     }
 
+    /// Reads the date text of an all-day form as a start date and an exclusive end date.
+    fn all_day_text_dates(&self) -> Result<(NaiveDate, NaiveDate), String> {
+        let start = NaiveDate::parse_from_str(self.start.trim(), "%Y-%m-%d")
+            .ok()
+            .ok_or("All-day start date must use YYYY-MM-DD")?;
+        let inclusive_end = NaiveDate::parse_from_str(self.end.trim(), "%Y-%m-%d")
+            .ok()
+            .ok_or("All-day end date must use YYYY-MM-DD")?;
+        if inclusive_end < start {
+            return Err("All-day end date must not be before start date".into());
+        }
+        let end_exclusive = inclusive_end
+            .checked_add_signed(Duration::days(1))
+            .ok_or("All-day end date is out of range")?;
+        Ok((start, end_exclusive))
+    }
+
     fn time_mutation(&self) -> Result<EventTimeMutation, String> {
-        if let Some(state) = &self.all_day_editor {
+        if self.all_day
+            && let Some(state) = &self.all_day_editor
+        {
             let start = NaiveDate::parse_from_str(self.start.trim(), "%Y-%m-%d")
                 .ok()
                 .ok_or("All-day start date must use YYYY-MM-DD")?;
@@ -1087,6 +1167,16 @@ impl EventForm {
                 },
             );
         }
+        if self.id.is_some() && self.all_day && self.all_day_switched {
+            // A timed event became all-day. `Preserve` keeps `isAllDay`, so the dates must go.
+            let (start_date, end_date_exclusive) = self.all_day_text_dates()?;
+            return Ok(EventTimeMutation::ReplaceAllDay {
+                start_date,
+                end_date_exclusive,
+            });
+        }
+        // A legacy all-day event without trusted dates keeps its time. Every other update
+        // sends its timed range, which also ends the all-day state of a switched event.
         Ok(if self.id.is_some() && self.all_day {
             EventTimeMutation::Preserve
         } else {
@@ -1126,7 +1216,11 @@ impl EventForm {
             self.weekday_selection.remove(&self.weekday_cursor);
         }
     }
-    fn rules_for_save(&self, event_start: NaiveDate) -> Result<Vec<RecurrenceRule>, String> {
+    fn rules_for_save(
+        &self,
+        event_start: NaiveDate,
+        zone: ClockZone,
+    ) -> Result<Vec<RecurrenceRule>, String> {
         let mut state = self.recurrence.clone();
         if let RecurrenceEditorState::Structured(data) = &mut state
             && data.rule.frequency == RecurrenceFrequency::Weekly
@@ -1138,9 +1232,17 @@ impl EventForm {
                 .collect();
         }
         state
-            .to_rules(event_start)
+            .to_rules(event_start, zone)
             .map_err(|error| error.to_string())
     }
+}
+
+/// Gives the zone of an event, or the zone of the app clock for an event without a valid zone.
+fn event_zone(time_zone: &str, clock: Clock) -> ClockZone {
+    time_zone
+        .trim()
+        .parse::<chrono_tz::Tz>()
+        .map_or_else(|_| clock.zone(), ClockZone::Named)
 }
 
 /// Parses a date and time buffer in the zone of the app clock.
