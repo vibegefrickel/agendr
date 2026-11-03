@@ -145,15 +145,17 @@ change behavior.
       the PTY override in `.config/nextest.toml`.
 - [x] Line coverage was 95.0%. Tests now cover the `open` call (`open_with`), the EventKit
       request errors and the cache recovery failures.
-- [ ] Line coverage is 96.0% (2026-11-03, `just coverage`). The lowest files:
+- [x] Line coverage was 96.0%. Tests now cover `clock.rs`, `worker/sync.rs`,
+      `navigation.rs`, `event_form/handlers.rs` and `eventkit/connection.rs` (each 96% or more).
+- [ ] Line coverage is 96.8% (2026-11-03, `just coverage`). The lowest files:
 
       | File | Lines |
       |---|---|
-      | `src/app/clock.rs` | 82.4% |
-      | `src/app/worker/sync.rs` | 83.4% |
-      | `src/app/navigation.rs` | 86.5% |
-      | `src/app/event_form/handlers.rs` | 86.8% |
-      | `src/backend/eventkit/connection.rs` | 86.8% |
+      | `src/main.rs` | 87.4% |
+      | `src/app/recurrence_editor.rs` | 87.7% |
+      | `src/cli/output.rs` | 87.8% |
+      | `src/backend/mock/calendar_backend.rs` | 88.7% |
+      | `src/cli/debug_events/provider_layers.rs` | 89.3% |
 - [x] `src/backend/eventkit/mod.rs` showed 88.5% in `just coverage`, because llvm-cov counts
       each instance of the generic `call<T>`. The non-generic `call_value` now holds the
       request path, and the file shows 98.4%.
