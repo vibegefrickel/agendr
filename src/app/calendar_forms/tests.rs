@@ -636,3 +636,516 @@ async fn a_late_calendar_delete_failure_keeps_an_event_editor_open() {
         Some("Calendar no longer exists")
     );
 }
+
+/// Gives an app with the seeded calendars, and the capabilities and sources that the worker
+/// sends at the start.
+async fn app_with_calendar_data() -> App {
+    let backend = crate::backend::MockBackend::seeded();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars: backend.calendars().await.unwrap(),
+            events: vec![],
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: Some(Utc::now()),
+        },
+    );
+    app.apply_update(WorkerUpdate::CalendarCapabilities(
+        backend.calendar_capabilities().await.unwrap(),
+    ));
+    app.apply_update(WorkerUpdate::CalendarSources(
+        backend.calendar_sources().await.unwrap(),
+    ));
+    app
+}
+
+/// Gives the app of `app_with_calendar_data` with the Calendar Manager open through `g c`.
+async fn app_in_calendar_manager() -> App {
+    let mut app = app_with_calendar_data().await;
+    press(&mut app, KeyCode::Char('g'));
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    app
+}
+
+/// Presses one key without a modifier.
+fn press(app: &mut App, code: KeyCode) -> Option<AppCommand> {
+    app.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+/// Types each character of `text` as one key.
+fn type_text(app: &mut App, text: &str) {
+    for character in text.chars() {
+        assert!(press(app, KeyCode::Char(character)).is_none());
+    }
+}
+
+/// Presses Ctrl-S, the save key of the calendar forms.
+fn save(app: &mut App) -> Option<AppCommand> {
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+}
+
+/// Gives the mode of each overlay from the bottom to the top.
+fn modes(app: &App) -> Vec<Mode> {
+    app.modal_stack.iter().map(Modal::mode).collect()
+}
+
+/// Gives the status text and its kind.
+fn status(app: &App) -> Option<(&str, crate::app::StatusKind)> {
+    app.status()
+        .map(|status| (status.text.as_str(), status.kind))
+}
+
+/// Gives the debug text of a handler result, because `AppCommand` has no `PartialEq`.
+fn command_text(command: Option<&AppCommand>) -> String {
+    format!("{command:?}")
+}
+
+/// Gives the debug text of a handler result that sends `command` to the worker.
+fn worker_command_text(command: WorkerCommand) -> String {
+    command_text(Some(&AppCommand::Worker(command)))
+}
+
+#[tokio::test]
+async fn calendar_list_keys_move_the_selection_toggle_a_calendar_and_hide_the_sidebar() {
+    let mut app = app_with_calendar_data().await;
+    press(&mut app, KeyCode::Char('c'));
+    assert!(app.sidebar_visible);
+    assert_eq!(modes(&app), [Mode::Calendars]);
+
+    press(&mut app, KeyCode::Char('k'));
+    assert_eq!(app.selected_calendar, 0);
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.selected_calendar, 2);
+    press(&mut app, KeyCode::Up);
+    assert_eq!(app.selected_calendar, 1);
+
+    let hide = press(&mut app, KeyCode::Char(' '));
+    assert_eq!(
+        command_text(hide.as_ref()),
+        worker_command_text(WorkerCommand::SetCalendarEnabled("personal".into(), false))
+    );
+    assert!(!app.snapshot.calendars[1].enabled);
+    let show = press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        command_text(show.as_ref()),
+        worker_command_text(WorkerCommand::SetCalendarEnabled("personal".into(), true))
+    );
+    assert!(app.snapshot.calendars[1].enabled);
+
+    assert!(press(&mut app, KeyCode::Char('x')).is_none());
+    assert_eq!(modes(&app), [Mode::Calendars]);
+    assert_eq!(app.selected_calendar, 1);
+
+    press(&mut app, KeyCode::Char('c'));
+    assert!(!app.sidebar_visible);
+    assert_eq!(modes(&app), []);
+}
+
+#[tokio::test]
+async fn calendar_manager_selection_stops_at_the_first_and_the_last_calendar() {
+    let mut app = app_in_calendar_manager().await;
+    press(&mut app, KeyCode::Char('k'));
+    assert_eq!(app.selected_calendar, 0);
+    for _ in 0..8 {
+        press(&mut app, KeyCode::Char('j'));
+    }
+    assert_eq!(app.selected_calendar, 4);
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Char('k'));
+    assert_eq!(app.selected_calendar, 2);
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+}
+
+#[tokio::test]
+async fn calendar_create_form_edits_its_rows_and_sends_one_request() {
+    let mut app = app_in_calendar_manager().await;
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarCreate]);
+
+    type_text(&mut app, "Teams");
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::Tab);
+    for _ in 0.."5E9EFF".len() {
+        press(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "12ab3");
+    assert!(save(&mut app).is_none());
+    assert_eq!(
+        status(&app),
+        Some((
+            "Calendar color must use #RRGGBB",
+            crate::app::StatusKind::Error
+        ))
+    );
+    type_text(&mut app, "4");
+
+    press(&mut app, KeyCode::Up);
+    assert_eq!(
+        app.calendar_form_mut().unwrap().field(),
+        CalendarFormField::Title
+    );
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(
+        app.calendar_form_mut().unwrap().field(),
+        CalendarFormField::Source
+    );
+    type_text(&mut app, "x");
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::F(1));
+    let sources = app.calendar_sources.clone();
+    let form = app.calendar_form_mut().unwrap();
+    assert_eq!(
+        (form.title.as_str(), form.color.as_str(), form.source_index),
+        ("Team", "#12ab34", None)
+    );
+    assert_eq!(form.value(&sources), "Select a source");
+    assert!(save(&mut app).is_none());
+    assert_eq!(
+        status(&app),
+        Some(("Select a calendar source", crate::app::StatusKind::Error))
+    );
+
+    let mut chosen = Vec::new();
+    for code in [
+        KeyCode::Right,
+        KeyCode::Char(' '),
+        KeyCode::Left,
+        KeyCode::Left,
+        KeyCode::Right,
+    ] {
+        press(&mut app, code);
+        let sources = app.calendar_sources.clone();
+        chosen.push(app.calendar_form_mut().unwrap().value(&sources));
+    }
+    assert_eq!(
+        chosen,
+        [
+            "Google Workspace (caldav)",
+            "iCloud (icloud)",
+            "Google Workspace (caldav)",
+            "Restricted Account (other)",
+            "Google Workspace (caldav)",
+        ]
+    );
+
+    // The arrow keys change only the source row.
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Left);
+    assert_eq!(app.calendar_form_mut().unwrap().source_index, Some(0));
+
+    let command = save(&mut app);
+    assert_eq!(
+        command_text(command.as_ref()),
+        worker_command_text(WorkerCommand::CreateCalendar(CreateCalendarRequest {
+            title: "Team".into(),
+            color: "#12ab34".into(),
+            source_id: "mock-work".into(),
+        }))
+    );
+    assert_eq!(app.mutation_state, MutationState::Saving);
+    assert!(save(&mut app).is_none());
+    assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarCreate]);
+}
+
+#[tokio::test]
+#[ignore = "bug: the first Left on an empty source row selects the second-to-last source, not the last"]
+async fn first_left_on_the_source_row_selects_the_last_source() {
+    let mut app = app_in_calendar_manager().await;
+    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::BackTab);
+
+    press(&mut app, KeyCode::Left);
+
+    let sources = app.calendar_sources.clone();
+    assert_eq!(
+        app.calendar_form_mut().unwrap().value(&sources),
+        "Restricted Account (other)"
+    );
+}
+
+#[test]
+fn default_calendar_form_is_the_empty_form() {
+    let form = CalendarForm::default();
+    assert_eq!(
+        (
+            form.title.as_str(),
+            form.color.as_str(),
+            form.source_index,
+            form.field()
+        ),
+        ("", "#5E9EFF", None, CalendarFormField::Title)
+    );
+}
+
+#[tokio::test]
+async fn calendar_create_without_sources_asks_for_a_refresh() {
+    let mut app = app_in_calendar_manager().await;
+    app.apply_update(WorkerUpdate::CalendarSources(vec![]));
+
+    press(&mut app, KeyCode::Char('c'));
+
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    assert_eq!(
+        status(&app),
+        Some((
+            "Calendar sources are unavailable; refresh and try again",
+            crate::app::StatusKind::Error
+        ))
+    );
+}
+
+#[tokio::test]
+async fn calendar_rename_form_edits_the_title_and_esc_closes_the_color_form() {
+    let mut app = app_in_calendar_manager().await;
+    press(&mut app, KeyCode::Char('e'));
+    assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarRename]);
+    for _ in 0.."Work".len() {
+        press(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "Job");
+    press(&mut app, KeyCode::F(1));
+    assert_eq!(app.calendar_text_form_mut().unwrap().value, "Job");
+
+    let command = save(&mut app);
+    assert_eq!(
+        command_text(command.as_ref()),
+        worker_command_text(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+            calendar_id: "work".into(),
+            title: "Job".into(),
+        }))
+    );
+    app.apply_update(WorkerUpdate::CalendarSaving);
+    app.apply_update(WorkerUpdate::CalendarRenameSucceeded(
+        app.snapshot.calendars[0].clone(),
+    ));
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    assert_eq!(
+        status(&app),
+        Some(("Calendar renamed", crate::app::StatusKind::Notice))
+    );
+
+    press(&mut app, KeyCode::Char('C'));
+    assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarColor]);
+    assert_eq!(app.calendar_text_form_mut().unwrap().value, "#4C8DFF");
+    let command = save(&mut app);
+    assert_eq!(
+        command_text(command.as_ref()),
+        worker_command_text(WorkerCommand::SetCalendarColor(SetCalendarColorRequest {
+            calendar_id: "work".into(),
+            color: "#4C8DFF".into(),
+        }))
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn calendar_manager_without_calendars_opens_no_edit_and_no_delete() {
+    let backend = crate::backend::MockBackend::seeded();
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.apply_update(WorkerUpdate::CalendarCapabilities(
+        backend.calendar_capabilities().await.unwrap(),
+    ));
+    press(&mut app, KeyCode::Char('g'));
+    press(&mut app, KeyCode::Char('c'));
+
+    for key in ['e', 'C', 'd'] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_none());
+        assert_eq!(modes(&app), [Mode::CalendarManager], "{key}");
+    }
+    assert_eq!(status(&app), None);
+}
+
+/// Opens the form of `change` in the Calendar Manager and sends it, as the user does.
+fn submit_calendar_change(app: &mut App, change: CalendarChange) -> Option<AppCommand> {
+    match change {
+        CalendarChange::Create => {
+            press(app, KeyCode::Char('c'));
+            type_text(app, "Team");
+            press(app, KeyCode::BackTab);
+            press(app, KeyCode::Right);
+            save(app)
+        }
+        CalendarChange::Rename => {
+            press(app, KeyCode::Char('e'));
+            save(app)
+        }
+        CalendarChange::Color => {
+            press(app, KeyCode::Char('C'));
+            save(app)
+        }
+        CalendarChange::Delete => {
+            press(app, KeyCode::Char('d'));
+            press(app, KeyCode::Char('y'))
+        }
+    }
+}
+
+/// Gives each calendar change with one provider error and the status text that it shows.
+fn calendar_failure_cases() -> [(CalendarChange, CalendarError, &'static str); 25] {
+    use CalendarChange::{Color, Create, Delete, Rename};
+    [
+        (
+            Create,
+            CalendarError::InvalidTitle,
+            "Calendar title is required",
+        ),
+        (
+            Create,
+            CalendarError::InvalidColor,
+            "Calendar color must use #RRGGBB",
+        ),
+        (
+            Create,
+            CalendarError::SourceNotFound,
+            "Selected calendar source was not found",
+        ),
+        (
+            Create,
+            CalendarError::PermissionDenied,
+            "Calendar access was denied",
+        ),
+        (
+            Create,
+            CalendarError::Unsupported,
+            "Calendar creation is not supported",
+        ),
+        (
+            Create,
+            CalendarError::SourceUnavailable,
+            "Selected calendar source is unavailable",
+        ),
+        (
+            Create,
+            CalendarError::Internal,
+            "Calendar could not be created",
+        ),
+        (
+            Rename,
+            CalendarError::InvalidTitle,
+            "Calendar title is required",
+        ),
+        (Rename, CalendarError::NotFound, "Calendar was not found"),
+        (
+            Rename,
+            CalendarError::PermissionDenied,
+            "Calendar access was denied",
+        ),
+        (
+            Rename,
+            CalendarError::CannotModifyMetadata,
+            "This calendar's metadata cannot be modified",
+        ),
+        (
+            Rename,
+            CalendarError::Unsupported,
+            "Calendar renaming is not supported",
+        ),
+        (
+            Rename,
+            CalendarError::ReadOnly,
+            "Calendar could not be renamed",
+        ),
+        (
+            Color,
+            CalendarError::InvalidColor,
+            "Calendar color must use #RRGGBB",
+        ),
+        (Color, CalendarError::NotFound, "Calendar was not found"),
+        (
+            Color,
+            CalendarError::PermissionDenied,
+            "Calendar access was denied",
+        ),
+        (
+            Color,
+            CalendarError::CannotModifyMetadata,
+            "Calendar metadata is read-only",
+        ),
+        (
+            Color,
+            CalendarError::Unsupported,
+            "Calendar color changes are not supported",
+        ),
+        (
+            Color,
+            CalendarError::Internal,
+            "Calendar color could not be updated",
+        ),
+        (Delete, CalendarError::NotFound, "Calendar no longer exists"),
+        (
+            Delete,
+            CalendarError::PermissionDenied,
+            "Calendar deletion is not permitted",
+        ),
+        (
+            Delete,
+            CalendarError::CannotDelete,
+            "Calendar deletion is not permitted",
+        ),
+        (
+            Delete,
+            CalendarError::ReadOnly,
+            "Calendar deletion is not permitted",
+        ),
+        (
+            Delete,
+            CalendarError::Unsupported,
+            "Calendar deletion is not supported",
+        ),
+        (
+            Delete,
+            CalendarError::Internal,
+            "Calendar could not be deleted",
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn each_failed_calendar_change_shows_the_text_of_its_provider_error() {
+    for (change, error, text) in calendar_failure_cases() {
+        let case = format!("{change:?} {error:?}");
+        let (form_mode, failed): (_, fn(CalendarError) -> WorkerUpdate) = match change {
+            CalendarChange::Create => (Mode::CalendarCreate, WorkerUpdate::CalendarCreateFailed),
+            CalendarChange::Rename => (Mode::CalendarRename, WorkerUpdate::CalendarRenameFailed),
+            CalendarChange::Color => (Mode::CalendarColor, WorkerUpdate::CalendarColorFailed),
+            CalendarChange::Delete => (
+                Mode::CalendarDeleteConfirm,
+                WorkerUpdate::CalendarDeleteFailed,
+            ),
+        };
+        let mut app = app_in_calendar_manager().await;
+        assert!(
+            submit_calendar_change(&mut app, change).is_some(),
+            "{change:?}"
+        );
+        assert_eq!(
+            modes(&app),
+            [Mode::CalendarManager, form_mode],
+            "{change:?}"
+        );
+        if change != CalendarChange::Delete {
+            app.apply_update(WorkerUpdate::CalendarSaving);
+        }
+
+        app.apply_update(failed(error));
+
+        assert_eq!(
+            status(&app),
+            Some((text, crate::app::StatusKind::Error)),
+            "{case}"
+        );
+        assert_eq!(app.mutation_state, MutationState::Failed, "{case}");
+        // A failed form stays open for a retry. A failed delete closes its question.
+        let expected = if change == CalendarChange::Delete {
+            vec![Mode::CalendarManager]
+        } else {
+            vec![Mode::CalendarManager, form_mode]
+        };
+        assert_eq!(modes(&app), expected, "{case}");
+    }
+}

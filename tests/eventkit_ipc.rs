@@ -53,3 +53,51 @@ fn native_service_update_rules_pass_the_self_test() {
         "{stdout}"
     );
 }
+
+// A copy of the binary in an empty prefix finds no helper next to it. The error must name every
+// searched path, so that a broken install shows where carl looked.
+#[test]
+fn missing_helper_names_every_searched_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let binary = root.join("bin/carl");
+    std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_carl"), &binary).unwrap();
+    let configured = root.join("missing/carl-service");
+    let config = root.join("config.toml");
+    std::fs::write(
+        &config,
+        format!("service_path = \"{}\"\n", configured.display()),
+    )
+    .unwrap();
+
+    let output = std::process::Command::new(&binary)
+        .arg("doctor")
+        .current_dir(&root)
+        .env("CARL_CONFIG", &config)
+        .env("CARL_DATA_DIR", root.join("data"))
+        .env_remove("CARL_SERVICE")
+        .env_remove("CARL_LOG")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let backend_line = stdout
+        .lines()
+        .find(|line| line.starts_with("EventKit backend"))
+        .unwrap_or_default();
+    assert_eq!(
+        backend_line,
+        format!(
+            "EventKit backend       FAILED: calendar service is unavailable: carl-service not found; \
+             searched {}, {}, {}, macos-calendar-service/.build/release/carl-service, \
+             macos-calendar-service/.build/debug/carl-service; run `just build` or set \
+             service_path in config.toml",
+            configured.display(),
+            root.join("libexec/carl/carl-service").display(),
+            root.join("bin/carl-service").display(),
+        ),
+        "{stdout}"
+    );
+}

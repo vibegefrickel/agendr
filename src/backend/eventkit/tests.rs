@@ -964,3 +964,133 @@ async fn call_after_a_version_mismatch_fails_at_once_while_the_writer_stays_open
     );
     assert_eq!(backend.pending_request_count().await, 0);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn create_event_sends_the_typed_payload_and_decodes_the_created_event() {
+    let directory = tempfile::tempdir().unwrap();
+    let log = directory.path().join("requests");
+    let helper = helper_script(&format!(
+        "IFS= read -r line\nprintf '%s\\n' \"$line\" > {}\nprintf '%s\\n' '{{\"protocol\":2,\"id\":1,\"result\":{{\"id\":\"created-1\",\"providerId\":\"provider-created-1\",\"calendarId\":\"work\",\"title\":\"Standup\",\"start\":\"2026-09-10T09:00:00Z\",\"end\":\"2026-09-10T10:00:00Z\"}}}}'\nsleep 5",
+        log.display()
+    ));
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mut draft = EventDraft::new(
+        "work".into(),
+        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+    );
+    draft.title = "Standup".into();
+    // `EventDraft::new` takes the zone of the machine. A fixed zone keeps the payload stable.
+    draft.time_zone = "Europe/Berlin".into();
+    draft.time = crate::model::EventTimeInput::timed(
+        "2026-09-10T09:00:00Z".parse().unwrap(),
+        "2026-09-10T10:00:00Z".parse().unwrap(),
+    )
+    .unwrap();
+
+    let created = backend.create_event(draft).await.unwrap();
+
+    assert_eq!(created.id, "created-1");
+    assert_eq!(created.provider_id.as_deref(), Some("provider-created-1"));
+    assert_eq!(created.calendar_id, "work");
+    assert_eq!(created.title, "Standup");
+    assert_eq!(
+        (created.start, created.end),
+        (
+            "2026-09-10T09:00:00Z".parse().unwrap(),
+            "2026-09-10T10:00:00Z".parse().unwrap()
+        )
+    );
+    let request: Value = serde_json::from_str(&fs::read_to_string(&log).unwrap()).unwrap();
+    assert_eq!(request["method"], "createEvent");
+    assert_eq!(request["id"], 1);
+    assert_eq!(
+        request["params"],
+        json!({
+            "event": {
+                "alarms": [],
+                "attendees": [],
+                "availability": "busy",
+                "calendarId": "work",
+                "id": null,
+                "location": "",
+                "notes": "",
+                "recurrence": [],
+                "time": {
+                    "kind": "timed",
+                    "start": "2026-09-10T09:00:00Z",
+                    "end": "2026-09-10T10:00:00Z",
+                },
+                "timeZone": "Europe/Berlin",
+                "title": "Standup",
+                "url": "",
+            }
+        })
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn create_event_with_an_empty_all_day_range_fails_before_any_request_is_sent() {
+    let directory = tempfile::tempdir().unwrap();
+    let log = directory.path().join("requests");
+    let helper = helper_script(&format!("cat > {}", log.display()));
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let mut draft = EventDraft::new("work".into(), date);
+    draft.time = crate::model::EventTimeInput::AllDay {
+        start_date: date,
+        end_date_exclusive: date,
+    };
+
+    let result = backend.create_event(draft).await;
+
+    assert!(
+        matches!(&result, Err(BackendError::Invalid(text)) if text == "invalid event time range"),
+        "{result:?}"
+    );
+    assert_eq!(backend.pending_request_count().await, 0);
+    assert_eq!(fs::read_to_string(&log).unwrap_or_default(), "");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn failed_request_write_drops_the_helper_and_restarts_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let pids = directory.path().join("pids");
+    // The helper closes its stdin after the first request. The next write meets a closed pipe.
+    let helper = helper_script(&format!(
+        "IFS= read -r _line\necho $$ >> {}\nexec 0<&-\nprintf '%s\\n' '{{\"protocol\":2,\"id\":1,\"result\":[]}}'\nexec sleep 30",
+        pids.display()
+    ));
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mut states = backend.subscribe_backend_state();
+    assert_eq!(backend.calendars().await.unwrap(), vec![]);
+
+    let result = backend.calendar_sources().await;
+    // The supervisor restarts the helper one second after the drop, and that restart also
+    // kills an old helper. So the check must end before that second. Without the kill in the
+    // drop, the helper lives until the restart.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(900);
+
+    assert!(
+        matches!(&result, Err(BackendError::Unavailable(text)) if text == "Broken pipe (os error 32)"),
+        "{result:?}"
+    );
+    assert_eq!(backend.pending_request_count().await, 0);
+    assert_eq!(states.try_recv(), Ok(BackendState::Disconnected));
+    let first_helper = fs::read_to_string(&pids).unwrap().trim().to_owned();
+    let helper_is_gone = || {
+        let output = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &first_helper])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        state.is_empty() || state.starts_with('Z')
+    };
+    while !helper_is_gone() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(helper_is_gone(), "helper {first_helper} still runs");
+    wait_for_reconnect(&mut states).await;
+}

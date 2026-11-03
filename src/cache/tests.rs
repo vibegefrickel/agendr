@@ -1031,3 +1031,87 @@ fn only_sqlite_corruption_messages_count_as_corruption() {
         );
     }
 }
+
+/// Gives the sorted file names in `directory`.
+fn file_names(directory: &Path) -> Vec<String> {
+    let mut names = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_unreadable_companion_file_stops_the_open_before_sqlite_reads_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let wal = PathBuf::from(format!("{}-wal", path.display()));
+    std::fs::create_dir(&wal).unwrap();
+
+    let error = Cache::open_with_recovery(&path).unwrap_err();
+
+    assert_eq!(
+        format!("{error:#}"),
+        format!(
+            "preserving cache companion {} before validation: the source path is neither a \
+             regular file nor a symlink to a regular file",
+            wal.display()
+        )
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"not a sqlite database");
+    assert_eq!(
+        file_names(dir.path()),
+        ["cache.sqlite3", "cache.sqlite3-wal"]
+    );
+}
+
+#[test]
+fn a_companion_file_that_sqlite_keeps_moves_aside_with_the_corrupt_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    // A database that is not in WAL mode never opens its `-shm` file, so SQLite keeps it.
+    let shm = PathBuf::from(format!("{}-shm", path.display()));
+    std::fs::write(&shm, "orphan shm").unwrap();
+    let shm_inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&shm).unwrap());
+
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+
+    cache.health_check().unwrap();
+    let quarantined = recovery.unwrap().quarantined_paths;
+    let quarantined_names = quarantined
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    let timestamp = quarantined_names[0]
+        .strip_prefix("cache.sqlite3.corrupt.")
+        .unwrap();
+    assert_eq!(
+        quarantined_names,
+        [
+            format!("cache.sqlite3.corrupt.{timestamp}"),
+            format!("cache.sqlite3-shm.corrupt.{timestamp}"),
+        ]
+    );
+    assert_eq!(
+        std::fs::read(&quarantined[0]).unwrap(),
+        b"not a sqlite database"
+    );
+    assert_eq!(std::fs::read(&quarantined[1]).unwrap(), b"orphan shm");
+    // The original file moves, not the probe copy.
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&quarantined[1]).unwrap()),
+        shm_inode
+    );
+    // The probe copy goes away. Only the new cache and the quarantine stay.
+    assert_eq!(
+        file_names(dir.path()),
+        [
+            "cache.sqlite3".to_owned(),
+            format!("cache.sqlite3-shm.corrupt.{timestamp}"),
+            format!("cache.sqlite3.corrupt.{timestamp}"),
+        ]
+    );
+}
