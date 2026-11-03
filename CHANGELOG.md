@@ -52,6 +52,19 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- The mouse and the wheel no longer act on the grid behind an open popup.
+- A plain click on an event selects it without an error, also after a small
+  jitter and on a read-only calendar. A drag keeps the offset of the grabbed
+  row, and a drop onto the rows of the event itself moves it.
+- A long event answers a click only where it is drawn. Long-event labels in
+  the Day view no longer overlap.
+- A click on a padding cell of the month grid loads the events of that month.
+- The sidebar, the Calendar Manager list and long typed form values scroll to
+  keep the selection or the cursor end visible.
+- The delete popup names the event that it deletes.
+- Week numbers follow the ISO rule for Sunday rows and the rolling week.
+- Emoji sequences have the same width as ratatui draws them.
+- Alt-h and Alt-l keep the wall-clock time across a DST change.
 - A date change of an all-day event works with the real helper. The helper
   read other JSON keys than carl sent.
 - Updates keep monthly and yearly recurrence details, also after a change of
