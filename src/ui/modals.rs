@@ -1,12 +1,12 @@
 use super::key_hints::{FORM_HINT, HELP_KEY, PALETTE_KEY, RECURRING_SCOPE_HINT, event_action_hint};
 use super::text::{
     centered, centered_fixed, detail_line, display_width, fit_into, format_alarm, popup_block,
-    popup_padding, time_text, wrap_words,
+    popup_padding, tail_display_width, time_text, wrap_words,
 };
 use super::theme::{calendar_color, palette, selection_style};
 use crate::{
     app::{
-        App, DeleteFlow, DragPreview, EditorMode, EventForm, PaletteCommand, QueryList,
+        App, DeleteFlow, DragPreview, EditorMode, EventForm, FormField, PaletteCommand, QueryList,
         humanize_recurrence,
     },
     model::EventSpan,
@@ -641,6 +641,16 @@ pub(super) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventForm, body
             columns[0],
         );
         let value = form.value_of(field, &app.snapshot.calendars);
+        // Only the fields that take typed text follow the end of the value.
+        let typed = matches!(
+            field,
+            FormField::Title | FormField::Location | FormField::Notes | FormField::Url
+        );
+        let value = if selected && typed {
+            tail_display_width(&value, columns[1].width)
+        } else {
+            value
+        };
         frame.render_widget(
             Paragraph::new(value).style(if selected {
                 selection_style()
@@ -709,8 +719,12 @@ pub(super) fn draw_recurring_scope(frame: &mut Frame<'_>, title: &str, body: Rec
 pub(super) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &DeleteFlow, body: Rect) {
     let area = fit_into(centered_fixed(frame.area(), 58, 9), body);
     frame.render_widget(Clear, area);
+    // The delete acts on the event of the flow, not on the current selection.
     let title = app
-        .selected_event_ref()
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == flow.event_id)
         .map_or("event", |event| event.title.as_str());
     let scope = match flow.span() {
         EventSpan::ThisEvent => "This occurrence",
@@ -1062,5 +1076,61 @@ mod tests {
             start + Duration::days(6)
         )));
         assert!(!rendered.contains("UTC"));
+    }
+
+    #[tokio::test]
+    async fn the_delete_popup_names_the_event_of_the_flow() {
+        let mut app = crate::ui::test_support::dense_day_app(2, false).await;
+        app.view = View::Day;
+        app.enter_modal(crate::app::Modal::Delete(crate::app::DeleteFlow {
+            event_id: "dense-1".into(),
+            recurrence_scope: None,
+        }));
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("Delete “Dense event 1”?"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn a_long_form_value_keeps_its_end_visible_at_80_columns() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.view = View::Day;
+        let mut form = crate::app::EventForm::new(
+            0,
+            &app.snapshot.calendars,
+            app.active_date,
+            9 * 60,
+            60,
+            app.clock,
+        );
+        form.title = format!("{}ENDMARK", "x".repeat(100));
+        form.selected = 0;
+        app.enter_modal(crate::app::Modal::Form(Box::new(form)));
+        let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("ENDMARK"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn a_choice_field_keeps_the_start_of_its_text() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.view = View::Day;
+        app.snapshot.calendars[0].title = format!("STARTMARK{}", "y".repeat(100));
+        let mut form = crate::app::EventForm::new(
+            0,
+            &app.snapshot.calendars,
+            app.active_date,
+            9 * 60,
+            60,
+            app.clock,
+        );
+        form.selected = 1;
+        app.enter_modal(crate::app::Modal::Form(Box::new(form)));
+        let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("STARTMARK"), "{contents}");
     }
 }

@@ -102,6 +102,25 @@ impl CalendarHitGeometry {
             Self::Month(geometry) => geometry.hit_test(x, y),
         }
     }
+
+    /// Returns the slot under a point and ignores event regions. A drop lands on the grid,
+    /// even where the dragged event or another event covers it.
+    pub fn drop_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
+        match self {
+            Self::Day(geometry) | Self::Week(geometry) => geometry.slot_hit_test(x, y),
+            Self::Month(geometry) => geometry.cell_hit_test(x, y),
+        }
+    }
+
+    /// Gives the date of the month cell under a point. Other views have no such cell.
+    pub fn month_cell_date(&self, x: u16, y: u16) -> Option<NaiveDate> {
+        match self.drop_hit_test(x, y) {
+            CalendarHitTarget::EmptyCalendarCell { date } if matches!(self, Self::Month(_)) => {
+                Some(date)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl TimelineHitGeometry {
@@ -116,7 +135,11 @@ impl TimelineHitGeometry {
                 event_id: event.event_id.clone(),
             };
         }
+        self.slot_hit_test(x, y)
+    }
 
+    /// Resolves a point to an all-day row or a time slot, without event regions.
+    pub fn slot_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         let Some(column) = self
             .day_columns
             .iter()
@@ -161,6 +184,11 @@ impl MonthHitGeometry {
                 event_id: event.event_id.clone(),
             };
         }
+        self.cell_hit_test(x, y)
+    }
+
+    /// Resolves a point to a month cell, without event regions.
+    pub fn cell_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         self.cells
             .iter()
             .find(|cell| cell.rect.contains(x, y))

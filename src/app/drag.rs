@@ -3,7 +3,9 @@
 use crate::{
     app::{
         AgendaAnchor, App, AppCommand, ClockZone, Modal, RecurringMutation, View,
-        event_form::RecurrenceMutationAction, keys::UserAction, worker::EventMutation,
+        event_form::RecurrenceMutationAction,
+        keys::UserAction,
+        worker::{EventMutation, WorkerCommand},
     },
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     input::{PointerAction, PointerEvent},
@@ -48,6 +50,10 @@ pub struct DragSession {
     pub event_id: Option<String>,
     pub origin: Option<CalendarHitTarget>,
     pub current_target: Option<CalendarHitTarget>,
+    /// The drop target under the press. A release on the same target is a click, not a drop.
+    pub press_target: Option<CalendarHitTarget>,
+    /// The minutes between the event start and the grabbed slot. A drop keeps this offset.
+    pub grab_offset_minutes: i64,
     pub state: DragState,
 }
 
@@ -103,11 +109,26 @@ impl DragSessionError {
     }
 }
 
+/// Moves an instant by local calendar days, because a day is not 24 hours across a DST change.
+fn shift_local_days(zone: ClockZone, instant: DateTime<Utc>, days: i64) -> DateTime<Utc> {
+    let shifted = instant
+        .with_timezone(&zone)
+        .naive_local()
+        .checked_add_signed(Duration::days(days))
+        .and_then(|local| zone.from_local_datetime(&local).earliest());
+    shifted.map_or_else(
+        || instant + Duration::days(days),
+        |shifted| shifted.with_timezone(&Utc),
+    )
+}
+
 impl DragSession {
     fn start(&mut self, event_id: String, origin: CalendarHitTarget) {
         self.event_id = Some(event_id);
         self.origin = Some(origin);
         self.current_target = None;
+        self.press_target = None;
+        self.grab_offset_minutes = 0;
         self.state = DragState::Pressed;
     }
 
@@ -146,32 +167,57 @@ impl App {
                 if pointer.button == Some(crate::input::PointerButton::Primary) =>
             {
                 let position = pointer.position?;
-                let Some(CalendarHitTarget::ExistingEvent { event_id }) =
-                    geometry.map(|geometry| geometry.hit_test(position.x, position.y))
+                let geometry = geometry?;
+                let CalendarHitTarget::ExistingEvent { event_id } =
+                    geometry.hit_test(position.x, position.y)
                 else {
                     return None;
                 };
+                // A Month event in another cell needs that cell as the active date.
+                // Otherwise `selected_event_ref` filters the event out.
+                let previous_date = self.active_date;
+                if let Some(date) = geometry.month_cell_date(position.x, position.y) {
+                    self.active_date = date;
+                }
                 // Pointer and keyboard focus must resolve the same concrete
-                // occurrence before a drag is considered. A read-only event
-                // can therefore still be selected even when dragging it is
-                // correctly rejected below.
+                // occurrence before a drag is considered.
                 self.agenda_anchor = AgendaAnchor::Selection;
-                self.select_visible_event_id(&event_id);
-                self.start_drag_session(
+                if !self.select_visible_event_id(&event_id) {
+                    self.active_date = previous_date;
+                }
+                // The session starts without a check. A click on a read-only event is a
+                // selection. The drag error appears only when the pointer leaves the press target.
+                let press_target = geometry.drop_hit_test(position.x, position.y);
+                let grab_offset = self.grab_offset_minutes(&event_id, &press_target);
+                self.drag_session.start(
                     event_id.clone(),
                     CalendarHitTarget::ExistingEvent { event_id },
                 );
+                self.drag_session.press_target = Some(press_target);
+                self.drag_session.grab_offset_minutes = grab_offset;
                 None
             }
             PointerAction::Move if self.drag_session.event_id.is_some() => {
                 if let (Some(position), Some(geometry)) = (pointer.position, geometry) {
-                    self.update_drag_preview(geometry.hit_test(position.x, position.y));
+                    let target = geometry.drop_hit_test(position.x, position.y);
+                    if self.drag_session.state == DragState::Pressed
+                        && self.drag_session.press_target.as_ref() == Some(&target)
+                    {
+                        return None;
+                    }
+                    self.update_drag_preview(target);
                 }
                 None
             }
             PointerAction::Release if self.drag_session.event_id.is_some() => {
                 if let (Some(position), Some(geometry)) = (pointer.position, geometry) {
-                    self.update_drag_preview(geometry.hit_test(position.x, position.y));
+                    let target = geometry.drop_hit_test(position.x, position.y);
+                    // A release on the press target is a selection. It is not a drop.
+                    if self.drag_session.press_target.as_ref() == Some(&target) {
+                        self.cancel_drag_session();
+                        return None;
+                    }
+                    self.update_drag_preview(target);
                 }
                 let action = self.drop_drag_session();
                 if action.is_none() {
@@ -184,10 +230,55 @@ impl App {
                 None
             }
             _ => {
-                self.handle_pointer_navigation(pointer);
+                // The wheel belongs to the popup, not to the grid behind it.
+                if !self.popup_is_open() {
+                    self.handle_pointer_navigation(pointer);
+                }
                 None
             }
         }
+    }
+
+    /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
+    pub fn popup_is_open(&self) -> bool {
+        self.mode().is_calendar_manager()
+            || self
+                .modal()
+                .is_some_and(|modal| !matches!(modal, Modal::Calendars))
+    }
+
+    /// Asks for the events of the new range when a click moved the visible range.
+    pub fn range_request_after_pointer(
+        &mut self,
+        range_before: (DateTime<Utc>, DateTime<Utc>),
+    ) -> Option<AppCommand> {
+        (self.view_range() != range_before)
+            .then(|| WorkerCommand::EnsureRange(self.visible_range_request()).into())
+    }
+
+    /// Measures where the press grabbed a timed event, so that a drop keeps the grip.
+    fn grab_offset_minutes(&self, event_id: &str, press: &CalendarHitTarget) -> i64 {
+        let CalendarHitTarget::TimedSlot { date, minute } = press else {
+            return 0;
+        };
+        let Some(event) = self
+            .visible_events()
+            .into_iter()
+            .find(|event| event.id == event_id && !event.all_day)
+        else {
+            return 0;
+        };
+        let Some(time) = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
+        else {
+            return 0;
+        };
+        let start = event.start.with_timezone(&self.clock.zone()).naive_local();
+        let grabbed = date
+            .and_time(time)
+            .signed_duration_since(start)
+            .num_minutes();
+        let last_minute = (event.end - event.start).num_minutes().saturating_sub(1);
+        grabbed.clamp(0, last_minute.max(0))
     }
 
     fn handle_pointer_navigation(&mut self, pointer: PointerEvent) {
@@ -238,7 +329,13 @@ impl App {
         let Ok(event) = self.drag_event(&event_id) else {
             return false;
         };
-        let valid = Self::drag_move_target(self.clock.zone(), &event, &target).is_ok();
+        let valid = Self::drag_move_target(
+            self.clock.zone(),
+            &event,
+            &target,
+            self.drag_session.grab_offset_minutes,
+        )
+        .is_ok();
         self.drag_session.update(target, valid);
         valid
     }
@@ -266,7 +363,13 @@ impl App {
         {
             return None;
         }
-        let target = Self::drag_move_target(self.clock.zone(), event, &current_target).ok()?;
+        let target = Self::drag_move_target(
+            self.clock.zone(),
+            event,
+            &current_target,
+            self.drag_session.grab_offset_minutes,
+        )
+        .ok()?;
         match target {
             EventMoveTarget::Timed { start, end } => Some(DragPreview::Timed {
                 event_id: event.id.clone(),
@@ -304,18 +407,35 @@ impl App {
             self.set_drag_error(DragSessionError::NoActiveSession);
             return None;
         };
+        // The event check comes first, so that a read-only error is not hidden.
+        let event = self.drag_event(&event_id).ok()?;
         let Some(target) = self.drag_session.current_target.clone() else {
             self.set_drag_error(DragSessionError::InvalidTarget);
             return None;
         };
-        let event = self.drag_event(&event_id).ok()?;
-        let target = match Self::drag_move_target(self.clock.zone(), &event, &target) {
+        let target = match Self::drag_move_target(
+            self.clock.zone(),
+            &event,
+            &target,
+            self.drag_session.grab_offset_minutes,
+        ) {
             Ok(target) => target,
             Err(error) => {
                 self.set_drag_error(error);
                 return None;
             }
         };
+        // A drop on the current time moves nothing. It needs no undo record.
+        let unchanged = match &target {
+            EventMoveTarget::Timed { start, end } => *start == event.start && *end == event.end,
+            EventMoveTarget::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => event.all_day_date_range() == Some((*start_date, *end_date_exclusive)),
+        };
+        if unchanged {
+            return None;
+        }
         self.drag_session.state = DragState::Dropped;
         Some(UserAction::MoveEvent { event_id, target })
     }
@@ -352,6 +472,7 @@ impl App {
         zone: ClockZone,
         event: &Event,
         hit_target: &CalendarHitTarget,
+        grab_offset_minutes: i64,
     ) -> Result<EventMoveTarget, DragSessionError> {
         if event.all_day {
             let date = match hit_target {
@@ -377,8 +498,12 @@ impl App {
         };
         let time = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
             .ok_or(DragSessionError::InvalidTarget)?;
+        let local = date
+            .and_time(time)
+            .checked_sub_signed(Duration::minutes(grab_offset_minutes))
+            .ok_or(DragSessionError::OutOfRange)?;
         let start = zone
-            .from_local_datetime(&date.and_time(time))
+            .from_local_datetime(&local)
             .single()
             .ok_or(DragSessionError::InvalidLocalTime)?
             .with_timezone(&Utc);
@@ -417,10 +542,11 @@ impl App {
                 end_date_exclusive,
             }
         } else {
-            let delta = Duration::days(day_delta) + Duration::minutes(minute_delta);
+            let zone = self.clock.zone();
+            let minutes = Duration::minutes(minute_delta);
             EventMoveTarget::Timed {
-                start: event.start + delta,
-                end: event.end + delta,
+                start: shift_local_days(zone, event.start, day_delta) + minutes,
+                end: shift_local_days(zone, event.end, day_delta) + minutes,
             }
         };
         self.execute_action(UserAction::MoveEvent {
@@ -579,7 +705,7 @@ mod tests {
         config::Config,
         model::Snapshot,
     };
-    use chrono::Timelike;
+    use chrono::{Datelike, Timelike};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn pointer(
@@ -789,6 +915,223 @@ mod tests {
         assert_eq!(end_date_exclusive, start + Duration::days(8));
     }
 
+    fn primary(x: u16, y: u16, action: PointerAction) -> PointerEvent {
+        pointer(x, y, action, Some(crate::input::PointerButton::Primary))
+    }
+
+    #[tokio::test]
+    async fn a_click_on_a_writable_event_selects_it_and_shows_no_drop_error() {
+        let (mut app, _) = app_with_mock_events().await;
+        let geometry = timed_drag_geometry("mock-review");
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+        let action = app
+            .handle_pointer_with_hit_test(primary(12, 10, PointerAction::Release), Some(&geometry));
+        assert!(action.is_none());
+        assert!(app.visible_status().is_none());
+        assert_eq!(app.drag_session.state, DragState::Idle);
+    }
+
+    #[tokio::test]
+    async fn a_drag_over_the_rows_of_the_event_itself_moves_it() {
+        let (mut app, _) = app_with_mock_events().await;
+        let mut geometry = timed_drag_geometry("mock-review");
+        if let CalendarHitGeometry::Day(timeline) = &mut geometry {
+            timeline.event_regions[0].rect = crate::hit_test::ScreenRect::new(10, 10, 20, 4);
+        }
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+        let action = app
+            .handle_pointer_with_hit_test(primary(12, 11, PointerAction::Release), Some(&geometry));
+        assert!(matches!(action, Some(UserAction::MoveEvent { .. })));
+    }
+
+    #[tokio::test]
+    async fn a_month_click_on_an_event_in_another_cell_makes_it_selectable() {
+        let (mut app, _) = app_with_mock_events().await;
+        app.view = View::Month;
+        let event = app
+            .snapshot
+            .events
+            .iter()
+            .find(|event| event.id == "mock-review")
+            .unwrap()
+            .clone();
+        let date = event.start.with_timezone(&app.clock.zone()).date_naive();
+        app.active_date = if date.day() > 1 {
+            date - Duration::days(1)
+        } else {
+            date + Duration::days(1)
+        };
+        let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+        let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
+            cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
+            event_regions: vec![crate::hit_test::CalendarEventRegion {
+                event_id: event.id.clone(),
+                rect,
+            }],
+        });
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+        assert_eq!(app.active_date, date);
+        assert_eq!(
+            app.selected_event_ref().map(|found| &found.id),
+            Some(&event.id)
+        );
+    }
+
+    #[tokio::test]
+    async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
+        use chrono::TimeZone as _;
+        let (mut app, _) = app_with_mock_events().await;
+        let berlin = chrono_tz::Europe::Berlin;
+        let start = berlin.with_ymd_and_hms(2026, 10, 24, 9, 0, 0).unwrap();
+        app.clock = Clock::Fixed(start);
+        app.view = View::Day;
+        app.active_date = start.date_naive();
+        let id = {
+            let event = app
+                .snapshot
+                .events
+                .iter_mut()
+                .find(|event| event.id == "mock-review")
+                .unwrap();
+            event.start = start.with_timezone(&Utc);
+            event.end = event.start + Duration::hours(1);
+            event.id.clone()
+        };
+        app.select_visible_event_id(&id);
+        let Some(AppCommand::Event(EventMutation::Update { event: draft, .. })) =
+            app.move_selected_event(1, 0)
+        else {
+            panic!("a timed move must produce an update request");
+        };
+        let (moved_start, _) = draft.time.as_timed_range().unwrap();
+        assert_eq!(moved_start.with_timezone(&berlin).hour(), 9);
+        assert_eq!(moved_start.with_timezone(&berlin).day(), 25);
+    }
+
+    /// A two-hour event from 10:00 to 12:00 today, drawn on the rows 12 and 13.
+    async fn two_hour_event_app() -> (App, CalendarHitGeometry) {
+        let (mut app, _) = app_with_mock_events().await;
+        let day = Clock::System.today();
+        let event = app
+            .snapshot
+            .events
+            .iter_mut()
+            .find(|event| event.id == "mock-review")
+            .unwrap();
+        event.start = crate::ui::test_support::fixture_local_time(day, "10:00");
+        event.end = crate::ui::test_support::fixture_local_time(day, "12:00");
+        app.view = View::Day;
+        app.active_date = day;
+        let mut geometry = timed_drag_geometry("mock-review");
+        if let CalendarHitGeometry::Day(timeline) = &mut geometry {
+            timeline.event_regions[0].rect = crate::hit_test::ScreenRect::new(10, 12, 20, 2);
+        }
+        (app, geometry)
+    }
+
+    #[tokio::test]
+    async fn a_release_on_the_same_slot_is_a_click_even_after_jitter() {
+        let (mut app, geometry) = two_hour_event_app().await;
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 13, PointerAction::Press), Some(&geometry));
+        let _ =
+            app.handle_pointer_with_hit_test(primary(14, 13, PointerAction::Move), Some(&geometry));
+        let action = app
+            .handle_pointer_with_hit_test(primary(15, 13, PointerAction::Release), Some(&geometry));
+        assert!(action.is_none());
+        assert!(app.status().is_none());
+        assert_eq!(app.drag_session, DragSession::default());
+    }
+
+    #[tokio::test]
+    async fn a_drop_keeps_the_grabbed_offset_inside_the_event() {
+        let (mut app, geometry) = two_hour_event_app().await;
+        // The press grabs the second hour of the event, at 11:00.
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 13, PointerAction::Press), Some(&geometry));
+        // Row 15 is 13:00. The event starts one hour earlier.
+        let Some(UserAction::MoveEvent {
+            target: EventMoveTarget::Timed { start, .. },
+            ..
+        }) = app
+            .handle_pointer_with_hit_test(primary(12, 15, PointerAction::Release), Some(&geometry))
+        else {
+            panic!("a drag to another slot must produce a move intent");
+        };
+        assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 12);
+    }
+
+    #[tokio::test]
+    async fn a_drop_on_the_current_time_moves_nothing() {
+        let (mut app, _) = two_hour_event_app().await;
+        let origin = CalendarHitTarget::ExistingEvent {
+            event_id: "mock-review".into(),
+        };
+        assert!(app.start_drag_session("mock-review".into(), origin));
+        assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+            date: Clock::System.today(),
+            minute: 10 * 60,
+        }));
+        assert!(app.drop_drag_session().is_none());
+        assert!(app.status().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_month_click_on_a_padding_cell_asks_for_the_events_of_the_new_range() {
+        let (mut app, _) = app_with_mock_events().await;
+        // October 31, 2026 is a padding cell in the November grid.
+        let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+        let event = app
+            .snapshot
+            .events
+            .iter_mut()
+            .find(|event| event.id == "mock-review")
+            .unwrap();
+        event.start = crate::ui::test_support::fixture_local_time(date, "10:00");
+        event.end = crate::ui::test_support::fixture_local_time(date, "11:00");
+        let id = event.id.clone();
+        app.view = View::Month;
+        app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+        let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+        let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
+            cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
+            event_regions: vec![crate::hit_test::CalendarEventRegion { event_id: id, rect }],
+        });
+        let range_before = app.view_range();
+        let _ = app
+            .handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+        assert_eq!(app.active_date, date);
+        assert!(matches!(
+            app.range_request_after_pointer(range_before),
+            Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+        ));
+        assert!(app.range_request_after_pointer(app.view_range()).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_wheel_does_not_move_the_grid_behind_a_popup() {
+        let (mut app, _) = app_with_mock_events().await;
+        app.view = View::Day;
+        let before = app.timeline_start_minute;
+        app.enter_modal(Modal::Help { scroll: 0 });
+        let wheel = PointerEvent {
+            position: None,
+            button: None,
+            action: PointerAction::Scroll {
+                delta_x: 0,
+                delta_y: 1,
+            },
+        };
+        let _ = app.handle_pointer(wheel);
+        assert_eq!(app.timeline_start_minute, before);
+        app.close_all_modals();
+        let _ = app.handle_pointer(wheel);
+        assert_ne!(app.timeline_start_minute, before);
+    }
+
     #[tokio::test]
     async fn pointer_press_move_release_only_produces_a_move_intent() {
         let (mut app, _) = app_with_mock_events().await;
@@ -905,10 +1248,16 @@ mod tests {
         app.view = View::Day;
         app.active_date = start;
         let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
-            day_columns: vec![crate::hit_test::CalendarDayColumn {
-                date: start,
-                rect: crate::hit_test::ScreenRect::new(10, 2, 20, 10),
-            }],
+            day_columns: vec![
+                crate::hit_test::CalendarDayColumn {
+                    date: start,
+                    rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
+                },
+                crate::hit_test::CalendarDayColumn {
+                    date: start + Duration::days(1),
+                    rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
+                },
+            ],
             all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
             timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
             viewport: crate::layout::TimelineViewport {
@@ -949,8 +1298,8 @@ mod tests {
         else {
             panic!("all-day pointer release must preserve a calendar-date move intent");
         };
-        assert_eq!(start_date, start);
-        assert_eq!(end_date_exclusive, start + Duration::days(2));
+        assert_eq!(start_date, start + Duration::days(1));
+        assert_eq!(end_date_exclusive, start + Duration::days(3));
     }
 
     #[tokio::test]
@@ -1095,10 +1444,16 @@ mod tests {
         app.view = View::Day;
         app.active_date = start;
         let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
-            day_columns: vec![crate::hit_test::CalendarDayColumn {
-                date: start,
-                rect: crate::hit_test::ScreenRect::new(10, 2, 20, 10),
-            }],
+            day_columns: vec![
+                crate::hit_test::CalendarDayColumn {
+                    date: start,
+                    rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
+                },
+                crate::hit_test::CalendarDayColumn {
+                    date: start + Duration::days(1),
+                    rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
+                },
+            ],
             all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
             timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
             viewport: crate::layout::TimelineViewport {
@@ -1143,8 +1498,8 @@ mod tests {
         else {
             panic!("all-day pointer move must use the existing typed update");
         };
-        assert_eq!(start_date, start);
-        assert_eq!(end_date_exclusive, start + Duration::days(2));
+        assert_eq!(start_date, start + Duration::days(1));
+        assert_eq!(end_date_exclusive, start + Duration::days(3));
 
         let (mut app, _) = app_with_mock_events().await;
         let event = app
@@ -1209,7 +1564,40 @@ mod tests {
             )
             .is_none()
         );
+        // The press selects the event and shows no error.
+        assert!(app.status().is_none());
+        // A release on the press target is a click.
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                13,
+                10,
+                PointerAction::Release,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
         assert_eq!(app.drag_session, DragSession::default());
+        assert!(app.status().is_none());
+        // A drag away from the press target shows the error.
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                10,
+                PointerAction::Press,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        let released = app.handle_pointer_with_hit_test(
+            pointer(
+                12,
+                17,
+                PointerAction::Release,
+                Some(crate::input::PointerButton::Primary),
+            ),
+            Some(&geometry),
+        );
+        assert!(released.is_none());
         assert_eq!(
             app.status().map(|status| status.text.as_str()),
             Some("This calendar is read-only")

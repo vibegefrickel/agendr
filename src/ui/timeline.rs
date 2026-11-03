@@ -1,6 +1,7 @@
 use super::modals::draw_drag_preview;
 use super::text::{
-    TOO_SMALL_HINT, content_block, draw_empty, hour_text, time_text, truncate_display_width,
+    TOO_SMALL_HINT, content_block, display_width, draw_empty, hour_text, time_text,
+    truncate_display_width,
 };
 use super::theme::{
     accent_style, calendar_color, event_style, long_event_style, palette, selection_border_style,
@@ -9,7 +10,8 @@ use super::theme::{
 use crate::{
     app::{App, DragPreview},
     layout::{
-        LongEventVisualRun, TimelineLayout, long_event_visual_runs, timed_items, timeline_segments,
+        LongEventPaint, LongEventVisualRun, TimelineLayout, long_event_paints,
+        long_event_visual_runs, timed_items, timeline_segments,
     },
     model::Event,
 };
@@ -20,7 +22,6 @@ use ratatui::{
     style::{Modifier, Style},
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
 };
-use unicode_width::UnicodeWidthChar;
 
 /// Draws the Day or the Week view; `TimelineLayout` picks the days from the active view.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -81,14 +82,20 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
     layout.days.len() == 7
 }
 
+/// Gives the ISO week for the corner. A Day view names the week of its own day. A Week view is a
+/// rolling window of seven days. It names the week of its fourth day, which holds most of them.
+fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
+    let index = if layout.days.len() == 1 { 0 } else { 3 };
+    layout.days.get(index).map(|day| day.iso_week().week())
+}
+
 /// Paints the headers before the grid rows, so the today band stays under the grid lines.
-/// The corner above the time labels shows the ISO week of the first day.
+/// The corner above the time labels shows the ISO week of the view.
 fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
-    if let Some(first_day) = layout.days.first() {
+    if let Some(week) = timeline_iso_week(layout) {
         let label_column = layout.label_column();
         frame.render_widget(
-            Paragraph::new(format!("W{:02}", first_day.iso_week().week()))
-                .style(Style::default().fg(palette().muted)),
+            Paragraph::new(format!("W{week:02}")).style(Style::default().fg(palette().muted)),
             Rect::new(label_column.x, layout.inner.y, label_column.width, 1),
         );
     }
@@ -219,15 +226,13 @@ fn draw_timeline_events(
         }
         let items = timed_items(app.clock.zone(), events, *day);
         let segments = timeline_segments(events, &items, cell, viewport);
-        draw_long_event_runs(
-            frame,
-            app,
-            events,
+        let paints = long_event_paints(
             &long_event_visual_runs(&segments),
-            &mut labeled_long_events,
             layout.days.len() == 1,
             cell,
+            &mut labeled_long_events,
         );
+        draw_long_event_runs(frame, app, events, &paints);
         let mut labeled_foreground_events = std::collections::HashSet::new();
         for positioned in segments.into_iter().filter(|segment| !segment.is_long) {
             debug_assert!(positioned.end_minute > positioned.start_minute);
@@ -289,80 +294,45 @@ fn draw_long_event_runs(
     frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
-    runs: &[LongEventVisualRun],
-    labeled_events: &mut std::collections::HashSet<usize>,
-    day_view: bool,
-    cell: Rect,
+    paints: &[LongEventPaint],
 ) {
-    let rail_indices = runs
-        .iter()
-        .map(|run| run.event_index)
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .enumerate()
-        .map(|(index, event_index)| (event_index, u16::try_from(index).unwrap_or(u16::MAX)))
-        .collect::<std::collections::BTreeMap<_, _>>();
-    let rail_width = u16::try_from(rail_indices.len())
-        .unwrap_or(u16::MAX)
-        .min(cell.width);
-    let label_x = cell.x.saturating_add(rail_width);
-    for run in runs {
+    for paint in paints {
+        let run = &paint.run;
         let event = events[run.event_index];
         let selected = run.event_index == app.selected_event;
         let style = long_event_style(selected);
-        if day_view {
-            // Day rails have a stable home next to the time axis instead of
-            // inheriting the changing width of a background segment.
-            let rail_index = rail_indices[&run.event_index].min(cell.width.saturating_sub(1));
-            let rail = Rect::new(
-                cell.x.saturating_add(rail_index),
-                run.rect.y,
-                1,
-                run.rect.height,
-            );
+        if let Some(rail) = paint.rail {
             frame.render_widget(
                 Paragraph::new(long_day_rail_text(run))
                     .style(style)
                     .wrap(Wrap { trim: true }),
                 rail,
             );
-            if labeled_events.insert(run.event_index) {
-                let label = format!(
-                    " {}{}  {}–{}",
-                    if selected { "▶ " } else { "" },
-                    event.title,
-                    time_text(app, &event.start.with_timezone(&app.clock.zone())),
-                    time_text(app, &event.end.with_timezone(&app.clock.zone()))
-                );
-                frame.render_widget(
-                    Paragraph::new(label).wrap(Wrap { trim: true }).style(style),
-                    Rect::new(
-                        label_x,
-                        rail.y,
-                        cell.x.saturating_add(cell.width).saturating_sub(label_x),
-                        1,
-                    ),
-                );
-            }
-        } else if labeled_events.insert(run.event_index) {
-            let continuation = if run.clipped_top { "↑ " } else { "" };
-            let label = format!(
-                "{}{}{}  {}–{}",
-                if selected { "▶ " } else { "" },
-                continuation,
-                event.title,
-                time_text(app, &event.start.with_timezone(&app.clock.zone())),
-                time_text(app, &event.end.with_timezone(&app.clock.zone()))
-            );
+        }
+        let Some(label_area) = paint.label else {
+            continue;
+        };
+        let times = format!(
+            "{}–{}",
+            time_text(app, &event.start.with_timezone(&app.clock.zone())),
+            time_text(app, &event.end.with_timezone(&app.clock.zone()))
+        );
+        let marker = if selected { "▶ " } else { "" };
+        if paint.rail.is_some() {
             frame.render_widget(
-                Paragraph::new(fit_timeline_label(&label, run.rect.width))
+                Paragraph::new(format!(" {marker}{}  {times}", event.title))
                     .wrap(Wrap { trim: true })
                     .style(style),
-                // A Week annotation is deliberately one row only. Long
-                // event geometry remains available to hit testing through
-                // TimelineSegment, but the presentation must not turn it
-                // into a vertical rail in every 30-minute row.
-                Rect::new(run.rect.x, run.rect.y, run.rect.width, 1),
+                label_area,
+            );
+        } else {
+            let continuation = if run.clipped_top { "↑ " } else { "" };
+            let label = format!("{marker}{continuation}{}  {times}", event.title);
+            frame.render_widget(
+                Paragraph::new(fit_timeline_label(&label, label_area.width))
+                    .wrap(Wrap { trim: true })
+                    .style(style),
+                label_area,
             );
         }
     }
@@ -396,10 +366,7 @@ fn fit_timeline_label(label: &str, width: u16) -> String {
     }
     for marker in ["▶ ", "• "] {
         if let Some(title) = label.strip_prefix(marker) {
-            let marker_width = marker
-                .chars()
-                .map(|character| UnicodeWidthChar::width(character).unwrap_or(0))
-                .sum::<usize>();
+            let marker_width = display_width(marker);
             if width <= marker_width {
                 return marker.chars().next().unwrap_or(' ').to_string();
             }
@@ -545,6 +512,47 @@ mod tests {
         );
     }
 
+    async fn two_long_events_app() -> App {
+        let mut app = dense_day_app(2, false).await;
+        for (index, event) in app.snapshot.events.iter_mut().enumerate() {
+            event.title = format!("Marathon {index}");
+            event.start = fixture_local_utc("2026-08-27 08:00");
+            event.end = fixture_local_utc("2026-08-27 16:00");
+        }
+        app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+        app.view = View::Day;
+        app
+    }
+
+    #[tokio::test]
+    async fn long_events_with_the_same_start_keep_their_own_labels() {
+        let app = two_long_events_app().await;
+        let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("Marathon 0"), "{contents}");
+        assert!(contents.contains("Marathon 1"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn a_long_event_answers_only_where_the_renderer_paints_it() {
+        let app = two_long_events_app().await;
+        let Some(CalendarHitGeometry::Day(geometry)) =
+            calendar_hit_geometry(&app, Rect::new(0, 0, 120, 60))
+        else {
+            panic!("day geometry must be available");
+        };
+        let regions = &geometry.event_regions;
+        // The two labels use the first two rows. The row below has a rail only. The right half of the cell is empty.
+        let column = geometry.day_columns[0].rect;
+        let x = column.x + column.width - 1;
+        let y = regions.iter().map(|region| region.rect.y).min().unwrap() + 2;
+        assert!(matches!(
+            geometry.hit_test(x, y),
+            CalendarHitTarget::TimedSlot { .. }
+        ));
+    }
+
     #[tokio::test]
     async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
         let mut app = august_27_mixed_event_app().await;
@@ -559,6 +567,24 @@ mod tests {
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = rendered(&terminal);
         assert!(contents.contains("W35"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
+        let mut app = august_27_mixed_event_app().await;
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        // Both windows hold mostly days of ISO week 45, which starts on Monday, November 2, 2026.
+        for (week_start, first_day) in [("monday", (2026, 10, 31)), ("sunday", (2026, 11, 1))] {
+            app.config.week_start = week_start.into();
+            app.view = View::Week;
+            app.active_date =
+                NaiveDate::from_ymd_opt(first_day.0, first_day.1, first_day.2).unwrap();
+            terminal.draw(|frame| draw(frame, &app)).unwrap();
+            assert!(rendered(&terminal).contains("W45"), "{week_start}");
+        }
+        app.view = View::Day;
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        assert!(rendered(&terminal).contains("W44"));
     }
 
     #[tokio::test]
@@ -904,7 +930,8 @@ mod tests {
                 .filter(|segment| segment.event_index == sven_index)
                 .all(|segment| segment.start_minute >= 8 * 60 && segment.end_minute <= 17 * 60)
         );
-        for segment in &segments {
+        // A long segment is a background. Only its painted rail or label answers a click.
+        for segment in segments.iter().filter(|segment| !segment.is_long) {
             assert!(matches!(
                 &geometry.hit_test(segment.rect.x, segment.rect.y),
                 CalendarHitTarget::ExistingEvent { event_id }

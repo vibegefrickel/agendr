@@ -12,7 +12,7 @@ use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph},
 };
 
 /// The columns right of the sync text.
@@ -189,6 +189,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             .add_modifier(Modifier::BOLD),
     ))];
     let mut last_account = None::<&str>;
+    let mut selected_line = 0;
     for (index, calendar) in app.snapshot.calendars.iter().enumerate() {
         if last_account != Some(calendar.account.as_str()) {
             if last_account.is_some() {
@@ -207,7 +208,14 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             last_account = Some(&calendar.account);
         }
         let selected = focused && index == app.selected_calendar;
+        if index == app.selected_calendar {
+            selected_line = lines.len();
+        }
         let color = calendar_color(Some(&calendar.color));
+        // The row never wraps, so that one calendar is one row and the scroll can count rows.
+        // The marker, the dot, the lock and the checkbox take 8 to 12 columns.
+        let lock_width = if calendar.is_writable { 0 } else { 4 };
+        let title_width = usize::from(inner.width).saturating_sub(8 + lock_width);
         lines.push(Line::from(vec![
             Span::styled(
                 if selected { "▶ " } else { "  " },
@@ -215,7 +223,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             ),
             Span::styled("● ", Style::default().fg(color)),
             Span::styled(
-                calendar.title.clone(),
+                truncate_display_width(&calendar.title, title_width),
                 Style::default()
                     .fg(palette().text)
                     .add_modifier(if selected {
@@ -238,7 +246,11 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
             ),
         ]));
     }
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), inner);
+    // Scroll just far enough that the selected row is the last visible row. Every line is one row.
+    let scroll = u16::try_from(selected_line)
+        .unwrap_or(u16::MAX)
+        .saturating_sub(inner.height.saturating_sub(1));
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
 }
 
 #[cfg(test)]
@@ -251,6 +263,57 @@ mod tests {
     };
     use chrono::Utc;
     use ratatui::{Terminal, backend::TestBackend};
+
+    async fn app_with_many_calendars() -> App {
+        let mut app = dense_day_app(1, false).await;
+        let template = app.snapshot.calendars[0].clone();
+        app.snapshot.calendars = (0..30)
+            .map(|index| {
+                let mut calendar = template.clone();
+                calendar.id = format!("many-{index}");
+                calendar.title = format!("Zone {index:02}");
+                calendar
+            })
+            .collect();
+        app.selected_calendar = 29;
+        app
+    }
+
+    #[tokio::test]
+    async fn the_sidebar_keeps_the_selected_calendar_visible() {
+        let mut app = app_with_many_calendars().await;
+        app.sidebar_visible = true;
+        app.enter_modal(Modal::Calendars);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("Zone 29"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn the_sidebar_scroll_counts_rows_when_the_titles_are_long() {
+        let mut app = app_with_many_calendars().await;
+        for calendar in &mut app.snapshot.calendars {
+            calendar.title = format!("A very long calendar title {}", calendar.title);
+        }
+        app.sidebar_visible = true;
+        app.enter_modal(Modal::Calendars);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("▶ ●"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn the_calendar_manager_keeps_the_selected_calendar_visible() {
+        let mut app = app_with_many_calendars().await;
+        app.enter_modal(Modal::CalendarManager);
+        let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        // The details pane also names the calendar. The marker is only in the list.
+        assert!(contents.contains("▶ ●"), "{contents}");
+    }
 
     #[tokio::test]
     async fn the_wide_status_line_holds_the_date_title_and_ends_with_the_sync_text() {

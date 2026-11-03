@@ -1,7 +1,7 @@
 use super::key_hints::SELECT_HINT;
 use super::text::{
     bordered_content_block, centered, centered_fixed, detail_line, draw_empty, fit_into,
-    popup_block,
+    popup_block, tail_display_width,
 };
 use super::theme::{calendar_color, palette, permission_color, selection_style};
 use crate::{
@@ -16,7 +16,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Clear, List, ListItem, Paragraph, Wrap},
+    widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 
 pub(super) fn calendar_manager_help(app: &App) -> String {
@@ -113,7 +113,9 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
             "Refresh calendar metadata to try again",
         );
     } else {
-        frame.render_widget(List::new(items), list_area);
+        // The state scrolls the list, so that the selected row stays visible.
+        let mut state = ListState::default().with_selected(Some(app.selected_calendar));
+        frame.render_stateful_widget(List::new(items), list_area, &mut state);
     }
 
     let details_block = bordered_content_block(Line::from(Span::styled(
@@ -286,6 +288,12 @@ pub(super) fn draw_calendar_create_form(
             columns[0],
         );
         let value = form.value_of(field, &app.calendar_sources);
+        // The source field is a choice, not typed text.
+        let value = if selected && field != CalendarFormField::Source {
+            tail_display_width(&value, columns[1].width)
+        } else {
+            value
+        };
         frame.render_widget(
             Paragraph::new(value).style(if selected {
                 selection_style()
@@ -367,7 +375,7 @@ pub(super) fn draw_calendar_edit_form(
         columns[0],
     );
     frame.render_widget(
-        Paragraph::new(form.value.clone()).style(selection_style()),
+        Paragraph::new(tail_display_width(&form.value, columns[1].width)).style(selection_style()),
         columns[1],
     );
     let hint = match form.attribute {

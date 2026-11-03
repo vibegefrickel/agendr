@@ -1,6 +1,6 @@
 use super::theme::palette;
 use crate::app::{App, ClockZone, View};
-use chrono::{DateTime, Duration};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -8,12 +8,22 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Padding, Paragraph},
 };
-use unicode_width::UnicodeWidthChar;
+use unicode_width::UnicodeWidthStr;
 
+/// Gives the ISO week of a row that starts on `first_day`. A row that starts on Sunday takes
+/// the week of its Monday, because the ISO week starts on Monday.
+pub(super) fn iso_week_of_row(first_day: NaiveDate) -> u32 {
+    let anchor = if first_day.weekday() == Weekday::Sun {
+        first_day + Duration::days(1)
+    } else {
+        first_day
+    };
+    anchor.iso_week().week()
+}
+
+/// Measures a whole string like ratatui does. A sum over characters misses emoji sequences.
 pub(super) fn display_width(text: &str) -> usize {
-    text.chars()
-        .map(|character| UnicodeWidthChar::width(character).unwrap_or(0))
-        .sum()
+    UnicodeWidthStr::width(text)
 }
 
 /// Gives the borderless view block, so that the grid fills the content area up to the separator.
@@ -49,11 +59,7 @@ pub(super) fn date_title(app: &App) -> String {
 }
 
 pub(super) fn truncate_display_width(text: &str, max_width: usize) -> String {
-    let width = text
-        .chars()
-        .map(|character| UnicodeWidthChar::width(character).unwrap_or(0))
-        .sum::<usize>();
-    if width <= max_width {
+    if display_width(text) <= max_width {
         return text.to_owned();
     }
     if max_width == 0 {
@@ -62,18 +68,43 @@ pub(super) fn truncate_display_width(text: &str, max_width: usize) -> String {
     if max_width == 1 {
         return "…".into();
     }
+    // The prefix is measured as a string, so that a sequence keeps the width of the whole.
     let mut result = String::new();
-    let mut used = 0;
     for character in text.chars() {
-        let character_width = UnicodeWidthChar::width(character).unwrap_or(0);
-        if used + character_width > max_width - 1 {
+        result.push(character);
+        if display_width(&result) > max_width - 1 {
+            result.pop();
             break;
         }
-        result.push(character);
-        used += character_width;
     }
+    // A joiner at the end would join the ellipsis to the emoji.
+    result.truncate(result.trim_end_matches('\u{200d}').len());
     result.push('…');
     result
+}
+
+/// Gives the part of an edited value that fits `width` columns. The edit happens at the end,
+/// so a long value shows its last line and drops the start. A `↵` marks earlier lines.
+pub(super) fn tail_display_width(value: &str, width: u16) -> String {
+    let mut width = usize::from(width);
+    let line = value.rsplit('\n').next().unwrap_or_default();
+    let marker = if line.len() < value.len() { "↵" } else { "" };
+    width = width.saturating_sub(display_width(marker));
+    if display_width(line) <= width {
+        return format!("{marker}{line}");
+    }
+    if width == 0 {
+        return marker.to_owned();
+    }
+    let mut tail = String::new();
+    for character in line.chars().rev() {
+        tail.insert(0, character);
+        if display_width(&tail) > width - 1 {
+            tail.remove(0);
+            break;
+        }
+    }
+    format!("{marker}…{tail}")
 }
 
 /// The rows of a popup block around its content: the two borders and the vertical padding.
@@ -275,6 +306,31 @@ mod tests {
     };
     use chrono::NaiveDate;
     use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line, widgets::Padding};
+
+    #[test]
+    fn the_width_of_a_string_counts_emoji_sequences_like_ratatui() {
+        assert_eq!(super::display_width("❤️ Party"), 8);
+        assert_eq!(super::display_width("👨‍👩‍👧"), 2);
+        for text in ["❤️ Party", "👨‍👩‍👧 Family day", "Übergrößenträger"] {
+            for max in 0..12 {
+                let fitted = super::truncate_display_width(text, max);
+                assert!(super::display_width(&fitted) <= max, "{fitted:?} in {max}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_edited_value_shows_its_end_within_the_width() {
+        assert_eq!(super::tail_display_width("short", 10), "short");
+        assert_eq!(super::tail_display_width("0123456789", 6), "…56789");
+        assert_eq!(
+            super::tail_display_width("first\nsecond line", 8),
+            "↵…d line"
+        );
+        // A note that ends with a line break shows the marker and the empty last line.
+        assert_eq!(super::tail_display_width("first\n", 8), "↵");
+        assert_eq!(super::tail_display_width("Ünïcödé 🎉🎉🎉", 6), "…🎉🎉");
+    }
 
     #[test]
     fn a_detail_line_keeps_a_space_after_a_long_label() {

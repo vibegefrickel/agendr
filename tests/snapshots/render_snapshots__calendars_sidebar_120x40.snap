@@ -4,19 +4,19 @@ expression: "render(&mut app, 120, 40)"
 ---
 Calendars                  │ W03       Wed 14      Thu 15      Fri 16     Sat 17      Sun 18      Mon 19      Tue 20    
 Google Workspace           │ all-day▶ Conference▶ Conference                                                            
-● Work [x]                 │                                                                                            
+  ● Work [x]               │                                                                                            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
 iCloud                     │ 07:00  ─           ─           ─           ─          ─           ─           ─            
 ▶ ● Personal [x]           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
                            │ 08:00  ─           ─           ─           ─          ─           ─           ─            
 Subscriptions              │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-● Holidays  🔒  [x]         │ 09:00  • Team stan…─           ─           ─          ─           ─           ─            
+  ● Holidays  🔒  [x]       │ 09:00  • Team stan…─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
 On My Mac                  │ 10:00  ─           • Project p…─           ─          ─           ─           ─            
-● Delete Test [x]          │        ━━━━ now    ┄           ┄           ┄          ┄           ┄           ┄            
+  ● Delete Test [x]        │        ━━━━ now    ┄           ┄           ┄          ┄           ┄           ┄            
                            │ 11:00  ─           ─           ─           ─          ─           ─           ─            
 Team Exchange              │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-● Shared Calendar [x]      │ 12:00  ─           ─           ─           ─          ─           ─           ─            
+  ● Shared Calendar [x]    │ 12:00  ─           ─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
                            │ 13:00  • Architect…─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            

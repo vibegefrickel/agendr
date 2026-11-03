@@ -1,5 +1,7 @@
 use super::modals::draw_drag_preview;
-use super::text::{TOO_SMALL_HINT, content_block, draw_empty, time_text, truncate_display_width};
+use super::text::{
+    TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
+};
 use super::theme::{accent_style, calendar_color, event_style, palette, selection_style};
 use crate::{
     app::{App, ClockZone},
@@ -96,7 +98,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     for (cell_index, cell) in layout.cells.iter().enumerate() {
         if cell_index % 7 == 0 {
             frame.render_widget(
-                Paragraph::new(format!("{:02}", cell.date.iso_week().week()))
+                Paragraph::new(format!("{:02}", iso_week_of_row(cell.date)))
                     .alignment(Alignment::Center)
                     .style(Style::default().fg(palette().muted)),
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
@@ -234,6 +236,20 @@ mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::{Terminal, backend::TestBackend};
     use unicode_width::UnicodeWidthChar;
+
+    #[tokio::test]
+    async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
+        let mut app = dense_day_app(1, false).await;
+        app.view = View::Month;
+        app.config.week_start = "sunday".into();
+        // November 1, 2026 is a Sunday. Monday, November 2 is in ISO week 45.
+        app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("45"), "{contents}");
+        assert!(!contents.contains("44"), "{contents}");
+    }
 
     #[tokio::test]
     async fn month_cell_reports_dense_event_overflow_inside_the_cell() {

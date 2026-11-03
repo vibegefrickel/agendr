@@ -192,6 +192,77 @@ pub(crate) fn long_event_visual_runs(segments: &[TimelineSegment]) -> Vec<LongEv
     runs
 }
 
+/// The rectangles in which one long-event run is painted. The renderer and the hit test read
+/// the same value, so that a click selects only what the screen shows.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LongEventPaint {
+    pub(crate) run: LongEventVisualRun,
+    /// The one-column rail of the Day view.
+    pub(crate) rail: Option<Rect>,
+    /// The one-row label. Only the first run of an event has one.
+    pub(crate) label: Option<Rect>,
+}
+
+/// Places the rails and the labels of the long-event runs of one day cell.
+///
+/// The Day view gives each label its own row, so that two events with the same start do not
+/// overwrite each other. `labeled` holds the events that already have a label on another day.
+pub(crate) fn long_event_paints(
+    runs: &[LongEventVisualRun],
+    day_view: bool,
+    cell: Rect,
+    labeled: &mut std::collections::HashSet<usize>,
+) -> Vec<LongEventPaint> {
+    let rail_indices = runs
+        .iter()
+        .map(|run| run.event_index)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .enumerate()
+        .map(|(index, event_index)| (event_index, u16::try_from(index).unwrap_or(u16::MAX)))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let rail_width = u16::try_from(rail_indices.len())
+        .unwrap_or(u16::MAX)
+        .min(cell.width);
+    let label_x = cell.x.saturating_add(rail_width);
+    let label_width = cell.x.saturating_add(cell.width).saturating_sub(label_x);
+    let mut used_rows = std::collections::HashSet::new();
+    runs.iter()
+        .map(|run| {
+            let first_run = labeled.insert(run.event_index);
+            if !day_view {
+                // A Week label is one row. A rail in every 30-minute row would be noise.
+                let label = first_run.then(|| Rect::new(run.rect.x, run.rect.y, run.rect.width, 1));
+                return LongEventPaint {
+                    run: *run,
+                    rail: None,
+                    label,
+                };
+            }
+            // Day rails have a stable home next to the time axis.
+            let rail_index = rail_indices[&run.event_index].min(cell.width.saturating_sub(1));
+            let rail = Rect::new(
+                cell.x.saturating_add(rail_index),
+                run.rect.y,
+                1,
+                run.rect.height,
+            );
+            let label = first_run
+                .then(|| {
+                    (run.rect.y..run.rect.y.saturating_add(run.rect.height))
+                        .find(|row| used_rows.insert(*row))
+                })
+                .flatten()
+                .map(|row| Rect::new(label_x, row, label_width, 1));
+            LongEventPaint {
+                run: *run,
+                rail: Some(rail),
+                label,
+            }
+        })
+        .collect()
+}
+
 /// Lets the background and foreground layers share one description of the row.
 #[derive(Debug, Clone, Copy)]
 struct SegmentRow {

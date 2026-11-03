@@ -23,7 +23,8 @@ pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::calendar_hit_geometry;
 pub(crate) use month::{MonthCellLayout, month_grid_layout, month_row_budget};
 pub(crate) use timeline::{
-    LongEventVisualRun, TimelineLayout, long_event_visual_runs, timed_items, timeline_segments,
+    LongEventPaint, LongEventVisualRun, TimelineLayout, long_event_paints, long_event_visual_runs,
+    timed_items, timeline_segments,
 };
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};

@@ -191,6 +191,7 @@ async fn event_loop(
                 let command = match maybe_event {
                     Some(Ok(Event::Key(key))) => app.handle_key(key),
                     Some(Ok(Event::Mouse(mouse))) => {
+                        let range_before = app.view_range();
                         let action = app.handle_pointer_with_hit_test(
                             pointer_event_from_crossterm(mouse),
                             calendar_geometry.as_ref(),
@@ -198,10 +199,12 @@ async fn event_loop(
                         // Pointer drag is only another source of the existing
                         // action workflow. No event state is changed until the
                         // worker confirms the normal update request.
-                        action.and_then(|action| {
+                        let command = action.and_then(|action| {
                             app.cancel_drag_session();
                             app.execute_action(action)
-                        })
+                        });
+                        // A click on a Month padding cell can move the grid to another month.
+                        command.or_else(|| app.range_request_after_pointer(range_before))
                     }
                     Some(Ok(Event::FocusLost)) => {
                         app.handle_pointer(pointer_cancel_from_focus_loss());

@@ -3,7 +3,7 @@
 use super::{
     FrameLayout, TimelineLayout,
     month::{month_grid_layout, month_row_budget},
-    timeline::{timed_items, timeline_segments},
+    timeline::{long_event_paints, long_event_visual_runs, timed_items, timeline_segments},
 };
 use crate::{
     app::{App, View},
@@ -18,7 +18,7 @@ use ratatui::layout::Rect;
 /// Produces the same calendar-grid geometry used by the current renderer for
 /// provider-neutral pointer hit testing. It has no UI or application effects.
 pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitGeometry> {
-    if app.mode().is_calendar_manager() {
+    if app.popup_is_open() {
         return None;
     }
     let content = FrameLayout::new(frame_area, app.sidebar_visible).content;
@@ -77,11 +77,27 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
             }
         }
     }
+    let mut labeled_long_events = std::collections::HashSet::new();
     for (day_index, day) in layout.days.iter().enumerate() {
         let items = timed_items(layout.zone, events, *day);
-        for positioned in
-            timeline_segments(events, &items, layout.day_cell(day_index), layout.viewport)
-        {
+        let cell = layout.day_cell(day_index);
+        let segments = timeline_segments(events, &items, cell, layout.viewport);
+        // A long event answers only where the renderer paints its rail and its label.
+        let paints = long_event_paints(
+            &long_event_visual_runs(&segments),
+            layout.days.len() == 1,
+            cell,
+            &mut labeled_long_events,
+        );
+        for paint in paints {
+            for rect in [paint.rail, paint.label].into_iter().flatten() {
+                event_regions.push(CalendarEventRegion {
+                    event_id: events[paint.run.event_index].id.clone(),
+                    rect: screen_rect(rect),
+                });
+            }
+        }
+        for positioned in segments.into_iter().filter(|segment| !segment.is_long) {
             debug_assert!(positioned.end_minute > positioned.start_minute);
             event_regions.push(CalendarEventRegion {
                 event_id: events[positioned.event_index].id.clone(),
@@ -126,6 +142,7 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Modal;
     use crate::ui::test_support::{dense_day_app, fixture_local_time};
     use chrono::{Duration, NaiveDate};
 
@@ -140,6 +157,21 @@ mod tests {
         assert!(calendar_hit_geometry(&app, small).is_none());
         app.view = View::Day;
         assert!(calendar_hit_geometry(&app, small).is_some());
+    }
+
+    #[tokio::test]
+    async fn an_open_popup_leaves_the_grid_without_mouse_targets() {
+        let mut app = dense_day_app(3, false).await;
+        let area = Rect::new(0, 0, 160, 60);
+        app.view = View::Day;
+        app.enter_modal(Modal::Calendars);
+        assert!(calendar_hit_geometry(&app, area).is_some());
+        app.close_all_modals();
+        for modal in [Modal::Help { scroll: 0 }, Modal::Details { scroll: 0 }] {
+            app.enter_modal(modal);
+            assert!(calendar_hit_geometry(&app, area).is_none());
+            app.close_all_modals();
+        }
     }
 
     #[tokio::test]

@@ -4,19 +4,19 @@ expression: "render(&mut app, 120, 40)"
 ---
 Calendars                  │   Today                                                                                    
 Google Workspace           │ ▶  All day  ● Conference  Personal                                                         
-● Work [x]                 │    09:00    ● Team stand-up  Work                                                          
+  ● Work [x]               │    09:00    ● Team stand-up  Work                                                          
                            │    13:00    ● Architecture review  Work                                                    
 iCloud                     │    18:00    ● Gym  Personal                                                                
-● Personal [x]             │   Tomorrow                                                                                 
+  ● Personal [x]           │   Tomorrow                                                                                 
                            │    All day  ● Conference  Personal                                                         
 Subscriptions              │    10:00    ● Project planning  Work                                                       
-● Holidays  🔒  [x]         │   Friday, 16 January                                                                       
+  ● Holidays  🔒  [x]       │   Friday, 16 January                                                                       
                            │    19:00    ● Dinner with friends  Personal                                                
 On My Mac                  │   Wednesday, 21 January                                                                    
-● Delete Test [x]          │    All day  ● Company offsite  Personal                                                    
+  ● Delete Test [x]        │    All day  ● Company offsite  Personal                                                    
                            │                                                                                            
 Team Exchange              │                                                                                            
-● Shared Calendar [x]      │                                                                                            
+  ● Shared Calendar [x]    │                                                                                            
                            │                                                                                            
                            │                                                                                            
                            │                                                                                            
