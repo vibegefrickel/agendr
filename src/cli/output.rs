@@ -96,6 +96,22 @@ pub(super) mod tests {
         assert!(end_on_closed_pipe(write_report(io::ErrorKind::BrokenPipe)).is_ok());
     }
 
+    /// Flushes `CommandOutput` over a writer that fails with `kind`.
+    fn flush_report(kind: io::ErrorKind) -> anyhow::Result<()> {
+        let mut out = CommandOutput(FailingWriter(kind));
+        out.flush().context("flushing the report")
+    }
+
+    #[test]
+    fn a_closed_stdout_at_the_flush_ends_the_command_without_an_error() {
+        assert!(end_on_closed_pipe(flush_report(io::ErrorKind::BrokenPipe)).is_ok());
+    }
+
+    #[test]
+    fn other_flush_errors_still_end_the_command_with_an_error() {
+        assert!(end_on_closed_pipe(flush_report(io::ErrorKind::PermissionDenied)).is_err());
+    }
+
     #[test]
     fn a_broken_pipe_outside_the_command_output_still_fails_the_command() {
         let helper_write: Result<(), io::Error> = Err(io::ErrorKind::BrokenPipe.into());

@@ -177,6 +177,26 @@ impl Session {
         arguments: &[&str],
         log_filter: Option<&str>,
     ) -> Self {
+        Self::launch(
+            directory,
+            config,
+            arguments,
+            log_filter,
+            Path::new(env!("CARGO_BIN_EXE_agendr")),
+            None,
+        )
+    }
+
+    /// Starts `binary` as `start_with_log_filter` does. `working_directory` is the start folder,
+    /// `None` keeps the folder of the test. Both decide where the helper search looks.
+    fn launch(
+        directory: TempDir,
+        config: &str,
+        arguments: &[&str],
+        log_filter: Option<&str>,
+        binary: &Path,
+        working_directory: Option<&Path>,
+    ) -> Self {
         let transcript = directory.path().join("terminal.log");
         let config_path = directory.path().join("config.toml");
         let data = directory.path().join("data");
@@ -186,6 +206,9 @@ impl Session {
             Some(filter) => command.env("AGENDR_LOG", filter),
             None => command.env_remove("AGENDR_LOG"),
         };
+        if let Some(working_directory) = working_directory {
+            command.current_dir(working_directory);
+        }
         let mut child = command
             .arg("-q")
             .arg("-F")
@@ -199,7 +222,8 @@ impl Session {
             .args(arguments)
             .env("AGENDR_CONFIG", &config_path)
             .env("AGENDR_DATA_DIR", &data)
-            .env("AGENDR_BINARY", env!("CARGO_BIN_EXE_agendr"))
+            .env_remove("AGENDR_SERVICE")
+            .env("AGENDR_BINARY", binary)
             .env("TERM", "xterm-256color")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -681,5 +705,129 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
     .await;
     // The TUI still takes keys while the worker syncs with the new helper.
     let status = session.quit(b"Lq").await;
+    assert!(status.success());
+}
+
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "the harness runs only in the tests below, where a failed unwrap is the assertion"
+)]
+impl Session {
+    /// Returns the 1-based terminal column and row of the first cell of `text` on the screen.
+    fn position_of(&self, text: &str) -> (usize, usize) {
+        let screen = self.screen();
+        let (row, line) = screen
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(text))
+            .unwrap_or_else(|| panic!("{text:?} is not on the screen:\n{screen}"));
+        let column = line.split(text).next().unwrap().chars().count();
+        (column + 1, row + 1)
+    }
+
+    /// Resizes the pseudo-terminal like a window change, so that agendr gets a `SIGWINCH`.
+    fn resize_columns(&self, columns: usize) {
+        let script_id = self.child.id().unwrap().to_string();
+        let child = std::process::Command::new("pgrep")
+            .args(["-P", &script_id])
+            .output()
+            .unwrap();
+        let child_id = String::from_utf8(child.stdout).unwrap();
+        let terminal = std::process::Command::new("ps")
+            .args(["-o", "tty=", "-p", child_id.lines().next().unwrap()])
+            .output()
+            .unwrap();
+        let terminal = String::from_utf8(terminal.stdout).unwrap();
+        let status = std::process::Command::new("stty")
+            .args(["-f", &format!("/dev/{}", terminal.trim()), "cols"])
+            .arg(columns.to_string())
+            .status()
+            .unwrap();
+        assert!(status.success(), "stty could not resize the terminal");
+    }
+}
+
+/// An SGR mouse report with a 1-based position. `code` is the button and motion bits.
+fn mouse_report(code: u8, column: usize, row: usize, released: bool) -> Vec<u8> {
+    let final_byte = if released { 'm' } else { 'M' };
+    format!("\x1b[<{code};{column};{row}{final_byte}").into_bytes()
+}
+
+#[tokio::test]
+async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal() {
+    // The helper search also looks next to the binary and below the start folder. A copy of the
+    // binary in an empty folder finds no helper, so the test never reaches the real calendars.
+    let directory = tempdir().unwrap();
+    let binary = directory.path().join("agendr");
+    std::fs::copy(env!("CARGO_BIN_EXE_agendr"), &binary).unwrap();
+    let missing = directory.path().join("missing").join("agendr-service");
+    let config = format!("service_path = {:?}\n", missing.display().to_string());
+    let working_directory = directory.path().to_path_buf();
+    let mut session = Session::launch(
+        directory,
+        &config,
+        &[],
+        None,
+        &binary,
+        Some(&working_directory),
+    );
+    // The long error text hides the end "showing offline cache" in the footer.
+    session.wait_for("agendr-service not found").await;
+    session.wait_for("BACKEND DISCONNECTED").await;
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn tui_drags_an_event_and_a_focus_loss_cancels_the_drag_in_a_pseudo_terminal() {
+    let mut session = Session::start_mock().await;
+    let (column, row) = session.position_of("Architecture");
+    session.send(&mouse_report(0, column, row, false)).await;
+    session
+        .press(&mouse_report(32, column, row + 4, false), "Drag preview")
+        .await;
+    // A lost focus ends the drag without a drop.
+    session.press_until_gone(b"\x1b[O", "Drag preview").await;
+    assert_eq!(session.position_of("Architecture"), (column, row));
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
+    let mut session = Session::start_mock().await;
+    let (column, row) = session.position_of("Architecture");
+    session.send(&mouse_report(0, column, row, false)).await;
+    session
+        .press(&mouse_report(32, column, row + 4, false), "Drag preview")
+        .await;
+    session
+        .press_until_gone(&mouse_report(0, column, row + 4, true), "Drag preview")
+        .await;
+    session
+        .wait_until("the event on the new time", |screen| {
+            screen
+                .lines()
+                .position(|line| line.contains("Architecture"))
+                .is_some_and(|moved| moved == row - 1 + 4)
+        })
+        .await;
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
+    let mut session = Session::start_mock().await;
+    session.press(b"c", "Calendars").await;
+    // The sidebar hides when the terminal gets narrower than the content minimum.
+    session.resize_columns(60);
+    session
+        .wait_until("no sidebar on the narrow screen", |screen| {
+            !screen.contains("Calendars")
+        })
+        .await;
+    let status = session.quit(b"cq").await;
     assert!(status.success());
 }

@@ -8,7 +8,9 @@ mod log_file;
 
 use agendr::{
     app::{App, WorkerCommand, WorkerUpdate, spawn_worker},
-    backend::{BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend},
+    backend::{
+        BackendError, BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend,
+    },
     cache::{Cache, CacheRecovery},
     channel::SendOrDrop as _,
     config::Config,
@@ -159,14 +161,17 @@ async fn connect_backend(
     }
     match EventKitBackend::connect(config.service_path.as_deref()).await {
         Ok(backend) => (Arc::new(backend), None),
-        Err(error) => {
-            let message = format!("{error}; showing offline cache");
-            (
-                Arc::new(OfflineBackend::new(error.to_string())),
-                Some(message),
-            )
-        }
+        Err(error) => offline_fallback(&error),
     }
+}
+
+/// Builds the offline backend and the startup text, so that a test needs no helper process.
+fn offline_fallback(error: &BackendError) -> (Arc<dyn CalendarBackend>, Option<String>) {
+    let message = format!("{error}; showing offline cache");
+    (
+        Arc::new(OfflineBackend::new(error.to_string())),
+        Some(message),
+    )
 }
 
 /// Owns the redraw cycle until the user quits or the input stream ends.
@@ -312,7 +317,10 @@ impl Drop for TerminalSession {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, StartupNotices, apply_startup_state, cli, enter_screen};
+    use super::{
+        App, BackendError, BackendState, StartupNotices, WorkerUpdate, apply_startup_state, cli,
+        enter_screen, offline_fallback,
+    };
     use agendr::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
     use std::{cell::Cell, io, path::PathBuf};
@@ -396,5 +404,56 @@ mod tests {
         let status = app.status().unwrap();
         assert_eq!(status.text, "agendr cannot write the log file: denied");
         assert_eq!(status.kind, StatusKind::Error);
+    }
+
+    #[test]
+    fn a_startup_error_shows_in_the_status_line_and_disconnects_the_backend() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.apply_update(WorkerUpdate::BackendState(BackendState::Connected));
+
+        apply_startup_state(
+            &mut app,
+            StartupNotices {
+                log_problem: Some("agendr cannot write the log file".into()),
+                cache_recovery: None,
+            },
+            Some("helper missing; showing offline cache".into()),
+        );
+
+        // The backend error comes last, so that it stays in the status line.
+        let status = app.status().unwrap();
+        assert_eq!(status.text, "helper missing; showing offline cache");
+        assert_eq!(status.kind, StatusKind::Error);
+        assert_eq!(app.backend.state, BackendState::Disconnected);
+    }
+
+    #[test]
+    fn a_start_without_a_startup_error_connects_the_backend() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.apply_update(WorkerUpdate::BackendState(BackendState::Disconnected));
+
+        let notices = StartupNotices {
+            log_problem: None,
+            cache_recovery: None,
+        };
+        apply_startup_state(&mut app, notices, None);
+
+        assert_eq!(app.backend.state, BackendState::Connected);
+    }
+
+    #[tokio::test]
+    async fn a_failed_connection_falls_back_to_the_offline_cache() {
+        let error = BackendError::Unavailable("helper missing".into());
+
+        let (backend, message) = offline_fallback(&error);
+
+        assert_eq!(
+            message.as_deref(),
+            Some(format!("{error}; showing offline cache").as_str())
+        );
+        let Err(offline) = backend.authorization_status().await else {
+            panic!("the offline backend answered");
+        };
+        assert!(offline.to_string().contains(&error.to_string()));
     }
 }
