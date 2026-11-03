@@ -149,15 +149,8 @@ change behavior.
       `navigation.rs`, `event_form/handlers.rs` and `eventkit/connection.rs` (each 96% or more).
 - [x] Line coverage was 96.8%. Tests now cover `main.rs` (96.9%), `recurrence_editor.rs`
       (100%) and `cli/output.rs` (100%).
-- [ ] Line coverage is 97.2% (2026-11-03, `just coverage`). The lowest files:
-
-      | File | Lines |
-      |---|---|
-      | `src/backend/mock/calendar_backend.rs` | 88.7% |
-      | `src/cli/debug_events/provider_layers.rs` | 89.3% |
-      | `src/backend/mock/mod.rs` | 89.5% |
-      | `src/app/snapshot.rs` | 90.3% |
-      | `src/app/drag.rs` | 91.2% |
+- [x] Line coverage is 97.7% (2026-11-03, `just coverage`). No file is below 92%. The
+      coverage work stops here. Each later change keeps the total at 97% or more.
 - [x] `tests/pty_smoke.rs`: the drop test now reads the new start time from the cache. The
       resize test proves the redraw. `Terminal::draw` calls `autoresize` itself, so the event
       loop needs no `Event::Resize` arm.
