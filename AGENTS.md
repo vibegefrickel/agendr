@@ -293,6 +293,11 @@ docs/todo.md           the open work
 - **The first exec of a new file is slow on macOS.** macOS checks a new executable file at its
   first start, and this can take about 6 s. A test that writes a new helper script must not
   use a short limit for the first start of that script.
+- **Without `--mock`, the helper search can reach the real calendars.** The search does not
+  stop at `AGENDR_SERVICE`. It also looks next to the binary and in
+  `macos-calendar-service/.build/{release,debug}` below the start folder. A test that needs
+  "no helper" copies the binary into an empty `tempfile` directory, starts it there and
+  removes `AGENDR_SERVICE` (`tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal`).
 - **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
   it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).
 
