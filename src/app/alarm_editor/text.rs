@@ -117,6 +117,15 @@ pub(super) fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -
 }
 
 /// Reads the zone of the event. An absolute alarm needs a named zone to show a local time.
+/// Gives the UTC offset of `date_time` in `time_zone`, so the two choices of an ambiguous local
+/// time differ. An unknown zone gives the UTC offset.
+pub(super) fn zone_offset(date_time: DateTime<Utc>, time_zone: &str) -> String {
+    alarm_time_zone(time_zone).map_or_else(
+        |_| date_time.format("%z").to_string(),
+        |zone| date_time.with_timezone(&zone).format("%z").to_string(),
+    )
+}
+
 fn alarm_time_zone(name: &str) -> Result<Tz, AlarmValidationError> {
     name.parse::<Tz>()
         .ok()

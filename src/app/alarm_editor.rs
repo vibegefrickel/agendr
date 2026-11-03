@@ -8,7 +8,7 @@ pub use text::parse_alarms;
 use crate::model::{Alarm, AlarmMutation, TimeZoneProvenance};
 use chrono::{DateTime, Utc};
 use std::fmt;
-use text::{format_absolute_alarm, relative_alarm_label};
+use text::{format_absolute_alarm, relative_alarm_label, zone_offset};
 
 /// The alarms of the form. Alarms that the editor cannot write back stay protected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,8 +327,8 @@ impl EditableAlarmData {
             ),
             AlarmInteraction::AbsoluteAmbiguous { first, second } => format!(
                 "Ambiguous local time: 1 {} · 2 {} · Esc cancel",
-                first.format("%z"),
-                second.format("%z")
+                zone_offset(*first, time_zone),
+                zone_offset(*second, time_zone)
             ),
         }
     }

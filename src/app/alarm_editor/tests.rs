@@ -781,7 +781,6 @@ fn an_ambiguous_absolute_time_takes_the_instant_that_the_user_picks() {
 }
 
 #[test]
-#[ignore = "bug: the ambiguous prompt formats the UTC instants, so both choices show +0000"]
 fn the_ambiguous_prompt_shows_the_two_offsets_of_the_event_zone() {
     let state = ambiguous_absolute_in_berlin();
     assert_eq!(

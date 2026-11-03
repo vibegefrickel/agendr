@@ -143,25 +143,15 @@ change behavior.
       arrive before carl is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 92.0% (2026-10-30, `just coverage`). The split
-      shows the weak spots inside the old `app.rs`. The lowest files:
+- [ ] Line coverage is 95.0% (2026-11-03, `just coverage`). The lowest files:
 
       | File | Lines |
       |---|---|
-      | `src/app/quick_add.rs` | 54.7% |
-      | `src/cli/debug_events.rs` | 67.1% |
-      | `src/app/keys.rs` | 70.7% |
-      | `src/cli/doctor.rs` | 71.0% |
-      | `src/app/event_form.rs` | 76.7% |
-      | `src/app/worker.rs` | 78.8% |
-      | `src/app/worker.rs` | 78.8% |
-      | `src/cli/mod.rs` | 82.5% |
-      | `src/app/alarm_editor.rs` | 83.3% |
-
-### Defects found by the coverage tests
-
-Each item has a test with `#[ignore = "defect: ..."]`. Remove the `ignore` with the fix.
-
+      | `src/app/worker/open_url.rs` | 46.0% (the macOS `open` call, no test starts it) |
+      | `src/backend/eventkit/mod.rs` | 72.9% |
+      | `src/app/calendar_forms/changes.rs` | 75.0% |
+      | `src/cache/recovery.rs` | 79.2% |
+      | `src/app/calendar_forms.rs`, `calendar_forms/handlers.rs` | 81.2% |
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
       No subscriber of `subscribe_backend_state` gets the state.
 - [x] `src/backend/eventkit.rs`: the decoder tries `CalendarError` first. The helper code
