@@ -143,15 +143,23 @@ change behavior.
       arrive before agendr is ready, or Esc and the next key arrive together as Alt-key. Wait
       for the screen instead (read the `script` transcript, or a ready marker). Then remove
       the PTY override in `.config/nextest.toml`.
-- [ ] Line coverage is 95.0% (2026-11-03, `just coverage`). The lowest files:
+- [x] Line coverage was 95.0%. Tests now cover the `open` call (`open_with`), the EventKit
+      request errors and the cache recovery failures.
+- [ ] Line coverage is 96.0% (2026-11-03, `just coverage`). The lowest files:
 
       | File | Lines |
       |---|---|
-      | `src/app/worker/open_url.rs` | 46.0% (the macOS `open` call, no test starts it) |
-      | `src/backend/eventkit/mod.rs` | 72.9% |
-      | `src/app/calendar_forms/changes.rs` | 75.0% |
-      | `src/cache/recovery.rs` | 79.2% |
-      | `src/app/calendar_forms.rs`, `calendar_forms/handlers.rs` | 81.2% |
+      | `src/app/clock.rs` | 82.4% |
+      | `src/app/worker/sync.rs` | 83.4% |
+      | `src/app/navigation.rs` | 86.5% |
+      | `src/app/event_form/handlers.rs` | 86.8% |
+      | `src/backend/eventkit/connection.rs` | 86.8% |
+- [ ] `src/backend/eventkit/mod.rs` shows 88.5% in `just coverage`, but lcov misses only 2
+      lines. llvm-cov counts each instance of the generic `call<T>`. Move the request logic
+      into a non-generic `call_value` that returns `Value`. Keep only `serde_json::from_value`
+      in `call<T>`.
+- [ ] No test makes sure that `open_with` passes `--` and then the URL to the program. Use a
+      small script in a `tempfile` directory that writes its arguments to a file.
 - [x] `src/backend/mod.rs`: `OfflineBackend::new` sends `Disconnected` before a receiver exists.
       No subscriber of `subscribe_backend_state` gets the state.
 - [x] `src/backend/eventkit.rs`: the decoder tries `CalendarError` first. The helper code
