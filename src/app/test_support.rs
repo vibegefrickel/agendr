@@ -10,7 +10,7 @@ use crate::{
     layout::local_midnight_in,
     model::{AuthorizationStatus, Event, Snapshot},
 };
-use chrono::{Duration, NaiveDate, Utc};
+use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend) {
@@ -29,6 +29,34 @@ pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend)
         updated_at: Some(Utc::now()),
     };
     (App::new(Config::default(), snapshot), backend)
+}
+
+/// The day of `app_on_fixed_day`. The mock all-day events also fall on this day.
+pub(super) const FIXED_DAY: NaiveDate = match NaiveDate::from_ymd_opt(2026, 9, 10) {
+    Some(date) => date,
+    None => panic!("the fixed day must be a valid date"),
+};
+
+/// Gives the mock events in the Day view on `FIXED_DAY` at 10:00 in Europe/Berlin.
+/// The fixed clock makes a test independent of the time of the run.
+pub(super) async fn app_on_fixed_day() -> App {
+    let zone = chrono_tz::Europe::Berlin;
+    let backend = crate::backend::MockBackend::seeded_at_in(&zone, FIXED_DAY);
+    let start = local_midnight_in(&zone, FIXED_DAY - Duration::days(7));
+    let end = local_midnight_in(&zone, FIXED_DAY + Duration::days(7));
+    let snapshot = Snapshot {
+        calendars: backend.calendars().await.unwrap(),
+        events: backend.events(start, end, &[]).await.unwrap(),
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(start),
+    };
+    let now = zone
+        .from_local_datetime(&FIXED_DAY.and_hms_opt(10, 0, 0).unwrap())
+        .unwrap();
+    let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
+    app.view = crate::app::View::Day;
+    app.active_date = FIXED_DAY;
+    app
 }
 
 pub(super) fn timeline_event(
@@ -91,6 +119,14 @@ impl App {
     /// Gives the open search or palette.
     pub(super) fn query_list(&self) -> Option<&QueryList> {
         match self.modal()? {
+            Modal::Search(list) | Modal::Palette(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// Gives a mutable reference to the open search or palette.
+    pub(super) fn query_list_mut(&mut self) -> Option<&mut QueryList> {
+        match self.modal_mut()? {
             Modal::Search(list) | Modal::Palette(list) => Some(list),
             _ => None,
         }
