@@ -197,7 +197,7 @@ async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
-    for title in ["QNAP", "Dev Stand-up", "Service Review"] {
+    for title in ["NAS", "Dev Stand-up", "Service Review"] {
         assert!(
             contents.contains(title),
             "short event label {title:?} was erased from the final buffer: {contents:?}"
@@ -214,47 +214,44 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("day geometry must be available");
     };
-    let qnap = app
+    let nas = app
         .visible_events()
         .iter()
-        .find(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .find(|event| event.title == "NAS Backup Disk Check Run 1")
         .map(|event| (event.id.clone(), event.calendar_id.clone()))
         .unwrap();
-    let qnap_region = geometry
+    let nas_region = geometry
         .event_regions
         .iter()
-        .find(|region| region.event_id == qnap.0)
+        .find(|region| region.event_id == nas.0)
         .unwrap();
     let CalendarHitTarget::ExistingEvent { event_id } =
-        geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y)
+        geometry.hit_test(nas_region.rect.x, nas_region.rect.y)
     else {
-        panic!("QNAP region must hit QNAP");
+        panic!("NAS region must hit NAS");
     };
     app.selected_event = app
         .visible_events()
         .iter()
         .position(|event| event.id == event_id)
         .unwrap();
-    let qnap_color = calendar_color(
-        app.calendar(&qnap.1)
-            .map(|calendar| calendar.color.as_str()),
-    );
+    let nas_color = calendar_color(app.calendar(&nas.1).map(|calendar| calendar.color.as_str()));
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
     assert!(
-        contents.contains("▶ QNAP Festplatte Dima Disk 1"),
+        contents.contains("▶ NAS Backup Disk Check Run 1"),
         "{contents:?}"
     );
     assert!(contents.contains("• Dev Stand-up"), "{contents:?}");
-    let cell = &terminal.backend().buffer()[(qnap_region.rect.x, qnap_region.rect.y)];
+    let cell = &terminal.backend().buffer()[(nas_region.rect.x, nas_region.rect.y)];
     assert_eq!(cell.symbol(), "▶");
-    assert_eq!(cell.bg, qnap_color, "selection must retain calendar color");
+    assert_eq!(cell.bg, nas_color, "selection must retain calendar color");
 
     for (title, marker) in [
-        ("Veronica - Music", "▶ Veronica - Music"),
-        ("Maxim Granitskiy-Vacation", "▶ Maxim Granitskiy-Vacation"),
+        ("Children - Music", "▶ Children - Music"),
+        ("Maria Fieldstone-Vacation", "▶ Maria Fieldstone-Vacation"),
         ("Sommerferien", "▶ Sommerferien"),
     ] {
         let event_id = app
@@ -292,7 +289,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
     let selected_id = app
         .visible_events()
         .iter()
-        .find(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .find(|event| event.title == "NAS Backup Disk Check Run 1")
         .map(|event| event.id.clone())
         .unwrap();
     app.selected_event = app
@@ -331,13 +328,13 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
                 });
             assert!(column.rect.contains(region.rect.x, region.rect.y));
         }
-        let qnap_region = geometry
+        let nas_region = geometry
             .event_regions
             .iter()
             .find(|region| region.event_id == selected_id)
             .unwrap();
         assert!(matches!(
-            &geometry.hit_test(qnap_region.rect.x, qnap_region.rect.y),
+            &geometry.hit_test(nas_region.rect.x, nas_region.rect.y),
             CalendarHitTarget::ExistingEvent { event_id } if event_id == &selected_id
         ));
 
@@ -348,7 +345,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
             contents.contains('▶'),
             "selected marker missing at width {width}: {contents:?}"
         );
-        let selected_cell = &terminal.backend().buffer()[(qnap_region.rect.x, qnap_region.rect.y)];
+        let selected_cell = &terminal.backend().buffer()[(nas_region.rect.x, nas_region.rect.y)];
         assert_eq!(selected_cell.symbol(), "▶");
         assert_eq!(selected_cell.bg, selected_color);
         assert!(
@@ -360,27 +357,27 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
             "Week must not emit long-event continuation artifacts: {contents:?}"
         );
         assert!(
-            !contents.contains("Dev Stand-uptte Dima Disk 1"),
+            !contents.contains("Dev Stand-upisk Check Run 1"),
             "stale label suffix at width {width}: {contents:?}"
         );
         assert!(
-            contents.contains("Maxim"),
+            contents.contains("Maria"),
             "Week needs a discoverable long-event annotation at width {width}: {contents:?}"
         );
 
-        let maxim_id = app
+        let maria_id = app
             .visible_events()
             .iter()
-            .find(|event| event.title == "Maxim Granitskiy-Vacation")
+            .find(|event| event.title == "Maria Fieldstone-Vacation")
             .map(|event| event.id.as_str())
             .unwrap();
-        let maxim_rows = geometry
+        let maria_rows = geometry
             .event_regions
             .iter()
-            .filter(|region| region.event_id == maxim_id)
+            .filter(|region| region.event_id == maria_id)
             .collect::<Vec<_>>();
-        let top_row = maxim_rows.iter().map(|region| region.rect.y).min().unwrap();
-        for region in maxim_rows
+        let top_row = maria_rows.iter().map(|region| region.rect.y).min().unwrap();
+        for region in maria_rows
             .into_iter()
             .filter(|region| region.rect.y > top_row)
         {
@@ -463,12 +460,12 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
             .find(|region| region.event_id == event.id)
             .unwrap()
     };
-    let qnap = region("QNAP Festplatte Dima Disk 1");
+    let nas = region("NAS Backup Disk Check Run 1");
     let standup = region("Dev Stand-up");
-    let jira = region("Service Review: Tickets in Jira (Cloudvoid and Bestex)");
-    let cloudvoid = region("Service Review: Cloudvoid (ConnectWise tickets)");
-    assert_ne!(qnap.rect, standup.rect);
-    assert_ne!(jira.rect, cloudvoid.rect);
+    let jira = region("Service Review: Tickets in Jira (Northwind and Globex)");
+    let northwind = region("Service Review: Northwind (Servicedesk tickets)");
+    assert_ne!(nas.rect, standup.rect);
+    assert_ne!(jira.rect, northwind.rect);
 
     let events = app.visible_events();
     let items = events
@@ -493,40 +490,40 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
         geometry.timed_area.height,
     );
     let segments = timeline_segments(&events, &items, cell, geometry.viewport);
-    let maxim_index = events
+    let maria_index = events
         .iter()
-        .position(|event| event.title == "Maxim Granitskiy-Vacation")
+        .position(|event| event.title == "Maria Fieldstone-Vacation")
         .unwrap();
-    let sven_index = events
+    let lena_index = events
         .iter()
-        .position(|event| event.title == "Sven Olde Daalhuis-Homeoffice")
+        .position(|event| event.title == "Lena Anne Berglund-Homeoffice")
         .unwrap();
-    let qnap_index = events
+    let nas_index = events
         .iter()
-        .position(|event| event.title == "QNAP Festplatte Dima Disk 1")
+        .position(|event| event.title == "NAS Backup Disk Check Run 1")
         .unwrap();
-    let maxim_during_three_way = segments
+    let maria_during_three_way = segments
         .iter()
         .find(|segment| {
-            segment.event_index == maxim_index
+            segment.event_index == maria_index
                 && segment.start_minute == 9 * 60
                 && segment.end_minute == 9 * 60 + 30
         })
         .unwrap();
-    let maxim_after_sven = segments
+    let maria_after_lena = segments
         .iter()
-        .find(|segment| segment.event_index == maxim_index && segment.start_minute == 17 * 60)
+        .find(|segment| segment.event_index == maria_index && segment.start_minute == 17 * 60)
         .unwrap();
-    let qnap_segment = segments
+    let nas_segment = segments
         .iter()
-        .find(|segment| segment.event_index == qnap_index)
+        .find(|segment| segment.event_index == nas_index)
         .unwrap();
-    assert!(maxim_after_sven.rect.width > maxim_during_three_way.rect.width);
-    assert!(qnap_segment.rect.width > cell.width / 2);
+    assert!(maria_after_lena.rect.width > maria_during_three_way.rect.width);
+    assert!(nas_segment.rect.width > cell.width / 2);
     assert!(
         segments
             .iter()
-            .filter(|segment| segment.event_index == sven_index)
+            .filter(|segment| segment.event_index == lena_index)
             .all(|segment| segment.start_minute >= 8 * 60 && segment.end_minute <= 17 * 60)
     );
     // A long segment is a background. Only its painted rail or label answers a click.
@@ -542,22 +539,22 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
 
     // The segment list is the paint order consumed by hit testing.
     assert!(matches!(
-        &geometry.hit_test(qnap.rect.x, qnap.rect.y),
-        CalendarHitTarget::ExistingEvent { event_id } if event_id == &qnap.event_id
+        &geometry.hit_test(nas.rect.x, nas.rect.y),
+        CalendarHitTarget::ExistingEvent { event_id } if event_id == &nas.event_id
     ));
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
-    let maxim_top = segments
+    let maria_top = segments
         .iter()
-        .filter(|segment| segment.event_index == maxim_index)
+        .filter(|segment| segment.event_index == maria_index)
         .map(|segment| segment.rect.y)
         .min()
         .unwrap();
-    let sven_top = segments
+    let lena_top = segments
         .iter()
-        .filter(|segment| segment.event_index == sven_index)
+        .filter(|segment| segment.event_index == lena_index)
         .map(|segment| segment.rect.y)
         .min()
         .unwrap();
@@ -565,11 +562,11 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
     // Day presentation has exactly one dedicated rail strip immediately
     // after the time axis. Its rails are continuous runs, while normal
     // appointments retain their original main-content geometry. The grid
-    // shows the whole day, so the rail of Maxim starts with its top corner.
-    assert_eq!(buffer[(geometry.timed_area.x, maxim_top)].symbol(), "┌");
-    assert_eq!(buffer[(geometry.timed_area.x, maxim_top + 1)].symbol(), "│");
-    assert_eq!(buffer[(geometry.timed_area.x + 1, sven_top)].symbol(), "┌");
-    assert!(qnap_segment.rect.x >= geometry.timed_area.x + 2);
+    // shows the whole day, so the rail of Maria starts with its top corner.
+    assert_eq!(buffer[(geometry.timed_area.x, maria_top)].symbol(), "┌");
+    assert_eq!(buffer[(geometry.timed_area.x, maria_top + 1)].symbol(), "│");
+    assert_eq!(buffer[(geometry.timed_area.x + 1, lena_top)].symbol(), "┌");
+    assert!(nas_segment.rect.x >= geometry.timed_area.x + 2);
     assert_eq!(
         app.snapshot.events[0].calendar_id, app.snapshot.events[1].calendar_id,
         "the two long events intentionally share a calendar color fixture"
@@ -615,13 +612,13 @@ async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
 /// Keeps the text assertions on the rendered August 27 Day buffer out of the long test body.
 fn assert_august_27_day_contents(contents: &str) {
     for title in [
-        "Maxim Granitskiy-Vacation",
-        "Sven Olde Daalhuis-Homeoffice",
-        "Veronica - Music",
-        "QNAP Festplatte Dima Disk 1",
+        "Maria Fieldstone-Vacation",
+        "Lena Anne Berglund-Homeoffice",
+        "Children - Music",
+        "NAS Backup Disk Check Run 1",
         "Dev Stand-up",
-        "Service Review: Tickets in Jira (Cloudvoid and Bestex)",
-        "Service Review: Cloudvoid (ConnectWise tickets)",
+        "Service Review: Tickets in Jira (Northwind and Globex)",
+        "Service Review: Northwind (Servicedesk tickets)",
     ] {
         assert!(
             contents.contains(title),
@@ -629,18 +626,18 @@ fn assert_august_27_day_contents(contents: &str) {
         );
     }
     assert!(
-        contents.contains("Maxim Granitskiy-Vacation"),
+        contents.contains("Maria Fieldstone-Vacation"),
         "long-event title must remain discoverable: {contents:?}"
     );
     assert!(
-        contents.contains("┌Sven Olde Daalhuis-Homeoffice  08:00–17:00"),
+        contents.contains("┌Lena Anne Berglund-Homeoffice  08:00–17:00"),
         "long events need one sparse duration label: {contents:?}"
     );
-    assert_eq!(contents.matches("Maxim Granitskiy-Vacation").count(), 1);
-    assert_eq!(contents.matches("Sven Olde Daalhuis-Homeoffice").count(), 1);
+    assert_eq!(contents.matches("Maria Fieldstone-Vacation").count(), 1);
+    assert_eq!(contents.matches("Lena Anne Berglund-Homeoffice").count(), 1);
     assert!(!contents.contains("│1") && !contents.contains("│2"));
     assert!(
-        !contents.contains("Dev Stand-uptte Dima Disk 1"),
+        !contents.contains("Dev Stand-upisk Check Run 1"),
         "a short label must not retain the suffix of an earlier paint: {contents:?}"
     );
     for hour in 24..=35 {
@@ -652,7 +649,7 @@ fn assert_august_27_day_contents(contents: &str) {
 }
 
 #[tokio::test]
-async fn compact_timeline_keeps_qnap_and_dev_on_separate_painted_rows() {
+async fn compact_timeline_keeps_nas_and_dev_on_separate_painted_rows() {
     let mut app = august_27_mixed_event_app().await;
     app.view = View::Day;
     // At this height the 13-hour window fits in 30-minute rows. The day
@@ -677,22 +674,22 @@ async fn compact_timeline_keeps_qnap_and_dev_on_separate_painted_rows() {
             .find(|region| region.event_id == event.id)
             .unwrap()
     };
-    let qnap = find_region("QNAP Festplatte Dima Disk 1");
+    let nas = find_region("NAS Backup Disk Check Run 1");
     let standup = find_region("Dev Stand-up");
-    assert_eq!(qnap.rect.height, 1);
+    assert_eq!(nas.rect.height, 1);
     assert_eq!(standup.rect.height, 1);
-    assert_ne!(qnap.rect.y, standup.rect.y);
+    assert_ne!(nas.rect.y, standup.rect.y);
 
     let mut terminal = Terminal::new(TestBackend::new(160, 35)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
-    assert!(contents.contains("QNAP Festplatte Dima Disk 1"));
+    assert!(contents.contains("NAS Backup Disk Check Run 1"));
     assert!(contents.contains("Dev Stand-up"));
     assert!(
         contents.contains("↓"),
         "a long event continuing below a compact viewport needs a cue: {contents:?}"
     );
-    assert!(!contents.contains("Dev Stand-uptte Dima Disk 1"));
+    assert!(!contents.contains("Dev Stand-upisk Check Run 1"));
 }
 
 #[test]

@@ -76,13 +76,13 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     let specifications = [
         (
             "span",
-            "Dmitriy Homeoffice",
+            "Colleague Homeoffice",
             "2026-09-28 08:07",
             "2026-09-29 18:07",
         ),
         (
-            "sven",
-            "Sven Homeoffice",
+            "teammate",
+            "Teammate Homeoffice",
             "2026-09-29 08:00",
             "2026-09-29 17:00",
         ),
@@ -118,13 +118,13 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
         ),
         (
             "lesson",
-            "Veronica Lesson",
+            "Children Lesson",
             "2026-09-29 16:15",
             "2026-09-29 18:30",
         ),
         (
             "dance",
-            "Veronica Dance",
+            "Children Dance",
             "2026-09-29 18:00",
             "2026-09-29 19:00",
         ),
@@ -137,7 +137,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
             event.title = (*title).into();
             event.start = fixture_local_utc(start);
             event.end = fixture_local_utc(end);
-            event.has_recurrence = id.starts_with("rec-") || *id == "sven";
+            event.has_recurrence = id.starts_with("rec-") || *id == "teammate";
             event
         })
         .collect();
@@ -154,7 +154,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
         cache.load_snapshot().unwrap().events.len(),
         specifications.len()
     );
-    for selected_id in ["span", "sven", "rec-tue"] {
+    for selected_id in ["span", "teammate", "rec-tue"] {
         app.selected_event = app
             .visible_events()
             .iter()
@@ -179,7 +179,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
         .collect::<Vec<_>>();
     assert_eq!(tuesday_ids.len(), 8);
     for id in [
-        "span", "sven", "rec-tue", "standup", "weekly", "biweekly", "lesson", "dance",
+        "span", "teammate", "rec-tue", "standup", "weekly", "biweekly", "lesson", "dance",
     ] {
         assert!(tuesday_ids.contains(&id), "missing {id}");
     }
@@ -193,8 +193,8 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
         .draw(|frame| draw_agenda(frame, &app, frame.area()))
         .unwrap();
     let output = rendered(&terminal);
-    assert_eq!(output.matches("Dmitriy Homeoffice").count(), 2);
-    assert!(output.contains("Sven Homeoffice"));
+    assert_eq!(output.matches("Colleague Homeoffice").count(), 2);
+    assert!(output.contains("Teammate Homeoffice"));
     assert!(output.contains("↳ cont."));
 }
 

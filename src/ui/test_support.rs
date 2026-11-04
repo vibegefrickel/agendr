@@ -94,29 +94,29 @@ pub(crate) async fn august_27_mixed_event_app() -> App {
     let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
     let schedule = [
         (
-            "Maxim Granitskiy-Vacation",
+            "Maria Fieldstone-Vacation",
             "2026-08-16 00:00",
             "2026-08-31 23:59",
         ),
         (
-            "Sven Olde Daalhuis-Homeoffice",
+            "Lena Anne Berglund-Homeoffice",
             "2026-08-27 08:00",
             "2026-08-27 17:00",
         ),
         (
-            "QNAP Festplatte Dima Disk 1",
+            "NAS Backup Disk Check Run 1",
             "2026-08-27 09:00",
             "2026-08-27 09:30",
         ),
         ("Dev Stand-up", "2026-08-27 09:45", "2026-08-27 10:00"),
-        ("Veronica - Music", "2026-08-27 12:30", "2026-08-27 13:30"),
+        ("Children - Music", "2026-08-27 12:30", "2026-08-27 13:30"),
         (
-            "Service Review: Tickets in Jira (Cloudvoid and Bestex)",
+            "Service Review: Tickets in Jira (Northwind and Globex)",
             "2026-08-27 15:45",
             "2026-08-27 16:00",
         ),
         (
-            "Service Review: Cloudvoid (ConnectWise tickets)",
+            "Service Review: Northwind (Servicedesk tickets)",
             "2026-08-27 16:00",
             "2026-08-27 16:15",
         ),

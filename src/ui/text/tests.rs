@@ -158,7 +158,7 @@ async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
         .snapshot
         .events
         .iter_mut()
-        .find(|event| event.title == "Maxim Granitskiy-Vacation")
+        .find(|event| event.title == "Maria Fieldstone-Vacation")
         .unwrap();
     long_event.start = fixture_local_utc("2026-07-20 00:00");
     long_event.end = fixture_local_utc("2026-09-02 23:59");
