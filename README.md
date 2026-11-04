@@ -1,143 +1,100 @@
 # agendr
 
-agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors, published under the MIT license.
+agendr is a keyboard-first calendar client for the macOS terminal. It uses the calendars that are
+already set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and birthday
+calendars. agendr never sees your account passwords and has no sync of its own. Apple's EventKit
+does all the calendar work.
 
-agendr is a keyboard-first macOS calendar client built with Rust, Ratatui, Swift, and Apple's EventKit framework. It discovers the same iCloud, Google, Exchange, CalDAV, local, subscribed, and birthday calendars already configured in macOS—without handling account credentials or implementing a second synchronization stack.
+It feels like Neovim with Apple Calendar: day, week, month and agenda views, Vim-style keys, a
+command palette, full event editing, recurring events, alarms, search and an offline cache.
 
-The interaction model is deliberately close to “Neovim + Apple Calendar”: day, week, month, and agenda views; Vim-style commands; full event editing; native recurrence rules and alarms; calendar filters; global search; and a persistent offline cache.
+agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar)
+(`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors.
 
-## What works
+**Status:** agendr is in development and has no release yet. The maintainer tests it until the
+end of 2026. The first release comes in Q1 2027 at the earliest.
 
-- Day timeline with current-time marker, overlapping events, and calendar colors
-- Shared day/week time grid with all-day lanes, vertical scrolling, overlap columns, selected-event contrast, and current-time marker
-- Seven-column week view, a selectable month grid with ISO week numbers, and a date-grouped agenda with Today/Tomorrow labels
-- Optional account-grouped calendar sidebar, context-aware searchable command palette (`:`), and fast date jump
-- Read-only Calendar Manager (`gc`) with source, permissions, capability, color, and visibility details
-- Capability-aware Calendar Manager create, rename, color, and cancel-by-default delete workflows with typed errors and metadata-only refreshes
-- Offline deterministic Quick Add (`a`) with a live preview, explicit `Ctrl-S` save, `#Calendar` / `@Location` tokens, English/German date words, and structured-editor fallback
-- Calendar discovery with account, provider, color, permission, and writable state
-- Create, inspect, edit, and delete events, including one/future recurring occurrence scope
-- Native `EKRecurrenceRule` daily, weekly, monthly, yearly, interval, ordinal-weekday, count, and end-date representation
-- Structured multiple basic relative reminders, with native/provider-specific alarms preserved read-only
-- Title, calendar, dates, all-day, location, notes, URL, timezone, availability, organizer, and participant display
-- Offline-first global search over cached title, notes, location, and participants, with stable-calendar, date, all-day, and recurrence filters
-- Debounced EventKit change notifications plus periodic background refresh over a daily-use cache window; rendering never waits for EventKit or SQLite
-- SQLite WAL cache with atomic refreshes, schema migrations, fast startup, and offline browsing; no passwords, tokens, or calendar credentials
-- First-run permission handling and clear denied/revoked states
-- Mock backend via `--mock` for development and CI
+## Install
 
-### EventKit invitation limitation
-
-Apple's public EventKit API exposes event organizers, attendees, and participant responses as read-only. It provides no public API for adding invitees or changing the current user's RSVP. agendr clearly displays this read-only participant information and never presents attendee-editing or RSVP controls. Those actions must be completed in Calendar.app. All other supported event fields are saved through EventKit.
-
-## Requirements
-
-- macOS 13 or newer (macOS 14+ uses the full-access Calendar permission API)
-- A current Rust toolchain
-- Xcode Command Line Tools or Xcode with Swift Package Manager
-- A true-color, Unicode-capable terminal
-
-## Build and run
-
-agendr uses [just](https://github.com/casey/just) as its task runner. `just --list` shows
-all recipes, and `AGENTS.md` describes them.
+You need macOS 13 or later, Rust (through rustup), just and the Xcode Command Line Tools (for the
+Swift helper). The terminal must support true color and Unicode.
 
 ```sh
-just build
-./target/release/agendr
+xcode-select --install
+brew install rustup just
+git clone https://codeberg.org/webgefrickel/agendr.git
+cd agendr
+just install
 ```
 
-Installed builds keep the Rust binary in `bin/` and the native helper in `libexec/agendr/`. The binary resolves that runtime-relative helper automatically, so Homebrew installations do not depend on the source tree or the current working directory. `service_path` and `AGENDR_SERVICE` remain explicit overrides for development and diagnostics.
+`just install` builds a release binary and copies it to `~/.local/bin/agendr`, with its helper in
+`~/.local/libexec/agendr/`. Set `PREFIX` to install into another prefix. `just uninstall` removes
+both files again.
 
-If helper discovery fails, `agendr doctor` and the startup error print the
-first exact path searched. Resolution order is `service_path`,
-`AGENDR_SERVICE`, the installed sibling `libexec` helper, the adjacent
-`target/release/agendr-service` staged by `just build`, then the two
-repository development build locations.
+On the first start, macOS asks for access to your calendars. Select full access. If you deny the
+access, agendr still shows the offline cache. You can allow the access later in System Settings >
+Privacy & Security > Calendars. After a rebuild, macOS can ask again.
 
-### Opt-in diagnostics
+If something does not work, run `agendr doctor`. It shows the version, the paths, the cache, the
+helper, the calendar permission and the number of calendars. It never shows event content.
 
-agendr writes diagnostics to `agendr.log` in the data directory
-(`~/Library/Application Support/agendr/` or `AGENDR_DATA_DIR`). At 10 MB, the log moves to
-`agendr.log.1`, and agendr starts a new file. Only the owner can read the files. The TUI never
-writes diagnostics to the terminal. When the commands `doctor`, `cache` and `debug-events` run
-in a terminal, they also write the log lines to stderr. If the log file does not open, agendr
-starts without it and shows the reason.
+## Features
 
-Without `AGENDR_LOG`, agendr logs warnings and errors only. `AGENDR_LOG` takes
-[`EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)
-directives:
+- Day and week views with a time grid, all-day events, overlapping events and a current-time
+  line.
+- A month grid with week numbers, and an agenda grouped by date.
+- A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
+- Create, edit, duplicate and delete events, also single occurrences or all future occurrences
+  of a recurring event.
+- Recurrence rules and alarms as native EventKit data.
+- Quick Add (`a`): type `Lunch tomorrow 12:30-13:30 #Work @Cafe` and see the result before you
+  save with `Ctrl-S`. It understands English and German date words.
+- A Calendar Manager (`gc`): create, rename, recolor and delete calendars.
+- Search over titles, notes, locations and participants, also offline.
+- A demo mode with sample calendars: `agendr --mock`.
 
-```sh
-AGENDR_LOG=debug just run --mock               # all counts, no event titles
-AGENDR_LOG=trace agendr                          # also the lines with event titles
-AGENDR_LOG=agendr::range=trace agendr              # the fetch-to-cache pipeline and the identity audit
-AGENDR_LOG=agendr::range::identity=debug agendr    # the occurrence identity counts only
-AGENDR_LOG=agendr::app=debug agendr                # the cache refresh lifecycle
-AGENDR_LOG=agendr::ui=trace agendr                 # the agenda row construction
-AGENDR_LOG='agendr::range[pipeline{date=2026-10-17}]=trace' agendr   # the pipeline events of one day
-```
+All keys are in [docs/keybindings.md](docs/keybindings.md).
 
-The `date` field is the UTC start date of the event. The targets are `agendr::app`,
-`agendr::range::pipeline`, `agendr::range::identity`, `agendr::ui` and `agendr::backend::eventkit`
-(the helper start). Lines at `trace` can contain event titles and identifiers. Use them only in
-a private support session, and remove them from shared logs.
+### Limits
 
-To explore the UI without touching Calendar data:
+- EventKit gives invitees and RSVP status as read-only data. agendr shows them, but you must
+  invite people and answer invitations in Calendar.app.
+- When you edit or delete a recurring event, agendr asks: `1` for this occurrence, `2` for this
+  and all future occurrences, `Esc` to cancel. It cannot change a whole series at once.
+- Alarms that agendr cannot edit (absolute, custom or provider-specific alarms) show as
+  **Custom / protected alarm**. agendr keeps them unchanged on save.
+- Relative alarms of all-day events are read-only.
 
-```sh
-just run --mock
-```
+## Event editor
 
-Run the full gate (formatting, clippy with every warning as an error, tests, rustdoc,
-dependency policy) and the line coverage with:
+Dates and times use local time in the format `YYYY-MM-DD HH:MM`.
 
-```sh
-just check
-just coverage
-```
+To edit alarms, focus **Alerts**. `a` adds a preset or a custom duration (`5m`, `2h`, `1d`),
+`j` / `k` select an alarm, `Enter` edits it and `d` removes it.
 
-The suite includes child-process recovery coverage and macOS PTY smoke tests.
-Those tests use disposable JSON-lines helpers injected through a temporary
-`service_path`; they never modify or exercise failure behavior in the native
-EventKit helper.
+Recurrence rules:
 
-Check a local installation without opening the TUI:
+| Rule | Meaning |
+|------|---------|
+| `none` | No recurrence |
+| `daily:1` | Every day |
+| `weekly:1:MO,WE,FR` | Every week on Monday, Wednesday and Friday |
+| `weekly:2:TU` | Every second week on Tuesday |
+| `monthly:1:2TU` | Every month on the second Tuesday |
+| `yearly:1` | Every year |
 
-```sh
-agendr doctor
-```
+## Configuration
 
-It reports the binary version, macOS and architecture, config/database paths, SQLite integrity/schema version, EventKit availability, authorization state, calendar count, and IPC protocol version. It never prints event content.
-
-If multiple Xcode/Command Line Tools SDKs are installed, select the matching toolchain with `xcode-select`. `SWIFT_BUILD_FLAGS` can pass an explicit SDK to `just` when diagnosing a mismatched local toolchain. Keep `--disable-sandbox` in the value:
-
-```sh
-SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)" just build
-```
-
-## Calendar permission
-
-On first launch, the native service displays the macOS Calendar permission prompt with this explanation:
-
-> agendr requires access to macOS calendars.
-
-Choose full access. If permission is denied or later revoked, the application remains usable for offline browsing and shows the corrective System Settings path:
-
-`System Settings → Privacy & Security → Calendars`
-
-The usage description is embedded directly in the Swift command-line executable. Moving or rebuilding an unsigned development binary can cause macOS to ask again because TCC identifies the executable by its code identity.
-
-## Configuration and data
-
-The configuration file is `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) when that file exists; otherwise the platform configuration directory is used and a default file is created there (`~/Library/Application Support/agendr/config.toml` on macOS). `agendr config path` prints the active location.
+agendr reads `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) if that
+file exists. Otherwise it creates `~/Library/Application Support/agendr/config.toml`.
+`agendr config path` shows the file in use. These are the defaults:
 
 ```toml
-week_start = "monday"
-time_format = "24h"
-default_view = "week"
+week_start = "monday"          # "monday" or "sunday"
+time_format = "24h"            # "24h" or "12h"
+default_view = "week"          # "day", "week", "month" or "agenda"
 refresh_seconds = 60
-backend = "eventkit"
+backend = "eventkit"           # "eventkit" or "mock" (demo calendars)
 
 [event]
 default_duration_minutes = 60
@@ -150,97 +107,51 @@ past_days = 365
 future_days = 730
 
 [timeline]
-day_start = "08:00"
+day_start = "08:00"            # the hours that the day and week views fit on the screen
 day_end = "21:00"
 ```
 
-`[timeline]` sets the hours that the Day and Week views fit onto the screen, like
-"Day starts at" and "Day ends at" in Calendar.app. The row height adapts between
-10 and 60 minutes per row, so the window fills the grid. If the rows up to
-midnight leave spare rows, the grid starts earlier. The rest of the day scrolls
-with PgUp and PgDn.
+An unknown key or a wrong value stops agendr with an error that names the field.
 
-Set `backend = "mock"` for permanent demo mode. `service_path` can point to a non-adjacent native service. `AGENDR_CONFIG`, `AGENDR_SERVICE`, and `AGENDR_DATA_DIR` are useful overrides for packaging and test isolation.
+agendr uses the ANSI colors of your terminal theme. Event colors come from the calendars.
 
-Configuration is validated strictly before startup: unknown keys and invalid
-values report their exact field instead of silently falling back. Supported
-values are `monday` / `sunday` for `week_start`,
-`12h` / `24h` for `time_format`, `day` / `week` / `month` / `agenda` for
-`default_view`, and `eventkit` / `mock` for `backend`.
+These environment variables override paths, for tests and packaging: `AGENDR_CONFIG`,
+`AGENDR_DATA_DIR` and `AGENDR_SERVICE` (the path of the helper).
 
-agendr uses the ANSI colors of the terminal: the terminal foreground and background,
-blue for the focus, green for success, red for errors and the dim color for
-secondary text. The terminal theme sets the look. Calendar colours come from the
-calendars themselves.
+## Cache
 
-New events use the selected event time when one is active; otherwise they use the configured day default or a rounded current time. `D` duplicates an event into the editor while deliberately dropping recurrence and attendee state. Fast move/resize shortcuts are limited to non-recurring writable events, so a series is never changed silently.
+agendr keeps an offline copy of your events in
+`~/Library/Application Support/agendr/cache.sqlite3`. The cache holds no passwords or tokens, but
+it holds your event data without encryption. Use FileVault if that matters to you.
 
-The editor keeps existing native alarms intact when an unrelated field is saved. Basic relative alarms have a structured multi-reminder manager; custom, absolute, or provider-specific alarms are shown as **Custom / protected alarm** and are preserved read-only. Duplicating an event with protected alarms is blocked so those alarms are never silently discarded.
+You can delete the cache at any time. agendr loads the events again from EventKit, and only your
+local calendar visibility choices are lost.
 
-For all-day events, relative reminders are preserved but cannot be edited or created: EventKit represents their anchor as a floating date, so the current elapsed-seconds model cannot truthfully describe calendar-relative reminders. All-day absolute alarms are editable only when EventKit supplied an explicit event timezone; fallback or old-cache timezone context remains protected. Quick Add rejects `all-day` combined with `/alert:`.
+- `agendr cache info` shows facts about the cache.
+- `agendr cache vacuum` makes the file smaller.
+- `agendr cache prune` removes events outside the `[cache]` window.
 
-All-day events fetched from current helpers also carry trusted, provider-normalized
-calendar-date metadata. Read-side calendar membership uses that date-only range
-when available; older cached events retain a compatibility fallback. Event
-editing updates retain their explicit compatibility boundary, while structured
-creation, Quick Add, and trusted all-day duplicates create events from
-date-only ranges. A legacy all-day event without trusted date metadata cannot
-be duplicated safely and prompts for a refresh instead of guessing from UTC.
+If SQLite reports a corrupt cache, agendr moves the files aside as `*.corrupt.<timestamp>` and
+starts with an empty cache. agendr never deletes these files. Remove them by hand when everything
+works again.
 
-Editing or deleting a recurring event first asks for an explicit scope: `1` for
-this occurrence, `2` for this and future events, or `Esc` to cancel. Entire
-series actions are not currently exposed.
+## Logs
 
-Event selection is keyed by the provider's stable event ID, never by title or
-time matching. After an authoritative refresh, a returned mutation identity is
-preferred when it exists; otherwise the normal deterministic visible-list
-fallback is used. A removed event closes its details view rather than showing
-stale details for a fallback row.
+agendr writes warnings and errors to `~/Library/Application Support/agendr/agendr.log`. At 10 MB,
+the log moves to `agendr.log.1`. `AGENDR_LOG` sets the level with
+[`EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)
+directives:
 
-The SQLite cache lives under the platform application-data directory (normally `~/Library/Application Support/agendr/cache.sqlite3`). Calendar visibility preferences are retained across metadata refreshes. Deleting the cache only removes offline data and local visibility choices; EventKit calendars and events are unaffected.
+```sh
+AGENDR_LOG=debug agendr                      # counts only, no event titles
+AGENDR_LOG=trace agendr                      # also event titles
+AGENDR_LOG=agendr::app=debug agendr          # only the cache refresh
+```
 
-### Cache recovery
+The targets are `agendr::app`, `agendr::range::pipeline`, `agendr::range::identity`, `agendr::ui`
+and `agendr::backend::eventkit`. CAUTION: Do not share `trace` logs. They contain event titles.
 
-At startup, the cache is migrated and checked for SQLite integrity. If SQLite
-reports corruption, agendr never deletes it: it moves
-`cache.sqlite3` and any `cache.sqlite3-wal` / `cache.sqlite3-shm` companions
-aside in the same directory as uniquely named `*.corrupt.<timestamp>` files,
-then creates an empty cache. The app reports that calendar data will be
-reloaded from EventKit. These quarantined files contain only local offline
-data; inspect or remove them manually after confirming recovery. Filesystem
-permission failures are not treated as corruption and remain explicit errors.
-A cache written by a newer schema version is also left untouched rather than
-quarantined; update agendr before opening it.
-
-Use `agendr cache info` to inspect its non-private metadata, `agendr cache vacuum` to compact it, and `agendr cache prune` to transactionally remove events outside the configured retention window.
-
-Successful EventKit fetches are tracked as half-open UTC intervals (`[start, end)`) independently of the number of returned events. This prevents empty, already-fetched periods from being requested repeatedly; overlapping or adjacent fetch coverage is compacted automatically.
-
-Post-mutation reconciliation remains narrow for ordinary and **This
-occurrence** changes. **This and future events** changes instead
-authoritatively refresh the already-loaded cache coverage beginning at the
-affected occurrence. EventKit remains the source of truth because it may split
-a series and assign replacement occurrence IDs; unloaded cache gaps are never
-filled merely because a future-series mutation occurred.
-
-## Event editor syntax
-
-Date/time fields use local time in `YYYY-MM-DD HH:MM` format.
-
-Alerts use a structured manager for basic relative reminders. Focus **Alerts**, then use `a` to add a preset or custom `5m` / `2h` / `1d` duration, `j`/`k` to select an entry, `Enter` to edit it, and `d` to remove it. Existing absolute and custom provider alarms remain protected rather than being converted or rewritten.
-
-Recurrence is mapped to native EventKit rules:
-
-- `none`
-- `daily:1`
-- `weekly:1:MO,WE,FR`
-- `weekly:2:TU`
-- `monthly:1:2TU` (second Tuesday)
-- `yearly:1`
-
-See [the complete keyboard reference](docs/keybindings.md).
-
-## Architecture
+## How it works
 
 ```text
 ┌──────────────────────────────┐        JSON lines        ┌───────────────────────────┐
@@ -254,45 +165,37 @@ See [the complete keyboard reference](docs/keybindings.md).
        + preferences                                        + configured accounts
 ```
 
-The UI never imports or links EventKit. One long-lived `EKEventStore` lives in the Swift process, and request IDs allow the Rust client to correlate asynchronous responses. The newline-delimited protocol is explicitly versioned (currently v2); mismatched helper binaries fail clearly. `EKEventStoreChanged` notifications trigger atomic cache refreshes. See [the IPC protocol](docs/ipc.md).
+The Rust binary draws the views and keeps the cache. A small Swift helper, `agendr-service`, is the
+only part that talks to EventKit. The binary starts the helper and talks to it over stdin and
+stdout. It opens no network socket. [docs/ipc.md](docs/ipc.md) describes the protocol and how to
+recover from helper errors.
 
-## Install
-
-Install the binary and the native EventKit helper into a prefix:
-
-```sh
-just install                    # into ~/.local
-PREFIX=/usr/local just install  # into another prefix
-```
-
-The target installs `agendr` in `bin/` and the native EventKit helper in
-`libexec/agendr/`. `agendr doctor` reports the resolved helper path. If
-installation or launch fails, first run:
+## Development
 
 ```sh
-agendr doctor --mock
+brew install cargo-nextest cargo-deny cargo-llvm-cov
+just              # format check, clippy, swift-lint, tests, rustdoc and cargo deny
+just run --mock   # build and start with demo calendars
+just --list       # all recipes
 ```
 
-Then review [Calendar permission](#calendar-permission),
-[Cache recovery](#cache-recovery), and [IPC troubleshooting](docs/ipc.md#ipc-troubleshooting-and-recovery).
-The bundled helper is native EventKit code and is installed beside the binary;
-no source-tree helper path is required. `just uninstall` with the same
-`PREFIX` removes both files.
+The tests never touch your real calendars or your real cache. If you have more than one Xcode SDK,
+select one with `xcode-select`, or pass it to the build:
 
-agendr has no published release yet. The maintainer tests agendr until the end of
-2026. The first release comes in Q1 2027 at the earliest. Until then, build agendr
-from source. Releases will be universal macOS archives on
-[Codeberg](https://codeberg.org/webgefrickel/agendr), with a Homebrew formula in
-`webgefrickel/homebrew-tap` and an `install.sh` (templates in [packaging/](packaging)).
-The upstream Homebrew tap installs the original `tui-calendar`, not `agendr`.
+```sh
+SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)" just build
+```
 
-## Security and privacy
+`AGENTS.md` has the code layout, the rules and the workflow for contributors. `CHANGELOG.md` lists
+the changes.
 
-- Calendar access stays inside the native EventKit service.
-- The application never reads or stores account passwords, OAuth tokens, or calendar credentials.
-- The IPC service accepts only local stdin and emits only local stdout; it opens no socket.
-- Cached event content is stored unencrypted with the user's normal filesystem permissions. Protect the macOS account and disk with FileVault when calendar contents are sensitive.
+## AI assistance
+
+agendr is written with the help of Claude by Anthropic, mainly the models Claude Opus and Claude
+Fable. The maintainer reviews and tests each change.
 
 ## License
 
-MIT
+MIT. See `LICENSE`. agendr is a fork of
+[apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) by Dmitriy Shvedchenko
+and the Terminal Calendar contributors, which is MIT too.
