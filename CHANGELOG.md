@@ -7,6 +7,12 @@ All notable user-facing changes are documented here. This project follows
 
 ### Changed
 
+- One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
+  and `-` step from the one-day Agenda over 2 to 13 day columns, the Fortnight
+  and the Month to the Year. A level is reachable only when the terminal can
+  show it. `j` and `k` move among the events of the selected day in the day
+  levels. `i` opens the insert line for the selected day. The keys `gd`, `gw`,
+  `gm` and `ga` and the config key `default_view` are removed.
 - The Day and the Week view paint every timed event as a filled box in its
   calendar color, with an edge on each side. The edges turn bright when the
   event is selected. A long event is a box too, with its title and its times,

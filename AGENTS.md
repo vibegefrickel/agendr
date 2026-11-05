@@ -179,7 +179,7 @@ that sets `AGENDR_SERVICE`.
     closed stdout.
   - `debug_events_without_helper.rs` starts `agendr debug-events` from a binary copy without
     a helper and checks the unavailable report.
-  - `render_snapshots.rs` renders every view and modal at several sizes into insta snapshots
+  - `render_snapshots.rs` renders every zoom level and modal at several sizes into insta snapshots
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
@@ -220,10 +220,12 @@ src/app/keys.rs        key handling per mode
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
 src/app/drag.rs        the pointer input and the drag session
 src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
+src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal size
 src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/quick_add.rs   Quick Add in the App (the parser is src/quick_add.rs)
+src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/calendar_forms.rs, calendar_forms/  Calendar Manager forms: handlers.rs (keys),
                        changes.rs (the worker results of calendar changes)
 src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
@@ -236,21 +238,26 @@ src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geo
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
 src/ui/timeline/       the Day and Week views: mod.rs (grid, headers), events.rs (timed events, long runs)
-src/ui/month.rs, src/ui/agenda.rs  the Month and Agenda views
+src/ui/month.rs        the day grid of the Fortnight and the Month level
+src/ui/agenda.rs       the Agenda level: the events of the selected day
+src/ui/year.rs         the Year level
 src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       footer (the status line), sidebar
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
-src/ui/modals/         one file per popup: quick_add, date_jump, details, query_lists, form, confirm, help
+src/ui/modals/         one file per popup: insert_line, quick_add, date_jump, details, query_lists, form, confirm, help
 src/ui/text.rs         text width, truncation, labels, centered areas, popup blocks
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, long_events.rs
-src/layout/month.rs, src/layout/agenda.rs  the month grid and the agenda rows
+src/layout/month.rs    the day grid of the Fortnight and the Month level
+src/layout/agenda.rs   the agenda rows of the selected day
+src/layout/year.rs     the Year level and its day cells
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
 src/quick_add.rs       offline Quick Add parser (`a`)
+src/insert_line.rs     the insert line parser (`i`): time, title, location, notes, calendar
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs

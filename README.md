@@ -40,9 +40,11 @@ helper, the calendar permission and the number of calendars. It never shows even
 
 ## Features
 
-- Day and week views with a time grid, all-day events, overlapping events and a current-time
-  line.
-- A month grid with week numbers, and an agenda grouped by date.
+- One timeline with a zoom (`+` and `-`): the agenda of the selected day, 2 to 13 day columns
+  with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
+  A level is reachable only when the terminal can show it.
+- All-day events, overlapping events and a current-time line in the day columns.
+- An insert line (`i`) that creates an event on the selected day.
 - A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.
@@ -92,7 +94,6 @@ file exists. Otherwise it creates `~/Library/Application Support/agendr/config.t
 ```toml
 week_start = "monday"          # "monday" or "sunday"
 time_format = "24h"            # "24h" or "12h"
-default_view = "week"          # "day", "week", "month" or "agenda"
 refresh_seconds = 60
 backend = "eventkit"           # "eventkit" or "mock" (demo calendars)
 

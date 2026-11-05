@@ -3,6 +3,12 @@
 This file lists the open work. Tick an item when it works. If an item fails, write the problem
 under it.
 
+## Zoom (`docs/zoom-plan.md`)
+
+- [x] Phase 1: the zoom replaces the views. Merged on 2026-11-05.
+- [ ] Phase 2: the Year level, the one-day Agenda, the mini agenda cells, the insert line.
+- [ ] Phase 3: Quick Add removal, `a` opens the insert line.
+
 ## Known bugs
 
 The lint rework of 2026-10-17 found these defects. The lint fixes kept the behavior, so each

@@ -2,40 +2,37 @@
 
 ## Navigation
 
+agendr has one timeline and a zoom. A selected day is always set, and every key moves that day,
+moves the selected event of that day, or changes the zoom. The levels are the Agenda of the
+selected day, 2 to 13 day columns, the Fortnight, the Month and the Year.
+
 | Key | Action |
 | --- | --- |
-| Day / Agenda: `j` / `k`, `↓` / `↑` | Select next / previous event |
-| Week: `j` / `k` | Previous / next week |
-| `h` / `l`, `←` / `→` | Previous / next calendar day |
-| `H` / `L` | Previous / next view period |
+| `+` / `=` | Zoom out: Agenda, 2 to 13 days, Fortnight, Month, Year |
+| `-` | Zoom in |
+| `h` / `l`, `←` / `→` | Previous / next day |
+| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. Fortnight, Month and Year: one week back / forward |
+| `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year) |
+| `H` / `L` | Previous / next window: n days, a fortnight, a month or a year |
 | `gg` / `t` | Jump to today |
-| `gd` | Day view |
-| `gw` | Week view |
-| `gm` | Month view |
-| `ga` | Agenda view |
+| `PgUp` / `PgDn` | Scroll the time grid of the day levels |
+| `Enter` | Open the details of the selected event. In the Year: show seven days from the selected day |
 
-In Agenda, Today returns to the first section from today's date. Event focus
-is retained only when it fits in that first viewport; otherwise it is cleared.
-Further event navigation resumes ordinary scrolling.
+A level is reachable only when the terminal can show it. `+` skips the levels that do not fit.
+When no larger level fits, the status line says so. After a resize, agendr zooms in until the
+level fits again.
 
-Agenda lists multi-day events on every overlapping local date. Continuation
-rows show `↳ cont.` and retain the original occurrence identity; selecting an
-event scrolls to its first visible row. Simultaneous events remain independent.
-
-### Month view
-
-| Key | Action |
-| --- | --- |
-| `h` / `l`, `←` / `→` | Move the active date one day backward / forward |
-| `j` / `k`, `↓` / `↑` | Move the active date one week forward / backward |
-| `Tab` / `Shift-Tab` | Select next / previous event on the active date |
-| `Enter` | Open details for that selected event |
+The day levels start at the selected day. The Fortnight shows the week of the selected day and
+the next week. The Month aligns to the configured week start. The Year shows no events and
+selects a day. In the Agenda, `t` returns to today, and the first rows belong to today until
+the next move.
 
 ## Events
 
 | Key | Action |
 | --- | --- |
 | `n` | Create an event |
+| `i` | Open the insert line for the selected day |
 | `a` | Open Quick Add Event |
 | `e` | Edit selected event |
 | `d` | Delete selected event or recurring scope |
@@ -88,10 +85,9 @@ deletes **This occurrence**, `2` applies to **This and future events**, and
 ## Command palette
 
 Press `:` to search and run common actions without leaving the keyboard:
-create or Quick Add an event, edit/duplicate/delete the selected event, undo or
-redo a confirmed reversible action, search,
-go to today or a specific date, switch views, refresh, or open the calendar
-sidebar. Event mutations reuse their normal editor, recurring-scope, and
+create, insert or Quick Add an event, edit/duplicate/delete the selected event,
+undo or redo a confirmed reversible action, search, go to today or a specific
+date, zoom in or out, refresh, or open the calendar sidebar. Event mutations reuse their normal editor, recurring-scope, and
 confirmation flows. Entries that need a selected writable event remain visible
 but disabled with a reason; `Enter` never bypasses those protections.
 
@@ -106,8 +102,7 @@ Use `j` / `k` or arrows to scroll, `PageUp` / `PageDown` to move a page,
 `Home` / `End` to jump, and `?`, `Esc`, or `q` to return. The bottom bar is
 context-specific: an editor shows save/cancel/navigation controls, Search shows
 result controls, Details shows event actions, and the calendar sidebar shows
-visibility controls. Day and Week show timeline scrolling only where it works;
-Month and Agenda do not advertise it.
+visibility controls. The footer names the zoom level and the keys of that level.
 
 Transient errors take priority over range/backend state; range failures and
 reconnect/permission/protocol states take priority over success confirmations;
