@@ -1,0 +1,378 @@
+use super::*;
+
+#[test]
+fn initializes_a_versioned_schema_and_passes_integrity_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::open(dir.path().join("cache.db")).unwrap();
+    assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+    cache.health_check().unwrap();
+}
+
+#[test]
+fn migrates_a_v1_cache_without_losing_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    Cache::open(&path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE fetched_ranges; PRAGMA user_version=1;")
+        .unwrap();
+
+    let cache = Cache::open(&path).unwrap();
+    assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+    cache
+        .replace_events(
+            "2026-01-01T00:00:00Z".parse().unwrap(),
+            "2026-02-01T00:00:00Z".parse().unwrap(),
+            &[],
+        )
+        .unwrap();
+    assert!(
+        cache
+            .range_is_fetched(
+                "2026-01-01T00:00:00Z".parse().unwrap(),
+                "2026-02-01T00:00:00Z".parse().unwrap(),
+            )
+            .unwrap()
+    );
+}
+
+#[test]
+fn refuses_a_future_schema_without_quarantining_or_replacing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    Cache::open(&path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("PRAGMA user_version=4;")
+        .unwrap();
+
+    let error = Cache::open_with_recovery(&path).unwrap_err();
+    assert!(error.to_string().contains("newer than this agendr release"));
+    assert!(path.is_file());
+    assert!(std::fs::read_dir(dir.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains(".corrupt.")
+    }));
+}
+
+#[test]
+fn quarantines_corrupted_database_and_companion_files_before_recreating_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    std::fs::write(format!("{}-wal", path.display()), "bad wal").unwrap();
+    std::fs::write(format!("{}-shm", path.display()), "bad shm").unwrap();
+
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+    cache.health_check().unwrap();
+    assert!(
+        path.is_file(),
+        "a fresh cache replaces the quarantined file"
+    );
+    let recovery = recovery.expect("corruption must be reported to the caller");
+    assert_eq!(recovery.quarantined_paths.len(), 3);
+    for path in recovery.quarantined_paths {
+        assert!(path.is_file());
+        assert!(path.to_string_lossy().contains(".corrupt."));
+    }
+    assert!(!PathBuf::from(format!("{}-wal", path.display())).exists());
+    assert!(!PathBuf::from(format!("{}-shm", path.display())).exists());
+}
+
+#[test]
+fn opening_below_a_regular_file_is_an_error_without_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("file");
+    std::fs::write(&blocker, "").unwrap();
+    assert!(Cache::open_with_recovery(blocker.join("cache.db")).is_err());
+    assert!(Cache::open(blocker.join("cache.db")).is_err());
+}
+
+#[test]
+fn healthy_cache_with_live_companions_opens_and_leaves_no_probe_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    let cache = Cache::open(&path).unwrap();
+    cache
+        .replace_events(
+            "2026-08-21T00:00:00Z".parse().unwrap(),
+            "2026-08-22T00:00:00Z".parse().unwrap(),
+            &[event("Live")],
+        )
+        .unwrap();
+    // An open connection keeps the -wal and -shm files on disk.
+    let holder = Connection::open(&path).unwrap();
+    holder
+        .query_row("SELECT COUNT(*) FROM events", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .unwrap();
+    assert!(PathBuf::from(format!("{}-wal", path.display())).exists());
+    let (reopened, recovery) = Cache::open_with_recovery(&path).unwrap();
+    drop(holder);
+    assert_eq!(recovery, None);
+    assert_eq!(reopened.load_snapshot().unwrap().events.len(), 1);
+    let leftovers = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.contains("recovery-probe"))
+        .collect::<Vec<_>>();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn corrupt_cache_without_companions_moves_one_file_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Kalender ü.sqlite3");
+    std::fs::write(&path, "kein SQLite 🙈").unwrap();
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+    let recovery = recovery.unwrap();
+    assert_eq!(recovery.quarantined_paths.len(), 1);
+    assert!(
+        recovery.quarantined_paths[0]
+            .to_string_lossy()
+            .contains("Kalender ü.sqlite3.corrupt.")
+    );
+    assert_eq!(
+        std::fs::read_to_string(&recovery.quarantined_paths[0]).unwrap(),
+        "kein SQLite 🙈"
+    );
+    assert_eq!(cache.stats().unwrap().event_count, 0);
+}
+
+#[test]
+fn only_sqlite_corruption_messages_count_as_corruption() {
+    for text in [
+        "file is not a database",
+        "Database Disk Image Is Malformed",
+        "opening cache: database corruption at page 4",
+    ] {
+        assert!(
+            is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+            "{text}"
+        );
+    }
+    for text in ["permission denied", "disk I/O error", "database is locked"] {
+        assert!(
+            !is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+            "{text}"
+        );
+    }
+}
+
+/// Gives the sorted file names in `directory`.
+fn file_names(directory: &Path) -> Vec<String> {
+    let mut names = std::fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_unreadable_companion_file_stops_the_open_before_sqlite_reads_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let wal = PathBuf::from(format!("{}-wal", path.display()));
+    std::fs::create_dir(&wal).unwrap();
+
+    let error = Cache::open_with_recovery(&path).unwrap_err();
+
+    assert_eq!(
+        format!("{error:#}"),
+        format!(
+            "preserving cache companion {} before validation: the source path is neither a \
+             regular file nor a symlink to a regular file",
+            wal.display()
+        )
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"not a sqlite database");
+    assert_eq!(
+        file_names(dir.path()),
+        ["cache.sqlite3", "cache.sqlite3-wal"]
+    );
+}
+
+#[test]
+fn a_companion_file_that_sqlite_keeps_moves_aside_with_the_corrupt_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    // A database that is not in WAL mode never opens its `-shm` file, so SQLite keeps it.
+    let shm = PathBuf::from(format!("{}-shm", path.display()));
+    std::fs::write(&shm, "orphan shm").unwrap();
+    let shm_inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&shm).unwrap());
+
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+
+    cache.health_check().unwrap();
+    let quarantined = recovery.unwrap().quarantined_paths;
+    let quarantined_names = quarantined
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    let timestamp = quarantined_names[0]
+        .strip_prefix("cache.sqlite3.corrupt.")
+        .unwrap();
+    assert_eq!(
+        quarantined_names,
+        [
+            format!("cache.sqlite3.corrupt.{timestamp}"),
+            format!("cache.sqlite3-shm.corrupt.{timestamp}"),
+        ]
+    );
+    assert_eq!(
+        std::fs::read(&quarantined[0]).unwrap(),
+        b"not a sqlite database"
+    );
+    assert_eq!(std::fs::read(&quarantined[1]).unwrap(), b"orphan shm");
+    // The original file moves, not the probe copy.
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&quarantined[1]).unwrap()),
+        shm_inode
+    );
+    // The probe copy goes away. Only the new cache and the quarantine stay.
+    assert_eq!(
+        file_names(dir.path()),
+        [
+            "cache.sqlite3".to_owned(),
+            format!("cache.sqlite3-shm.corrupt.{timestamp}"),
+            format!("cache.sqlite3.corrupt.{timestamp}"),
+        ]
+    );
+}
+
+/// Replaces each temporary companion copy in `directory` with a directory that is not empty.
+/// `remove_file` cannot remove it.
+fn block_probe_copy_removal(directory: &Path) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let probe = entry.unwrap().path();
+        if probe.to_string_lossy().contains("recovery-probe") {
+            std::fs::remove_file(&probe).unwrap();
+            std::fs::create_dir(&probe).unwrap();
+            std::fs::write(probe.join("keep"), "x").unwrap();
+        }
+    }
+}
+
+fn corruption_error() -> anyhow::Error {
+    anyhow::anyhow!("file is not a database")
+}
+
+#[test]
+fn a_probe_copy_that_cannot_go_away_fails_the_open_of_a_healthy_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "stand-in").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |opened| {
+        block_probe_copy_removal(dir.path());
+        Ok(Cache {
+            path: opened.to_path_buf(),
+        })
+    });
+
+    let error = result.expect_err("the removal of the copy must fail");
+    assert!(
+        format!("{error:#}").starts_with("discarding temporary cache backup "),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn a_probe_copy_that_cannot_go_away_fails_the_quarantine_of_a_companion() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |_| {
+        block_probe_copy_removal(dir.path());
+        Err(corruption_error())
+    });
+
+    let error = result.expect_err("the removal of the copy must fail");
+    assert!(
+        format!("{error:#}").starts_with("discarding temporary cache backup "),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn the_copy_takes_the_place_of_a_companion_that_sqlite_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let wal = dir.path().join("cache.sqlite3-wal");
+    std::fs::write(&wal, "saved wal").unwrap();
+    let calls = std::cell::Cell::new(0_u32);
+
+    let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            // This is what SQLite does with an invalid WAL.
+            std::fs::remove_file(&wal).unwrap();
+            Err(corruption_error())
+        } else {
+            Ok(Cache {
+                path: opened.to_path_buf(),
+            })
+        }
+    })
+    .unwrap();
+
+    let quarantined = recovery.unwrap().quarantined_paths;
+    assert_eq!(quarantined.len(), 2);
+    let wal_copy = quarantined
+        .iter()
+        .find(|moved| {
+            moved
+                .to_string_lossy()
+                .contains("cache.sqlite3-wal.corrupt.")
+        })
+        .expect("the copy of the WAL must be in the quarantine");
+    assert_eq!(std::fs::read(wal_copy).unwrap(), b"saved wal");
+    assert_eq!(
+        file_names(dir.path()).len(),
+        2,
+        "{:?}",
+        file_names(dir.path())
+    );
+}
+
+#[test]
+fn a_database_that_cannot_move_aside_is_an_error() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let writable = std::fs::metadata(dir.path()).unwrap().permissions();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = Cache::open_with_recovery_using(&path, |_| Err(corruption_error()));
+
+    std::fs::set_permissions(dir.path(), writable).unwrap();
+    let error = result.expect_err("the rename must fail");
+    assert!(
+        format!("{error:#}").starts_with("quarantining corrupted cache "),
+        "{error:#}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"not a sqlite database");
+}
+
+#[test]
+fn free_path_counts_up_until_the_name_is_free() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name"));
+    std::fs::write(dir.path().join("name"), "").unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name.1"));
+    std::fs::write(dir.path().join("name.1"), "").unwrap();
+    assert_eq!(free_path(dir.path(), "name"), dir.path().join("name.2"));
+}

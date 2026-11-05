@@ -3,11 +3,12 @@
 
 mod connection;
 mod protocol;
+mod request;
 mod service_path;
 
 pub use service_path::{resolve_service, service_search_paths};
 
-use super::{BackendError, BackendState, CalendarBackend};
+use super::{BackendError, BackendState, CalendarBackend, ProtocolError};
 use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarError, CalendarInfo,
@@ -20,38 +21,20 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use connection::{ConnectionResources, Pending};
 use protocol::{create_event_payload, legacy_update_event_payload};
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::HashMap,
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64},
     },
 };
-use tokio::{
-    io::AsyncWriteExt,
-    sync::{Mutex, broadcast, mpsc, oneshot},
-};
+use tokio::sync::{Mutex, broadcast, mpsc};
 
 /// The protocol version in each line. A change also changes `protocolVersion` in the helper and
 /// `docs/ipc.md`.
 pub const IPC_PROTOCOL_VERSION: u64 = 2;
-
-/// The time that the helper waits for an answer to the permission dialog (`requestAccess` in
-/// `CalendarAccess.swift`).
-const HELPER_PERMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// Gives the time to wait for a reply. The permission dialog waits for the user, so its request
-/// waits longer than the helper. Then the helper reports the timeout, not the client.
-fn response_timeout(method: &str) -> std::time::Duration {
-    if method == "requestAccess" {
-        HELPER_PERMISSION_WAIT + std::time::Duration::from_secs(15)
-    } else {
-        std::time::Duration::from_secs(30)
-    }
-}
 
 /// The client of the helper process. It restarts the helper after an exit.
 pub struct EventKitBackend {
@@ -117,116 +100,6 @@ impl EventKitBackend {
             .states
             .send_or_drop(BackendState::Disconnected);
         self.resources.reconnect.send_or_drop(());
-    }
-
-    /// Calls a `calendar.*` method, where the helper code `unsupported` is a calendar-domain error.
-    async fn call_calendar<T: DeserializeOwned>(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> Result<T, BackendError> {
-        self.call(method, params)
-            .await
-            .map_err(|error| match error {
-                BackendError::Unsupported(_) => BackendError::Calendar(CalendarError::Unsupported),
-                other => other,
-            })
-    }
-
-    /// Sends one request and converts the reply into `T`.
-    async fn call<T: DeserializeOwned>(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> Result<T, BackendError> {
-        let value = self.call_value(method, params).await?;
-        serde_json::from_value(value)
-            .map_err(|error| BackendError::Invalid(format!("{method} response: {error}")))
-    }
-
-    /// Holds the one copy of the request path for all return types. Three timeouts in a row
-    /// restart the helper.
-    async fn call_value(&self, method: &str, params: Value) -> Result<Value, BackendError> {
-        let id = self.sequence.fetch_add(1, Ordering::Relaxed);
-        let request = serde_json::to_vec(&json!({ "protocol": IPC_PROTOCOL_VERSION, "id": id, "method": method, "params": params }))
-            .map_err(|error| BackendError::Invalid(error.to_string()))?;
-        let (send, receive) = oneshot::channel();
-        self.pending.lock().await.insert(id, send);
-        // The reader records a mismatch before it clears the writer. A write in between gets
-        // no reply, so the call fails here. A mismatch after this check drains the call.
-        let mismatch = *self.resources.mismatch.lock().await;
-        if let Some(error) = mismatch {
-            self.pending.lock().await.remove(&id);
-            return Err(BackendError::Protocol(error));
-        }
-        let write_result = {
-            let mut guard = self.resources.writer.lock().await;
-            let Some(writer) = guard.as_mut() else {
-                drop(guard);
-                self.pending.lock().await.remove(&id);
-                let mismatch = *self.resources.mismatch.lock().await;
-                if let Some(error) = mismatch {
-                    return Err(BackendError::Protocol(error));
-                }
-                self.resources.reconnect.send_or_drop(());
-                return Err(BackendError::Unavailable(
-                    "calendar service is reconnecting".into(),
-                ));
-            };
-            if let Err(error) = writer.write_all(&request).await {
-                Err(error.to_string())
-            } else if let Err(error) = writer.write_all(b"\n").await {
-                Err(error.to_string())
-            } else if let Err(error) = writer.flush().await {
-                Err(error.to_string())
-            } else {
-                Ok(())
-            }
-        };
-        if let Err(error) = write_result {
-            self.pending.lock().await.remove(&id);
-            self.disconnect().await;
-            return Err(BackendError::Unavailable(error));
-        }
-        #[cfg(test)]
-        let timeout = self
-            .request_timeout
-            .unwrap_or_else(|| response_timeout(method));
-        #[cfg(not(test))]
-        let timeout = response_timeout(method);
-        match tokio::time::timeout(timeout, receive).await {
-            Ok(Ok(result)) => {
-                self.consecutive_timeouts.store(0, Ordering::Relaxed);
-                if matches!(
-                    &result,
-                    Err(BackendError::PermissionDenied
-                        | BackendError::Calendar(CalendarError::PermissionDenied))
-                ) {
-                    self.resources
-                        .states
-                        .send_or_drop(BackendState::PermissionDenied);
-                }
-                result
-            }
-            Ok(Err(_)) => {
-                self.pending.lock().await.remove(&id);
-                Err(BackendError::Unavailable(
-                    "calendar service disconnected".into(),
-                ))
-            }
-            Err(_) => {
-                self.pending.lock().await.remove(&id);
-                if self.consecutive_timeouts.fetch_add(1, Ordering::Relaxed) + 1 >= 3 {
-                    self.disconnect().await;
-                }
-                Err(BackendError::Timeout(method.into()))
-            }
-        }
-    }
-
-    /// Counts the calls that wait for a reply, for the tests of the cleanup.
-    pub async fn pending_request_count(&self) -> usize {
-        self.pending.lock().await.len()
     }
 }
 
