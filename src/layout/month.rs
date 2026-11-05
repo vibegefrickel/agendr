@@ -1,9 +1,9 @@
-//! The month grid: the week number column, the day columns, the 42 cells and the row budget of
-//! a cell.
+//! The day grid of the Fortnight and the Month level: the week number column, the day columns,
+//! the cells and the row budget of a cell.
 
 use super::content_inner;
-use crate::app::App;
-use chrono::{Datelike, Duration, NaiveDate};
+use crate::app::{App, Zoom};
+use chrono::{Duration, NaiveDate};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// One cell of the month grid.
@@ -30,20 +30,22 @@ impl MonthCellLayout {
     }
 }
 
-/// The month grid of the active month.
+/// The day grid: rows of seven day cells from a start date.
 #[derive(Debug)]
-pub(crate) struct MonthGridLayout {
+pub(crate) struct DayGridLayout {
+    /// The date of the first cell.
+    pub(crate) start: NaiveDate,
     /// The inner area of the view block.
     pub(crate) inner: Rect,
     /// The week number column, if the config shows week numbers.
     pub(crate) week_number_column: Rect,
     /// The seven day columns, from the first weekday to the last.
     pub(crate) day_columns: Vec<Rect>,
-    /// The six weeks of cells, row by row.
+    /// The cells, row by row.
     pub(crate) cells: Vec<MonthCellLayout>,
 }
 
-impl MonthGridLayout {
+impl DayGridLayout {
     /// Gives the first event row of each cell in a date range, so that a drag ghost covers a row
     /// of the cell that answers the drop. A cell without an event row gets no ghost.
     pub(crate) fn range_rects(
@@ -60,25 +62,26 @@ impl MonthGridLayout {
     }
 }
 
-/// Lays out the month grid: a date header and a bounded list of event rows in each cell. The grid
-/// shares event IDs with the timeline, but no geometry.
-pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout> {
+/// Lays out the day grid of the zoom level: a date header and a bounded list of event rows in
+/// each cell. The Month level has 6 rows from the week start of its first day, the Fortnight
+/// level 2 rows from the week start of the active date. The grid shares event IDs with the
+/// timeline, but no geometry.
+pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
+    let (start, rows) = match app.zoom {
+        Zoom::Month => (app.month_grid_start(), 6),
+        Zoom::Fortnight => (app.week_start_of(app.active_date), 2),
+        Zoom::Agenda | Zoom::Days(_) | Zoom::Year => return None,
+    };
     let inner = content_inner(area);
-    if inner.width < 28 || inner.height < 8 {
+    // The weekday row, one row for each week and one spare row.
+    if inner.width < 28 || inner.height < rows + 2 {
         return None;
     }
     let mut constraints = vec![Constraint::Length(4)];
     constraints.extend([Constraint::Ratio(1, 7); 7]);
     let columns = Layout::horizontal(constraints).split(inner);
-    let first = app.active_date.with_day(1)?;
-    let offset = if app.config.week_start.eq_ignore_ascii_case("sunday") {
-        first.weekday().num_days_from_sunday()
-    } else {
-        first.weekday().num_days_from_monday()
-    };
-    let grid_start = first - Duration::days(offset.into());
-    let row_height = ((inner.height - 1) / 6).max(1);
-    let cells = (0..42u16)
+    let row_height = ((inner.height - 1) / rows).max(1);
+    let cells = (0..rows * 7)
         .map(|cell_index| {
             let column = usize::from(cell_index % 7);
             let row = cell_index / 7;
@@ -89,7 +92,7 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
                 row_height,
             );
             MonthCellLayout {
-                date: grid_start + Duration::days(cell_index.into()),
+                date: start + Duration::days(cell_index.into()),
                 rect,
                 // The renderer paints the top and left grid edges. The content rows and the hit
                 // rows come from this same area.
@@ -102,7 +105,8 @@ pub(crate) fn month_grid_layout(app: &App, area: Rect) -> Option<MonthGridLayout
             }
         })
         .collect();
-    Some(MonthGridLayout {
+    Some(DayGridLayout {
+        start,
         inner,
         week_number_column: columns[0],
         day_columns: columns[1..].to_vec(),
@@ -143,7 +147,8 @@ mod tests {
             rect: Rect::new(10 + offset * 12, 5, 12, height + 1),
             content: Rect::new(11 + offset * 12, 6, 11, height),
         };
-        let layout = MonthGridLayout {
+        let layout = DayGridLayout {
+            start: date,
             inner: Rect::default(),
             week_number_column: Rect::default(),
             day_columns: Vec::new(),

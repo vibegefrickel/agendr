@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    app::View,
+    app::Zoom,
     layout::agenda_event_rows,
     ui::{
         draw, sync_timeline_viewport,
@@ -25,15 +25,20 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
     }
     // A continuation belongs to Today's first section without changing ID.
     app.snapshot.events[0].start -= Duration::days(2);
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     let area = Rect::new(0, 0, 120, 20);
-    for initial in [today - Duration::days(30), today + Duration::days(19)] {
+    // The one-day Agenda of the start date shows its own event, or none.
+    for (initial, selected) in [
+        (today - Duration::days(30), None),
+        (today + Duration::days(19), Some("dense-19")),
+    ] {
         app.active_date = initial;
-        app.selected_event = app
-            .visible_events()
-            .iter()
-            .position(|event| event.id == "dense-20")
-            .unwrap();
+        app.selected_event = selected.map_or(usize::MAX, |id| {
+            app.visible_events()
+                .iter()
+                .position(|event| event.id == id)
+                .unwrap()
+        });
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
         terminal
             .draw(|frame| draw_agenda(frame, &app, area))
@@ -47,7 +52,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
             .draw(|frame| draw_agenda(frame, &app, area))
             .unwrap();
         let text = rendered(&terminal);
-        assert_eq!(date_title(&app), "Agenda from October 1, 2026");
+        assert_eq!(date_title(&app), "Agenda for Thursday, October 1, 2026");
         assert!(text.contains("October appointment 0"), "{text}");
         assert!(text.contains("↳ cont."), "{text}");
     }
@@ -141,7 +146,8 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
             event
         })
         .collect();
-    app.view = View::Agenda;
+    // Two days of rows come from the two-day window. The one-day Agenda draws one of them.
+    app.zoom = Zoom::Days(2);
     app.active_date = anchor;
     let directory = tempfile::tempdir().unwrap();
     let cache = crate::cache::Cache::open(directory.path().join("agenda.sqlite3")).unwrap();
@@ -187,13 +193,15 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
         rows.iter()
             .any(|(date, index)| *date == anchor && visible[*index].id == "rec-mon")
     );
+    app.zoom = Zoom::Agenda;
+    app.active_date = tomorrow;
     app.selected_event = usize::MAX;
     let mut terminal = Terminal::new(TestBackend::new(140, 35)).unwrap();
     terminal
         .draw(|frame| draw_agenda(frame, &app, frame.area()))
         .unwrap();
     let output = rendered(&terminal);
-    assert_eq!(output.matches("Colleague Homeoffice").count(), 2);
+    assert_eq!(output.matches("Colleague Homeoffice").count(), 1);
     assert!(output.contains("Teammate Homeoffice"));
     assert!(output.contains("↳ cont."));
 }
@@ -201,7 +209,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
 #[tokio::test]
 async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
 
     let visible = app.visible_events();
     assert_eq!(visible.len(), 8);

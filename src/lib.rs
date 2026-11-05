@@ -19,6 +19,7 @@ pub mod channel;
 pub mod config;
 pub mod hit_test;
 pub mod input;
+pub mod insert_line;
 pub mod layout;
 pub mod model;
 pub mod quick_add;

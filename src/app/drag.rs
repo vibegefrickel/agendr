@@ -2,7 +2,7 @@
 
 use crate::{
     app::{
-        AgendaAnchor, App, AppCommand, ClockZone, Modal, View, action::UserAction,
+        AgendaAnchor, App, AppCommand, ClockZone, Modal, Zoom, action::UserAction,
         move_event::shift_local_days, worker::WorkerCommand,
     },
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
@@ -50,6 +50,9 @@ pub struct DragSession {
     /// The days between the first day of the event and the grabbed Month cell. A Month drop
     /// keeps this offset.
     pub grab_offset_days: i64,
+    /// The cell date of a press that moves the grid to another range. Only a click applies it
+    /// on the release, so that a drag keeps the geometry under the pointer.
+    pub deferred_active_date: Option<NaiveDate>,
     pub state: DragState,
 }
 
@@ -146,6 +149,7 @@ impl DragSession {
         self.press_target = None;
         self.grab_offset_minutes = 0;
         self.grab_offset_days = 0;
+        self.deferred_active_date = None;
         self.state = DragState::Pressed;
     }
 
@@ -199,7 +203,7 @@ impl App {
                     let target = geometry.drop_hit_test(position.x, position.y);
                     // A release on the press target is a selection. It is not a drop.
                     if self.drag_session.press_target.as_ref() == Some(&target) {
-                        self.cancel_drag_session();
+                        self.finish_click();
                         return None;
                     }
                     self.update_drag_preview(target);
@@ -228,21 +232,35 @@ impl App {
 
     /// Selects the event under a press and starts a drag session on it.
     fn press_event(&mut self, position: PointerPosition, geometry: &CalendarHitGeometry) {
-        let CalendarHitTarget::ExistingEvent { event_id } =
-            geometry.hit_test(position.x, position.y)
-        else {
+        let target = geometry.hit_test(position.x, position.y);
+        // A Year cell holds no events. A click on it selects its date.
+        if let (CalendarHitGeometry::Year(_), CalendarHitTarget::EmptyCalendarCell { date }) =
+            (geometry, &target)
+        {
+            self.select_date(*date);
+            return;
+        }
+        let CalendarHitTarget::ExistingEvent { event_id } = target else {
             return;
         };
-        // A Month event in another cell needs that cell as the active date.
+        // A grid event in another cell needs that cell as the active date.
         // Otherwise `selected_event_ref` filters the event out.
         let previous_date = self.active_date;
+        let previous_range = self.view_date_range();
+        let mut deferred_date = None;
         if let Some(date) = geometry.month_cell_date(position.x, position.y) {
             self.active_date = date;
+            // A new range moves every cell under the pointer. The date waits for a click.
+            if self.view_date_range() != previous_range {
+                deferred_date = Some(date);
+                self.active_date = previous_date;
+            }
         }
         // The pointer and the keys select the same occurrence before a drag starts.
         self.agenda_anchor = AgendaAnchor::Selection;
         if !self.select_visible_event_id(&event_id) {
             self.active_date = previous_date;
+            deferred_date = None;
         }
         // The session starts without a check. A click on a read-only event is a selection. The
         // drag error appears only when the pointer leaves the press target.
@@ -256,6 +274,21 @@ impl App {
         self.drag_session.press_target = Some(press_target);
         self.drag_session.grab_offset_minutes = grab_offset;
         self.drag_session.grab_offset_days = grab_offset_days;
+        self.drag_session.deferred_active_date = deferred_date;
+    }
+
+    /// Ends a press that was a click. A deferred cell date becomes the active date now, and the
+    /// clicked event stays selected in the new range.
+    fn finish_click(&mut self) {
+        let deferred = self.drag_session.deferred_active_date;
+        let event_id = self.drag_session.event_id.clone();
+        self.cancel_drag_session();
+        if let (Some(date), Some(event_id)) = (deferred, event_id) {
+            self.active_date = date;
+            if !self.select_visible_event_id(&event_id) {
+                self.clear_event_selection();
+            }
+        }
     }
 
     /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
@@ -266,8 +299,8 @@ impl App {
                 .is_some_and(|modal| !matches!(modal, Modal::Calendars))
     }
 
-    /// Asks for the events of the new range when a click moved the visible range.
-    pub fn range_request_after_pointer(
+    /// Asks for the events of the new range when a click or a resize moved the visible range.
+    pub fn range_request_after_change(
         &mut self,
         range_before: (DateTime<Utc>, DateTime<Utc>),
     ) -> Option<AppCommand> {
@@ -320,19 +353,21 @@ impl App {
         date.signed_duration_since(first_date).num_days().max(0)
     }
 
-    /// Scrolls the timeline in Day and Week. The other views move the selection.
+    /// Scrolls the time grid of the day levels. The other levels move the selection.
     fn handle_pointer_navigation(&mut self, pointer: PointerEvent) {
         match pointer.action {
             PointerAction::Scroll { delta_y, .. }
-                if delta_y > 0 && matches!(self.view, View::Day | View::Week) =>
+                if delta_y > 0 && matches!(self.zoom, Zoom::Days(_)) =>
             {
                 self.scroll_timeline(60);
             }
             PointerAction::Scroll { delta_y, .. }
-                if delta_y < 0 && matches!(self.view, View::Day | View::Week) =>
+                if delta_y < 0 && matches!(self.zoom, Zoom::Days(_)) =>
             {
                 self.scroll_timeline(-60);
             }
+            // The Year level draws no events, so the wheel selects none there.
+            PointerAction::Scroll { .. } if self.zoom == Zoom::Year => {}
             PointerAction::Scroll { delta_y, .. } if delta_y > 0 => self.move_selection(1),
             PointerAction::Scroll { delta_y, .. } if delta_y < 0 => self.move_selection(-1),
             _ => {}

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    app::{Clock, View, WorkerUpdate, action::UserAction, test_support::open_search},
+    app::{Clock, WorkerUpdate, Zoom, test_support::open_search},
     backend::CalendarBackend,
     config::Config,
     model::{CalendarInfo, Snapshot},
@@ -63,14 +63,14 @@ async fn trusted_all_day_search_and_defaults_never_use_compatibility_start() {
         app.selected_event_ref().map(|event| event.id.as_str()),
         Some("trusted-search-event")
     );
-    let _ = app.execute_action(UserAction::ChangeView(View::Month));
+    let _ = app.zoom_to(Zoom::Month);
     assert_eq!(
         app.selected_event_ref().map(|event| event.id.as_str()),
         Some("trusted-search-event"),
         "search activation must retain the same occurrence across a view switch"
     );
 
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     assert_eq!(app.suggested_start_minute(), 9 * 60);
 }

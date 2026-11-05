@@ -278,3 +278,20 @@ fn month_coordinates_between_cells_hit_nothing() {
     assert_eq!(geometry.hit_test(5, 0), CalendarHitTarget::OutsideCalendar);
     assert_eq!(geometry.hit_test(10, 2), CalendarHitTarget::OutsideCalendar);
 }
+
+#[test]
+fn a_year_cell_gives_its_date_and_no_month_cell_date() {
+    let geometry = CalendarHitGeometry::Year(YearHitGeometry {
+        cells: vec![CalendarMonthCell {
+            date: date(14),
+            rect: ScreenRect::new(4, 3, 3, 1),
+        }],
+    });
+    assert_eq!(
+        geometry.hit_test(5, 3),
+        CalendarHitTarget::EmptyCalendarCell { date: date(14) }
+    );
+    assert_eq!(geometry.drop_hit_test(5, 3), geometry.hit_test(5, 3));
+    assert_eq!(geometry.hit_test(7, 3), CalendarHitTarget::OutsideCalendar);
+    assert_eq!(geometry.month_cell_date(5, 3), None);
+}

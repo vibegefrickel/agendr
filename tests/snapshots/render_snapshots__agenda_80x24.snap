@@ -1,19 +1,19 @@
 ---
 source: tests/render_snapshots.rs
-expression: "render(&mut app, width, height)"
+expression: screen
 ---
    Today                                                                        
  ▶  All day  ● Conference  Personal                                             
     09:00    ● Team stand-up  Work                                              
     13:00    ● Architecture review  Work                                        
     18:00    ● Gym  Personal                                                    
-   Tomorrow                                                                     
-    All day  ● Conference  Personal                                             
-    10:00    ● Project planning  Work                                           
-   Friday, 16 January                                                           
-    19:00    ● Dinner with friends  Personal                                    
-   Wednesday, 21 January                                                        
-    All day  ● Company offsite  Personal                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
                                                                                 
                                                                                 
                                                                                 
@@ -25,4 +25,4 @@ expression: "render(&mut app, width, height)"
                                                                                 
                                                                                 
 ────────────────────────────────────────────────────────────────────────────────
- j/k select · h/l date · t today · n new · / search · : commands · ? … ✓ Cached
+ j/k select · h/l day · +/- zoom · n new · i insert · / search · : co… ✓ Cached

@@ -101,7 +101,7 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
     future.start = local_midnight_in(&ClockZone::Machine, today + Duration::days(20));
     future.end = future.start + Duration::hours(1);
     app.snapshot.events = vec![future];
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     for initial in [today - Duration::days(30), today + Duration::days(19)] {
         app.active_date = initial;
         app.selected_event = 0;
@@ -114,6 +114,12 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
         assert!(app.selected_event_ref().is_none());
         assert_eq!(app.agenda_anchor, AgendaAnchor::Today);
     }
+    // The one-day Agenda selects only an event of today.
+    let mut on_today = app.snapshot.events[0].clone();
+    on_today.id = "today".into();
+    on_today.start = local_midnight_in(&ClockZone::Machine, today) + Duration::hours(9);
+    on_today.end = on_today.start + Duration::hours(1);
+    app.snapshot.events.push(on_today);
     app.handle_key_at(key('j'), today);
     assert_eq!(app.agenda_anchor, AgendaAnchor::Selection);
     assert!(app.selected_event_ref().is_some());
@@ -133,8 +139,8 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
     ongoing.id = "ongoing".into();
     ongoing.end = local_midnight_in(&ClockZone::Machine, today + Duration::days(2));
     app.snapshot.events = vec![past, ongoing];
-    for view in [View::Day, View::Week, View::Month, View::Agenda] {
-        app.view = view;
+    for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
+        app.zoom = view;
         app.active_date = historical;
         app.clear_event_selection();
         assert!(matches!(
@@ -144,9 +150,9 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
         assert_eq!(app.active_date, today);
     }
 
-    for view in [View::Day, View::Week, View::Month, View::Agenda] {
+    for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
         for id in ["ongoing", "past"] {
-            app.view = view;
+            app.zoom = view;
             app.active_date = historical;
             assert!(app.select_visible_event_id(id));
             assert!(matches!(
@@ -162,8 +168,8 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
         }
     }
 
-    for view in [View::Day, View::Week, View::Month, View::Agenda] {
-        app.view = view;
+    for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
+        app.zoom = view;
         app.active_date = historical;
         assert!(app.handle_key_at(key('.'), today).is_none());
         assert_eq!(app.active_date, historical);

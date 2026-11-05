@@ -1,5 +1,5 @@
 use crate::{
-    app::View,
+    app::Zoom,
     ui::{
         draw,
         test_support::{august_27_mixed_event_app, fixture_local_utc, rendered},
@@ -164,14 +164,17 @@ async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
     long_event.end = fixture_local_utc("2026-09-02 23:59");
     app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
 
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let agenda = rendered(&terminal);
-    assert!(agenda.contains("Agenda from August 27, 2026"), "{agenda:?}");
-    assert!(!agenda.contains("Agenda from July 20, 2026"), "{agenda:?}");
+    assert!(
+        agenda.contains("Agenda for Thursday, August 27, 2026"),
+        "{agenda:?}"
+    );
+    assert!(!agenda.contains("July 20, 2026"), "{agenda:?}");
 
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let month = rendered(&terminal);
     assert!(month.contains("August 2026"), "{month:?}");

@@ -37,7 +37,7 @@ pub(super) const FIXED_DAY: NaiveDate = match NaiveDate::from_ymd_opt(2026, 9, 1
     None => panic!("the fixed day must be a valid date"),
 };
 
-/// Gives the mock events in the Day view on `FIXED_DAY` at 10:00 in Europe/Berlin.
+/// Gives the mock events at the single-day zoom on `FIXED_DAY` at 10:00 in Europe/Berlin.
 /// The fixed clock makes a test independent of the time of the run.
 pub(super) async fn app_on_fixed_day() -> App {
     let zone = chrono_tz::Europe::Berlin;
@@ -54,7 +54,7 @@ pub(super) async fn app_on_fixed_day() -> App {
         .from_local_datetime(&FIXED_DAY.and_hms_opt(10, 0, 0).unwrap())
         .unwrap();
     let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
-    app.view = crate::app::View::Day;
+    app.zoom = crate::app::Zoom::Days(1);
     app.active_date = FIXED_DAY;
     app
 }
@@ -124,6 +124,14 @@ impl App {
         }
     }
 
+    /// Sets the zoom level as a zoom key does, and asks for the new range, so that a test
+    /// reaches a level without the steps between.
+    pub(crate) fn zoom_to(&mut self, zoom: crate::app::Zoom) -> AppCommand {
+        self.set_zoom(zoom);
+        self.close_all_modals();
+        WorkerCommand::EnsureRange(self.visible_range_request()).into()
+    }
+
     /// Gives a mutable reference to the open search or palette.
     pub(super) fn query_list_mut(&mut self) -> Option<&mut QueryList> {
         match self.modal_mut()? {
@@ -132,10 +140,12 @@ impl App {
         }
     }
 
-    /// Gives the input line of the open Quick Add or date jump.
+    /// Gives the input line of the open Quick Add, insert line or date jump.
     pub(super) fn input_line(&self) -> Option<&str> {
         match self.modal()? {
-            Modal::QuickAdd(input) | Modal::DateJump(input) => Some(input),
+            Modal::QuickAdd(input) | Modal::InsertLine(input) | Modal::DateJump(input) => {
+                Some(input)
+            }
             _ => None,
         }
     }

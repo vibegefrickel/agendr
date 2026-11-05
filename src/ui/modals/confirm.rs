@@ -91,13 +91,13 @@ pub(in crate::ui) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &Delete
 
 #[cfg(test)]
 mod tests {
-    use crate::{app::View, ui::draw};
+    use crate::{app::Zoom, ui::draw};
     use ratatui::{Terminal, backend::TestBackend};
 
     #[tokio::test]
     async fn the_delete_popup_names_the_event_of_the_flow() {
         let mut app = crate::ui::test_support::dense_day_app(2, false).await;
-        app.view = View::Day;
+        app.zoom = Zoom::Days(1);
         app.enter_modal(crate::app::Modal::Delete(crate::app::DeleteFlow {
             event_id: "dense-1".into(),
             recurrence_scope: None,

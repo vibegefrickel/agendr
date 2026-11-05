@@ -1,4 +1,4 @@
-//! The application state: the views, the modes, the selection and the navigation. The
+//! The application state: the zoom, the modes, the selection and the navigation. The
 //! submodules add the input handlers, the editors and the background worker.
 
 mod action;
@@ -9,6 +9,7 @@ mod dispatch;
 mod drag;
 mod event_form;
 mod history;
+mod insert_line;
 mod keys;
 mod modal;
 mod move_event;
@@ -24,6 +25,7 @@ mod status;
 mod test_support;
 mod timeline;
 mod worker;
+mod zoom;
 
 pub use action::UserAction;
 pub use alarm_editor::{
@@ -50,6 +52,7 @@ pub use search::{SearchQuery, parse_date_jump_on};
 pub use status::{StatusKind, StatusLine, VisibleStatus};
 pub use timeline::TimelineViewportOwner;
 pub use worker::{EventMutation, MutationEffect, WorkerCommand, WorkerUpdate, spawn_worker};
+pub use zoom::Zoom;
 
 use crate::{
     app::{calendar_forms::CalendarChange, history::PendingHistory, keys::KeyPrefix},
@@ -59,37 +62,6 @@ use crate::{
     range::RangeRequest,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-
-/// The calendar view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum View {
-    Day,
-    Week,
-    Month,
-    Agenda,
-}
-
-impl View {
-    /// Reads `default_view`. An unknown name gives the Week view.
-    pub fn from_config(value: &str) -> Self {
-        match value.to_ascii_lowercase().as_str() {
-            "day" => Self::Day,
-            "month" => Self::Month,
-            "agenda" => Self::Agenda,
-            _ => Self::Week,
-        }
-    }
-
-    /// Gives the name of the view for the header and the palette.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Day => "Day",
-            Self::Week => "Week",
-            Self::Month => "Month",
-            Self::Agenda => "Agenda",
-        }
-    }
-}
 
 /// Who owns the first rows of the Agenda viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -122,7 +94,7 @@ struct SelectionContext {
 /// never the UI focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InteractionContext {
-    source_view: View,
+    source_zoom: Zoom,
     source_active_date: NaiveDate,
     occurrence_id: String,
     occurrence_local_date: NaiveDate,
@@ -154,7 +126,9 @@ pub struct App {
     pub config: Config,
     pub snapshot: Snapshot,
     pub active_date: NaiveDate,
-    pub view: View,
+    pub zoom: Zoom,
+    /// The width and the height of the last frame. The zoom keys read it.
+    frame_size: Option<(u16, u16)>,
     /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
     modal_stack: Vec<Modal>,
     pub selected_event: usize,
@@ -214,13 +188,13 @@ impl App {
     }
 
     fn new_at(config: Config, snapshot: Snapshot, active_date: NaiveDate) -> Self {
-        let view = View::from_config(&config.default_view);
         let timeline_start_minute = config.timeline.day_start_minute();
         Self {
             config,
             snapshot,
             active_date,
-            view,
+            zoom: Zoom::Days(7),
+            frame_size: None,
             modal_stack: vec![],
             selected_event: 0,
             agenda_anchor: AgendaAnchor::Selection,

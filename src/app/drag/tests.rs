@@ -134,7 +134,7 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
     event.all_day_start_date = Some(start);
     event.all_day_end_date_exclusive = Some(start + Duration::days(3));
     app.snapshot.events = vec![event];
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start;
     let event = app.snapshot.events[0].clone();
     assert!(app.start_drag_session(
@@ -180,7 +180,7 @@ async fn a_preview_at_the_start_does_not_move_the_event() {
     event.all_day_start_date = Some(start);
     event.all_day_end_date_exclusive = Some(start + Duration::days(2));
     app.snapshot.events = vec![event];
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start;
     assert!(app.start_drag_session(
         "drag-all-day".into(),
@@ -232,7 +232,7 @@ async fn a_drag_over_the_rows_of_the_event_itself_moves_it() {
 #[tokio::test]
 async fn a_month_click_on_an_event_in_another_cell_makes_it_selectable() {
     let (mut app, _) = app_with_mock_events().await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let event = app
         .snapshot
         .events
@@ -275,7 +275,7 @@ async fn two_hour_event_app() -> (App, CalendarHitGeometry) {
         .unwrap();
     event.start = crate::ui::test_support::fixture_local_time(day, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(day, "12:00");
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = day;
     let mut geometry = timed_drag_geometry("mock-review");
     if let CalendarHitGeometry::Day(timeline) = &mut geometry {
@@ -330,7 +330,7 @@ async fn a_drop_on_the_current_time_moves_nothing() {
 }
 
 #[tokio::test]
-async fn a_month_click_on_a_padding_cell_asks_for_the_events_of_the_new_range() {
+async fn a_month_click_on_a_padding_cell_asks_for_the_new_range_on_the_release() {
     let (mut app, _) = app_with_mock_events().await;
     // October 31, 2026 is a padding cell in the November grid.
     let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
@@ -343,7 +343,7 @@ async fn a_month_click_on_a_padding_cell_asks_for_the_events_of_the_new_range() 
     event.start = crate::ui::test_support::fixture_local_time(date, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(date, "11:00");
     let id = event.id.clone();
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
     let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
@@ -353,18 +353,27 @@ async fn a_month_click_on_a_padding_cell_asks_for_the_events_of_the_new_range() 
     let range_before = app.view_range();
     let _ =
         app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+    // The press keeps the grid under the pointer. Only the release of a click moves it.
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2026, 11, 15).unwrap()
+    );
+    assert!(app.range_request_after_change(range_before).is_none());
+    let _ =
+        app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Release), Some(&geometry));
     assert_eq!(app.active_date, date);
+    assert_eq!(app.selected_event_ref().unwrap().id, "mock-review");
     assert!(matches!(
-        app.range_request_after_pointer(range_before),
+        app.range_request_after_change(range_before),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
-    assert!(app.range_request_after_pointer(app.view_range()).is_none());
+    assert!(app.range_request_after_change(app.view_range()).is_none());
 }
 
 #[tokio::test]
 async fn the_wheel_does_not_move_the_grid_behind_a_popup() {
     let (mut app, _) = app_with_mock_events().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     let before = app.timeline_start_minute;
     app.enter_modal(Modal::Help { scroll: 0 });
     let wheel = PointerEvent {
@@ -422,7 +431,7 @@ async fn the_wheel_scrolls_the_details_popup_and_stops_at_the_limit() {
 #[tokio::test]
 async fn the_wheel_changes_nothing_in_other_popups() {
     let (mut app, _) = app_with_mock_events().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.enter_modal(Modal::Details { scroll: 3 });
     app.limit_details_scroll(9);
     app.enter_modal(Modal::DateJump(String::new()));
@@ -524,7 +533,7 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
     all_day.recurrence.clear();
     all_day.has_recurrence = false;
     app.snapshot.events = vec![all_day.clone()];
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start;
     let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
         day_columns: vec![
@@ -690,7 +699,7 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
     all_day.recurrence.clear();
     all_day.has_recurrence = false;
     app.snapshot.events = vec![all_day.clone()];
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start;
     let geometry = CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
         day_columns: vec![
@@ -821,7 +830,7 @@ async fn timed_month_app(event_id: &str) -> (App, CalendarHitGeometry) {
     let berlin = chrono_tz::Europe::Berlin;
     let start = berlin.with_ymd_and_hms(2026, 10, 21, 9, 30, 0).unwrap();
     app.clock = Clock::Fixed(start);
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = start.date_naive();
     let event = app
         .snapshot
@@ -1271,7 +1280,7 @@ async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
 #[tokio::test]
 async fn the_wheel_scrolls_the_timeline_in_both_directions() {
     let mut app = app_on_fixed_day().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.timeline_start_minute = 6 * 60;
     let _ = app.handle_pointer(wheel(1));
     assert_eq!(app.timeline_start_minute, 7 * 60);
@@ -1283,7 +1292,7 @@ async fn the_wheel_scrolls_the_timeline_in_both_directions() {
 #[tokio::test]
 async fn the_wheel_moves_the_selection_in_the_agenda_and_ignores_a_zero_step() {
     let mut app = app_on_fixed_day().await;
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     assert!(app.visible_events().len() > 2);
     app.selected_event = 1;
     let _ = app.handle_pointer(wheel(1));
@@ -1295,7 +1304,7 @@ async fn the_wheel_moves_the_selection_in_the_agenda_and_ignores_a_zero_step() {
     let _ = app.handle_pointer(wheel(0));
     assert_eq!(app.selected_event, 0);
 
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.timeline_start_minute = 6 * 60;
     let _ = app.handle_pointer(wheel(0));
     let _ = app.handle_pointer(pointer(1, 1, PointerAction::Move, None));

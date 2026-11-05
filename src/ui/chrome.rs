@@ -1,11 +1,11 @@
 use super::calendar_manager::calendar_manager_help;
 use super::key_hints::{
-    DATE_HINT, DAY_WEEK_HINT, FORM_HINT, HELP_KEY, RECURRING_SCOPE_HINT, SELECT_HINT,
-    TIMELINE_HINT, event_action_hint, global_hint,
+    DATE_HINT, DAY_WEEK_HINT, FORM_HINT, HELP_KEY, RECURRING_SCOPE_HINT, SELECT_HINT, ZOOM_HINT,
+    event_action_hint, global_hint,
 };
 use super::text::{date_title, display_width, truncate_display_width};
 use super::theme::{calendar_color, emphasis_style, palette};
-use crate::app::{App, Mode, PaletteCommand, View, VisibleStatus};
+use crate::app::{App, Mode, PaletteCommand, VisibleStatus, Zoom};
 
 use ratatui::{
     Frame,
@@ -114,13 +114,13 @@ fn footer_prefix(app: &App, width: usize) -> String {
     }
 }
 
-/// Names the view and its dates once. The Agenda title already names the view.
+/// Names the zoom level and its dates once. The Agenda title already names the level.
 fn view_context(app: &App) -> String {
-    match app.view {
-        View::Agenda => date_title(app),
-        View::Day | View::Week | View::Month => format!(
+    match app.zoom {
+        Zoom::Agenda => date_title(app),
+        Zoom::Days(_) | Zoom::Fortnight | Zoom::Month | Zoom::Year => format!(
             "{} · {}",
-            app.view.label().to_ascii_uppercase(),
+            app.zoom.name().to_ascii_uppercase(),
             date_title(app)
         ),
     }
@@ -130,11 +130,16 @@ fn footer_hint(app: &App) -> String {
     match app.mode() {
         Mode::Normal => {
             let global = global_hint();
-            match app.view {
-                View::Day => format!("{SELECT_HINT} · {DATE_HINT} · {TIMELINE_HINT} · {global}"),
-                View::Week => format!("{DAY_WEEK_HINT} · {TIMELINE_HINT} · {global}"),
-                View::Month => format!("{DAY_WEEK_HINT} · Tab event · {global}"),
-                View::Agenda => format!("{SELECT_HINT} · {DATE_HINT} · t today · {global}"),
+            match app.zoom {
+                // The time grid scrolls with PgUp and PgDn. The Help names these keys, because
+                // the footer needs the room for the global keys.
+                Zoom::Agenda | Zoom::Days(_) => {
+                    format!("{SELECT_HINT} · {DATE_HINT} · {ZOOM_HINT} · {global}")
+                }
+                Zoom::Fortnight | Zoom::Month => {
+                    format!("{DAY_WEEK_HINT} · Tab event · {ZOOM_HINT} · {global}")
+                }
+                Zoom::Year => format!("{DAY_WEEK_HINT} · Enter 7 days · {ZOOM_HINT} · {global}"),
             }
         }
         Mode::Calendars => format!(
@@ -164,6 +169,7 @@ fn footer_hint(app: &App) -> String {
         Mode::CalendarColor => "type #RRGGBB · Ctrl-S save · Esc cancel".into(),
         Mode::CalendarDeleteConfirm => "y delete · n / Esc cancel".into(),
         Mode::QuickAdd => "type expression · Ctrl-S save · Ctrl-E details · Esc cancel".into(),
+        Mode::InsertLine => "type event · Enter save · Ctrl-E details · Esc cancel".into(),
         Mode::DiscardConfirm => "Y save · N discard · Esc continue editing".into(),
         Mode::Delete => "Y / Enter delete · N / Esc cancel".into(),
         Mode::RecurringEditScope | Mode::RecurringDeleteScope => RECURRING_SCOPE_HINT.into(),

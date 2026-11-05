@@ -1,7 +1,7 @@
 //! The event selection: the visible events, the selected event and its moves.
 
 use crate::{
-    app::{AgendaAnchor, App, Modal, SelectionContext, View},
+    app::{AgendaAnchor, App, Modal, SelectionContext, Zoom},
     model::Event,
 };
 use chrono::{Duration, NaiveDate};
@@ -48,12 +48,18 @@ impl App {
                 .visible_events()
                 .get(self.selected_event)
                 .copied()
-                // A Month action targets an event of the active date, never a selection from
+                // A grid action targets an event of the active date, never a selection from
                 // another cell.
                 .filter(|event| {
-                    !matches!(self.view, View::Month) || event.occurs_on_in(&self.clock.zone(), self.active_date)
+                    !self.zoom_has_day_cells()
+                        || event.occurs_on_in(&self.clock.zone(), self.active_date)
                 }),
         }
+    }
+
+    /// Tells whether the zoom level draws one cell for each day instead of a list or a grid.
+    pub(crate) fn zoom_has_day_cells(&self) -> bool {
+        matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year)
     }
 
     /// Gives the event of the open Details by its identity, not by the selected row. A refresh
@@ -123,7 +129,7 @@ impl App {
         }
     }
 
-    /// Gives the Month cell and the Tab selection one order: multi-day, all-day, then timed.
+    /// Gives the day cells and the Tab selection one order: multi-day, all-day, then timed.
     pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
         let zone = self.clock.zone();
         let mut events = self
@@ -158,10 +164,12 @@ impl App {
         events
     }
 
-    /// Cycles the selection through the events of the active Month cell.
-    pub(super) fn move_month_event_selection(&mut self, delta: isize) {
+    /// Moves the selection through the events of the active date, in the order of a day cell.
+    /// With `wrap`, the move goes from the last event to the first one, as `Tab` does. Without
+    /// it, the move stops at the first and the last event, as `j` and `k` do.
+    pub(super) fn move_active_date_event_selection(&mut self, delta: isize, wrap: bool) {
         let visible = self.visible_events();
-        // Tab walks the active cell in display order. The selection stays an index into
+        // Tab walks the active date in display order. The selection stays an index into
         // `visible_events()`, so Tab skips a cell event outside the visible range.
         let indices = self
             .month_cell_events(self.active_date)
@@ -184,9 +192,13 @@ impl App {
             Some(current) => {
                 let count = isize::try_from(indices.len()).unwrap_or(isize::MAX);
                 let current = isize::try_from(current).unwrap_or(isize::MAX);
-                let next = usize::try_from(current.saturating_add(delta).rem_euclid(count))
-                    .unwrap_or_default();
-                indices[next]
+                let next = current.saturating_add(delta);
+                let next = if wrap {
+                    next.rem_euclid(count)
+                } else {
+                    next.clamp(0, count - 1)
+                };
+                indices[usize::try_from(next).unwrap_or_default()]
             }
             None if delta < 0 => *indices.last().unwrap_or(&first),
             None => first,

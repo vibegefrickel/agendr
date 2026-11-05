@@ -1,0 +1,16 @@
+---
+source: tests/render_snapshots.rs
+expression: screen
+---
+ W03         Wed 14         Thu 15      
+ all-day▶ Conference    ▶ Conference    
+                                        
+ 08:00  ─               ─               
+ 09:00  ▌Team stand-up ▐─               
+ 10:00  ━━━━ now        ▌Project plan…▐ 
+ 11:00  ─               ─               
+ 12:00  ─               ─               
+ 13:00  ▌Architecture …▐─               
+ 14:00  ─               ─               
+────────────────────────────────────────
+ j/k select · h/l day · +/- z… ✓ Cached

@@ -1,7 +1,7 @@
 //! The key handlers of the normal mode and of the simple modals.
 
 use crate::app::{
-    App, AppCommand, Modal, Mode, QueryList, View, action::UserAction, search::parse_date_jump_on,
+    App, AppCommand, Modal, Mode, QueryList, Zoom, action::UserAction, search::parse_date_jump_on,
     worker::WorkerCommand,
 };
 use chrono::NaiveDate;
@@ -10,7 +10,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 /// The first key of a two-key command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyPrefix {
-    /// `g` waits for the key of a view jump.
+    /// `g` waits for the key of today or the Calendar Manager.
     G,
 }
 
@@ -42,6 +42,7 @@ impl App {
             Mode::CalendarRename | Mode::CalendarColor => self.handle_calendar_edit(key),
             Mode::CalendarDeleteConfirm => self.handle_calendar_delete_confirm(key),
             Mode::QuickAdd => self.handle_quick_add(key),
+            Mode::InsertLine => self.handle_insert_line(key),
             Mode::Details => self.handle_details(key),
             Mode::Search => self.handle_search(key),
             Mode::Palette => self.handle_palette(key),
@@ -92,24 +93,12 @@ impl App {
         self.reset_modals_to(Modal::Calendars);
     }
 
-    /// Handles the key after a `g` prefix: a view jump, today or the Calendar Manager.
+    /// Handles the key after a `g` prefix: today or the Calendar Manager.
     fn handle_pending_g(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
         self.pending_prefix = None;
         match key.code {
             KeyCode::Char('g') => {
                 return self.execute_action_at(UserAction::Today, today);
-            }
-            KeyCode::Char('d') => {
-                return self.execute_action(UserAction::ChangeView(View::Day));
-            }
-            KeyCode::Char('w') => {
-                return self.execute_action(UserAction::ChangeView(View::Week));
-            }
-            KeyCode::Char('m') => {
-                return self.execute_action(UserAction::ChangeView(View::Month));
-            }
-            KeyCode::Char('a') => {
-                return self.execute_action(UserAction::ChangeView(View::Agenda));
             }
             KeyCode::Char('c') => {
                 self.open_calendar_manager();
@@ -126,30 +115,37 @@ impl App {
             return self.handle_pending_g(key, today);
         }
         let alt = key.modifiers.contains(KeyModifiers::ALT);
-        let week_rows = matches!(self.view, View::Month | View::Week);
+        // The grid levels move the active date by a week. The other levels select an event.
+        let day_rows = self.zoom_has_day_cells();
+        let day_columns = matches!(self.zoom, Zoom::Days(_));
         let step = i64::from(self.config.event.move_step_minutes);
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Tab if matches!(self.view, View::Month) => self.move_month_event_selection(1),
-            KeyCode::BackTab if matches!(self.view, View::Month) => {
-                self.move_month_event_selection(-1);
+            KeyCode::Tab if self.zoom != Zoom::Year => {
+                self.move_active_date_event_selection(1, true);
             }
-            KeyCode::Char('j') if !alt && week_rows => {
+            KeyCode::BackTab if self.zoom != Zoom::Year => {
+                self.move_active_date_event_selection(-1, true);
+            }
+            KeyCode::Char('j') | KeyCode::Down if !alt && day_rows => {
                 return Some(self.navigate_and_load(Self::navigate_date, 7));
             }
-            KeyCode::Char('k') if !alt && week_rows => {
+            KeyCode::Char('k') | KeyCode::Up if !alt && day_rows => {
                 return Some(self.navigate_and_load(Self::navigate_date, -7));
             }
-            KeyCode::Down if matches!(self.view, View::Month) => {
-                return Some(self.navigate_and_load(Self::navigate_date, 7));
+            // The day levels move among the events of the active date and keep the date.
+            KeyCode::Char('j') | KeyCode::Down if !alt && day_columns => {
+                self.move_active_date_event_selection(1, false);
             }
-            KeyCode::Up if matches!(self.view, View::Month) => {
-                return Some(self.navigate_and_load(Self::navigate_date, -7));
+            KeyCode::Char('k') | KeyCode::Up if !alt && day_columns => {
+                self.move_active_date_event_selection(-1, false);
             }
             KeyCode::Char('j') if !alt => self.move_selection(1),
             KeyCode::Char('k') if !alt => self.move_selection(-1),
             KeyCode::Down => self.move_selection(1),
             KeyCode::Up => self.move_selection(-1),
+            KeyCode::Char('+' | '=') => return self.execute_action(UserAction::ZoomOut),
+            KeyCode::Char('-') => return self.execute_action(UserAction::ZoomIn),
             KeyCode::Char('h') if !alt => {
                 return Some(self.navigate_and_load(Self::navigate_date, -1));
             }
@@ -160,8 +156,8 @@ impl App {
             KeyCode::Right => return Some(self.navigate_and_load(Self::navigate_date, 1)),
             KeyCode::Char('H') => return Some(self.navigate_and_load(Self::navigate_period, -1)),
             KeyCode::Char('L') => return Some(self.navigate_and_load(Self::navigate_period, 1)),
-            KeyCode::PageUp => self.scroll_timeline(-120),
-            KeyCode::PageDown => self.scroll_timeline(120),
+            KeyCode::PageUp if matches!(self.zoom, Zoom::Days(_)) => self.scroll_timeline(-120),
+            KeyCode::PageDown if matches!(self.zoom, Zoom::Days(_)) => self.scroll_timeline(120),
             KeyCode::Char('g') => self.pending_prefix = Some(KeyPrefix::G),
             KeyCode::Char('t') => return self.execute_action_at(UserAction::Today, today),
             KeyCode::Char('c') => self.toggle_sidebar(),
@@ -171,6 +167,7 @@ impl App {
             KeyCode::Char(':') => self.enter_modal(Modal::Palette(QueryList::default())),
             KeyCode::Char('n') => return self.execute_action(UserAction::CreateEvent),
             KeyCode::Char('a') => return self.execute_action(UserAction::QuickAdd),
+            KeyCode::Char('i') => return self.execute_action(UserAction::InsertEvent),
             KeyCode::Char('D') => {
                 return self.selected_event_action(UserAction::DuplicateEvent);
             }
@@ -189,6 +186,10 @@ impl App {
             KeyCode::Char('r') => return self.execute_action(UserAction::Refresh),
             KeyCode::Char('R') => return self.execute_action(UserAction::RetryVisibleRange),
             KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
+            KeyCode::Enter if self.zoom == Zoom::Year => {
+                self.set_zoom(Zoom::Days(7));
+                return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
+            }
             KeyCode::Enter if self.selected_event_ref().is_some() => {
                 if let Some(event) = self.selected_event_ref().cloned() {
                     self.interaction_context = Some(self.interaction_context_for(&event));
@@ -256,7 +257,7 @@ impl App {
                     )
                 }) {
                     self.active_date = date;
-                    self.view = View::Agenda;
+                    self.zoom = Zoom::Agenda;
                     if !self.select_visible_event_id(&id) {
                         self.clear_event_selection();
                     }

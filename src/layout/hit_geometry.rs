@@ -2,11 +2,12 @@
 
 use super::{
     FrameLayout, TimelineLayout,
-    month::{month_grid_layout, month_row_budget},
+    month::{day_grid_layout, month_row_budget},
     timeline::{timed_items, timeline_runs, timeline_segments},
+    year::year_hit_geometry,
 };
 use crate::{
-    app::{App, View},
+    app::{App, Zoom},
     hit_test::{
         CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarMonthCell,
         MonthHitGeometry, ScreenRect, TimelineHitGeometry,
@@ -21,22 +22,23 @@ pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitG
         return None;
     }
     let content = FrameLayout::new(frame_area, app.sidebar_visible).content;
-    match app.view {
-        View::Day | View::Week => {
+    match app.zoom {
+        Zoom::Days(columns) => {
             let events = app.visible_events();
             let layout = TimelineLayout::new(app, content, &events)?;
             if !layout.fits_width() {
                 return None;
             }
             let geometry = timeline_hit_geometry(&layout, &events);
-            Some(if app.view == View::Day {
+            Some(if columns == 1 {
                 CalendarHitGeometry::Day(geometry)
             } else {
                 CalendarHitGeometry::Week(geometry)
             })
         }
-        View::Month => month_hit_geometry(app, content),
-        View::Agenda => None,
+        Zoom::Fortnight | Zoom::Month => month_hit_geometry(app, content),
+        Zoom::Year => year_hit_geometry(app, content),
+        Zoom::Agenda => None,
     }
 }
 
@@ -99,7 +101,7 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
 
 /// Gives each month cell and each shown event row a target. A hidden event gets none.
 fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
-    let layout = month_grid_layout(app, area)?;
+    let layout = day_grid_layout(app, area)?;
     let mut cells = Vec::new();
     let mut event_regions = Vec::new();
     for cell in &layout.cells {

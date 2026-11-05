@@ -183,7 +183,7 @@ fn help_responds_to_all_scroll_keys() {
 }
 
 #[tokio::test]
-async fn g_prefix_navigates_views_and_today() {
+async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
     let mut app = app_on_fixed_day().await;
     app.active_date = FIXED_DAY + Duration::days(10);
 
@@ -196,21 +196,19 @@ async fn g_prefix_navigates_views_and_today() {
     assert_eq!(app.active_date, FIXED_DAY);
     assert_eq!(app.pending_prefix, None);
 
-    for (character, view) in [
-        ('w', View::Week),
-        ('m', View::Month),
-        ('a', View::Agenda),
-        ('d', View::Day),
-    ] {
+    // The zoom replaced `gd`, `gw`, `gm` and `ga`. The letter only ends the prefix.
+    let zoom = app.zoom;
+    for character in ['w', 'm', 'a', 'd'] {
         app.handle_key(key('g'));
         assert!(
             matches!(
                 app.handle_key(key(character)),
                 Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
             ),
-            "g {character} must load the new view"
+            "g {character} must only end the prefix"
         );
-        assert_eq!(app.view, view, "g {character} must switch the view");
+        assert_eq!(app.zoom, zoom, "g {character} must keep the zoom");
+        assert_eq!(app.mode(), Mode::Normal, "g {character} must open nothing");
     }
 
     // An unknown second key ends the prefix. It does not run its own normal-mode action.
@@ -221,7 +219,7 @@ async fn g_prefix_navigates_views_and_today() {
     ));
     assert!(!app.should_quit);
     assert_eq!(app.pending_prefix, None);
-    assert_eq!(app.view, View::Day);
+    assert_eq!(app.zoom, Zoom::Days(1));
 
     app.handle_key(key('g'));
     assert!(app.handle_key(key('c')).is_none());
@@ -264,27 +262,38 @@ async fn brackets_focus_and_cycle_sidebar_calendars() {
 }
 
 #[tokio::test]
-async fn day_and_week_navigation_keys_move_viewport() {
+async fn the_date_keys_of_each_zoom_level_move_the_active_date() {
     let mut app = app_on_fixed_day().await;
     let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
     let cases = [
-        (View::Day, key('l'), 1),
-        (View::Day, key('h'), -1),
-        (View::Day, press(KeyCode::Right), 1),
-        (View::Day, press(KeyCode::Left), -1),
-        (View::Day, key('L'), 1),
-        (View::Day, key('H'), -1),
-        (View::Week, key('L'), 7),
-        (View::Week, key('H'), -7),
-        (View::Week, key('j'), 7),
-        (View::Week, key('k'), -7),
-        (View::Month, key('j'), 7),
-        (View::Month, key('k'), -7),
-        (View::Month, press(KeyCode::Down), 7),
-        (View::Month, press(KeyCode::Up), -7),
+        (Zoom::Days(1), key('l'), 1),
+        (Zoom::Days(1), key('h'), -1),
+        (Zoom::Days(1), press(KeyCode::Right), 1),
+        (Zoom::Days(1), press(KeyCode::Left), -1),
+        (Zoom::Days(1), key('L'), 1),
+        (Zoom::Days(1), key('H'), -1),
+        (Zoom::Agenda, key('l'), 1),
+        (Zoom::Agenda, key('L'), 1),
+        (Zoom::Agenda, key('H'), -1),
+        (Zoom::Days(3), key('L'), 3),
+        (Zoom::Days(7), key('L'), 7),
+        (Zoom::Days(7), key('H'), -7),
+        (Zoom::Days(13), key('L'), 13),
+        (Zoom::Fortnight, key('L'), 14),
+        (Zoom::Fortnight, key('H'), -14),
+        (Zoom::Fortnight, key('h'), -1),
+        (Zoom::Fortnight, key('j'), 7),
+        (Zoom::Fortnight, key('k'), -7),
+        (Zoom::Month, key('j'), 7),
+        (Zoom::Month, key('k'), -7),
+        (Zoom::Month, press(KeyCode::Down), 7),
+        (Zoom::Month, press(KeyCode::Up), -7),
+        (Zoom::Year, key('l'), 1),
+        (Zoom::Year, key('j'), 7),
+        (Zoom::Year, press(KeyCode::Up), -7),
     ];
     for (view, pressed, days) in cases {
-        app.view = view;
+        app.zoom = view;
         app.active_date = FIXED_DAY;
         assert!(
             matches!(
@@ -300,7 +309,7 @@ async fn day_and_week_navigation_keys_move_viewport() {
         );
     }
 
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = FIXED_DAY;
     let start_minute = app.timeline_start_minute;
     app.handle_key(press(KeyCode::PageDown));
@@ -312,7 +321,7 @@ async fn day_and_week_navigation_keys_move_viewport() {
 #[tokio::test]
 async fn selection_keys_move_the_event_selection_in_the_agenda() {
     let mut app = app_on_fixed_day().await;
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     app.selected_event = 0;
     assert!(
         app.visible_events().len() >= 3,
@@ -542,7 +551,7 @@ async fn search_enter_selects_the_result_in_the_agenda() {
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
     assert_eq!(app.mode(), Mode::Normal);
-    assert_eq!(app.view, View::Agenda);
+    assert_eq!(app.zoom, Zoom::Agenda);
     assert_eq!(app.active_date, FIXED_DAY);
     assert_eq!(
         app.selected_event_ref().map(|event| event.id.as_str()),

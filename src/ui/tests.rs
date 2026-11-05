@@ -8,7 +8,7 @@ use ratatui::{Terminal, backend::TestBackend};
 #[tokio::test]
 async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
     let mut app = dense_day_app(10, false).await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     test_support::pin_half_hour_rows(&mut app);
     assert_eq!(app.snapshot.events.len(), 10);
     assert_eq!(app.visible_events().len(), 10);
@@ -20,7 +20,7 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
     };
     assert_eq!(geometry.event_regions.len(), 10);
 
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
@@ -36,7 +36,7 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
 async fn the_details_scroll_stops_at_the_end_of_the_text() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(
         app.details_event_ref().is_some(),
@@ -86,14 +86,14 @@ async fn an_untitled_event_shows_a_placeholder_in_every_view() {
     let mut app = dense_day_app(1, false).await;
     app.snapshot.events[0].title = String::new();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    for view in [View::Day, View::Week, View::Month, View::Agenda] {
-        app.view = view;
+    for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
+        app.zoom = view;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = rendered(&terminal);
         // The narrow month cell cuts the label after the time.
         assert!(contents.contains("(Untit"), "{view:?}: {contents}");
     }
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     app.handle_key(crossterm::event::KeyEvent::new(
         crossterm::event::KeyCode::Enter,
         crossterm::event::KeyModifiers::NONE,
@@ -105,7 +105,7 @@ async fn an_untitled_event_shows_a_placeholder_in_every_view() {
 #[tokio::test]
 async fn auto_timeline_viewport_starts_at_the_day_start_and_keeps_manual_scroll() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.timeline_start_minute = 0;
     sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
     assert_eq!(app.timeline_start_minute, 8 * 60);
@@ -126,4 +126,71 @@ async fn auto_timeline_viewport_starts_at_the_day_start_and_keeps_manual_scroll(
     let clamped = app.timeline_start_minute;
     sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 32));
     assert_eq!(app.timeline_start_minute, clamped);
+}
+
+#[tokio::test]
+async fn the_frame_sync_zooms_in_when_the_level_no_longer_fits() {
+    use crate::app::WorkerCommand;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Year;
+    sync_timeline_viewport(&mut app, Rect::new(0, 0, 160, 50));
+    assert_eq!(app.zoom, Zoom::Year);
+    // The zoom moves in, and the sync gives the request of the new range for the worker.
+    let Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) =
+        sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24))
+    else {
+        panic!("a resize zoom must ask for the new range");
+    };
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(request.start, app.view_range().0);
+    assert_eq!(request.end, app.view_range().1);
+    // A sync without a change asks for nothing.
+    assert!(sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24)).is_none());
+    // The zoom key reads the size of the last frame.
+    app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+    assert_eq!(app.zoom, Zoom::Fortnight);
+}
+
+#[tokio::test]
+async fn every_zoom_level_draws_its_own_title_and_content() {
+    let mut app = dense_day_app(1, false).await;
+    let area = Rect::new(0, 0, 160, 50);
+    for (zoom, text) in [
+        (Zoom::Agenda, "Agenda for"),
+        (Zoom::Days(3), "3-DAY ·"),
+        (Zoom::Fortnight, "FORTNIGHT ·"),
+        (Zoom::Month, "MONTH ·"),
+        (Zoom::Year, "The Year level comes in phase 2"),
+    ] {
+        app.zoom = zoom;
+        sync_timeline_viewport(&mut app, area);
+        let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains(text), "{zoom:?}: {contents}");
+    }
+}
+
+#[tokio::test]
+async fn the_zoom_rule_and_the_time_grid_agree_on_the_day_levels_that_fit() {
+    let mut app = dense_day_app(1, false).await;
+    for (width, height, sidebar) in [(80, 24, false), (120, 40, false), (120, 40, true)] {
+        app.sidebar_visible = sidebar;
+        let frame = FrameLayout::new(Rect::new(0, 0, width, height), sidebar);
+        let content = content_inner(frame.content);
+        for count in 1..=13 {
+            app.zoom = Zoom::Days(count);
+            let events = app.visible_events();
+            let layout = TimelineLayout::new(&app, frame.content, &events).unwrap();
+            assert_eq!(
+                Zoom::Days(count).fits(content.width, content.height),
+                layout.fits_width(),
+                "Days({count}) at {width}x{height}, sidebar {sidebar}"
+            );
+        }
+    }
+    // The widest day level at 80 and at 120 columns.
+    assert!(Zoom::Days(11).fits(78, 22) && !Zoom::Days(12).fits(78, 22));
+    assert!(Zoom::Days(13).fits(118, 38));
 }

@@ -24,6 +24,7 @@ pub enum Mode {
     CalendarColor,
     CalendarDeleteConfirm,
     QuickAdd,
+    InsertLine,
     Details,
     Search,
     Palette,
@@ -98,6 +99,8 @@ pub enum Modal {
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
     /// The Quick Add input line.
     QuickAdd(String),
+    /// The insert line of a new event on the active date.
+    InsertLine(String),
     Details {
         scroll: u16,
     },
@@ -128,6 +131,7 @@ impl Modal {
             Self::CalendarEdit(form) => form.attribute.mode(),
             Self::CalendarDeleteConfirm(_) => Mode::CalendarDeleteConfirm,
             Self::QuickAdd(_) => Mode::QuickAdd,
+            Self::InsertLine(_) => Mode::InsertLine,
             Self::Details { .. } => Mode::Details,
             Self::Search(_) => Mode::Search,
             Self::Palette(_) => Mode::Palette,
@@ -221,20 +225,23 @@ impl App {
 
     /// Forgets the saving editor when a new editor opens, so that an old reply cannot close it.
     fn release_editor_session_for(&mut self, modal: &Modal) {
-        if matches!(modal, Modal::Form(_) | Modal::QuickAdd(_)) {
+        if matches!(
+            modal,
+            Modal::Form(_) | Modal::QuickAdd(_) | Modal::InsertLine(_)
+        ) {
             self.editor_mutation_session = None;
         }
     }
 
     /// Tells whether the stack holds the event editor, also below the discard question.
     pub(super) fn editor_is_open(&self) -> bool {
-        self.event_form().is_some() || self.mode() == Mode::QuickAdd
+        self.event_form().is_some() || matches!(self.mode(), Mode::QuickAdd | Mode::InsertLine)
     }
 
-    /// Records the occurrence of an overlay and the view that the overlay returns to.
+    /// Records the occurrence of an overlay and the zoom that the overlay returns to.
     pub(super) fn interaction_context_for(&self, event: &Event) -> InteractionContext {
         InteractionContext {
-            source_view: self.view,
+            source_zoom: self.zoom,
             source_active_date: self.active_date,
             occurrence_id: event.id.clone(),
             occurrence_local_date: event.display_start_date_in(&self.clock.zone()),
@@ -255,29 +262,29 @@ impl App {
         }
     }
 
-    /// Returns to the source view and selects the occurrence. Gives `false` when the
+    /// Returns to the source zoom and selects the occurrence. Gives `false` when the
     /// occurrence is not visible there.
     fn restore_interaction_context(&mut self) -> bool {
-        let Some((view, date, id)) = self.interaction_context.as_ref().map(|context| {
+        let Some((zoom, date, id)) = self.interaction_context.as_ref().map(|context| {
             (
-                context.source_view,
+                context.source_zoom,
                 context.source_active_date,
                 context.occurrence_id.clone(),
             )
         }) else {
             return false;
         };
-        self.view = view;
+        self.zoom = zoom;
         self.active_date = date;
         self.select_visible_event_id(&id)
     }
 
-    /// Closes the Details and returns to the source view with the occurrence selected.
+    /// Closes the Details and returns to the source zoom with the occurrence selected.
     pub(super) fn close_details(&mut self) {
         let context = self.interaction_context.clone();
         self.leave_modal();
         if let Some(context) = context {
-            self.view = context.source_view;
+            self.zoom = context.source_zoom;
             self.active_date = context.source_active_date;
             if !self.select_visible_event_id(&context.occurrence_id) {
                 self.clear_event_selection();

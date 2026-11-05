@@ -5,8 +5,9 @@
 //! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
 //!
 //! - `frame` splits the screen into the content, the sidebar and the footer.
-//! - `timeline` lays out the Day and Week grid and its event segments.
-//! - `month` lays out the month grid and the row budget of a cell.
+//! - `timeline` lays out the time grid of the day levels and its event segments.
+//! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
+//! - `year` gives the mouse targets of the Year level.
 //! - `agenda` gives the rows of the agenda list.
 //! - `hit_geometry` builds the mouse targets from these layouts.
 
@@ -15,15 +16,17 @@ mod frame;
 mod hit_geometry;
 mod month;
 mod timeline;
+mod year;
 
 #[cfg(test)]
 pub(crate) use agenda::agenda_event_rows;
 pub(crate) use agenda::{AgendaRow, AgendaRows};
 pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::calendar_hit_geometry;
-pub(crate) use month::{MonthCellLayout, MonthGridLayout, month_grid_layout, month_row_budget};
+pub(crate) use month::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget};
 #[cfg(test)]
 pub(crate) use timeline::TimelineSegment;
+pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 pub(crate) use timeline::{
     TimelineLayout, TimelineRun, timed_items, timeline_runs, timeline_segments,
 };

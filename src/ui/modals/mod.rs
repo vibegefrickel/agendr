@@ -5,6 +5,7 @@ mod date_jump;
 mod details;
 mod form;
 mod help;
+mod insert_line;
 mod query_lists;
 mod quick_add;
 
@@ -13,6 +14,7 @@ pub(super) use date_jump::draw_date_jump;
 pub(super) use details::{details_scroll_limit, draw_details};
 pub(super) use form::draw_form;
 pub(super) use help::{draw_help, help_scroll_limit};
+pub(super) use insert_line::draw_insert_line;
 pub(super) use query_lists::{draw_palette, draw_search};
 pub(super) use quick_add::draw_quick_add;
 

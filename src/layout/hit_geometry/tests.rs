@@ -8,11 +8,11 @@ async fn a_grid_that_shows_the_too_small_message_has_no_mouse_targets() {
     let mut app = dense_day_app(3, false).await;
     // The body has 7 rows, so that the month grid is too small.
     let small = Rect::new(0, 0, 40, 9);
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     assert!(calendar_hit_geometry(&app, small).is_none());
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     assert!(calendar_hit_geometry(&app, small).is_none());
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     assert!(calendar_hit_geometry(&app, small).is_some());
 }
 
@@ -20,7 +20,7 @@ async fn a_grid_that_shows_the_too_small_message_has_no_mouse_targets() {
 async fn an_open_popup_leaves_the_grid_without_mouse_targets() {
     let mut app = dense_day_app(3, false).await;
     let area = Rect::new(0, 0, 160, 60);
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.enter_modal(Modal::Calendars);
     assert!(calendar_hit_geometry(&app, area).is_some());
     app.close_all_modals();
@@ -41,7 +41,7 @@ async fn all_day_events_stay_out_of_timed_overlap_geometry() {
     all_day.all_day_start_date = Some(app.active_date);
     all_day.all_day_end_date_exclusive = Some(app.active_date + Duration::days(1));
     app.snapshot.events.push(all_day);
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
 
     let Some(CalendarHitGeometry::Day(geometry)) =
@@ -99,7 +99,7 @@ async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
         event.end = fixture_local_time(day, end);
     }
     app.active_date = day;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.timeline_start_minute = 7 * 60;
     assert_eq!(app.visible_events().len(), 10);
 

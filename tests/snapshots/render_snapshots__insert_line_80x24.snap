@@ -1,6 +1,6 @@
 ---
 source: tests/render_snapshots.rs
-expression: "render(&mut app, width, height)"
+expression: "render(&mut app, 80, 24)"
 ---
  W03      Wed 14    Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-day▶ Confere…▶ Confere…                                                    
@@ -9,15 +9,15 @@ expression: "render(&mut app, width, height)"
  06:00  ─         ─         ─         ─          ─         ─         ─          
  07:00  ─         ─         ─         ─          ─         ─         ─          
  08:00  ─         ─         ─         ─          ─         ─         ─          
- 09:00  ▌Team st…▐─         ─         ─          ─         ─         ─          
- 10:00  ━━━━ now  ▌Project…▐─         ─          ─         ─         ─          
- 11:00  ─         ─         ─         ─          ─         ─         ─          
- 12:00  ─         ─         ─         ─          ─         ─         ─          
- 13:00  ▌Archite…▐─         ─         ─          ─         ─         ─          
- 14:00  ─         ─         ─         ─          ─         ─         ─          
- 15:00  ─         ─         ─         ─          ─         ─         ─          
- 16:00  ─         ─         ─         ─          ─         ─         ─          
- 17:00  ─         ─         ─         ─          ─         ─         ─          
+ 09:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐        
+ 10:00 │                                                               │        
+ 11:00 │ > 14:00 Stand-up @ Room 3█                                    │        
+ 12:00 │                                                               │        
+ 13:00 │ The insert line comes in phase 2                              │        
+ 14:00 │                                                               │        
+ 15:00 │                                                               │        
+ 16:00 │                                                               │        
+ 17:00 └───────────────────────── Esc cancel ──────────────────────────┘        
  18:00  ▌Gym     ▐─         ─         ─          ─         ─         ─          
  19:00  ▌        ▐─         ▌Dinner  ▐─          ─         ─         ─          
  20:00  ─         ─         ▌with fr…▐─          ─         ─         ─          
@@ -25,4 +25,4 @@ expression: "render(&mut app, width, height)"
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
 ────────────────────────────────────────────────────────────────────────────────
- h/l day · j/k week · PgUp/Dn timeline · n new · / search · : command… ✓ Cached
+ type event · Enter save · Ctrl-E details · Esc cancel                 ✓ Cached

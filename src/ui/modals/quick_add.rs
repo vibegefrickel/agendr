@@ -109,7 +109,7 @@ fn date_and_time_text(app: &App, time: &EventTimeInput) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use crate::{
-        app::{App, View},
+        app::{App, Zoom},
         ui::{
             test_support::{
                 fixed_berlin_app, popup_rows, popup_style_of, press, render_buffer, type_text,
@@ -158,10 +158,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_preview_of_a_timed_draft_shows_the_range_and_no_location() {
-        // The Week grid fills the popup area, so a missing clear shows in the blank cells.
+        // The 7-day grid fills the popup area, so a missing clear shows in the blank cells.
         let mut app = fixed_berlin_app(|_| {}).await;
-        type_text(&mut app, "gwa");
-        assert_eq!(app.view, View::Week);
+        type_text(&mut app, "++++++a");
+        assert_eq!(app.zoom, Zoom::Days(7));
         type_text(&mut app, "Lunch tomorrow 12:30");
         let buffer = render_buffer(&mut app, 120, 40);
         let rows = popup_rows(&buffer, TITLE);

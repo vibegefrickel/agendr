@@ -1,0 +1,28 @@
+---
+source: tests/render_snapshots.rs
+expression: screen
+---
+ W03                   Wed 14                             Thu 15                
+ all-day▶ Conference                        ▶ Conference                        
+                                                                                
+ 05:00  ─                                   ─                                   
+ 06:00  ─                                   ─                                   
+ 07:00  ─                                   ─                                   
+ 08:00  ─                                   ─                                   
+ 09:00  ▌Team stand-up                     ▐─                                   
+ 10:00  ━━━━ now                            ▌Project planning                 ▐ 
+ 11:00  ─                                   ─                                   
+ 12:00  ─                                   ─                                   
+ 13:00  ▌Architecture review               ▐─                                   
+ 14:00  ─                                   ─                                   
+ 15:00  ─                                   ─                                   
+ 16:00  ─                                   ─                                   
+ 17:00  ─                                   ─                                   
+ 18:00  ▌Gym                               ▐─                                   
+ 19:00  ▌                                  ▐─                                   
+ 20:00  ─                                   ─                                   
+ 21:00  ─                                   ─                                   
+ 22:00  ─                                   ─                                   
+ 23:00  ─                                   ─                                   
+────────────────────────────────────────────────────────────────────────────────
+ j/k select · h/l day · +/- zoom · n new · i insert · / search · : co… ✓ Cached

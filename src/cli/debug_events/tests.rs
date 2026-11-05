@@ -7,7 +7,7 @@ use super::provider_layers::{
 };
 use super::{DiagnosticDay, ProviderRange, day_range_in, event_kind, print_event_diagnostic};
 use agendr::{
-    app::{App, Clock, View},
+    app::{App, Clock, Zoom},
     backend::{BackendError, BackendState, CalendarBackend, MockBackend, OfflineBackend},
     config::Config,
     hit_test::ScreenRect,
@@ -488,7 +488,7 @@ async fn renderer_rectangles_returns_empty_when_view_is_not_day() {
         updated_at: Some(Utc::now()),
     };
     let mut app = App::with_clock(Config::default(), snapshot, clock);
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.active_date = date;
     let visible = app.visible_events();
     let (timed, all_day, rectangles) = renderer_rectangles(&app, &visible, &[]);

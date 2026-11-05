@@ -1,6 +1,6 @@
 use crate::app::{Clock, ClockZone};
 use crate::{
-    app::{App, View},
+    app::{App, Zoom},
     backend::CalendarBackend,
     config::Config,
     hit_test::CalendarHitTarget,
@@ -43,7 +43,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
             updated_at: None,
         },
     );
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     let event = app
         .snapshot
         .events
@@ -121,7 +121,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
             updated_at: None,
         },
     );
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = start;
     assert!(app.start_drag_session(
         event.id.clone(),
@@ -172,7 +172,7 @@ fn the_preview_box_moves_to_the_bottom_when_a_ghost_lies_under_the_top_corner() 
 #[tokio::test]
 async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
     let mut app = crate::ui::test_support::dense_day_app(1, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let start = app.snapshot.events[0]
         .start
         .with_timezone(&app.clock.zone());

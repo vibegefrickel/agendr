@@ -4,7 +4,7 @@ use super::*;
 fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date() {
     let mut app = App::new(Config::default(), Snapshot::default());
     let start = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.active_date = start;
 
     let Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) = app.handle_key(key('l'))
@@ -55,7 +55,7 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
     ));
     assert_eq!(app.active_date, start);
 
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
     let september = app.visible_range_request().all_day_range;
     let Some(AppCommand::Worker(WorkerCommand::EnsureRange(october))) = app.handle_key(key('l'))
@@ -73,7 +73,7 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
 fn month_navigation_uses_days_horizontally_and_weeks_vertically() {
     let mut app = App::new(Config::default(), Snapshot::default());
     let start = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = start;
     app.selected_event = 3;
 
@@ -120,7 +120,7 @@ async fn day_navigation_keeps_j_and_k_as_event_selection() {
     second.start += Duration::minutes(1);
     second.end += Duration::minutes(1);
     app.active_date = second.start.with_timezone(&ClockZone::Machine).date_naive();
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.snapshot.events.push(second);
     app.selected_event = 0;
     let date = app.active_date;
@@ -146,7 +146,7 @@ async fn month_tab_cycles_events_on_the_active_date_for_details_and_actions() {
     second.start += Duration::hours(1);
     second.end += Duration::hours(1);
     app.snapshot.events = vec![first.clone(), second.clone()];
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = first.start.with_timezone(&ClockZone::Machine).date_naive();
     app.selected_event = usize::MAX;
 
@@ -194,13 +194,19 @@ async fn cross_view_switches_preserve_the_concrete_occurrence_and_date() {
     other.series_id = Some("shared-series".into());
     app.snapshot.events = vec![selected, other];
     app.active_date = day;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.selected_event = 0;
 
-    for view in [View::Week, View::Day, View::Agenda, View::Month, View::Day] {
+    for view in [
+        Zoom::Days(7),
+        Zoom::Days(1),
+        Zoom::Agenda,
+        Zoom::Month,
+        Zoom::Days(1),
+    ] {
         assert!(matches!(
-            app.execute_action(UserAction::ChangeView(view)),
-            Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+            app.zoom_to(view),
+            AppCommand::Worker(WorkerCommand::EnsureRange(_))
         ));
         assert_eq!(
             app.active_date, day,
@@ -215,8 +221,8 @@ async fn cross_view_switches_preserve_the_concrete_occurrence_and_date() {
 
     app.timeline_start_minute = 11 * 60;
     app.timeline_viewport_owner = TimelineViewportOwner::Manual;
-    let _ = app.execute_action(UserAction::ChangeView(View::Agenda));
-    let _ = app.execute_action(UserAction::ChangeView(View::Week));
+    let _ = app.zoom_to(Zoom::Agenda);
+    let _ = app.zoom_to(Zoom::Days(7));
     assert_eq!(app.timeline_start_minute, 11 * 60);
     assert_eq!(app.timeline_viewport_owner, TimelineViewportOwner::Manual);
 }
@@ -257,8 +263,8 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
     );
     assert!(app.select_visible_event_id(&long_running.id));
 
-    for view in [View::Week, View::Month, View::Agenda, View::Day] {
-        let _ = app.execute_action(UserAction::ChangeView(view));
+    for view in [Zoom::Days(7), Zoom::Month, Zoom::Agenda, Zoom::Days(1)] {
+        let _ = app.zoom_to(view);
         assert_eq!(app.active_date, today, "{view:?} must keep its date anchor");
         assert_eq!(
             app.selected_event_ref().map(|event| event.id.as_str()),
@@ -267,9 +273,9 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
         );
     }
 
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     assert_eq!(app.active_date.month(), 8, "Month is August, not July");
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     assert_eq!(
         app.view_date_range().0,
         today,
@@ -298,8 +304,8 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
     assert!(app.selected_event_ref().is_none());
 
     let _ = app.go_to_today_at(today);
-    for view in [View::Day, View::Week, View::Month, View::Agenda] {
-        app.set_view(view);
+    for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
+        app.set_zoom(view);
         assert_eq!(
             app.active_date, today,
             "Today anchors {view:?} deterministically"
@@ -321,7 +327,7 @@ async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() 
         })
         .collect();
     app.active_date = day;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.selected_event = 9;
     let hidden_id = app.selected_event_ref().unwrap().id.clone();
     let Some(CalendarHitGeometry::Month(month_geometry)) =
@@ -336,7 +342,7 @@ async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() 
             .any(|region| region.event_id == hidden_id),
         "the selected occurrence is deliberately behind the overflow row"
     );
-    let _ = app.execute_action(UserAction::ChangeView(View::Day));
+    let _ = app.zoom_to(Zoom::Days(1));
     assert_eq!(app.active_date, day);
     assert_eq!(
         app.selected_event_ref().map(|event| event.id.as_str()),
@@ -364,7 +370,7 @@ async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() 
         },
         Some(&CalendarHitGeometry::Day(day_geometry)),
     );
-    let _ = app.execute_action(UserAction::ChangeView(View::Week));
+    let _ = app.zoom_to(Zoom::Days(7));
     assert_eq!(
         app.selected_event_ref().map(|event| event.id.as_str()),
         Some("month-occurrence-0")
@@ -382,7 +388,7 @@ fn month_period_move_keeps_the_date_when_the_month_is_out_of_range() {
                 .unwrap(),
         ),
     );
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
 
     app.active_date = NaiveDate::MAX;
     app.navigate_period(1);

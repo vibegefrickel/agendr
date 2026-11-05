@@ -1,6 +1,6 @@
 ---
 source: tests/render_snapshots.rs
-expression: "render(&mut app, width, height)"
+expression: screen
 ---
   Wk        Mon             Tue              Wed             Thu             Fri             Sat              Sun       
   01 ┌───────────────┌────────────────┌───────────────┌───────────────┌───────────────┌────────────────┌─────────────── 
@@ -41,4 +41,4 @@ expression: "render(&mut app, width, height)"
      │               │                │               │               │               │                │                
                                                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  MONTH · January 2026 · h/l day · j/k week · Tab event · n new · / search · : commands · ? help               ✓ Cached
+  MONTH · January 2026 · h/l day · j/k week · Tab event · +/- zoom · n new · i insert · / search · : commands… ✓ Cached

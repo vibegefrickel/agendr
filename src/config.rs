@@ -14,7 +14,6 @@ use std::{
 pub struct Config {
     pub week_start: String,
     pub time_format: String,
-    pub default_view: String,
     pub refresh_seconds: u64,
     pub backend: String,
     pub service_path: Option<PathBuf>,
@@ -33,7 +32,7 @@ pub struct EventConfig {
     pub move_step_minutes: u16,
 }
 
-/// The hours of the Day and Week timeline, like "Day starts at" and "Day ends at" in
+/// The hours of the time grid, like "Day starts at" and "Day ends at" in
 /// Calendar.app. The window between them fits onto the screen. The rest of the day scrolls.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -105,7 +104,6 @@ impl Default for Config {
         Self {
             week_start: "monday".into(),
             time_format: "24h".into(),
-            default_view: "week".into(),
             refresh_seconds: 60,
             backend: "eventkit".into(),
             service_path: None,
@@ -215,13 +213,6 @@ impl Config {
         );
         anyhow::ensure!(
             matches!(
-                self.default_view.to_ascii_lowercase().as_str(),
-                "day" | "week" | "month" | "agenda"
-            ),
-            "default_view must be one of \"day\", \"week\", \"month\", or \"agenda\""
-        );
-        anyhow::ensure!(
-            matches!(
                 self.backend.to_ascii_lowercase().as_str(),
                 "eventkit" | "mock"
             ),
@@ -274,9 +265,9 @@ mod tests {
     fn merges_partial_configuration_with_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        fs::write(&path, "default_view = \"agenda\"\nrefresh_seconds = 10\n").unwrap();
+        fs::write(&path, "week_start = \"sunday\"\nrefresh_seconds = 10\n").unwrap();
         let config = Config::load_from(&path).unwrap();
-        assert_eq!(config.default_view, "agenda");
+        assert_eq!(config.week_start, "sunday");
         assert_eq!(config.refresh_seconds, 10);
         assert_eq!(config.time_format, "24h");
     }
@@ -319,9 +310,10 @@ mod tests {
     fn rejects_invalid_runtime_settings_instead_of_silently_falling_back() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        fs::write(&path, "default_view = \"timeline\"\n").unwrap();
+        // The zoom replaced the views, so the old key is an unknown field.
+        fs::write(&path, "default_view = \"week\"\n").unwrap();
         let error = format!("{:#}", Config::load_from(&path).unwrap_err());
-        assert!(error.contains("default_view"));
+        assert!(error.contains("unknown field") && error.contains("default_view"));
 
         fs::write(&path, "time_format = \"military\"\n").unwrap();
         assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("time_format"));
@@ -350,7 +342,7 @@ mod tests {
     fn missing_config_file_gives_the_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let config = Config::load_from(&dir.path().join("absent.toml")).unwrap();
-        assert_eq!(config.default_view, "week");
+        assert_eq!(config.week_start, "monday");
         assert_eq!(config.cache.past_days, 365);
         assert!(config.service_path.is_none());
     }
@@ -364,7 +356,7 @@ mod tests {
 
     #[test]
     fn malformed_toml_is_a_parse_error_with_the_path() {
-        let error = format!("{:#}", load_text("default_view = \"week").unwrap_err());
+        let error = format!("{:#}", load_text("week_start = \"monday").unwrap_err());
         assert!(
             error.starts_with("parsing ") && error.contains("config.toml"),
             "{error}"
@@ -375,7 +367,7 @@ mod tests {
     fn enumerated_settings_accept_any_ascii_case() {
         let config = load_text(
             "week_start = \"Sunday\"\ntime_format = \"12H\"\n\
-             default_view = \"Agenda\"\nbackend = \"Mock\"\n",
+             backend = \"Mock\"\n",
         )
         .unwrap();
         assert_eq!(config.week_start, "Sunday");
@@ -495,7 +487,7 @@ mod tests {
         Config::default().write_example_at(&path).unwrap();
         let config = Config::load_from(&path).unwrap();
         let defaults = Config::default();
-        assert_eq!(config.default_view, defaults.default_view);
+        assert_eq!(config.time_format, defaults.time_format);
         assert_eq!(config.week_start, defaults.week_start);
         assert_eq!(config.event.default_start_time, "09:00");
     }
@@ -504,11 +496,11 @@ mod tests {
     fn example_config_never_overwrites_an_existing_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        fs::write(&path, "default_view = \"day\"\n").unwrap();
+        fs::write(&path, "week_start = \"sunday\"\n").unwrap();
         Config::default().write_example_at(&path).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            "default_view = \"day\"\n"
+            "week_start = \"sunday\"\n"
         );
     }
 

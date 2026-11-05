@@ -12,7 +12,7 @@
 )]
 
 use agendr::{
-    app::{App, View},
+    app::{App, Zoom},
     cache::Cache,
     config::Config,
     hit_test::CalendarHitTarget,
@@ -125,12 +125,12 @@ fn measures_local_large_dataset_paths() {
         elapsed(&format!("{count} visible month"), || {
             assert!(!app.visible_events().is_empty());
         });
-        for view in [View::Day, View::Week, View::Month, View::Agenda] {
-            app.view = view;
+        for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
+            app.zoom = view;
             elapsed(&format!("{count} {view:?} render"), || render(&app));
         }
 
-        app.view = View::Week;
+        app.zoom = Zoom::Days(7);
         let geometry = ui::calendar_hit_geometry(&app, Rect::new(0, 0, 160, 48)).unwrap();
         elapsed(&format!("{count} 1,000 week hit tests"), || {
             for _ in 0..1_000 {

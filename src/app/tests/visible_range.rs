@@ -18,7 +18,7 @@ async fn visible_day_uses_trusted_all_day_dates_when_compatibility_instants_miss
         updated_at: None,
     };
     let mut app = App::new(Config::default(), snapshot);
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     assert!(
         app.visible_events()
@@ -32,7 +32,7 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
 
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
@@ -41,7 +41,7 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
         })
     );
 
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
@@ -50,7 +50,7 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
         })
     );
 
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
@@ -63,7 +63,7 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
 #[test]
 fn month_visible_range_covers_the_rendered_six_week_grid() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
     let (start, end) = app.view_range();
     assert_eq!(
@@ -120,7 +120,7 @@ fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_rang
     let zone = chrono_tz::Europe::Berlin;
     let now = zone.with_ymd_and_hms(2026, 9, 10, 10, 0, 0).unwrap();
     let mut app = App::with_clock(Config::default(), Snapshot::default(), Clock::Fixed(now));
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     assert!(app.visible_range.is_none());
 

@@ -1,4 +1,4 @@
-//! The Day and Week grid: the all-day lanes, the timed grid, the rows, the days and the event
+//! The time grid of the day levels: the all-day lanes, the timed grid, the rows, the days and the event
 //! segments.
 
 mod runs;
@@ -13,7 +13,7 @@ pub(crate) use segments::timeline_segments;
 
 use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day_in};
 use crate::{
-    app::{App, ClockZone, View},
+    app::{App, ClockZone, Zoom},
     model::Event,
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -23,10 +23,10 @@ use ratatui::layout::{Constraint, Layout, Rect};
 const ROW_STEPS: [u16; 5] = [10, 15, 20, 30, 60];
 
 /// The columns of the time label left of the day columns.
-const TIME_LABEL_COLUMNS: u16 = 7;
+pub(crate) const TIME_LABEL_COLUMNS: u16 = 7;
 
 /// The minimum columns of one day column.
-const MIN_DAY_COLUMNS: u16 = 6;
+pub(crate) const MIN_DAY_COLUMNS: u16 = 6;
 
 /// The minimum inner rows: the day header, the separator and the grid rows.
 const MIN_INNER_ROWS: u16 = 5;
@@ -95,27 +95,20 @@ pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) ->
         .collect()
 }
 
-/// Gives the days of the Day or the Week view, the only views with a timeline.
+/// Gives the day columns of the time grid: `n` days from the active date. The other levels
+/// have no time grid.
 fn timeline_days(app: &App) -> Option<Vec<NaiveDate>> {
-    match app.view {
-        View::Day => Some(vec![app.active_date]),
-        View::Week => {
-            let first = app
-                .view_range()
-                .0
-                .with_timezone(&app.clock.zone())
-                .date_naive();
-            Some(
-                (0..7)
-                    .map(|offset| first + Duration::days(offset))
-                    .collect(),
-            )
-        }
-        View::Month | View::Agenda => None,
-    }
+    let Zoom::Days(count) = app.zoom else {
+        return None;
+    };
+    Some(
+        (0..i64::from(count.max(1)))
+            .map(|offset| app.active_date + Duration::days(offset))
+            .collect(),
+    )
 }
 
-/// The Day and Week grid geometry that the drawing, the hit testing and the viewport sync share.
+/// The time grid geometry that the drawing, the hit testing and the viewport sync share.
 #[derive(Debug, Clone)]
 pub(crate) struct TimelineLayout {
     /// The days of the columns, from left to right.
@@ -141,7 +134,7 @@ pub(crate) struct TimelineLayout {
 }
 
 impl TimelineLayout {
-    /// Lays out the timeline of the Day or the Week view, if the view has a usable grid height.
+    /// Lays out the time grid of a day level, if the zoom has a usable grid height.
     pub(crate) fn new(app: &App, content: Rect, events: &[&Event]) -> Option<Self> {
         let days = timeline_days(app)?;
         let zone = app.clock.zone();

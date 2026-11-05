@@ -17,3 +17,4 @@ mod navigation;
 mod snapshot;
 mod today;
 mod visible_range;
+mod zoom;

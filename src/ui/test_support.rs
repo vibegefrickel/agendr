@@ -1,7 +1,7 @@
 use crate::app::ClockZone;
 use crate::ui::draw;
 use crate::{
-    app::{App, View},
+    app::{App, Zoom},
     model::Event,
 };
 use crate::{
@@ -151,7 +151,7 @@ pub(crate) fn rendered(terminal: &Terminal<TestBackend>) -> String {
 pub(crate) async fn agenda_frame_log(directives: &str) -> String {
     use tracing_subscriber::layer::SubscriberExt as _;
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
     let writer = std::sync::Arc::clone(&buffer);
     let subscriber = tracing_subscriber::registry()
@@ -216,7 +216,7 @@ pub(crate) async fn fixed_berlin_app(change: impl FnOnce(&mut Vec<Event>)) -> Ap
         updated_at: Some(now.to_utc()),
     };
     let mut app = App::with_clock(Config::default(), snapshot, crate::app::Clock::Fixed(now));
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     app.apply_update(crate::app::WorkerUpdate::RangeLoaded(
         app.visible_range_request_id,
     ));

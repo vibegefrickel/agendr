@@ -2,13 +2,13 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
- W03         Wed 14          Thu 15          Fri 16         Sa┌ Drag preview ──────────────────────────────────────────┐
- all-day▶ Conference    ▶ Conference                          │Architecture review                                     │
-                                                              │From  Wed 14 Jan 13:00–14:00                            │
-        ┄               ┄               ┄               ┄     │To    Thu 15 Jan 15:00–16:00                            │
- 07:00  ─               ─               ─               ─     │Target  Thu 15 Jan 15:00                                │
-        ┄               ┄               ┄               ┄     │                                                        │
- 08:00  ─               ─               ─               ─     └────────────────────────────────────────────────────────┘
+ W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ all-day▶ Conference    ▶ Conference                                                                                    
+                                                                                                                        
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 07:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 08:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  09:00  ▌Team stand-up ▐─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -16,18 +16,18 @@ expression: "render(&mut app, 120, 40)"
         ━━━━ now        ▌planning      ▐┄               ┄              ┄               ┄               ┄                
  11:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 12:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 13:00  ▌Architecture  ▐─               ─               ─              ─               ─               ─                
-        ▌review        ▐┄               ┄               ┄              ┄               ┄               ┄                
- 14:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 15:00  ─               ▷ Architecture …─               ─              ─               ─               ─                
-        ┄                               ┄               ┄              ┄               ┄               ┄                
- 16:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 17:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 12:00  ─  ┌ New event on Wednesday, 14 January 2026 ───────────────────────────────────────────────────────┐           
+        ┄  │                                                                                                │           
+ 13:00  ▌Ar│ > 14:00 Stand-up @ Room 3█                                                                     │           
+        ▌re│                                                                                                │           
+ 14:00  ─  │ The insert line comes in phase 2                                                               │           
+        ┄  │                                                                                                │           
+ 15:00  ─  │                                                                                                │           
+        ┄  │                                                                                                │           
+ 16:00  ─  │                                                                                                │           
+        ┄  │                                                                                                │           
+ 17:00  ─  │                                                                                                │           
+        ┄  └────────────────────────────────────────── Esc cancel ──────────────────────────────────────────┘           
  18:00  ▌Gym           ▐─               ─               ─              ─               ─               ─                
         ▌              ▐┄               ┄               ┄              ┄               ┄               ┄                
  19:00  ▌              ▐─               ▌Dinner with   ▐─              ─               ─               ─                
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · Jan 14 – Jan 20, 2026 · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? he… ✓ Cached
+  7-DAY · Jan 14 – Jan 20, 2026 · type event · Enter save · Ctrl-E details · Esc cancel                        ✓ Cached

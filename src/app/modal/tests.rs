@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::{
-    View,
+    Zoom,
     palette::PaletteCommand,
     test_support::{app_with_mock_events, key},
     timeline::TimelineViewportOwner,
@@ -81,7 +81,7 @@ async fn recurring_scope_and_dirty_discard_confirm_restore_their_callers() {
 async fn details_anchor_survives_row_changes_and_close_restores_the_occurrence() {
     let (mut app, _) = app_with_mock_events().await;
     let original_id = app.selected_event_ref().unwrap().id.clone();
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.timeline_start_minute = 11 * 60;
     app.timeline_viewport_owner = TimelineViewportOwner::Manual;
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));

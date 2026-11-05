@@ -1,0 +1,479 @@
+use super::*;
+use crate::{
+    app::test_support::{FIXED_DAY, app_on_fixed_day},
+    hit_test::{CalendarMonthCell, ScreenRect, YearHitGeometry},
+    input::{PointerButton, PointerPosition},
+    range::RangeReason,
+};
+
+/// Gives an app without events on `FIXED_DAY` at the start zoom.
+fn zoom_app() -> App {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.active_date = FIXED_DAY;
+    app
+}
+
+/// Presses a key and gives the visible range of the request, if the key loads one.
+fn press_range(app: &mut App, character: char) -> Option<(NaiveDate, NaiveDate)> {
+    match app.handle_key(key(character)) {
+        Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) => request
+            .all_day_range
+            .map(|range| (range.start_date, range.end_date_exclusive)),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_start_zoom_is_seven_days() {
+    assert_eq!(zoom_app().zoom, Zoom::Days(7));
+}
+
+#[test]
+fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
+    let mut app = zoom_app();
+    assert_eq!(
+        press_range(&mut app, '+'),
+        Some((FIXED_DAY, FIXED_DAY + Duration::days(8)))
+    );
+    assert_eq!(app.zoom, Zoom::Days(8));
+    assert!(press_range(&mut app, '=').is_some());
+    assert_eq!(app.zoom, Zoom::Days(9));
+    assert_eq!(
+        press_range(&mut app, '-'),
+        Some((FIXED_DAY, FIXED_DAY + Duration::days(8)))
+    );
+    assert_eq!(app.zoom, Zoom::Days(8));
+    assert_eq!(app.active_date, FIXED_DAY);
+}
+
+#[test]
+fn plus_reaches_the_year_on_a_large_terminal_and_stops_there() {
+    let mut app = zoom_app();
+    app.fit_zoom_to_frame(160, 50);
+    let mut presses = 0;
+    while app.zoom != Zoom::Year {
+        assert!(press_range(&mut app, '+').is_some(), "{:?}", app.zoom);
+        presses += 1;
+    }
+    // Days(8) to Days(13), then the Fortnight, the Month and the Year.
+    assert_eq!(presses, 9);
+    assert!(app.handle_key(key('+')).is_none());
+    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(app.status(), None);
+}
+
+#[test]
+fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
+    let mut app = zoom_app();
+    // The content of an 80x24 frame is 78x22: Days(11) is the widest day level that fits.
+    app.fit_zoom_to_frame(80, 24);
+    for _ in 0..4 {
+        assert!(press_range(&mut app, '+').is_some());
+    }
+    assert_eq!(app.zoom, Zoom::Days(11));
+    assert!(press_range(&mut app, '+').is_some());
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert!(app.handle_key(key('+')).is_none());
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("The terminal is too small for the Month level")
+    );
+}
+
+#[test]
+fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Days(11);
+    // The content of an 86x30 frame is 84 columns wide: Days(12) fits, and Days(13) needs 85.
+    app.fit_zoom_to_frame(86, 30);
+    assert!(press_range(&mut app, '+').is_some());
+    assert_eq!(app.zoom, Zoom::Days(12));
+    assert!(press_range(&mut app, '+').is_some());
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert!(press_range(&mut app, '+').is_some());
+    assert_eq!(app.zoom, Zoom::Month);
+    // A zoom in from the Fortnight skips Days(13) too, and a wider frame reaches it.
+    assert!(press_range(&mut app, '-').is_some());
+    assert!(press_range(&mut app, '-').is_some());
+    assert_eq!(app.zoom, Zoom::Days(12));
+    app.zoom = Zoom::Fortnight;
+    app.fit_zoom_to_frame(120, 40);
+    assert!(press_range(&mut app, '-').is_some());
+    assert_eq!(app.zoom, Zoom::Days(13));
+}
+
+#[test]
+fn the_sidebar_narrows_the_content_that_the_zoom_keys_measure() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Days(13);
+    app.fit_zoom_to_frame(120, 40);
+    assert_eq!(app.zoom, Zoom::Days(13));
+    // The sidebar takes 28 columns of 120. The content of 90 columns still holds Days(13).
+    app.sidebar_visible = true;
+    app.fit_zoom_to_frame(120, 40);
+    assert_eq!(app.zoom, Zoom::Days(13));
+    // At 100 columns, the content of 70 columns holds Days(10).
+    app.fit_zoom_to_frame(100, 40);
+    assert_eq!(app.zoom, Zoom::Days(10));
+}
+
+#[test]
+fn minus_goes_back_to_the_agenda_and_stops_there() {
+    let mut app = zoom_app();
+    for _ in 0..6 {
+        assert!(press_range(&mut app, '-').is_some());
+    }
+    assert_eq!(app.zoom, Zoom::Agenda);
+    assert!(app.handle_key(key('-')).is_none());
+    assert_eq!(app.zoom, Zoom::Agenda);
+
+    // A terminal below the Agenda minimum keeps the time grid.
+    app.zoom = Zoom::Days(2);
+    app.fit_zoom_to_frame(30, 20);
+    assert!(app.handle_key(key('-')).is_none());
+    assert_eq!(app.zoom, Zoom::Days(2));
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("The terminal is too small for the Agenda level")
+    );
+}
+
+#[test]
+fn a_resize_zooms_in_to_the_nearest_level_that_fits() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Year;
+    let range_before = app.view_range();
+    app.fit_zoom_to_frame(80, 24);
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert!(matches!(
+        app.range_request_after_change(range_before),
+        Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+    ));
+
+    app.zoom = Zoom::Month;
+    app.fit_zoom_to_frame(100, 20);
+    assert_eq!(app.zoom, Zoom::Fortnight);
+
+    app.zoom = Zoom::Days(13);
+    app.fit_zoom_to_frame(80, 24);
+    assert_eq!(app.zoom, Zoom::Days(11));
+
+    // A level that fits stays, and a frame where no level fits keeps the zoom.
+    app.zoom = Zoom::Fortnight;
+    app.fit_zoom_to_frame(200, 60);
+    assert_eq!(app.zoom, Zoom::Fortnight);
+    app.zoom = Zoom::Days(2);
+    app.fit_zoom_to_frame(10, 5);
+    assert_eq!(app.zoom, Zoom::Days(2));
+}
+
+#[test]
+fn each_level_requests_its_own_range_and_reason() {
+    let mut app = zoom_app();
+    let cases = [
+        (Zoom::Agenda, 1, RangeReason::VisibleDay),
+        (Zoom::Days(1), 1, RangeReason::VisibleDay),
+        (Zoom::Days(5), 5, RangeReason::VisibleWeek),
+        (Zoom::Days(13), 13, RangeReason::VisibleWeek),
+    ];
+    for (zoom, days, reason) in cases {
+        app.zoom = zoom;
+        let request = app.visible_range_request();
+        assert_eq!(
+            request.all_day_range,
+            Some(CalendarDateRange {
+                start_date: FIXED_DAY,
+                end_date_exclusive: FIXED_DAY + Duration::days(days),
+            }),
+            "{zoom:?}"
+        );
+        assert_eq!(request.reason, reason, "{zoom:?}");
+    }
+
+    // The Fortnight starts at the Monday of the active date, a Thursday.
+    app.zoom = Zoom::Fortnight;
+    let request = app.visible_range_request();
+    let monday = FIXED_DAY - Duration::days(3);
+    assert_eq!(
+        request.all_day_range,
+        Some(CalendarDateRange {
+            start_date: monday,
+            end_date_exclusive: monday + Duration::days(14),
+        })
+    );
+    assert_eq!(request.reason, RangeReason::VisibleMonth);
+    app.config.week_start = "sunday".into();
+    assert_eq!(app.view_date_range().0, monday - Duration::days(1));
+    app.config.week_start = "monday".into();
+
+    // The Year asks for the month of the active date.
+    app.zoom = Zoom::Year;
+    let request = app.visible_range_request();
+    assert_eq!(
+        request.all_day_range,
+        Some(CalendarDateRange {
+            start_date: NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
+            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+        })
+    );
+    assert_eq!(request.reason, RangeReason::VisibleMonth);
+}
+
+#[test]
+fn the_period_keys_move_by_a_month_or_a_year_on_the_calendar_levels() {
+    let mut app = zoom_app();
+    for (zoom, character, expected) in [
+        (Zoom::Month, 'L', (2026, 10, 10)),
+        (Zoom::Month, 'H', (2026, 8, 10)),
+        (Zoom::Year, 'L', (2027, 9, 10)),
+        (Zoom::Year, 'H', (2025, 9, 10)),
+    ] {
+        app.zoom = zoom;
+        app.active_date = FIXED_DAY;
+        assert!(press_range(&mut app, character).is_some());
+        let (year, month, day) = expected;
+        assert_eq!(
+            app.active_date,
+            NaiveDate::from_ymd_opt(year, month, day).unwrap(),
+            "{zoom:?} {character}"
+        );
+    }
+}
+
+#[test]
+fn enter_in_the_year_zooms_to_seven_days_from_the_active_date() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Year;
+    assert!(matches!(
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+        Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+    ));
+    assert_eq!(app.zoom, Zoom::Days(7));
+    assert_eq!(app.active_date, FIXED_DAY);
+}
+
+#[tokio::test]
+async fn tab_in_the_time_grid_cycles_the_events_of_the_active_date() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Days(7);
+    let zone = app.clock.zone();
+    assert!(
+        app.visible_events()
+            .iter()
+            .any(|event| !event.occurs_on_in(&zone, FIXED_DAY)),
+        "the test needs an event on another day"
+    );
+    let expected = app
+        .month_cell_events(FIXED_DAY)
+        .into_iter()
+        .map(|event| event.id.clone())
+        .collect::<Vec<_>>();
+    assert!(expected.len() >= 2, "the test needs two events on the day");
+    app.clear_event_selection();
+
+    let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+    let mut seen = Vec::new();
+    for _ in 0..expected.len() {
+        assert!(app.handle_key(tab).is_none());
+        seen.push(app.selected_event_ref().unwrap().id.clone());
+    }
+    assert_eq!(seen, expected);
+    // The next Tab wraps to the first event, and Shift-Tab goes back.
+    app.handle_key(tab);
+    assert_eq!(app.selected_event_ref().unwrap().id, expected[0]);
+    app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
+    assert_eq!(
+        &app.selected_event_ref().unwrap().id,
+        expected.last().unwrap()
+    );
+    assert_eq!(app.active_date, FIXED_DAY);
+}
+
+#[tokio::test]
+async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_time_grid() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Days(7);
+    let day_events = app
+        .month_cell_events(FIXED_DAY)
+        .into_iter()
+        .map(|event| event.id.clone())
+        .collect::<Vec<_>>();
+    app.clear_event_selection();
+    // `j` and `k` walk the events of the active date and stop at both ends.
+    let mut seen = Vec::new();
+    for _ in 0..=day_events.len() {
+        assert!(app.handle_key(key('j')).is_none());
+        seen.push(app.selected_event_ref().unwrap().id.clone());
+    }
+    let mut expected = day_events.clone();
+    expected.push(day_events.last().unwrap().clone());
+    assert_eq!(seen, expected);
+    for _ in 0..=day_events.len() {
+        app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+    }
+    assert_eq!(app.selected_event_ref().unwrap().id, day_events[0]);
+    assert_eq!(app.active_date, FIXED_DAY);
+
+    let page_down = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
+    for zoom in [Zoom::Agenda, Zoom::Fortnight, Zoom::Month, Zoom::Year] {
+        app.zoom = zoom;
+        let start = app.timeline_start_minute;
+        app.handle_key(page_down);
+        assert_eq!(app.timeline_start_minute, start, "{zoom:?}");
+    }
+    app.zoom = Zoom::Days(3);
+    let start = app.timeline_start_minute;
+    app.handle_key(page_down);
+    assert_eq!(app.timeline_start_minute, start + 120);
+
+    // The Year has no events, so Tab selects nothing there.
+    app.zoom = Zoom::Year;
+    app.clear_event_selection();
+    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert_eq!(app.selected_event_ref(), None);
+}
+
+#[test]
+fn the_palette_zoom_commands_run_the_zoom_keys() {
+    let mut app = zoom_app();
+    assert!(app.execute_palette(PaletteCommand::ZoomOut).is_some());
+    assert_eq!(app.zoom, Zoom::Days(8));
+    assert!(app.execute_palette(PaletteCommand::ZoomIn).is_some());
+    assert_eq!(app.zoom, Zoom::Days(7));
+    assert!(app.execute_palette(PaletteCommand::InsertEvent).is_none());
+    assert_eq!(app.mode(), Mode::InsertLine);
+}
+
+#[test]
+fn a_click_on_a_year_cell_selects_its_date_and_loads_its_month() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Year;
+    let target = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+    let geometry = CalendarHitGeometry::Year(YearHitGeometry {
+        cells: vec![CalendarMonthCell {
+            date: target,
+            rect: ScreenRect::new(10, 10, 3, 1),
+        }],
+    });
+    let range_before = app.view_range();
+    let action = app.handle_pointer_with_hit_test(
+        PointerEvent {
+            position: Some(PointerPosition { x: 11, y: 10 }),
+            button: Some(PointerButton::Primary),
+            action: PointerAction::Press,
+        },
+        Some(&geometry),
+    );
+    assert_eq!(action, None);
+    assert_eq!(app.active_date, target);
+    assert_eq!(app.drag_session.event_id, None);
+    assert!(app.range_request_after_change(range_before).is_some());
+}
+
+/// Gives a pointer event of the primary button at a point.
+fn pointer_at(x: u16, y: u16, action: PointerAction) -> PointerEvent {
+    PointerEvent {
+        position: Some(PointerPosition { x, y }),
+        button: Some(PointerButton::Primary),
+        action,
+    }
+}
+
+/// Gives a Fortnight app with a timed event on the Wednesday of the second row, the drawn
+/// geometry and the top left point of the event.
+async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
+    let mut app = app_on_fixed_day().await;
+    let template = app.snapshot.events[0].clone();
+    let wednesday = FIXED_DAY + Duration::days(6);
+    let mut event = timeline_event(&template, wednesday, 10 * 60, 11 * 60, "second-row");
+    event.id = "second-row".into();
+    app.snapshot.events.push(event);
+    app.zoom = Zoom::Fortnight;
+    let area = ratatui::layout::Rect::new(0, 0, 160, 50);
+    let geometry = crate::layout::calendar_hit_geometry(&app, area).unwrap();
+    let CalendarHitGeometry::Month(month) = &geometry else {
+        panic!("the Fortnight uses the day grid geometry");
+    };
+    let region = month
+        .event_regions
+        .iter()
+        .find(|region| region.event_id == "second-row")
+        .unwrap();
+    let point = (region.rect.x, region.rect.y);
+    (app, geometry, point)
+}
+
+#[tokio::test]
+async fn a_fortnight_press_keeps_the_grid_and_a_click_selects_the_day_on_release() {
+    let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
+    let area = ratatui::layout::Rect::new(0, 0, 160, 50);
+    app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
+    assert_eq!(app.active_date, FIXED_DAY);
+    assert_eq!(
+        crate::layout::calendar_hit_geometry(&app, area).as_ref(),
+        Some(&geometry)
+    );
+    app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Release), Some(&geometry));
+    let wednesday = FIXED_DAY + Duration::days(6);
+    assert_eq!(app.active_date, wednesday);
+    assert_eq!(app.selected_event_ref().unwrap().id, "second-row");
+    // The second row is now the first row.
+    assert_eq!(app.view_date_range().0, wednesday - Duration::days(2));
+}
+
+#[tokio::test]
+async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointer() {
+    let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
+    let CalendarHitGeometry::Month(month) = &geometry else {
+        panic!("the Fortnight uses the day grid geometry");
+    };
+    let friday = FIXED_DAY + Duration::days(8);
+    let target = month.cells.iter().find(|cell| cell.date == friday).unwrap();
+    app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
+    app.handle_pointer_with_hit_test(
+        pointer_at(target.rect.x + 1, target.rect.y + 1, PointerAction::Move),
+        Some(&geometry),
+    );
+    let Some(DragPreview::Timed { proposed_start, .. }) = app.drag_preview() else {
+        panic!("the drag shows a timed preview");
+    };
+    assert_eq!(
+        proposed_start.with_timezone(&app.clock.zone()).date_naive(),
+        friday
+    );
+    // A drop applies no deferred date.
+    let action = app.handle_pointer_with_hit_test(
+        pointer_at(target.rect.x + 1, target.rect.y + 1, PointerAction::Release),
+        Some(&geometry),
+    );
+    assert!(matches!(action, Some(UserAction::MoveEvent { .. })));
+    assert_eq!(app.active_date, FIXED_DAY);
+}
+
+#[tokio::test]
+async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Month;
+    app.selected_event = 0;
+    assert!(app.selected_event_ref().is_some());
+    assert!(press_range(&mut app, '+').is_some());
+    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(app.selected_event_ref(), None);
+    for key_character in ['e', 'd', 'D'] {
+        assert!(app.handle_key(key(key_character)).is_none());
+        assert_eq!(app.mode(), Mode::Normal, "{key_character}");
+    }
+    app.handle_pointer_with_hit_test(
+        PointerEvent {
+            position: Some(PointerPosition { x: 1, y: 1 }),
+            button: None,
+            action: PointerAction::Scroll {
+                delta_x: 0,
+                delta_y: 1,
+            },
+        },
+        None,
+    );
+    assert_eq!(app.selected_event_ref(), None);
+}

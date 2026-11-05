@@ -18,7 +18,7 @@ async fn mutation_response_identity_is_preferred_after_a_split_snapshot() {
     let (mut app, _) = app_with_mock_events().await;
     let occurrences = recurring_occurrences(&app.snapshot.events[0]);
     app.snapshot.events = occurrences.clone();
-    app.view = View::Agenda;
+    app.zoom = Zoom::Days(7);
     app.selected_event = 2;
     let mut replacement = occurrences[2].clone();
     replacement.id = "B3".into();
@@ -63,7 +63,7 @@ async fn removed_recurring_selection_clears_focus_and_closes_details() {
     let (mut app, _) = app_with_mock_events().await;
     let occurrences = recurring_occurrences(&app.snapshot.events[0]);
     app.snapshot.events = occurrences.clone();
-    app.view = View::Agenda;
+    app.zoom = Zoom::Days(7);
     app.selected_event = 2;
     app.enter_modal(Modal::Details { scroll: 0 });
     app.apply_update(WorkerUpdate::Snapshot(Snapshot {
@@ -80,7 +80,7 @@ async fn removed_recurring_selection_clears_focus_and_closes_details() {
 async fn empty_snapshot_clears_a_deleted_recurring_selection_safely() {
     let (mut app, _) = app_with_mock_events().await;
     app.snapshot.events = recurring_occurrences(&app.snapshot.events[0]);
-    app.view = View::Agenda;
+    app.zoom = Zoom::Agenda;
     app.selected_event = 2;
     app.apply_update(WorkerUpdate::Snapshot(Snapshot {
         calendars: app.snapshot.calendars.clone(),
@@ -95,7 +95,7 @@ async fn empty_snapshot_clears_a_deleted_recurring_selection_safely() {
 #[test]
 fn backend_updates_do_not_reset_interaction_state() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2030, 10, 1).unwrap();
     app.selected_event = 3;
     app.timeline_start_minute = 600;
@@ -105,7 +105,7 @@ fn backend_updates_do_not_reset_interaction_state() {
     app.apply_update(WorkerUpdate::BackendState(BackendState::Restarting));
 
     assert_eq!(app.backend.state, BackendState::Restarting);
-    assert_eq!(app.view, View::Month);
+    assert_eq!(app.zoom, Zoom::Month);
     assert_eq!(
         app.active_date,
         NaiveDate::from_ymd_opt(2030, 10, 1).unwrap()
@@ -153,7 +153,7 @@ async fn snapshot_refresh_preserves_the_selected_event_id() {
 #[tokio::test]
 async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
     let (mut app, _) = app_with_mock_events().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     let date = app.snapshot.events[0].display_start_date_in(&app.clock.zone());
     app.active_date = date;
     let mut selected = app.snapshot.events[0].clone();
@@ -258,7 +258,7 @@ async fn the_details_context_event_closes_the_details_when_it_is_removed() {
     let mut app = app_on_fixed_day().await;
     let occurrences = recurring_occurrences(&app.snapshot.events[0]);
     app.snapshot.events = occurrences.clone();
-    app.view = View::Agenda;
+    app.zoom = Zoom::Days(7);
     app.selected_event = 0;
     let opened = app.selected_event_ref().unwrap().clone();
     assert_eq!(opened.id, "A1");

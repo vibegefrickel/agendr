@@ -385,12 +385,22 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
+    // From the 7-day start, six steps reach Days(13), then the Fortnight and the Month.
     session
-        .press(b"gm", &today.format("%B %Y").to_string())
+        .press(b"++++++++", &format!("MONTH · {}", today.format("%B %Y")))
         .await;
     session
         .press(b"L", &next_month.format("%B %Y").to_string())
         .await;
+    // Two more steps reach the Year, and the zoom stops there.
+    session
+        .press(b"++", "The Year level comes in phase 2")
+        .await;
+    // `-` steps back to the Month, and `=` zooms out like `+`.
+    session
+        .press(b"-", &format!("MONTH · {}", next_month.format("%B %Y")))
+        .await;
+    session.press(b"=", "The Year level comes in phase 2").await;
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press_until_gone(b"\x1b", "Calendar Manager").await;
@@ -407,9 +417,9 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
         Some("trace"),
     );
     session.wait_for(FIRST_FRAME_TITLE).await;
-    // The agenda view sends the agenda events, and the startup sync sends the pipeline events.
-    // The dot before the title shows only in the agenda rows, not in the Week grid.
-    session.press(b"ga", "● Team stand-up").await;
+    // The Agenda level sends the agenda events, and the startup sync sends the pipeline events.
+    // The dot before the title shows only in the agenda rows, not in the time grid.
+    session.press(b"------", "● Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 
@@ -462,11 +472,23 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
 }
 
 #[tokio::test]
+async fn tui_opens_and_cancels_the_insert_line_in_a_pseudo_terminal() {
+    let today = chrono::Local::now().date_naive();
+    let mut session = Session::start_mock().await;
+    let title = format!("New event on {}", today.format("%A, %-d %B %Y"));
+    session.press(b"i", &title).await;
+    session.press(b"Lunch", "> Lunch").await;
+    session.press_until_gone(b"\x1b", &title).await;
+    let status = session.quit(b"q").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
 async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // Skip the recurring stand-up in the agenda. Open the details of a normal event, then its
     // editor. Cancel back to the details, close them and quit.
-    session.press(b"ga", "● Team stand-up").await;
+    session.press(b"------", "● Team stand-up").await;
     session.press(b"j", "▶  13:00").await;
     let details = session.press(b"\r", "Event Details").await;
     assert!(details.contains("Architecture review"), "{details}");
@@ -694,7 +716,7 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
     );
     let mut session = Session::start(directory, &config, &[]);
     // The first frame comes after raw mode. Without demo events, the day header row of the
-    // default Week view is the signal. A status replaces the footer, so the footer is no signal.
+    // default 7-day zoom is the signal. A status replaces the footer, so the footer is no signal.
     session.wait_for("Mon ").await;
     // The first helper process exits during the worker's authorization call.
     // The supervisor starts a second helper after its 1s retry delay.

@@ -4,7 +4,7 @@ use crate::layout::{timeline_runs, timeline_segments};
 use crate::ui::text::fit_label_lines;
 use crate::ui::theme::calendar_color;
 use crate::{
-    app::{ClockZone, View},
+    app::{ClockZone, Zoom},
     backend::CalendarBackend,
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
@@ -22,7 +22,7 @@ use ratatui::{Terminal, backend::TestBackend};
 #[tokio::test]
 async fn timeline_reports_all_day_overflow_instead_of_hiding_lanes() {
     let mut app = dense_day_app(8, true).await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     assert_eq!(app.visible_events().len(), 8);
 
     let mut terminal = Terminal::new(TestBackend::new(120, 11)).unwrap();
@@ -49,7 +49,7 @@ async fn timeline_paints_short_events_after_a_multiday_timed_background() {
     }
     app.snapshot.events[0].id = "multiday-background".into();
     app.active_date = day;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
 
     let Some(CalendarHitGeometry::Day(geometry)) =
         calendar_hit_geometry(&app, Rect::new(0, 0, 120, 60))
@@ -104,7 +104,7 @@ async fn one_row_timeline_events_keep_an_identifying_label() {
     app.snapshot.events[1].start = fixture_local_utc("2026-08-27 09:45");
     app.snapshot.events[1].end = fixture_local_utc("2026-08-27 10:00");
     app.active_date = day;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
 
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -123,7 +123,7 @@ async fn two_long_events_app() -> App {
         event.end = fixture_local_utc("2026-08-27 16:00");
     }
     app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app
 }
 
@@ -169,13 +169,13 @@ async fn a_long_event_answers_in_its_whole_box_and_not_below_it() {
 async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
     let mut app = august_27_mixed_event_app().await;
     // August 27, 2026 is a Thursday in ISO week 35.
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
     assert!(contents.contains("W35"), "{contents}");
 
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
     assert!(contents.contains("W35"), "{contents}");
@@ -188,12 +188,12 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
     // Both windows hold mostly days of ISO week 45, which starts on Monday, November 2, 2026.
     for (week_start, first_day) in [("monday", (2026, 10, 31)), ("sunday", (2026, 11, 1))] {
         app.config.week_start = week_start.into();
-        app.view = View::Week;
+        app.zoom = Zoom::Days(7);
         app.active_date = NaiveDate::from_ymd_opt(first_day.0, first_day.1, first_day.2).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(rendered(&terminal).contains("W45"), "{week_start}");
     }
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(rendered(&terminal).contains("W44"));
 }
@@ -201,7 +201,7 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
 #[tokio::test]
 async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     assert_eq!(app.visible_events().len(), 8);
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
@@ -218,7 +218,7 @@ async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
 #[tokio::test]
 async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_identity() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
     let area = Rect::new(0, 0, 160, 60);
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
@@ -315,7 +315,7 @@ fn a_box_keeps_one_column_for_each_edge() {
 #[tokio::test]
 async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     // The labels of this test expect a viewport that starts at 07:00.
     app.timeline_start_minute = 7 * 60;
     let selected_id = app
@@ -433,7 +433,7 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
     app.snapshot.events[1].start = fixture_local_utc("2026-08-27 21:00");
     app.snapshot.events[1].end = fixture_local_utc("2026-08-27 23:00");
     app.active_date = day;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.timeline_start_minute = 8 * 60;
     app.selected_event = 1;
 
@@ -501,7 +501,7 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
 #[tokio::test]
 async fn a_selected_box_brightens_its_edges() {
     let mut app = dense_day_app(2, false).await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     let area = Rect::new(0, 0, 120, 40);
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("day geometry must be available");
@@ -580,7 +580,7 @@ async fn runs_join_rows_of_one_width_and_split_where_a_short_event_narrows_a_lon
 #[tokio::test]
 async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
     let area = Rect::new(0, 0, 160, 60);
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
@@ -745,7 +745,7 @@ fn top_left(segments: &[crate::layout::TimelineSegment], event_index: usize) -> 
 
 /// Keeps the Week check of the August 27 fixture out of the long Day test body.
 fn assert_week_keeps_seven_timed_events(app: &mut App, area: Rect) {
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     let Some(CalendarHitGeometry::Week(week_geometry)) = calendar_hit_geometry(app, area) else {
         panic!("week geometry must be available");
     };
@@ -759,13 +759,13 @@ fn assert_week_keeps_seven_timed_events(app: &mut App, area: Rect) {
             .len(),
         7
     );
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
 }
 
 #[tokio::test]
 async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     // Nine grid rows of one hour each. A start at 12:00 keeps midnight below the grid, so
     // the layout does not move the start up, and the morning events are above the view.
     app.scroll_timeline(12 * 60);
@@ -820,7 +820,7 @@ fn assert_august_27_day_contents(contents: &str) {
 #[tokio::test]
 async fn compact_timeline_keeps_nas_and_dev_on_separate_painted_rows() {
     let mut app = august_27_mixed_event_app().await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     // At this height the 13-hour window fits in 30-minute rows. The day
     // starts at 08:00, and the rest of the day scrolls.
     let area = Rect::new(0, 0, 160, 35);
@@ -864,7 +864,7 @@ async fn compact_timeline_keeps_nas_and_dev_on_separate_painted_rows() {
 #[test]
 fn week_navigation_rerenders_the_visible_seven_day_window() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
@@ -919,7 +919,7 @@ async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
             updated_at: None,
         },
     );
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.active_date = base.start.with_timezone(&ClockZone::Machine).date_naive();
 
     let mut terminal = Terminal::new(TestBackend::new(160, 48)).unwrap();
@@ -948,7 +948,7 @@ fn drag_to(app: &mut App, event_id: &str, target: CalendarHitTarget) {
 #[tokio::test]
 async fn an_all_day_drag_paints_the_ghost_on_the_target_lane() {
     let mut app = dense_day_app(1, true).await;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     let area = Rect::new(0, 0, 120, 40);
     let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
     let events = app.visible_events();
@@ -989,7 +989,7 @@ async fn an_all_day_drag_paints_the_ghost_on_the_target_lane() {
 #[tokio::test]
 async fn an_all_day_drag_back_to_the_start_paints_no_ghost() {
     let mut app = dense_day_app(1, true).await;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     let start = app.active_date;
     drag_to(
         &mut app,
@@ -1007,7 +1007,7 @@ async fn an_all_day_drag_back_to_the_start_paints_no_ghost() {
 async fn a_timed_drag_back_to_the_start_paints_no_ghost() {
     use chrono::Timelike as _;
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
     let event = app.snapshot.events[0].clone();
     let local = event.start.with_timezone(&app.clock.zone());

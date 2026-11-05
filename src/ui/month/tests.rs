@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::theme::calendar_color;
 use crate::{
-    app::{Clock, View},
+    app::{Clock, Zoom},
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     model::Snapshot,
@@ -10,7 +10,6 @@ use crate::{
         test_support::{dense_day_app, fixture_local_time, rendered},
     },
 };
-use chrono::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
 use unicode_width::UnicodeWidthChar;
@@ -18,7 +17,7 @@ use unicode_width::UnicodeWidthChar;
 #[tokio::test]
 async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.config.week_start = "sunday".into();
     // November 1, 2026 is a Sunday. Monday, November 2 is in ISO week 45.
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
@@ -32,7 +31,7 @@ async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
 #[tokio::test]
 async fn month_cell_reports_dense_event_overflow_inside_the_cell() {
     let mut app = dense_day_app(10, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     assert_eq!(app.visible_events().len(), 10);
 
     let mut terminal = Terminal::new(TestBackend::new(120, 19)).unwrap();
@@ -47,7 +46,7 @@ async fn month_cell_reports_dense_event_overflow_inside_the_cell() {
 #[tokio::test]
 async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
     let mut app = dense_day_app(10, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let area = Rect::new(0, 0, 120, 35);
     let Some(CalendarHitGeometry::Month(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("month geometry must be available");
@@ -99,7 +98,7 @@ async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
 #[tokio::test]
 async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.snapshot.events[0].title = "Überprüfung 日本語 calendar title".into();
     let label = month_event_label(&app, &app.snapshot.events[0], app.active_date, false, 12);
     assert!(label.ends_with('…'), "{label:?}");
@@ -125,7 +124,7 @@ async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
 #[tokio::test]
 async fn month_marks_multiday_continuations_without_repeating_titles() {
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let start = app.active_date;
     {
         let event = &mut app.snapshot.events[0];
@@ -163,7 +162,7 @@ async fn month_marks_multiday_continuations_without_repeating_titles() {
 #[tokio::test]
 async fn month_cells_and_event_rows_stay_in_bounds_on_narrow_and_wide_terminals() {
     let mut app = dense_day_app(4, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     for (width, height) in [(80, 24), (180, 52)] {
         let area = Rect::new(0, 0, width, height);
         let Some(CalendarHitGeometry::Month(geometry)) = calendar_hit_geometry(&app, area) else {
@@ -191,7 +190,7 @@ async fn month_cells_and_event_rows_stay_in_bounds_on_narrow_and_wide_terminals(
 #[tokio::test]
 async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_the_cell() {
     let mut app = dense_day_app(2, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.selected_event = 0;
     let area = Rect::new(0, 0, 120, 40);
     let Some(CalendarHitGeometry::Month(geometry)) = calendar_hit_geometry(&app, area) else {
@@ -213,7 +212,7 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
     assert_eq!(selected_cell.bg, selected_color);
 
     let mut today_app = App::new(Config::default(), Snapshot::default());
-    today_app.view = View::Month;
+    today_app.zoom = Zoom::Month;
     today_app.active_date = Clock::System.today();
     let Some(CalendarHitGeometry::Month(today_geometry)) = calendar_hit_geometry(&today_app, area)
     else {
@@ -235,7 +234,7 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
 #[tokio::test]
 async fn month_tab_follows_the_display_order_of_the_active_cell() {
     let mut app = dense_day_app(3, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let date = app.active_date;
     let next = date + Duration::days(1);
     // The visible order is by start: all-day, timed, over midnight.
@@ -304,7 +303,7 @@ async fn month_tab_follows_the_display_order_of_the_active_cell() {
 #[test]
 fn month_renderer_marks_the_active_date_without_relying_on_color() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
@@ -322,11 +321,11 @@ fn month_renderer_marks_the_active_date_without_relying_on_color() {
 #[tokio::test]
 async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start() {
     let mut app = dense_day_app(1, true).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let start = app.active_date;
     let area = Rect::new(0, 0, 120, 40);
     let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
-    let layout = month_grid_layout(&app, content).unwrap();
+    let layout = day_grid_layout(&app, content).unwrap();
     // The last cell of the first week lies under the corner of the preview box.
     let cell = layout.cells[..7]
         .iter()
@@ -364,11 +363,11 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
 #[tokio::test]
 async fn a_timed_month_drag_paints_the_ghost_on_the_target_cell() {
     let mut app = dense_day_app(1, false).await;
-    app.view = View::Month;
+    app.zoom = Zoom::Month;
     let start = app.active_date;
     let area = Rect::new(0, 0, 120, 40);
     let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
-    let layout = month_grid_layout(&app, content).unwrap();
+    let layout = day_grid_layout(&app, content).unwrap();
     let cell = layout
         .cells
         .iter()

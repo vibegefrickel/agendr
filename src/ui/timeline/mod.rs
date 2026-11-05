@@ -21,7 +21,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-/// Draws the Day or the Week view. `TimelineLayout` picks the days from the active view.
+/// Draws the time grid of a day level. `TimelineLayout` picks the days from the zoom.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let ghosts = draw_timeline(frame, app, area);
     draw_drag_preview(frame, app, area, &ghosts);
@@ -76,15 +76,21 @@ fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) ->
     rects
 }
 
-/// Tells whether the labels must fit the narrow columns of a seven-day week.
+/// The narrowest day column that shows the full all-day labels.
+const FULL_LABEL_COLUMN_WIDTH: u16 = 24;
+
+/// Tells whether the all-day labels must fit narrow day columns.
 fn compact_week_labels(layout: &TimelineLayout) -> bool {
-    layout.days.len() == 7
+    layout
+        .day_columns()
+        .first()
+        .is_some_and(|column| column.width < FULL_LABEL_COLUMN_WIDTH)
 }
 
-/// Gives the ISO week for the corner. A Day view names the week of its own day. A Week view is a
-/// rolling window of seven days. It names the week of its fourth day, which holds most of them.
+/// Gives the ISO week for the corner. The time grid is a rolling window of days. It names the
+/// week of its middle day: the only day of one column, the fourth day of seven.
 fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
-    let index = if layout.days.len() == 1 { 0 } else { 3 };
+    let index = layout.days.len() / 2;
     layout.days.get(index).map(|day| day.iso_week().week())
 }
 

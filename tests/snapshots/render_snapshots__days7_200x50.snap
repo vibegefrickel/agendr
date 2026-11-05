@@ -1,6 +1,6 @@
 ---
 source: tests/render_snapshots.rs
-expression: "render(&mut app, width, height)"
+expression: screen
 ---
  W03              Wed 14                      Thu 15                     Fri 16                     Sat 17                     Sun 18                      Mon 19                     Tue 20            
  all-day▶ Conference               ▶ Conference                                                                                                                                                         
@@ -51,4 +51,4 @@ expression: "render(&mut app, width, height)"
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · Jan 14 – Jan 20, 2026 · 5 calendars · h/l day · j/k week · PgUp/Dn timeline · n new · / search · : commands · ? help                                                                  ✓ Cached
+  7-DAY · Jan 14 – Jan 20, 2026 · 5 calendars · j/k select · h/l day · +/- zoom · n new · i insert · / search · : commands · ? help                                                            ✓ Cached

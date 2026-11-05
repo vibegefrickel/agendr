@@ -1,13 +1,17 @@
 //! The navigation: the visible date range, its request to the worker, and the moves of the
-//! active date and the view.
+//! active date and the zoom.
 
 use crate::{
-    app::{AgendaAnchor, App, View, VisibleRangeError, VisibleRangeState, worker::WorkerCommand},
-    layout::local_midnight_in,
+    app::{
+        AgendaAnchor, App, AppCommand, VisibleRangeError, VisibleRangeState, Zoom,
+        worker::WorkerCommand,
+    },
+    layout::{FrameLayout, content_inner, local_midnight_in},
     model::CalendarDateRange,
     range::{RangePriority, RangeReason, RangeRequest},
 };
 use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, Utc};
+use ratatui::layout::Rect;
 
 impl App {
     /// Gives the visible range as instants: local midnight of the first and of the end date.
@@ -20,25 +24,48 @@ impl App {
         )
     }
 
-    /// Gives the visible calendar dates of the view, with an exclusive end.
+    /// Gives the visible calendar dates of the zoom level, with an exclusive end. The Agenda
+    /// and the day levels start at the active date, so that a step by one day moves the drawing
+    /// and the request together. The grid levels align to the configured week start.
     pub(super) fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
-        match self.view {
-            View::Day => (self.active_date, self.active_date + Duration::days(1)),
-            // The Week view shows seven days from the active date, so that a step by one day
-            // moves the drawing and the request together. `H` and `L` move by seven days.
-            View::Week => (self.active_date, self.active_date + Duration::days(7)),
-            View::Month => {
-                let first = self.active_date - Duration::days(self.active_date.day0().into());
-                let offset = if self.config.week_start.eq_ignore_ascii_case("sunday") {
-                    first.weekday().num_days_from_sunday()
-                } else {
-                    first.weekday().num_days_from_monday()
-                };
-                let start = first - Duration::days(offset.into());
+        match self.zoom {
+            Zoom::Fortnight => {
+                let start = self.week_start_of(self.active_date);
+                (start, start + Duration::days(14))
+            }
+            Zoom::Month => {
+                let start = self.month_grid_start();
                 (start, start + Duration::days(42))
             }
-            View::Agenda => (self.active_date, self.active_date + Duration::days(60)),
+            Zoom::Year => {
+                let first = self.active_date - Duration::days(self.active_date.day0().into());
+                let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
+                (first, next)
+            }
+            Zoom::Agenda | Zoom::Days(_) => {
+                let days = self.zoom.window_days().unwrap_or(1).max(1);
+                (
+                    self.active_date,
+                    self.active_date + Duration::days(days.into()),
+                )
+            }
         }
+    }
+
+    /// Gives the first cell of the Month grid: the configured week start on or before the first
+    /// day of the active month.
+    pub(crate) fn month_grid_start(&self) -> NaiveDate {
+        self.week_start_of(self.active_date - Duration::days(self.active_date.day0().into()))
+    }
+
+    /// Gives the configured week start on or before `date`. The Fortnight grid starts there.
+    pub(crate) fn week_start_of(&self, date: NaiveDate) -> NaiveDate {
+        let offset = if self.config.week_start.eq_ignore_ascii_case("sunday") {
+            date.weekday().num_days_from_sunday()
+        } else {
+            date.weekday().num_days_from_monday()
+        };
+        date - Duration::days(offset.into())
     }
 
     /// Builds the request of the visible range with a new identity and marks the range as
@@ -55,11 +82,10 @@ impl App {
                 start_date,
                 end_date_exclusive,
             }),
-            reason: match self.view {
-                View::Day => RangeReason::VisibleDay,
-                View::Week => RangeReason::VisibleWeek,
-                View::Month => RangeReason::VisibleMonth,
-                View::Agenda => RangeReason::AgendaPage,
+            reason: match self.zoom {
+                Zoom::Agenda | Zoom::Days(1) => RangeReason::VisibleDay,
+                Zoom::Days(_) => RangeReason::VisibleWeek,
+                Zoom::Fortnight | Zoom::Month | Zoom::Year => RangeReason::VisibleMonth,
             },
             priority: RangePriority::Interactive,
         };
@@ -102,31 +128,99 @@ impl App {
         self.reset_timeline_viewport_if_needed();
     }
 
-    /// Moves the active date by one period of the view: a month, a week or a day.
+    /// Makes `date` the active date and drops the selection, as a click on a day cell does.
+    pub(super) fn select_date(&mut self, date: NaiveDate) {
+        self.agenda_anchor = AgendaAnchor::Selection;
+        self.active_date = date;
+        self.clear_event_selection();
+        self.reset_timeline_viewport_if_needed();
+    }
+
+    /// Moves the active date by one period of the zoom level: the window of a rolling level, a
+    /// month or a year.
     pub(super) fn navigate_period(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
-        self.active_date = match self.view {
-            View::Month if direction < 0 => self
+        let months = match self.zoom {
+            Zoom::Month => Some(1),
+            Zoom::Year => Some(12),
+            Zoom::Agenda | Zoom::Days(_) | Zoom::Fortnight => None,
+        };
+        self.active_date = match months {
+            Some(months) if direction < 0 => self
                 .active_date
-                .checked_sub_months(Months::new(1))
+                .checked_sub_months(Months::new(months))
                 .unwrap_or(self.active_date),
-            View::Month => self
+            Some(months) => self
                 .active_date
-                .checked_add_months(Months::new(1))
+                .checked_add_months(Months::new(months))
                 .unwrap_or(self.active_date),
-            View::Week => self.active_date + Duration::days(7 * i64::from(direction)),
-            _ => self.active_date + Duration::days(i64::from(direction)),
+            None => {
+                let days = i64::from(self.zoom.window_days().unwrap_or(1));
+                self.active_date + Duration::days(days * i64::from(direction))
+            }
         };
         self.clear_event_selection();
         self.reset_timeline_viewport_if_needed();
     }
 
-    /// Changes the view and keeps the active date and the selected event.
-    pub(super) fn set_view(&mut self, view: View) {
+    /// Changes the zoom level and keeps the active date and the selected event.
+    pub(super) fn set_zoom(&mut self, zoom: Zoom) {
         self.agenda_anchor = AgendaAnchor::Selection;
         let context = self.selection_context();
-        self.view = view;
+        self.zoom = zoom;
         self.restore_selection_context(context);
+        // The Year level draws no events, so no event key acts there.
+        if zoom == Zoom::Year {
+            self.clear_event_selection();
+        }
+    }
+
+    /// Moves to the next level in the direction of `step` that fits the last frame. A level
+    /// that does not fit is skipped. Without a level that fits, a notice names the next level.
+    pub(super) fn step_zoom(&mut self, step: fn(Zoom) -> Option<Zoom>) -> Option<AppCommand> {
+        let next = step(self.zoom)?;
+        let Some(target) = std::iter::successors(Some(next), |zoom| step(*zoom))
+            .find(|zoom| self.zoom_fits(*zoom))
+        else {
+            self.set_notice(format!(
+                "The terminal is too small for the {} level",
+                next.name()
+            ));
+            return None;
+        };
+        self.set_zoom(target);
+        self.close_all_modals();
+        Some(WorkerCommand::EnsureRange(self.visible_range_request()).into())
+    }
+
+    /// Tells whether the content area of the last frame can show `zoom`. Before the first
+    /// frame, every level fits.
+    fn zoom_fits(&self, zoom: Zoom) -> bool {
+        self.content_size()
+            .is_none_or(|(width, height)| zoom.fits(width, height))
+    }
+
+    /// Gives the columns and the rows of the content area of the last frame: the frame without
+    /// the sidebar, the footer and the block padding. The layouts draw into this area.
+    fn content_size(&self) -> Option<(u16, u16)> {
+        let (width, height) = self.frame_size?;
+        let frame = FrameLayout::new(Rect::new(0, 0, width, height), self.sidebar_visible);
+        let content = content_inner(frame.content);
+        Some((content.width, content.height))
+    }
+
+    /// Stores the frame size for the zoom keys. When the current level no longer fits, the zoom
+    /// moves in to the nearest level that fits. Without such a level, the zoom stays.
+    pub fn fit_zoom_to_frame(&mut self, width: u16, height: u16) {
+        self.frame_size = Some((width, height));
+        if self.zoom_fits(self.zoom) {
+            return;
+        }
+        if let Some(target) = std::iter::successors(self.zoom.zoom_in(), |zoom| zoom.zoom_in())
+            .find(|zoom| self.zoom_fits(*zoom))
+        {
+            self.set_zoom(target);
+        }
     }
 
     /// Jumps to `today` and keeps the selection only if it is visible there. In the Agenda,
@@ -136,7 +230,7 @@ impl App {
         context.active_date = today;
         self.active_date = today;
         self.restore_selection_context(context);
-        self.agenda_anchor = if self.view == View::Agenda {
+        self.agenda_anchor = if self.zoom == Zoom::Agenda {
             AgendaAnchor::Today
         } else {
             AgendaAnchor::Selection

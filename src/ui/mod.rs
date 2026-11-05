@@ -10,12 +10,13 @@ pub(crate) mod test_support;
 mod text;
 mod theme;
 mod timeline;
+mod year;
 
 pub use crate::layout::calendar_hit_geometry;
 pub use theme::{Palette, palette};
 
 use crate::{
-    app::{AgendaAnchor, App, Modal, RecurrenceMutationAction, View},
+    app::{AgendaAnchor, App, AppCommand, Modal, RecurrenceMutationAction, Zoom},
     layout::{AgendaRows, FrameLayout, TimelineLayout, content_inner},
 };
 use agenda::draw_agenda;
@@ -26,11 +27,12 @@ use calendar_manager::{
 use chrome::{draw_footer, draw_sidebar};
 use modals::{
     draw_date_jump, draw_delete, draw_details, draw_discard_confirm, draw_form, draw_help,
-    draw_palette, draw_quick_add, draw_recurring_scope, draw_search,
+    draw_insert_line, draw_palette, draw_quick_add, draw_recurring_scope, draw_search,
 };
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
+use year::draw_year;
 
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
@@ -40,10 +42,11 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     if app.mode().is_calendar_manager() {
         draw_calendar_manager(frame, app, layout.content);
     } else {
-        match app.view {
-            View::Day | View::Week => draw_timeline_view(frame, app, layout.content),
-            View::Month => draw_month(frame, app, layout.content),
-            View::Agenda => draw_agenda(frame, app, layout.content),
+        match app.zoom {
+            Zoom::Agenda => draw_agenda(frame, app, layout.content),
+            Zoom::Days(_) => draw_timeline_view(frame, app, layout.content),
+            Zoom::Fortnight | Zoom::Month => draw_month(frame, app, layout.content),
+            Zoom::Year => draw_year(frame, app, layout.content),
         }
     }
     draw_footer(frame, app, layout.footer);
@@ -64,6 +67,7 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
             draw_calendar_delete_confirm(frame, app, confirmation, body);
         }
         Modal::QuickAdd(input) => draw_quick_add(frame, app, input, body),
+        Modal::InsertLine(input) => draw_insert_line(frame, app, input, body),
         Modal::Details { scroll } => draw_details(frame, app, *scroll, body),
         Modal::Search(search) => draw_search(frame, app, search, body),
         Modal::Palette(palette) => draw_palette(frame, app, palette, body),
@@ -84,10 +88,20 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
     }
 }
 
-/// Gives the application the viewport height before a draw. It is the only bridge from the layout
-/// to the state. It clears the Agenda focus that blocks Today. It puts an automatic timeline
-/// at the day start. The timeline rectangles stay pure geometry.
-pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
+/// Gives the application the frame size and the viewport height before a draw. It is the only
+/// bridge from the layout to the state. It zooms in when the level no longer fits, and then it
+/// gives the request of the new range for the worker. It clears the Agenda focus that blocks
+/// Today. It puts an automatic timeline at the day start. The timeline rectangles stay pure
+/// geometry.
+pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> Option<AppCommand> {
+    let range_before = app.view_range();
+    app.fit_zoom_to_frame(frame_area.width, frame_area.height);
+    sync_viewport(app, frame_area);
+    app.range_request_after_change(range_before)
+}
+
+/// Gives the popups their scroll limits and the time grid its start row for this frame.
+fn sync_viewport(app: &mut App, frame_area: Rect) {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
     if let Some(limit) = modals::details_scroll_limit(app, frame_area, layout.body) {
         app.limit_details_scroll(limit);
@@ -95,14 +109,14 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) {
     if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
         app.limit_help_scroll(limit);
     }
-    if app.view == View::Agenda && app.agenda_anchor == AgendaAnchor::Today {
+    if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today {
         let height = content_inner(layout.content).height;
         let events = app.visible_events();
         let selected_row = AgendaRows::new(app, &events).first_row_of(app.selected_event);
         app.reanchor_agenda_selection(selected_row, height);
         return;
     }
-    if !matches!(app.view, View::Day | View::Week) || app.mode().is_calendar_manager() {
+    if !matches!(app.zoom, Zoom::Days(_)) || app.mode().is_calendar_manager() {
         return;
     }
     app.refresh_auto_timeline_viewport();

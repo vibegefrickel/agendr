@@ -187,7 +187,7 @@ fn settings_lines(app: &App, event: &Event) -> Vec<Line<'static>> {
 mod tests {
     use super::attendee_line;
     use crate::{
-        app::{App, Modal, View},
+        app::{App, Modal, Zoom},
         model::{Alarm, Attendee, Availability, Event, InvitationStatus},
         ui::{
             test_support::{
@@ -391,11 +391,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn details_over_the_week_grid_show_a_wide_title_and_clear_the_rest() {
-        // The Week grid fills the popup area, so a missing clear shows in the blank cells.
+    async fn details_over_the_seven_day_grid_show_a_wide_title_and_clear_the_rest() {
+        // The 7-day grid fills the popup area, so a missing clear shows in the blank cells.
         let mut app = app_with_gym(|gym| gym.title = "会議 Gym".into()).await;
-        type_text(&mut app, "gw");
-        assert_eq!(app.view, View::Week);
+        type_text(&mut app, "++++++");
+        assert_eq!(app.zoom, Zoom::Days(7));
         press(&mut app, KeyCode::Enter);
         let rows = render(&mut app, 100, 40);
         assert_eq!(

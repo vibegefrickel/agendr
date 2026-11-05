@@ -3,7 +3,7 @@
 
 use super::{DiagnosticDay, print_event_diagnostic};
 use agendr::{
-    app::{App, View},
+    app::{App, Zoom},
     cache::{Cache, DateRange},
     config::Config,
     hit_test::{CalendarHitGeometry, ScreenRect},
@@ -56,7 +56,7 @@ pub(super) fn print_local_layers(
         .filter(|event| day.contains(event))
         .count();
     let mut day_app = App::with_clock(config.clone(), snapshot.clone(), day.clock);
-    day_app.view = View::Day;
+    day_app.zoom = Zoom::Days(1);
     day_app.active_date = date;
     let visible_day = day_app.visible_events();
     let day_items = timed_day_items(day, &visible_day);
@@ -112,7 +112,7 @@ fn timed_day_items(day: DiagnosticDay, visible_day: &[&CalendarEvent]) -> Vec<Ti
 /// Counts the agenda events on the day. The agenda filters on its own, so it has its own app.
 fn agenda_count(config: &Config, snapshot: Snapshot, day: DiagnosticDay) -> usize {
     let mut agenda_app = App::with_clock(config.clone(), snapshot, day.clock);
-    agenda_app.view = View::Agenda;
+    agenda_app.zoom = Zoom::Agenda;
     agenda_app.active_date = day.date;
     agenda_app
         .visible_events()

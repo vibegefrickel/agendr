@@ -21,13 +21,13 @@ expression: "render(&mut app, 120, 40)"
  13:00  ▌Archit│▶ Go to today  [gg / t]                                                                 │               
         ▌review│  Go to date                                                                            │               
  14:00  ─      │  New event  [n]                                                                        │               
-        ┄      │  Quick Add Event  [a]                                                                  │               
- 15:00  ─      │  Edit selected event  [e]                                                              │               
-        ┄      │  Duplicate selected event  [D]                                                         │               
- 16:00  ─      │  Delete selected event  [d]                                                            │               
-        ┄      │  Undo  [u]  — Nothing to undo                                                          │               
- 17:00  ─      │  Redo  [Ctrl-R]  — Nothing to redo                                                     │               
-        ┄      │  Search events  [/]                                                                    │               
+        ┄      │  Insert event  [i]                                                                     │               
+ 15:00  ─      │  Quick Add Event  [a]                                                                  │               
+        ┄      │  Edit selected event  [e]                                                              │               
+ 16:00  ─      │  Duplicate selected event  [D]                                                         │               
+        ┄      │  Delete selected event  [d]                                                            │               
+ 17:00  ─      │  Undo  [u]  — Nothing to undo                                                          │               
+        ┄      │  Redo  [Ctrl-R]  — Nothing to redo                                                     │               
  18:00  ▌Gym   └────────────────────────────────────────────────────────────────────────────────────────┘               
         ▌              ▐┄               ┄               ┄              ┄               ┄               ┄                
  19:00  ▌              ▐─               ▌Dinner with   ▐─              ─               ─               ─                
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  WEEK · Jan 14 – Jan 20, 2026 · type filter · ↑↓ command · Enter run · Esc close                              ✓ Cached
+  7-DAY · Jan 14 – Jan 20, 2026 · type filter · ↑↓ command · Enter run · Esc close                             ✓ Cached

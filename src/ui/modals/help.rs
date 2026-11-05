@@ -71,25 +71,27 @@ fn help_entries() -> Vec<HelpEntry> {
     use HelpEntry::{Blank, Heading, Key, Text};
     let key = |key: &str, description: &str| Key(key.to_owned(), description.to_owned());
     let command = |command: PaletteCommand, description: &str| key(command.key_hint(), description);
-    let views = [
-        PaletteCommand::Day,
-        PaletteCommand::Week,
-        PaletteCommand::Month,
-        PaletteCommand::Agenda,
-    ]
-    .map(PaletteCommand::key_hint)
-    .join(" ");
+    let zoom = format!(
+        "{} = / {}",
+        PaletteCommand::ZoomOut.key_hint(),
+        PaletteCommand::ZoomIn.key_hint()
+    );
     vec![
         Heading("Navigation"),
-        Text("Day/Agenda: j/k or ↑/↓ select an event".into()),
-        Text("Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event".into()),
-        Text("Week: h/l or ←/→ day · j/k week".into()),
+        Text("Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day".into()),
+        Text("Fortnight, month and year: h/l or ←/→ day · j/k or ↑/↓ week".into()),
+        Text("Year: Enter shows 7 days from the selected day".into()),
         command(PaletteCommand::Today, "Today"),
-        key(&views, "Day / week / month / agenda view"),
-        key("H/L", "Previous / next period"),
+        key(&zoom, "Zoom out / zoom in"),
+        key("H/L", "Previous / next period of the zoom level"),
+        key("Tab", "Next event of the selected day"),
         Blank,
         Heading("Events"),
         command(PaletteCommand::NewEvent, "New event"),
+        command(
+            PaletteCommand::InsertEvent,
+            "Insert line on the selected day",
+        ),
         command(PaletteCommand::QuickAdd, "Quick Add"),
         command(PaletteCommand::EditEvent, "Edit selected event"),
         command(PaletteCommand::DuplicateEvent, "Duplicate selected event"),
@@ -110,7 +112,7 @@ fn help_entries() -> Vec<HelpEntry> {
         Heading("Search, timeline & calendars"),
         command(PaletteCommand::Search, "Search events"),
         key(PALETTE_KEY, "Command palette"),
-        key("PgUp/PgDn", "Scroll the Day and Week timeline"),
+        key("PgUp/PgDn", "Scroll the time grid of the day levels"),
         command(PaletteCommand::ToggleSidebar, "Calendar sidebar"),
         key("Space", "Show or hide the selected calendar in the sidebar"),
         key(
@@ -187,14 +189,15 @@ mod tests {
             let rest = line.strip_prefix(key).unwrap();
             line.len() - rest.trim_start().len()
         };
-        assert_eq!(column("n"), 14);
-        assert_eq!(column("gd gw gm ga"), 14);
-        assert_eq!(column("u / Ctrl-R"), 14);
+        // The longest key, `u / Ctrl-R`, and the gap of 3 set the column.
+        assert_eq!(column("n"), 13);
+        assert_eq!(column("+ = / -"), 13);
+        assert_eq!(column("u / Ctrl-R"), 13);
         let space = lines
             .iter()
             .position(|line| line.starts_with("Space "))
             .unwrap();
-        assert!(lines[space + 1].starts_with(&" ".repeat(14)));
+        assert!(lines[space + 1].starts_with(&" ".repeat(13)));
         assert!(!lines.iter().any(|line| line.contains("read-only")));
     }
 }

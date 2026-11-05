@@ -1,8 +1,6 @@
 //! The command palette: its commands, its entries and their execution.
 
-use crate::app::{
-    App, AppCommand, Modal, View, action::UserAction, alarm_editor::AlarmEditorState,
-};
+use crate::app::{App, AppCommand, Modal, action::UserAction, alarm_editor::AlarmEditorState};
 
 impl App {
     /// Gives the entries for the query of the open palette, or every entry without a palette.
@@ -29,14 +27,15 @@ impl App {
 
     fn palette_command_enabled(&self, command: PaletteCommand) -> Option<&'static str> {
         match command {
-            PaletteCommand::NewEvent | PaletteCommand::QuickAdd => self
-                .snapshot
-                .calendars
-                .iter()
-                .any(|calendar| calendar.is_writable)
-                .then_some(())
-                .is_none()
-                .then_some("No writable calendars are available"),
+            PaletteCommand::NewEvent | PaletteCommand::QuickAdd | PaletteCommand::InsertEvent => {
+                self.snapshot
+                    .calendars
+                    .iter()
+                    .any(|calendar| calendar.is_writable)
+                    .then_some(())
+                    .is_none()
+                    .then_some("No writable calendars are available")
+            }
             PaletteCommand::EditEvent | PaletteCommand::DeleteEvent => {
                 self.selected_event_mutation_unavailable_reason()
             }
@@ -74,6 +73,7 @@ impl App {
             PaletteCommand::GoToDate => UserAction::OpenDateJump,
             PaletteCommand::NewEvent => UserAction::CreateEvent,
             PaletteCommand::QuickAdd => UserAction::QuickAdd,
+            PaletteCommand::InsertEvent => UserAction::InsertEvent,
             PaletteCommand::EditEvent => return self.selected_event_action(UserAction::EditEvent),
             PaletteCommand::DuplicateEvent => {
                 return self.selected_event_action(UserAction::DuplicateEvent);
@@ -87,10 +87,8 @@ impl App {
             PaletteCommand::Refresh => UserAction::Refresh,
             PaletteCommand::RetryVisibleRange => UserAction::RetryVisibleRange,
             PaletteCommand::ToggleSidebar => UserAction::ToggleSidebar,
-            PaletteCommand::Day => UserAction::ChangeView(View::Day),
-            PaletteCommand::Week => UserAction::ChangeView(View::Week),
-            PaletteCommand::Month => UserAction::ChangeView(View::Month),
-            PaletteCommand::Agenda => UserAction::ChangeView(View::Agenda),
+            PaletteCommand::ZoomIn => UserAction::ZoomIn,
+            PaletteCommand::ZoomOut => UserAction::ZoomOut,
         };
         self.execute_action(action)
     }
@@ -102,6 +100,7 @@ pub enum PaletteCommand {
     Today,
     GoToDate,
     NewEvent,
+    InsertEvent,
     QuickAdd,
     EditEvent,
     DuplicateEvent,
@@ -112,18 +111,17 @@ pub enum PaletteCommand {
     Refresh,
     RetryVisibleRange,
     ToggleSidebar,
-    Day,
-    Week,
-    Month,
-    Agenda,
+    ZoomIn,
+    ZoomOut,
 }
 
 impl PaletteCommand {
     /// Every command in the order of the palette.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::Today,
         Self::GoToDate,
         Self::NewEvent,
+        Self::InsertEvent,
         Self::QuickAdd,
         Self::EditEvent,
         Self::DuplicateEvent,
@@ -134,10 +132,8 @@ impl PaletteCommand {
         Self::Refresh,
         Self::RetryVisibleRange,
         Self::ToggleSidebar,
-        Self::Day,
-        Self::Week,
-        Self::Month,
-        Self::Agenda,
+        Self::ZoomIn,
+        Self::ZoomOut,
     ];
 
     /// Gives the text of the palette row.
@@ -146,6 +142,7 @@ impl PaletteCommand {
             Self::Today => "Go to today",
             Self::GoToDate => "Go to date",
             Self::NewEvent => "New event",
+            Self::InsertEvent => "Insert event",
             Self::QuickAdd => "Quick Add Event",
             Self::EditEvent => "Edit selected event",
             Self::DuplicateEvent => "Duplicate selected event",
@@ -156,10 +153,8 @@ impl PaletteCommand {
             Self::Refresh => "Refresh calendars",
             Self::RetryVisibleRange => "Retry visible range",
             Self::ToggleSidebar => "Toggle calendar sidebar",
-            Self::Day => "Day view",
-            Self::Week => "Week view",
-            Self::Month => "Month view",
-            Self::Agenda => "Agenda view",
+            Self::ZoomIn => "Zoom in",
+            Self::ZoomOut => "Zoom out",
         }
     }
 
@@ -170,6 +165,7 @@ impl PaletteCommand {
             Self::Today => "gg / t",
             Self::GoToDate => "",
             Self::NewEvent => "n",
+            Self::InsertEvent => "i",
             Self::QuickAdd => "a",
             Self::EditEvent => "e",
             Self::DuplicateEvent => "D",
@@ -180,10 +176,8 @@ impl PaletteCommand {
             Self::Refresh => "r",
             Self::RetryVisibleRange => "R",
             Self::ToggleSidebar => "c",
-            Self::Day => "gd",
-            Self::Week => "gw",
-            Self::Month => "gm",
-            Self::Agenda => "ga",
+            Self::ZoomIn => "-",
+            Self::ZoomOut => "+",
         }
     }
 
@@ -193,6 +187,7 @@ impl PaletteCommand {
                 Self::Today => "today",
                 Self::GoToDate => "jump date",
                 Self::NewEvent => "create event",
+                Self::InsertEvent => "insert line add event",
                 Self::QuickAdd => "add event",
                 Self::EditEvent => "edit",
                 Self::DuplicateEvent => "duplicate copy",
@@ -203,10 +198,8 @@ impl PaletteCommand {
                 Self::Refresh => "reload refresh",
                 Self::RetryVisibleRange => "retry range",
                 Self::ToggleSidebar => "calendar sidebar",
-                Self::Day => "view day",
-                Self::Week => "view week",
-                Self::Month => "view month",
-                Self::Agenda => "view agenda",
+                Self::ZoomIn => "zoom closer fewer days",
+                Self::ZoomOut => "zoom wider more days",
             }
             .contains(query)
     }
@@ -313,7 +306,9 @@ mod tests {
     fn palette_key_hints_match_effective_keyboard_actions() {
         assert_eq!(PaletteCommand::NewEvent.key_hint(), "n");
         assert_eq!(PaletteCommand::Search.key_hint(), "/");
-        assert_eq!(PaletteCommand::Day.key_hint(), "gd");
+        assert_eq!(PaletteCommand::ZoomIn.key_hint(), "-");
+        assert_eq!(PaletteCommand::ZoomOut.key_hint(), "+");
+        assert_eq!(PaletteCommand::InsertEvent.key_hint(), "i");
         assert_eq!(PaletteCommand::RetryVisibleRange.key_hint(), "R");
     }
 }

@@ -3,7 +3,7 @@
 
 use crate::{
     app::{
-        AgendaAnchor, App, AppCommand, Modal, QueryList, View, drag::EventMoveTarget,
+        AgendaAnchor, App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget,
         worker::WorkerCommand,
     },
     model::Event,
@@ -16,6 +16,8 @@ use chrono::NaiveDate;
 pub enum UserAction {
     CreateEvent,
     QuickAdd,
+    /// Opens the insert line for the active date.
+    InsertEvent,
     EditEvent(String),
     DuplicateEvent(String),
     DeleteEvent(String),
@@ -27,7 +29,8 @@ pub enum UserAction {
     OpenDateJump,
     GoToDate(NaiveDate),
     Today,
-    ChangeView(View),
+    ZoomIn,
+    ZoomOut,
     Refresh,
     RetryVisibleRange,
     ToggleSidebar,
@@ -88,6 +91,7 @@ impl App {
         match action {
             UserAction::CreateEvent => self.begin_new_form(),
             UserAction::QuickAdd => self.begin_quick_add(),
+            UserAction::InsertEvent => self.begin_insert_line(),
             UserAction::EditEvent(id) => {
                 let event = self.action_event(&id)?;
                 self.begin_edit_event(event);
@@ -124,11 +128,8 @@ impl App {
             UserAction::Today => {
                 return Some(self.go_to_today_at(today).into());
             }
-            UserAction::ChangeView(view) => {
-                self.set_view(view);
-                self.close_all_modals();
-                return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
-            }
+            UserAction::ZoomIn => return self.step_zoom(Zoom::zoom_in),
+            UserAction::ZoomOut => return self.step_zoom(Zoom::zoom_out),
             UserAction::Refresh => {
                 self.close_all_modals();
                 return Some(WorkerCommand::Refresh.into());

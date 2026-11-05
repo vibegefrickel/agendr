@@ -1,12 +1,12 @@
-//! The scroll position of the Day and Week timeline.
+//! The scroll position of the time grid of the day levels.
 
 use crate::{
-    app::{App, View},
+    app::{App, Zoom},
     config::clock_minute,
 };
 use chrono::Timelike;
 
-/// The owner of the Day and Week timeline position. Only a navigation sets the automatic
+/// The owner of the time grid position. Only a navigation sets the automatic
 /// position, so that a redraw never takes the position away from a manual scroll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TimelineViewportOwner {
@@ -26,16 +26,16 @@ impl App {
 
     /// Gives the timeline position back to the automatic position after a navigation.
     pub(super) fn reset_timeline_viewport_if_needed(&mut self) {
-        if matches!(self.view, View::Day | View::Week) {
+        if matches!(self.zoom, Zoom::Days(_)) {
             self.timeline_viewport_owner = TimelineViewportOwner::Auto;
         }
     }
 
-    /// Puts the automatic Day/Week viewport at the configured day start, like "Day starts at"
+    /// Puts the automatic time grid viewport at the configured day start, like "Day starts at"
     /// in Calendar.app. A manual scroll keeps its position until the date changes.
     pub fn refresh_auto_timeline_viewport(&mut self) {
         if self.timeline_viewport_owner == TimelineViewportOwner::Auto
-            && matches!(self.view, View::Day | View::Week)
+            && matches!(self.zoom, Zoom::Days(_))
         {
             self.timeline_start_minute = self.config.timeline.day_start_minute();
         }
@@ -83,17 +83,17 @@ mod tests {
     #[tokio::test]
     async fn the_auto_viewport_starts_at_the_configured_day_start() {
         let (mut app, _) = app_with_mock_events().await;
-        app.view = View::Day;
+        app.zoom = Zoom::Days(1);
         app.timeline_start_minute = 0;
         app.refresh_auto_timeline_viewport();
         assert_eq!(app.timeline_start_minute, 8 * 60);
 
         app.config.timeline.day_start = "06:30".into();
-        app.view = View::Week;
+        app.zoom = Zoom::Days(7);
         app.refresh_auto_timeline_viewport();
         assert_eq!(app.timeline_start_minute, 6 * 60 + 30);
 
-        app.view = View::Month;
+        app.zoom = Zoom::Month;
         app.timeline_start_minute = 0;
         app.refresh_auto_timeline_viewport();
         assert_eq!(app.timeline_start_minute, 0);
@@ -102,7 +102,7 @@ mod tests {
     #[tokio::test]
     async fn manual_timeline_scroll_survives_refresh_but_date_navigation_reenables_auto() {
         let (mut app, _) = app_with_mock_events().await;
-        app.view = View::Day;
+        app.zoom = Zoom::Days(1);
         app.refresh_auto_timeline_viewport();
         app.scroll_timeline(8 * 60);
         let manual = app.timeline_start_minute;

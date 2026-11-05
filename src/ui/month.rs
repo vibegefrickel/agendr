@@ -5,10 +5,10 @@ use super::text::{
 use super::theme::{accent_style, event_color, event_style, palette, selection_style};
 use crate::{
     app::{App, ClockZone, DragPreview},
-    layout::{MonthCellLayout, MonthGridLayout, month_grid_layout, month_row_budget},
+    layout::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget},
     model::Event,
 };
-use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -52,19 +52,14 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let Some(layout) = month_grid_layout(app, area) else {
+    let Some(layout) = day_grid_layout(app, area) else {
         draw_empty(
             frame,
             inner,
-            "The month grid needs more space",
+            "The day grid needs more space",
             TOO_SMALL_HINT,
         );
         return;
-    };
-    let day_names = if app.config.week_start.eq_ignore_ascii_case("sunday") {
-        ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-    } else {
-        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     };
     let week_column = layout.week_number_column;
     frame.render_widget(
@@ -73,17 +68,14 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
             .style(Style::default().fg(palette().muted)),
         Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
     );
-    for (index, name) in day_names.iter().enumerate() {
+    // Both grids start at the configured week start.
+    for (index, column) in layout.day_columns.iter().enumerate() {
+        let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
         frame.render_widget(
-            Paragraph::new(*name)
+            Paragraph::new(date.format("%a").to_string())
                 .alignment(Alignment::Center)
                 .style(Style::default().fg(palette().muted)),
-            Rect::new(
-                layout.day_columns[index].x,
-                layout.inner.y,
-                layout.day_columns[index].width,
-                1,
-            ),
+            Rect::new(column.x, layout.inner.y, column.width, 1),
         );
     }
     let selected_id = app
@@ -106,7 +98,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
 }
 
 /// Paints the target cells of a drag. A timed drag covers the cells of its new local dates.
-fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &MonthGridLayout) -> Vec<Rect> {
+fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) -> Vec<Rect> {
     let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
         return Vec::new();
     };

@@ -189,7 +189,10 @@ async fn event_loop(
     loop {
         let size = terminal.terminal.size()?;
         let area = Rect::new(0, 0, size.width, size.height);
-        ui::sync_timeline_viewport(app, area);
+        // A resize can zoom in to a level that fits, and that level shows another range.
+        if let Some(command) = ui::sync_timeline_viewport(app, area) {
+            commands.send_or_drop(app.dispatch(command));
+        }
         terminal.terminal.draw(|frame| ui::draw(frame, app))?;
         let calendar_geometry = ui::calendar_hit_geometry(app, area);
         tokio::select! {
@@ -209,7 +212,7 @@ async fn event_loop(
                             app.execute_action(action)
                         });
                         // A click on a Month padding cell can move the grid to another month.
-                        command.or_else(|| app.range_request_after_pointer(range_before))
+                        command.or_else(|| app.range_request_after_change(range_before))
                     }
                     Some(Ok(Event::FocusLost)) => {
                         app.handle_pointer(pointer_cancel_from_focus_loss());

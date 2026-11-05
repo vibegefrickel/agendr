@@ -1,4 +1,4 @@
-//! Render snapshots of every view and every modal. A refactor of `app` and `ui` must keep them.
+//! Render snapshots of every zoom level and every modal. A refactor of `app` and `ui` must keep them.
 //!
 //! The fixture fixes the clock (`Clock::Fixed`) in Europe/Berlin and seeds the mock events at
 //! Berlin wall-clock times in January, a month without DST changes. The rendered text is then
@@ -14,7 +14,7 @@
     reason = "the fixture helpers run only in the tests below, where a failed unwrap is the assertion"
 )]
 
-use agendr::app::{App, Clock, FormField, Mode, UserAction, View, WorkerUpdate};
+use agendr::app::{App, Clock, FormField, Mode, UserAction, WorkerUpdate, Zoom};
 use agendr::backend::{BackendState, CalendarBackend as _, MockBackend};
 use agendr::config::Config;
 use agendr::hit_test::CalendarHitTarget;
@@ -27,7 +27,7 @@ use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 /// The fixed date of the fixture: a Wednesday in a month without DST changes.
 const TODAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 1, 14).expect("valid fixture date");
 
-/// The terminal sizes of the view snapshots.
+/// The terminal sizes of the level snapshots. A level renders only at the sizes that it fits.
 const SIZES: [(u16, u16); 4] = [(80, 24), (120, 40), (200, 50), (40, 12)];
 
 /// The fixed instant of the fixture clock, 10:30 in Europe/Berlin on `TODAY`.
@@ -104,8 +104,8 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
     }
 }
 
-/// Builds a connected app with the mock events, the fixed clock and `view`.
-fn fixture(view: View) -> App {
+/// Builds a connected app with the mock events, the fixed clock and `zoom`.
+fn fixture(zoom: Zoom) -> App {
     let backend = MockBackend::seeded_at_in(&Berlin, TODAY);
     let mut app = App::with_clock(
         Config::default(),
@@ -124,10 +124,49 @@ fn fixture(view: View) -> App {
     app.apply_update(WorkerUpdate::BackendState(BackendState::Connected));
     app.apply_update(WorkerUpdate::CalendarCapabilities(capabilities));
     app.apply_update(WorkerUpdate::CalendarSources(sources));
-    app.execute_action(UserAction::ChangeView(view));
+    zoom_to(&mut app, zoom);
     settle_range(&mut app);
     app
 }
+
+/// Steps the zoom with the zoom actions until it reaches `zoom`. No step reaches `Days(1)`, so
+/// that level is set directly.
+fn zoom_to(app: &mut App, zoom: Zoom) {
+    if zoom == Zoom::Days(1) {
+        app.zoom = zoom;
+        app.visible_range_request();
+        return;
+    }
+    let order = |level: Zoom| LEVEL_ORDER.iter().position(|candidate| *candidate == level);
+    while app.zoom != zoom {
+        let action = if order(app.zoom) < order(zoom) {
+            UserAction::ZoomOut
+        } else {
+            UserAction::ZoomIn
+        };
+        app.execute_action(action).unwrap();
+    }
+}
+
+/// Every level that a zoom key reaches, from the closest to the widest.
+const LEVEL_ORDER: [Zoom; 16] = [
+    Zoom::Agenda,
+    Zoom::Days(2),
+    Zoom::Days(3),
+    Zoom::Days(4),
+    Zoom::Days(5),
+    Zoom::Days(6),
+    Zoom::Days(7),
+    Zoom::Days(8),
+    Zoom::Days(9),
+    Zoom::Days(10),
+    Zoom::Days(11),
+    Zoom::Days(12),
+    Zoom::Days(13),
+    Zoom::Fortnight,
+    Zoom::Month,
+    Zoom::Year,
+];
 
 /// Marks the visible range as loaded, as the worker does after a fetch.
 fn settle_range(app: &mut App) {
@@ -187,45 +226,53 @@ fn focus_field(app: &mut App, field: FormField) {
     panic!("the event form has no field {field:?}");
 }
 
-/// Gives the view a snapshot name.
-fn view_name(view: View) -> &'static str {
-    match view {
-        View::Day => "day",
-        View::Week => "week",
-        View::Month => "month",
-        View::Agenda => "agenda",
-    }
-}
-
-const VIEWS: [View; 4] = [View::Day, View::Week, View::Month, View::Agenda];
+/// The levels of the snapshots with their names.
+const LEVELS: [(Zoom, &str); 7] = [
+    (Zoom::Agenda, "agenda"),
+    (Zoom::Days(2), "days2"),
+    (Zoom::Days(7), "days7"),
+    (Zoom::Days(13), "days13"),
+    (Zoom::Fortnight, "fortnight"),
+    (Zoom::Month, "month"),
+    (Zoom::Year, "year"),
+];
 
 #[test]
-fn views_at_all_sizes() {
-    for view in VIEWS {
+fn levels_at_all_sizes() {
+    for (zoom, level_name) in LEVELS {
         for (width, height) in SIZES {
-            let mut app = fixture(view);
-            let name = format!("{}_{width}x{height}", view_name(view));
-            insta::assert_snapshot!(name, render(&mut app, width, height));
+            let mut app = fixture(zoom);
+            let screen = render(&mut app, width, height);
+            // Without the sidebar, the content is 2 columns narrower (the block padding) and 2
+            // rows lower (the footer) than the frame.
+            if zoom.fits(width - 2, height - 2) {
+                assert_eq!(app.zoom, zoom);
+                let name = format!("{level_name}_{width}x{height}");
+                insta::assert_snapshot!(name, screen);
+            } else {
+                // A level that does not fit zooms in before the draw.
+                assert_ne!(app.zoom, zoom, "{level_name} at {width}x{height}");
+            }
         }
     }
 }
 
 #[test]
-fn views_with_the_sidebar() {
-    for view in VIEWS {
-        let mut app = fixture(view);
+fn levels_with_the_sidebar() {
+    for (zoom, level_name) in LEVELS {
+        let mut app = fixture(zoom);
         press(&mut app, KeyCode::Char('c'));
         press(&mut app, KeyCode::Esc);
         assert!(app.sidebar_visible);
         assert_eq!(app.mode(), Mode::Normal);
-        let name = format!("{}_sidebar_120x40", view_name(view));
+        let name = format!("{level_name}_sidebar_120x40");
         insta::assert_snapshot!(name, render(&mut app, 120, 40));
     }
 }
 
 #[test]
 fn calendars_sidebar() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('c'));
     press(&mut app, KeyCode::Char('j'));
     assert_eq!(app.mode(), Mode::Calendars);
@@ -234,7 +281,7 @@ fn calendars_sidebar() {
 
 /// Opens the Calendar Manager with `gc`.
 fn calendar_manager() -> App {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('g'));
     press(&mut app, KeyCode::Char('c'));
     assert_eq!(app.mode(), Mode::CalendarManager);
@@ -279,7 +326,7 @@ fn calendar_manager_modes() {
 
 #[test]
 fn quick_add_with_input() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('a'));
     assert_eq!(app.mode(), Mode::QuickAdd);
     type_text(&mut app, "Lunch with Anna tomorrow 12:30");
@@ -288,8 +335,18 @@ fn quick_add_with_input() {
 }
 
 #[test]
+fn insert_line_with_input() {
+    let mut app = fixture(Zoom::Days(7));
+    press(&mut app, KeyCode::Char('i'));
+    assert_eq!(app.mode(), Mode::InsertLine);
+    type_text(&mut app, "14:00 Stand-up @ Room 3");
+    insta::assert_snapshot!("insert_line_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("insert_line_80x24", render(&mut app, 80, 24));
+}
+
+#[test]
 fn details_of_a_recurring_event() {
-    let mut app = fixture(View::Day);
+    let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Team stand-up");
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.mode(), Mode::Details);
@@ -299,7 +356,7 @@ fn details_of_a_recurring_event() {
 
 #[test]
 fn search_with_a_query_and_results() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('/'));
     assert_eq!(app.mode(), Mode::Search);
     type_text(&mut app, "re");
@@ -309,7 +366,7 @@ fn search_with_a_query_and_results() {
 
 #[test]
 fn palette() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char(':'));
     assert_eq!(app.mode(), Mode::Palette);
     insta::assert_snapshot!("palette_120x40", render(&mut app, 120, 40));
@@ -319,7 +376,7 @@ fn palette() {
 
 #[test]
 fn date_jump() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     app.execute_action(UserAction::OpenDateJump);
     assert_eq!(app.mode(), Mode::DateJump);
     type_text(&mut app, "2026-02-01");
@@ -328,7 +385,7 @@ fn date_jump() {
 
 #[test]
 fn create_form() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('n'));
     assert_eq!(app.mode(), Mode::Form);
     type_text(&mut app, "Design sync");
@@ -353,7 +410,7 @@ fn create_form() {
 
 #[test]
 fn edit_form_of_a_recurring_event() {
-    let mut app = fixture(View::Day);
+    let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Team stand-up");
     press(&mut app, KeyCode::Char('e'));
     assert_eq!(app.mode(), Mode::RecurringEditScope);
@@ -369,13 +426,13 @@ fn edit_form_of_a_recurring_event() {
 
 #[test]
 fn delete_confirmations() {
-    let mut app = fixture(View::Day);
+    let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Architecture review");
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.mode(), Mode::Delete);
     insta::assert_snapshot!("delete_120x40", render(&mut app, 120, 40));
 
-    let mut app = fixture(View::Day);
+    let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Team stand-up");
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.mode(), Mode::RecurringDeleteScope);
@@ -384,7 +441,7 @@ fn delete_confirmations() {
 
 #[test]
 fn help() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('?'));
     assert_eq!(app.mode(), Mode::Help);
     insta::assert_snapshot!("help_120x40", render(&mut app, 120, 40));
@@ -393,21 +450,21 @@ fn help() {
 
 #[test]
 fn status_line_error() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     app.apply_update(WorkerUpdate::Error("Calendar permission denied".into()));
     insta::assert_snapshot!("status_error_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
 fn backend_disconnected() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     app.apply_update(WorkerUpdate::BackendState(BackendState::Disconnected));
     insta::assert_snapshot!("backend_disconnected_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
 fn empty_calendar() {
-    for view in VIEWS {
+    for (zoom, level_name) in LEVELS {
         let backend = MockBackend::empty();
         let mut app = App::with_clock(
             Config::default(),
@@ -415,16 +472,16 @@ fn empty_calendar() {
             Clock::Fixed(fixture_now()),
         );
         app.apply_update(WorkerUpdate::BackendState(BackendState::Connected));
-        app.execute_action(UserAction::ChangeView(view));
+        zoom_to(&mut app, zoom);
         settle_range(&mut app);
-        let name = format!("empty_{}_120x40", view_name(view));
+        let name = format!("empty_{level_name}_120x40");
         insta::assert_snapshot!(name, render(&mut app, 120, 40));
     }
 }
 
 #[test]
 fn drag_preview() {
-    let mut app = fixture(View::Week);
+    let mut app = fixture(Zoom::Days(7));
     let event_id = "mock-review".to_owned();
     assert!(app.start_drag_session(
         event_id.clone(),
@@ -435,12 +492,12 @@ fn drag_preview() {
         minute: 15 * 60,
     }));
     assert!(app.drag_preview().is_some());
-    insta::assert_snapshot!("drag_preview_week_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("drag_preview_days7_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
-fn drag_all_day_week() {
-    let mut app = fixture(View::Week);
+fn drag_all_day_days7() {
+    let mut app = fixture(Zoom::Days(7));
     let event_id = "fixture-conference".to_owned();
     assert!(app.start_drag_session(
         event_id.clone(),
@@ -449,12 +506,12 @@ fn drag_all_day_week() {
     assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
         date: TODAY + Duration::days(1),
     }));
-    insta::assert_snapshot!("drag_all_day_week_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("drag_all_day_days7_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
 fn drag_month() {
-    let mut app = fixture(View::Month);
+    let mut app = fixture(Zoom::Month);
     let event_id = "fixture-offsite".to_owned();
     assert!(app.start_drag_session(
         event_id.clone(),
@@ -470,7 +527,7 @@ fn drag_month() {
 
 #[test]
 fn drag_timed_month() {
-    let mut app = fixture(View::Month);
+    let mut app = fixture(Zoom::Month);
     let event_id = "mock-review".to_owned();
     assert!(app.start_drag_session(
         event_id.clone(),

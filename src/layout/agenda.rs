@@ -96,7 +96,7 @@ impl AgendaRows {
 mod tests {
     use super::*;
     use crate::{
-        app::View,
+        app::Zoom,
         ui::test_support::{dense_day_app, fixture_local_time},
     };
     use chrono::Duration;
@@ -124,14 +124,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_first_row_of_a_spanning_event_is_its_first_day() {
+    async fn the_one_day_agenda_lists_an_event_that_spans_into_the_active_date() {
         let mut app = dense_day_app(2, false).await;
-        app.view = View::Agenda;
+        app.zoom = Zoom::Agenda;
         let date = app.active_date;
-        app.snapshot.events[0].start = fixture_local_time(date, "09:00");
-        app.snapshot.events[0].end = fixture_local_time(date + Duration::days(1), "10:00");
-        app.snapshot.events[1].start = fixture_local_time(date + Duration::days(1), "08:00");
-        app.snapshot.events[1].end = fixture_local_time(date + Duration::days(1), "08:30");
+        app.snapshot.events[0].start = fixture_local_time(date - Duration::days(1), "09:00");
+        app.snapshot.events[0].end = fixture_local_time(date, "10:00");
+        app.snapshot.events[1].start = fixture_local_time(date, "08:00");
+        app.snapshot.events[1].end = fixture_local_time(date, "08:30");
         let events = app.visible_events();
         let agenda = AgendaRows::new(&app, &events);
         assert_eq!(
@@ -142,19 +142,14 @@ mod tests {
                     date,
                     event_index: 0
                 },
-                AgendaRow::Date(date + Duration::days(1)),
                 AgendaRow::Event {
-                    date: date + Duration::days(1),
-                    event_index: 0
-                },
-                AgendaRow::Event {
-                    date: date + Duration::days(1),
+                    date,
                     event_index: 1
                 },
             ]
         );
         assert_eq!(agenda.first_row_of(0), Some(1));
-        assert_eq!(agenda.first_row_of(1), Some(4));
+        assert_eq!(agenda.first_row_of(1), Some(2));
         assert_eq!(agenda.first_row_of(2), None);
         assert_eq!(agenda.first_row_of(usize::MAX), None);
     }

@@ -80,7 +80,7 @@ fn first_visible_row(selected: usize, rows: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use crate::{app::View, ui::draw};
+    use crate::{app::Zoom, ui::draw};
     use ratatui::{Terminal, backend::TestBackend};
 
     #[test]
@@ -94,7 +94,7 @@ mod tests {
     #[tokio::test]
     async fn a_long_form_value_keeps_its_end_visible_at_80_columns() {
         let mut app = crate::ui::test_support::dense_day_app(1, false).await;
-        app.view = View::Day;
+        app.zoom = Zoom::Days(1);
         let mut form = crate::app::EventForm::new(
             0,
             &app.snapshot.calendars,
@@ -115,7 +115,7 @@ mod tests {
     #[tokio::test]
     async fn a_choice_field_keeps_the_start_of_its_text() {
         let mut app = crate::ui::test_support::dense_day_app(1, false).await;
-        app.view = View::Day;
+        app.zoom = Zoom::Days(1);
         app.snapshot.calendars[0].title = format!("STARTMARK{}", "y".repeat(100));
         let mut form = crate::app::EventForm::new(
             0,

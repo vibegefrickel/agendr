@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     app::{
-        Clock, Mode, View,
+        Clock, Mode, Zoom,
         test_support::{app_on_fixed_day, app_with_mock_events, key},
     },
     backend::CalendarBackend,
@@ -33,7 +33,7 @@ async fn trusted_all_day_move_uses_floating_date_identity() {
             ..Snapshot::default()
         },
     );
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     let Some(AppCommand::Event(EventMutation::Update {
         time_mutation:
@@ -60,7 +60,7 @@ async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
     let berlin = chrono_tz::Europe::Berlin;
     let start = berlin.with_ymd_and_hms(2026, 10, 24, 9, 0, 0).unwrap();
     app.clock = Clock::Fixed(start);
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start.date_naive();
     let id = {
         let event = app
@@ -92,7 +92,7 @@ async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() 
     // 24 Oct 01:00-04:00 is 3 hours. On 25 Oct, the same wall-clock range is 4 hours.
     let start = berlin.with_ymd_and_hms(2026, 10, 24, 1, 0, 0).unwrap();
     app.clock = Clock::Fixed(start);
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = start.date_naive();
     let id = {
         let event = app
@@ -333,7 +333,7 @@ async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
             ..Snapshot::default()
         },
     );
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
     let command = app.execute_action(UserAction::MoveEvent {
         event_id: "empty-interval-event".into(),
@@ -365,7 +365,7 @@ async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
 
     let (mut app, _) = app_with_mock_events().await;
     app.clock = Clock::Fixed(berlin.from_utc_datetime(&second.naive_utc()));
-    app.view = View::Day;
+    app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
     let id = {
         let event = app

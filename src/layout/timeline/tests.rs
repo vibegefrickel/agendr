@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn a_timed_range_maps_to_the_grid_rows_of_its_day() {
     let mut app = crate::ui::test_support::dense_day_app(0, false).await;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     app.timeline_start_minute = 8 * 60;
     // 33 rows give a grid of 32 half-hour rows: 08:00 to midnight without spare rows.
     let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
@@ -18,7 +18,7 @@ async fn a_timed_range_maps_to_the_grid_rows_of_its_day() {
 #[tokio::test]
 async fn an_all_day_range_maps_to_the_first_lane_of_its_shown_days() {
     let mut app = crate::ui::test_support::dense_day_app(1, true).await;
-    app.view = View::Week;
+    app.zoom = Zoom::Days(7);
     let events = app.visible_events();
     let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &events).unwrap();
     let last = layout.days.len() - 1;
