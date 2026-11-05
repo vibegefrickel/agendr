@@ -7,7 +7,7 @@
 //! - `frame` splits the screen into the content, the sidebar and the footer.
 //! - `timeline` lays out the time grid of the day levels and its event segments.
 //! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
-//! - `year` gives the mouse targets of the Year level.
+//! - `year` lays out the twelve months of the Year level and gives its mouse targets.
 //! - `agenda` gives the rows of the agenda list.
 //! - `hit_geometry` builds the mouse targets from these layouts.
 
@@ -30,6 +30,7 @@ pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 pub(crate) use timeline::{
     TimelineLayout, TimelineRun, timed_items, timeline_runs, timeline_segments,
 };
+pub(crate) use year::{YearLayout, YearMonthBlock, year_layout};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 

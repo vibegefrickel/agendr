@@ -393,14 +393,12 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
         .press(b"L", &next_month.format("%B %Y").to_string())
         .await;
     // Two more steps reach the Year, and the zoom stops there.
-    session
-        .press(b"++", "The Year level comes in phase 2")
-        .await;
+    session.press(b"++", "Mo Tu We Th Fr Sa Su").await;
     // `-` steps back to the Month, and `=` zooms out like `+`.
     session
         .press(b"-", &format!("MONTH · {}", next_month.format("%B %Y")))
         .await;
-    session.press(b"=", "The Year level comes in phase 2").await;
+    session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press_until_gone(b"\x1b", "Calendar Manager").await;

@@ -88,8 +88,8 @@ impl Zoom {
             // Seven cells of about 10 columns, the weekday row and 6 rows for each week.
             Self::Fortnight => (68, 2 * 6 + 1),
             Self::Month => (68, 6 * 4 + 1),
-            // Three small months in a row, four rows of months.
-            Self::Year => (3 * 24, 4 * 9 + 1),
+            // Three small months in a row, four rows of months with 8 rows each.
+            Self::Year => (3 * 24, 4 * 8 + 1),
         };
         let closer = match self {
             Self::Fortnight => Some(Self::Days(FEWEST_DAY_COLUMNS)),
@@ -204,7 +204,7 @@ mod tests {
             (Zoom::Days(13), 85, 10),
             (Zoom::Fortnight, 68, 13),
             (Zoom::Month, 68, 25),
-            (Zoom::Year, 72, 37),
+            (Zoom::Year, 72, 33),
         ];
         for (zoom, width, height) in minimums {
             assert_eq!(zoom.minimum_size(), (width, height), "{zoom:?}");

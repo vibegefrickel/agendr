@@ -161,7 +161,7 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
         (Zoom::Days(3), "3-DAY ·"),
         (Zoom::Fortnight, "FORTNIGHT ·"),
         (Zoom::Month, "MONTH ·"),
-        (Zoom::Year, "The Year level comes in phase 2"),
+        (Zoom::Year, "Mo Tu We Th Fr Sa Su"),
     ] {
         app.zoom = zoom;
         sync_timeline_viewport(&mut app, area);
