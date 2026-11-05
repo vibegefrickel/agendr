@@ -18,6 +18,7 @@ use crate::{
 use chrono::TimeZone;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+mod fields;
 mod flows;
 mod form;
 
@@ -77,4 +78,44 @@ async fn mock_standup() -> (Vec<CalendarInfo>, Event) {
         .find(|event| event.id == "mock-standup")
         .unwrap();
     (calendars, event)
+}
+
+/// Presses `code` without modifiers in the open form.
+fn press(app: &mut App, code: KeyCode) {
+    app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+/// Gives the open event form.
+fn open_form(app: &App) -> &EventForm {
+    app.event_form().expect("the event form must stay open")
+}
+
+/// Gives the structured repeat rule of the open form.
+fn repeat_data(app: &App) -> &crate::app::recurrence_editor::RecurrenceEditorData {
+    match &open_form(app).recurrence {
+        RecurrenceEditorState::Structured(data) => data,
+        other => panic!("the repeat rule must be structured, not {other:?}"),
+    }
+}
+
+/// Opens a new event on the fixed day and selects `field`.
+async fn new_form_at(field: FormField) -> App {
+    let mut app = app_on_fixed_day().await;
+    app.begin_new_form();
+    select_form_field(&mut app, field);
+    app
+}
+
+/// Opens a new event on the fixed day with a daily rule and selects `field`.
+async fn daily_form_at(field: FormField) -> App {
+    let mut app = new_form_at(FormField::Recurrence).await;
+    press(&mut app, KeyCode::Right);
+    assert_eq!(open_form(&app).recurrence.picker_label(), "Daily");
+    select_form_field(&mut app, field);
+    app
+}
+
+/// Gives the open event form for a change.
+fn open_form_mut(app: &mut App) -> &mut EventForm {
+    app.event_form_mut().expect("the event form must stay open")
 }

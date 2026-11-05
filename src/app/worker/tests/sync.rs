@@ -1,0 +1,411 @@
+use super::*;
+
+/// Views a range outside a one-day window, waits for `ticks` periodic refreshes, then
+/// deletes the event in the store and waits until the snapshot drops it.
+async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
+    let backend = Arc::new(crate::backend::MockBackend::seeded());
+    let late = event_in_three_years(&backend).await;
+    backend.set_events_for_test(vec![late.clone()]);
+    let (cache, _directory) = temp_cache();
+    let (commands, mut updates) = spawn_worker(
+        Arc::<crate::backend::MockBackend>::clone(&backend),
+        cache.clone(),
+        Clock::System,
+        refresh_seconds,
+        1,
+        1,
+    );
+    wait_for_snapshot(&mut updates, |_| true, "initial snapshot must load").await;
+    let (start, end) = (
+        late.start - Duration::days(1),
+        late.start + Duration::days(1),
+    );
+    commands.send_or_drop(WorkerCommand::EnsureRange(RangeRequest {
+        id: 1,
+        start,
+        end,
+        all_day_range: None,
+        reason: RangeReason::VisibleDay,
+        priority: RangePriority::Interactive,
+    }));
+    let has_late = |snapshot: &Snapshot| snapshot.events.iter().any(|event| event.id == late.id);
+    wait_for_snapshot(&mut updates, has_late, "the viewed range must load").await;
+    for _ in 0..ticks {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(true))) {}
+            while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(false))) {}
+        })
+        .await
+        .expect("the periodic refresh must run");
+    }
+    assert!(cache.range_is_fetched(start, end).unwrap());
+
+    backend.set_events_for_test(vec![]);
+    backend.notify_change_for_test();
+    wait_for_snapshot(
+        &mut updates,
+        |snapshot| !has_late(snapshot),
+        "a store change must refetch the viewed range outside the window",
+    )
+    .await;
+    drop(commands);
+}
+
+#[tokio::test]
+async fn store_change_refetches_a_viewed_range_outside_the_cache_window() {
+    store_change_after_a_view(3600, 0).await;
+}
+
+#[tokio::test]
+async fn store_change_after_a_periodic_tick_refetches_the_viewed_outside_range() {
+    // The worker raises a shorter period to 5 seconds.
+    store_change_after_a_view(5, 1).await;
+}
+
+#[tokio::test]
+async fn startup_forgets_the_coverage_outside_the_cache_window() {
+    let backend = Arc::new(crate::backend::MockBackend::seeded());
+    let late = event_in_three_years(&backend).await;
+    let (cache, _directory) = temp_cache();
+    let (start, end) = (
+        late.start - Duration::days(1),
+        late.start + Duration::days(1),
+    );
+    cache.replace_events(start, end, &[late]).unwrap();
+    let (commands, mut updates) = spawn_worker(
+        Arc::<crate::backend::MockBackend>::clone(&backend),
+        cache.clone(),
+        Clock::System,
+        3600,
+        1,
+        1,
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while !matches!(updates.recv().await, Some(WorkerUpdate::Syncing(false))) {}
+    })
+    .await
+    .expect("the startup refresh must end");
+    assert!(!cache.range_is_fetched(start, end).unwrap());
+    drop(commands);
+}
+
+#[tokio::test]
+async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let mut source = backend
+        .events(
+            Utc::now() - Duration::days(1),
+            Utc::now() + Duration::days(1),
+            &[],
+        )
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|event| event.id == "mock-standup")
+        .unwrap();
+    let start = source.start;
+    let start_date = start.date_naive();
+    source.all_day = true;
+    source.all_day_start_date = Some(start_date);
+    source.all_day_end_date_exclusive = Some(start_date + Duration::days(1));
+    let occurrence = |id: &str, day: i64| {
+        let mut event = source.clone();
+        event.id = id.into();
+        event.start = start + Duration::days(day);
+        event.end = event.start + Duration::days(1);
+        event.all_day_start_date = Some(start_date + Duration::days(day));
+        event.all_day_end_date_exclusive = Some(start_date + Duration::days(day + 1));
+        event
+    };
+    let original = [0, 1, 2, 3, 5]
+        .into_iter()
+        .enumerate()
+        .map(|(index, day)| occurrence(&format!("A{}", index + 1), day))
+        .collect::<Vec<_>>();
+    let authoritative = vec![
+        original[0].clone(),
+        original[1].clone(),
+        occurrence("B3", 2),
+        occurrence("B4", 3),
+        occurrence("B5", 5),
+    ];
+    backend.set_events_for_test(authoritative);
+
+    let (cache, _dir) = temp_cache();
+    cache.save_calendars(&calendars).unwrap();
+    // Two loaded segments with a one-day gap. The second segment shows that a FutureEvents
+    // refresh covers the ranges after the occurrence and does not load the gap.
+    cache
+        .replace_events(start, start + Duration::days(4), &original[..4])
+        .unwrap();
+    cache
+        .replace_events(
+            start + Duration::days(5),
+            start + Duration::days(6),
+            &original[4..],
+        )
+        .unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Updated {
+        event_id: "B3".into(),
+        before_interval: (original[2].start, original[2].end),
+        after_interval: (
+            start + Duration::days(2),
+            start + Duration::days(2) + Duration::minutes(30),
+        ),
+        recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
+    };
+    let backend: Arc<dyn CalendarBackend> = Arc::new(backend);
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+    while receiver.try_recv().is_ok() {}
+
+    let ids = cache
+        .load_snapshot()
+        .unwrap()
+        .events
+        .into_iter()
+        .map(|event| event.id)
+        .collect::<Vec<_>>();
+    assert_eq!(ids, vec!["A1", "A2", "B3", "B4", "B5"]);
+    assert!(
+        cache
+            .load_snapshot()
+            .unwrap()
+            .events
+            .iter()
+            .all(|event| event.all_day_date_range().is_some()),
+        "split-series reconciliation must retain trusted all-day identity"
+    );
+    assert!(
+        !cache
+            .range_is_fetched(start + Duration::days(4), start + Duration::days(5))
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn synchronize_reports_metadata_errors_and_still_loads_events() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker.synchronize(OutsideCoverage::Forget).await;
+    let updates = std::iter::from_fn(|| receiver.try_recv().ok()).collect::<Vec<_>>();
+    let errors = updates
+        .iter()
+        .filter_map(|update| match update {
+            WorkerUpdate::Error(message) => Some(message.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    // The UI shows one status at a time, so both failures share one message.
+    assert_eq!(
+        errors,
+        ["Could not load calendar metadata: \
+             capabilities: calendar service is unavailable: capabilities test failure; \
+             sources: calendar service is unavailable: sources test failure"]
+    );
+    assert!(
+        updates
+            .iter()
+            .any(|update| matches!(update, WorkerUpdate::Snapshot(_))),
+        "the event sync must continue after a metadata error"
+    );
+    assert!(matches!(updates.last(), Some(WorkerUpdate::Syncing(false))));
+}
+
+#[tokio::test]
+async fn open_url_refuses_every_scheme_except_web_and_mail_links() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    for url in [
+        "file:///agendr-test-missing/Invite.app",
+        "file:///agendr-test-missing/x.command",
+        "-agendr-test-missing",
+        "javascript:alert(1)",
+    ] {
+        worker.open_url(url).await;
+        assert_eq!(
+            drain_errors(&mut receiver),
+            ["agendr opens only http, https and mailto links"],
+            "{url}"
+        );
+    }
+    for url in [
+        "https://example.com/meeting",
+        "HTTP://example.com",
+        "mailto:team@example.com",
+    ] {
+        assert!(is_openable_link(url), "{url}");
+    }
+}
+
+#[tokio::test]
+async fn a_refresh_without_an_answer_asks_for_access_and_loads_after_a_grant() {
+    let (updates, stored) = authorization_updates(
+        AuthorizationStatus::NotDetermined,
+        AuthorizationStatus::FullAccess,
+    )
+    .await;
+    assert_eq!(stored, AuthorizationStatus::FullAccess);
+    assert_eq!(updates[0], "Syncing(true)");
+    assert_eq!(
+        updates[1],
+        "Status(\"agendr requires access to macOS calendars.\")"
+    );
+    assert!(
+        updates.iter().any(|update| update.starts_with("Snapshot(")),
+        "{updates:?}"
+    );
+    // The test backend always fails the capabilities and the sources. Only that metadata error appears.
+    let errors: Vec<_> = updates
+        .iter()
+        .filter(|update| update.starts_with("Error("))
+        .collect();
+    assert!(
+        errors
+            .iter()
+            .all(|error| error.starts_with("Error(\"Could not load calendar metadata")),
+        "{updates:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_refresh_reports_the_text_of_each_refused_authorization() {
+    let cases = [
+        (
+            AuthorizationStatus::Denied,
+            AuthorizationStatus::Denied,
+            "Calendar access denied. Enable it in System Settings → Privacy & Security → \
+             Calendars.",
+        ),
+        (
+            AuthorizationStatus::Restricted,
+            AuthorizationStatus::Denied,
+            "Calendar access is restricted by macOS policy.",
+        ),
+        (
+            AuthorizationStatus::WriteOnly,
+            AuthorizationStatus::Denied,
+            "Full Calendar access is required to browse events.",
+        ),
+        (
+            AuthorizationStatus::NotDetermined,
+            AuthorizationStatus::NotDetermined,
+            "Calendar access is not available.",
+        ),
+        (
+            AuthorizationStatus::NotDetermined,
+            AuthorizationStatus::Denied,
+            "Calendar access denied. Enable it in System Settings → Privacy & Security → \
+             Calendars.",
+        ),
+    ];
+    for (authorization, granted, text) in cases {
+        let (updates, stored) = authorization_updates(authorization, granted).await;
+        let case = format!("{authorization:?} {granted:?}");
+        let error = format!("Error({text:?})");
+        assert_eq!(
+            updates.last().map(String::as_str),
+            Some("Syncing(false)"),
+            "{case}"
+        );
+        assert_eq!(
+            updates
+                .iter()
+                .filter(|update| update.starts_with("Error("))
+                .collect::<Vec<_>>(),
+            [&error],
+            "{case}"
+        );
+        assert!(
+            !updates.iter().any(|update| update.starts_with("Snapshot(")),
+            "{case}"
+        );
+        let expected = if authorization == AuthorizationStatus::NotDetermined {
+            granted
+        } else {
+            authorization
+        };
+        assert_eq!(stored, expected, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events: true,
+        ..FailingMetadataBackend::new(false)
+    });
+    let (cache, _directory) = temp_cache();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let start: DateTime<Utc> = "2026-09-10T08:00:00Z".parse().unwrap();
+    let request = RangeRequest {
+        id: 7,
+        start,
+        end: start + Duration::days(1),
+        all_day_range: None,
+        reason: RangeReason::VisibleDay,
+        priority: RangePriority::Interactive,
+    };
+    for force_refresh in [false, true] {
+        load_visible_range(&backend, &cache, &updates, request, force_refresh).await;
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            [
+                "RangeStarted(7)".to_owned(),
+                "RangeFailed(7, \"Could not load requested range: calendar service is \
+                 unavailable: events test failure\")"
+                    .to_owned(),
+            ],
+            "force_refresh {force_refresh}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn calendar_metadata_refresh_errors_name_the_calendar_action() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(true);
+    worker
+        .handle_command(WorkerCommand::CreateCalendar(CreateCalendarRequest {
+            title: "Created".into(),
+            color: "#336699".into(),
+            source_id: "mock-work".into(),
+        }))
+        .await;
+    worker
+        .handle_command(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+            calendar_id: "work".into(),
+            title: "Renamed".into(),
+        }))
+        .await;
+    worker
+        .handle_command(WorkerCommand::SetCalendarColor(SetCalendarColorRequest {
+            calendar_id: "work".into(),
+            color: "#336699".into(),
+        }))
+        .await;
+    worker
+        .handle_command(WorkerCommand::DeleteCalendar(DeleteCalendarRequest {
+            calendar_id: "calendar-delete-test".into(),
+        }))
+        .await;
+    let errors = drain_errors(&mut receiver);
+    let prefixes = errors
+        .iter()
+        .map(|message| message.split(", but").next().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        prefixes,
+        [
+            "Calendar created",
+            "Calendar renamed",
+            "Calendar color changed",
+            "Calendar deleted"
+        ],
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .all(|message| message.contains("metadata refresh failed")),
+        "{errors:?}"
+    );
+}

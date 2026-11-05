@@ -93,6 +93,22 @@ pub(super) struct AllDayEditorState {
     original_end_exclusive: NaiveDate,
 }
 
+/// Gives the weekday selection of a weekly rule and the cursor on its first day.
+fn weekday_state(event: &Event) -> (WeekdayCursor, BTreeSet<WeekdayCursor>) {
+    let selection = event
+        .recurrence
+        .first()
+        .filter(|rule| rule.frequency == RecurrenceFrequency::Weekly)
+        .map(|rule| weekday_selection(&rule.days_of_week))
+        .unwrap_or_default();
+    let cursor = selection
+        .iter()
+        .next()
+        .copied()
+        .unwrap_or(WeekdayCursor::Monday);
+    (cursor, selection)
+}
+
 impl EventForm {
     /// Opens a create form on `date` at `start_minute`, with the default duration.
     pub fn new(
@@ -173,17 +189,7 @@ impl EventForm {
     /// Opens an edit form with the values of `event`.
     pub fn from_event(event: &Event, calendars: &[CalendarInfo], clock: Clock) -> Self {
         let trusted_all_day = event.all_day_date_range();
-        let weekday_selection = event
-            .recurrence
-            .first()
-            .filter(|rule| rule.frequency == RecurrenceFrequency::Weekly)
-            .map(|rule| weekday_selection(&rule.days_of_week))
-            .unwrap_or_default();
-        let weekday_cursor = weekday_selection
-            .iter()
-            .next()
-            .copied()
-            .unwrap_or(WeekdayCursor::Monday);
+        let (weekday_cursor, weekday_selection) = weekday_state(event);
         let (start, end) = time_text(event, trusted_all_day, clock);
         Self {
             editor_mode: EditorMode::Edit {

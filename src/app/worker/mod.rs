@@ -159,7 +159,7 @@ pub fn spawn_worker(
     mpsc::UnboundedSender<WorkerCommand>,
     mpsc::UnboundedReceiver<WorkerUpdate>,
 ) {
-    let (commands_tx, mut commands_rx) = mpsc::unbounded_channel();
+    let (commands_tx, commands_rx) = mpsc::unbounded_channel();
     let (updates_tx, updates_rx) = mpsc::unbounded_channel();
     let worker = WorkerTask {
         backend,
@@ -169,52 +169,8 @@ pub fn spawn_worker(
         cache_past_days,
         cache_future_days,
     };
-    tokio::spawn(async move {
-        let mut changes = worker.backend.subscribe_changes();
-        let mut backend_states = worker.backend.subscribe_backend_state();
-        let refresh_period = std::time::Duration::from_secs(refresh_seconds.max(5));
-        // The first synchronize below refreshes the window. The periodic tick starts one period
-        // later, so that it does not repeat the startup work or race a store change in a test.
-        let mut interval =
-            tokio::time::interval_at(tokio::time::Instant::now() + refresh_period, refresh_period);
-        let mut pending_change_refresh = None::<tokio::time::Instant>;
-        worker.synchronize(OutsideCoverage::Forget).await;
-        loop {
-            tokio::select! {
-                Some(command) = commands_rx.recv() => worker.handle_command(command).await,
-                _ = changes.recv() => {
-                    // EventKit sends one store-wide notification without the changed event or
-                    // calendar. The refresh overrides the fetched coverage, because
-                    // `EnsureRange` treats a stale complete range as loaded.
-                    tracing::debug!(
-                        changed_identity = "unavailable",
-                        refresh = "scheduled",
-                        delay_ms = 750,
-                        coverage = "overridden",
-                        "cache eventkit_change received"
-                    );
-                    // EventKit often sends a burst of notifications for one edit. The deadline
-                    // merges the burst and does not delay the input or an explicit refresh.
-                    pending_change_refresh = Some(tokio::time::Instant::now() + std::time::Duration::from_millis(750));
-                }
-                Ok(state) = backend_states.recv() => {
-                    worker.updates.send_or_drop(WorkerUpdate::BackendState(state));
-                }
-                () = async {
-                    match pending_change_refresh {
-                        Some(deadline) => tokio::time::sleep_until(deadline).await,
-                        None => std::future::pending::<()>().await,
-                    }
-                } => {
-                    pending_change_refresh = None;
-                    tracing::debug!(refresh = "started", scope = "cache-window", "cache eventkit_change");
-                    worker.synchronize(OutsideCoverage::Refetch).await;
-                }
-                _ = interval.tick() => worker.synchronize(OutsideCoverage::Keep).await,
-                else => break,
-            }
-        }
-    });
+    let refresh_period = std::time::Duration::from_secs(refresh_seconds.max(5));
+    tokio::spawn(worker.run(commands_rx, refresh_period));
     (commands_tx, updates_rx)
 }
 
@@ -232,6 +188,57 @@ struct WorkerTask {
 }
 
 impl WorkerTask {
+    /// Runs the worker loop until the runtime drops the task.
+    async fn run(
+        self,
+        mut commands_rx: mpsc::UnboundedReceiver<WorkerCommand>,
+        refresh_period: std::time::Duration,
+    ) {
+        let mut changes = self.backend.subscribe_changes();
+        let mut backend_states = self.backend.subscribe_backend_state();
+        // The first synchronize below refreshes the window. The periodic tick starts one period
+        // later, so that it does not repeat the startup work or race a store change in a test.
+        let mut interval =
+            tokio::time::interval_at(tokio::time::Instant::now() + refresh_period, refresh_period);
+        let mut pending_change_refresh = None::<tokio::time::Instant>;
+        self.synchronize(OutsideCoverage::Forget).await;
+        loop {
+            tokio::select! {
+                Some(command) = commands_rx.recv() => self.handle_command(command).await,
+                _ = changes.recv() => {
+                    // EventKit sends one store-wide notification without the changed event or
+                    // calendar. The refresh overrides the fetched coverage, because
+                    // `EnsureRange` treats a stale complete range as loaded.
+                    tracing::debug!(
+                        changed_identity = "unavailable",
+                        refresh = "scheduled",
+                        delay_ms = 750,
+                        coverage = "overridden",
+                        "cache eventkit_change received"
+                    );
+                    // EventKit often sends a burst of notifications for one edit. The deadline
+                    // merges the burst and does not delay the input or an explicit refresh.
+                    pending_change_refresh = Some(tokio::time::Instant::now() + std::time::Duration::from_millis(750));
+                }
+                Ok(state) = backend_states.recv() => {
+                    self.updates.send_or_drop(WorkerUpdate::BackendState(state));
+                }
+                () = async {
+                    match pending_change_refresh {
+                        Some(deadline) => tokio::time::sleep_until(deadline).await,
+                        None => std::future::pending::<()>().await,
+                    }
+                } => {
+                    pending_change_refresh = None;
+                    tracing::debug!(refresh = "started", scope = "cache-window", "cache eventkit_change");
+                    self.synchronize(OutsideCoverage::Refetch).await;
+                }
+                _ = interval.tick() => self.synchronize(OutsideCoverage::Keep).await,
+                else => break,
+            }
+        }
+    }
+
     /// Refreshes the cache window around the current time. The loop and the commands share it.
     async fn synchronize(&self, outside: OutsideCoverage) {
         let now = self.now();
@@ -260,51 +267,10 @@ impl WorkerTask {
             WorkerCommand::SetCalendarEnabled(id, enabled) => {
                 self.set_calendar_enabled(&id, enabled);
             }
-            WorkerCommand::CreateCalendar(request) => {
-                self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
-                let change = self.backend.create_calendar(request);
-                self.run_calendar_change(
-                    change,
-                    WorkerUpdate::CalendarCreateSucceeded,
-                    WorkerUpdate::CalendarCreateFailed,
-                    "Calendar created",
-                )
-                .await;
-            }
-            WorkerCommand::RenameCalendar(request) => {
-                self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
-                let change = self.backend.rename_calendar(request);
-                self.run_calendar_change(
-                    change,
-                    WorkerUpdate::CalendarRenameSucceeded,
-                    WorkerUpdate::CalendarRenameFailed,
-                    "Calendar renamed",
-                )
-                .await;
-            }
-            WorkerCommand::SetCalendarColor(request) => {
-                self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
-                let change = self.backend.set_calendar_color(request);
-                self.run_calendar_change(
-                    change,
-                    WorkerUpdate::CalendarColorSucceeded,
-                    WorkerUpdate::CalendarColorFailed,
-                    "Calendar color changed",
-                )
-                .await;
-            }
-            // The UI sets the deleting state itself. A saving state from here replaces it, so the
-            // delete sends none.
-            WorkerCommand::DeleteCalendar(request) => {
-                let change = self.backend.delete_calendar(request);
-                self.run_calendar_change(
-                    change,
-                    WorkerUpdate::CalendarDeleteSucceeded,
-                    WorkerUpdate::CalendarDeleteFailed,
-                    "Calendar deleted",
-                )
-                .await;
-            }
+            WorkerCommand::CreateCalendar(request) => self.create_calendar(request).await,
+            WorkerCommand::RenameCalendar(request) => self.rename_calendar(request).await,
+            WorkerCommand::SetCalendarColor(request) => self.set_calendar_color(request).await,
+            WorkerCommand::DeleteCalendar(request) => self.delete_calendar(request).await,
             WorkerCommand::MutateEvent { session, mutation } => {
                 self.mutate_event(session, *mutation).await;
             }
