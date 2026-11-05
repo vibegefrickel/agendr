@@ -1,0 +1,295 @@
+use super::*;
+use crate::app::{
+    Mode, MutationEffect, UserAction, WorkerUpdate,
+    test_support::{
+        FIXED_DAY, app_on_fixed_day, app_with_mock_events, dispatch_session, event_mutation,
+    },
+};
+use chrono::{DateTime, Utc};
+use chrono_tz::Europe::Berlin;
+
+fn press(app: &mut App, code: KeyCode) -> Option<AppCommand> {
+    app.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+fn control(app: &mut App, character: char) -> Option<AppCommand> {
+    app.handle_key(KeyEvent::new(
+        KeyCode::Char(character),
+        KeyModifiers::CONTROL,
+    ))
+}
+
+/// Opens the insert line on `FIXED_DAY` and types `input`, as the user does.
+async fn typed(input: &str) -> App {
+    let mut app = app_on_fixed_day().await;
+    press(&mut app, KeyCode::Char('i'));
+    for character in input.chars() {
+        press(&mut app, KeyCode::Char(character));
+    }
+    app
+}
+
+/// Gives the created event of a handler result.
+fn created(command: Option<AppCommand>) -> EventDraft {
+    match event_mutation(command) {
+        Some(EventMutation::Create { event }) => event,
+        other => panic!("the insert line must create an event, not {other:?}"),
+    }
+}
+
+fn berlin_local(instant: DateTime<Utc>) -> String {
+    instant
+        .with_timezone(&Berlin)
+        .format("%F %H:%M")
+        .to_string()
+}
+
+fn input_of(app: &App) -> Option<&str> {
+    match app.modal() {
+        Some(Modal::InsertLine(input)) => Some(input),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn i_opens_an_empty_insert_line() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.mutation_state = MutationState::Saving;
+    press(&mut app, KeyCode::Char('i'));
+    assert_eq!(app.mode(), Mode::InsertLine);
+    assert_eq!(input_of(&app), Some(""));
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn the_insert_line_edits_its_text_and_closes_on_escape() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.execute_action(UserAction::InsertEvent);
+    for character in "Lunch!".chars() {
+        press(&mut app, KeyCode::Char(character));
+    }
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(input_of(&app), Some("Lunch"));
+    // A control letter other than S or E types nothing.
+    assert!(control(&mut app, 'x').is_none());
+    assert_eq!(input_of(&app), Some("Lunch"));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.mode(), Mode::Normal);
+}
+
+#[tokio::test]
+async fn the_preview_parses_on_the_active_date_in_the_zone_of_the_clock() {
+    let app = typed("14:00 Stand-up").await;
+    let draft = app.insert_line_preview().draft.unwrap();
+    let EventTimeInput::Timed { start, end } = draft.time else {
+        panic!("a timed draft");
+    };
+    assert_eq!(berlin_local(start), "2026-09-10 14:00");
+    assert_eq!(berlin_local(end), "2026-09-10 15:00");
+}
+
+#[tokio::test]
+async fn enter_saves_a_ready_line_as_a_create_command() {
+    let mut app = typed("14:00 Stand-up @ Room 3 / Bring notes IN personal").await;
+    let event = created(press(&mut app, KeyCode::Enter));
+    assert_eq!(event.title, "Stand-up");
+    assert_eq!(event.calendar_id, "personal");
+    assert_eq!(event.location, "Room 3");
+    assert_eq!(event.notes, "Bring notes");
+    assert_eq!(event.time_zone, "Europe/Berlin");
+    assert_eq!(event.availability, Availability::Busy);
+    // A timed event gets the default alarm of the full editor: 15 minutes before the start.
+    assert_eq!(
+        event.alarms,
+        [crate::model::Alarm {
+            relative_seconds: Some(-15 * 60),
+            absolute_date: None,
+            is_editable: true,
+        }]
+    );
+    assert!(event.recurrence.is_empty());
+    assert_eq!(event.id, None);
+    let EventTimeInput::Timed { start, end } = event.time else {
+        panic!("a timed event");
+    };
+    assert_eq!(
+        (berlin_local(start), berlin_local(end)),
+        ("2026-09-10 14:00".into(), "2026-09-10 15:00".into())
+    );
+    assert_eq!(app.mutation_state, MutationState::Saving);
+    assert_eq!(
+        input_of(&app),
+        Some("14:00 Stand-up @ Room 3 / Bring notes IN personal")
+    );
+}
+
+#[tokio::test]
+async fn control_s_saves_an_all_day_line_on_the_active_date() {
+    let mut app = typed("Geburtstag Anna").await;
+    let event = created(control(&mut app, 's'));
+    assert_eq!(event.title, "Geburtstag Anna");
+    assert_eq!(event.calendar_id, "work");
+    assert_eq!((event.location.as_str(), event.notes.as_str()), ("", ""));
+    assert_eq!(
+        event.time,
+        EventTimeInput::AllDay {
+            start_date: FIXED_DAY,
+            end_date_exclusive: FIXED_DAY.succ_opt().unwrap(),
+        }
+    );
+}
+
+#[tokio::test]
+async fn the_confirmed_save_closes_the_insert_line() {
+    let mut app = typed("Lunch").await;
+    let command = press(&mut app, KeyCode::Enter).unwrap();
+    let session = dispatch_session(&mut app, command);
+    let start = FIXED_DAY.and_hms_opt(0, 0, 0).unwrap().and_utc();
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Created {
+            event_id: "new".into(),
+            interval: (start, start + chrono::Duration::days(1)),
+        },
+    });
+    assert_eq!(app.mode(), Mode::Normal);
+}
+
+#[tokio::test]
+async fn an_incomplete_line_shows_its_first_warning_and_stays_open() {
+    let mut app = typed("14:00").await;
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert_eq!(app.status().unwrap().text, "Add an event title");
+    assert_eq!(input_of(&app), Some("14:00"));
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn an_invalid_line_shows_its_first_warning_and_stays_open() {
+    let mut app = typed("Plan IN nowhere").await;
+    assert!(control(&mut app, 's').is_none());
+    assert_eq!(
+        app.status().unwrap().text,
+        "Calendar “nowhere” was not found"
+    );
+    assert_eq!(input_of(&app), Some("Plan IN nowhere"));
+}
+
+#[tokio::test]
+async fn a_second_enter_while_saving_does_nothing() {
+    let mut app = typed("Lunch").await;
+    assert!(press(&mut app, KeyCode::Enter).is_some());
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(control(&mut app, 's').is_none());
+    assert_eq!(app.mutation_state, MutationState::Saving);
+    assert!(app.status().is_none());
+}
+
+#[tokio::test]
+async fn a_read_only_calendar_name_is_an_error() {
+    let mut app = typed("Plan IN holidays").await;
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert_eq!(
+        app.status().unwrap().text,
+        "Calendar “holidays” is read-only"
+    );
+}
+
+#[tokio::test]
+async fn the_save_rejects_a_calendar_that_turned_read_only() {
+    let mut app = typed("Lunch").await;
+    let draft = app.insert_line_preview().draft.unwrap();
+    for calendar in &mut app.snapshot.calendars {
+        calendar.permissions.can_create_events = false;
+    }
+    assert!(app.create_inserted_event(draft).is_none());
+    assert_eq!(app.status().unwrap().text, "Calendar is read-only");
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn control_e_opens_the_full_editor_with_a_timed_draft() {
+    let mut app = typed("9-10:30 Standup @ Room 3 / Agenda IN personal").await;
+    assert!(control(&mut app, 'e').is_none());
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Ctrl-E must open the event form");
+    };
+    assert_eq!(form.title, "Standup");
+    assert_eq!(form.start, "2026-09-10 09:00");
+    assert_eq!(form.end, "2026-09-10 10:30");
+    assert!(!form.all_day);
+    assert_eq!(form.location, "Room 3");
+    assert_eq!(form.notes, "Agenda");
+    assert_eq!(app.snapshot.calendars[form.calendar_index].id, "personal");
+    assert_eq!(form.time_zone, "Europe/Berlin");
+    assert!(form.dirty);
+    assert_eq!(form.alarm_state, AlarmEditorState::new_event());
+    // The editor replaces the line, so one Esc goes back to the calendar.
+    app.leave_modal();
+    assert!(app.modal().is_none());
+}
+
+#[tokio::test]
+async fn control_e_opens_the_full_editor_with_an_all_day_draft() {
+    let mut app = typed("Geburtstag Anna").await;
+    control(&mut app, 'e');
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Ctrl-E must open the event form");
+    };
+    assert_eq!(form.title, "Geburtstag Anna");
+    assert_eq!(
+        (form.start.as_str(), form.end.as_str()),
+        ("2026-09-10", "2026-09-10")
+    );
+    assert!(form.all_day);
+    assert_eq!(app.snapshot.calendars[form.calendar_index].id, "work");
+    assert_eq!(form.alarm_state, AlarmEditorState::from_existing(&[]));
+}
+
+#[tokio::test]
+async fn control_e_keeps_an_empty_title_for_the_editor() {
+    let mut app = typed("14:00").await;
+    control(&mut app, 'e');
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Ctrl-E must open the event form for an incomplete line");
+    };
+    assert_eq!(form.title, "");
+    assert_eq!(form.start, "2026-09-10 14:00");
+}
+
+#[tokio::test]
+async fn control_e_without_a_draft_shows_the_first_warning() {
+    let mut app = typed("25:00 Run").await;
+    assert!(control(&mut app, 'e').is_none());
+    assert_eq!(app.status().unwrap().text, "“25:00” is not a valid time");
+    assert_eq!(input_of(&app), Some("25:00 Run"));
+}
+
+#[tokio::test]
+async fn control_s_saves_an_all_day_line_without_an_alarm() {
+    let mut app = typed("Geburtstag Anna").await;
+    assert!(created(control(&mut app, 's')).alarms.is_empty());
+}
+
+#[tokio::test]
+async fn control_e_with_an_unknown_calendar_opens_the_first_calendar_that_takes_events() {
+    let mut app = typed("Lunch @ Cafe IN nowhere").await;
+    assert!(control(&mut app, 'e').is_none());
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Ctrl-E must open the event form, so that the user can pick the calendar");
+    };
+    assert_eq!(form.title, "Lunch");
+    assert_eq!(form.location, "Cafe");
+    assert_eq!(app.snapshot.calendars[form.calendar_index].id, "work");
+}
+
+#[tokio::test]
+async fn control_e_without_a_calendar_that_takes_events_shows_the_warning() {
+    let mut app = typed("Lunch").await;
+    for calendar in &mut app.snapshot.calendars {
+        calendar.permissions.can_create_events = false;
+    }
+    assert!(control(&mut app, 'e').is_none());
+    assert_eq!(app.status().unwrap().text, "No calendar takes new events");
+    assert_eq!(input_of(&app), Some("Lunch"));
+}

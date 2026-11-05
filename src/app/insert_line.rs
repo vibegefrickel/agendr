@@ -1,8 +1,17 @@
 //! The insert line in the App: one input line that creates an event on the active date.
 
 use crate::{
-    app::{App, AppCommand, Modal, history::MutationState},
-    insert_line::{self, InsertLineContext, InsertLineParseResult},
+    app::{
+        App, AppCommand, Modal,
+        alarm_editor::AlarmEditorState,
+        event_form::{EventForm, timed_text},
+        history::MutationState,
+        worker::EventMutation,
+    },
+    insert_line::{
+        self, InsertLineContext, InsertLineDraft, InsertLineParseResult, InsertLineStatus,
+    },
+    model::{Availability, EventDraft, EventTimeInput, NamedTimeZone as _},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -30,11 +39,14 @@ impl App {
         )
     }
 
-    /// Edits the insert line. `Esc` closes it. The save with `Enter` or `Ctrl-S` and the full
-    /// editor with `Ctrl-E` come in phase 2.
+    /// Edits the insert line. `Enter` and `Ctrl-S` save, `Ctrl-E` opens the full editor and
+    /// `Esc` closes the line.
     pub(super) fn handle_insert_line(&mut self, key: KeyEvent) -> Option<AppCommand> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
+            KeyCode::Enter => return self.save_insert_line(),
+            KeyCode::Char('s') if control => return self.save_insert_line(),
+            KeyCode::Char('e') if control => self.edit_insert_line_details(),
             KeyCode::Esc => {
                 self.leave_modal();
                 self.mutation_state = MutationState::Idle;
@@ -53,46 +65,138 @@ impl App {
         }
         None
     }
+
+    /// Saves a ready line. Other lines show their first warning and stay open.
+    fn save_insert_line(&mut self) -> Option<AppCommand> {
+        if self.mutation_state == MutationState::Saving {
+            return None;
+        }
+        let parsed = self.insert_line_preview();
+        let (InsertLineStatus::Ready, Some(draft)) = (parsed.status, parsed.draft) else {
+            self.set_error(
+                parsed
+                    .warnings
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| "The insert line is not complete".into()),
+            );
+            return None;
+        };
+        self.create_inserted_event(draft)
+    }
+
+    /// Gives the create command of a draft. The calendar can change after the parse, so the
+    /// save reads its permission again.
+    fn create_inserted_event(&mut self, draft: InsertLineDraft) -> Option<AppCommand> {
+        if !self
+            .snapshot
+            .calendars
+            .iter()
+            .find(|calendar| calendar.id == draft.calendar_id)
+            .is_some_and(|calendar| calendar.permissions.can_create_events)
+        {
+            self.set_error("Calendar is read-only");
+            return None;
+        }
+        self.mutation_state = MutationState::Saving;
+        // The default alarm of the full editor cannot fail its own check.
+        let alarms = new_event_alarms(&draft.time)
+            .draft_alarms_and_mutation(false)
+            .map(|(alarms, _)| alarms)
+            .unwrap_or_default();
+        let event = EventDraft {
+            id: None,
+            occurrence_id: None,
+            occurrence_start: None,
+            occurrence_calendar_id: None,
+            calendar_id: draft.calendar_id,
+            title: draft.title,
+            time: draft.time,
+            location: draft.location.unwrap_or_default(),
+            notes: draft.notes.unwrap_or_default(),
+            url: String::new(),
+            time_zone: self.clock.zone().iana_name(),
+            availability: Availability::Busy,
+            attendees: vec![],
+            alarms,
+            recurrence: vec![],
+        };
+        Some(EventMutation::Create { event }.into())
+    }
+
+    /// Replaces the insert line with the full editor that holds the parsed values.
+    fn edit_insert_line_details(&mut self) {
+        let parsed = self.insert_line_preview();
+        // An unknown calendar falls back to the first calendar that takes new events, so that
+        // the user can pick the calendar in the editor.
+        let calendars = &self.snapshot.calendars;
+        let calendar_index = parsed.draft.as_ref().and_then(|draft| {
+            calendars
+                .iter()
+                .position(|calendar| calendar.id == draft.calendar_id)
+                .or_else(|| {
+                    calendars
+                        .iter()
+                        .position(|calendar| calendar.permissions.can_create_events)
+                })
+        });
+        let (Some(draft), Some(calendar_index)) = (parsed.draft, calendar_index) else {
+            self.set_error(
+                parsed
+                    .warnings
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| "Fix the insert line before editing details".into()),
+            );
+            return;
+        };
+        let zone = self.clock.zone();
+        let (start, end, all_day) = match &draft.time {
+            EventTimeInput::Timed { start, end } => {
+                (timed_text(*start, zone), timed_text(*end, zone), false)
+            }
+            EventTimeInput::AllDay {
+                start_date,
+                end_date_exclusive,
+            } => {
+                // Only `NaiveDate::MIN` has no predecessor, and the parser never gives it.
+                let inclusive_end = end_date_exclusive.pred_opt().unwrap_or(*start_date);
+                (start_date.to_string(), inclusive_end.to_string(), true)
+            }
+            // The parser never gives a legacy draft.
+            EventTimeInput::LegacyAllDayUnknown { .. } => return,
+        };
+        let form = EventForm {
+            title: draft.title,
+            start,
+            end,
+            all_day,
+            location: draft.location.unwrap_or_default(),
+            notes: draft.notes.unwrap_or_default(),
+            alarm_state: new_event_alarms(&draft.time),
+            dirty: true,
+            ..EventForm::new(
+                calendar_index,
+                &self.snapshot.calendars,
+                self.active_date,
+                0,
+                self.config.event.default_duration_minutes,
+                self.clock,
+            )
+        };
+        self.replace_modal(Modal::Form(Box::new(form)));
+    }
+}
+
+/// Gives the alarms of a new event. A timed event gets the default alarm of the full editor,
+/// and an all-day event gets no alarm.
+fn new_event_alarms(time: &EventTimeInput) -> AlarmEditorState {
+    if matches!(time, EventTimeInput::Timed { .. }) {
+        AlarmEditorState::new_event()
+    } else {
+        AlarmEditorState::from_existing(&[])
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::app::{Modal, Mode, UserAction, test_support::app_with_mock_events};
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    #[tokio::test]
-    async fn i_opens_an_empty_insert_line() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.handle_key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::InsertLine);
-        assert!(matches!(app.modal(), Some(Modal::InsertLine(input)) if input.is_empty()));
-    }
-
-    #[tokio::test]
-    async fn the_insert_line_edits_its_text_and_closes_on_escape() {
-        let (mut app, _) = app_with_mock_events().await;
-        app.execute_action(UserAction::InsertEvent);
-        for character in "Lunch!".chars() {
-            app.handle_key(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
-        }
-        app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
-        assert!(matches!(app.modal(), Some(Modal::InsertLine(input)) if input == "Lunch"));
-        assert_eq!(
-            app.insert_line_preview().warnings,
-            ["The insert line comes in phase 2"]
-        );
-
-        // The save and the full editor come in phase 2. The keys keep the line open.
-        for key in [
-            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
-            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
-            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
-        ] {
-            assert!(app.handle_key(key).is_none());
-            assert!(matches!(app.modal(), Some(Modal::InsertLine(input)) if input == "Lunch"));
-        }
-
-        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::Normal);
-    }
-}
+mod tests;

@@ -13,16 +13,16 @@ expression: "render(&mut app, 120, 40)"
  09:00  ▌Team stand-up ▐─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  10:00  ─               ▌Project       ▐─               ─              ─               ─               ─                
-        ━━━━ now        ▌planning      ▐┄               ┄              ┄               ┄               ┄                
- 11:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 12:00  ─  ┌ New event on Wednesday, 14 January 2026 ───────────────────────────────────────────────────────┐           
-        ┄  │                                                                                                │           
- 13:00  ▌Ar│ > 14:00 Stand-up @ Room 3█                                                                     │           
-        ▌re│                                                                                                │           
- 14:00  ─  │ The insert line comes in phase 2                                                               │           
-        ┄  │                                                                                                │           
- 15:00  ─  │                                                                                                │           
+        ━━━┌ New event on Wednesday, 14 January 2026 ───────────────────────────────────────────────────────┐           
+ 11:00  ─  │                                                                                                │           
+        ┄  │ > 14:00 Stand-up @ Room 3█                                                                     │           
+ 12:00  ─  │                                                                                                │           
+        ┄  │ Date        Wed 14 Jan 2026                                                                    │           
+ 13:00  ▌Ar│ Time        14:00 – 15:00                                                                      │           
+        ▌re│ Title       Stand-up                                                                           │           
+ 14:00  ─  │ Location    Room 3                                                                             │           
+        ┄  │ Notes       —                                                                                  │           
+ 15:00  ─  │ Calendar    Work                                                                               │           
         ┄  │                                                                                                │           
  16:00  ─  │                                                                                                │           
         ┄  │                                                                                                │           

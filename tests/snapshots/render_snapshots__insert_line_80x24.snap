@@ -5,21 +5,21 @@ expression: "render(&mut app, 80, 24)"
  W03      Wed 14    Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-day▶ Confere…▶ Confere…                                                    
                                                                                 
- 05:00  ─         ─         ─         ─          ─         ─         ─          
- 06:00  ─         ─         ─         ─          ─         ─         ─          
- 07:00  ─         ─         ─         ─          ─         ─         ─          
- 08:00  ─         ─         ─         ─          ─         ─         ─          
- 09:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐        
- 10:00 │                                                               │        
- 11:00 │ > 14:00 Stand-up @ Room 3█                                    │        
- 12:00 │                                                               │        
- 13:00 │ The insert line comes in phase 2                              │        
- 14:00 │                                                               │        
+ 05:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐        
+ 06:00 │                                                               │        
+ 07:00 │ > 14:00 Stand-up @ Room 3█                                    │        
+ 08:00 │                                                               │        
+ 09:00 │ Date        Wed 14 Jan 2026                                   │        
+ 10:00 │ Time        14:00 – 15:00                                     │        
+ 11:00 │ Title       Stand-up                                          │        
+ 12:00 │ Location    Room 3                                            │        
+ 13:00 │ Notes       —                                                 │        
+ 14:00 │ Calendar    Work                                              │        
  15:00 │                                                               │        
  16:00 │                                                               │        
- 17:00 └───────────────────────── Esc cancel ──────────────────────────┘        
- 18:00  ▌Gym     ▐─         ─         ─          ─         ─         ─          
- 19:00  ▌        ▐─         ▌Dinner  ▐─          ─         ─         ─          
+ 17:00 │                                                               │        
+ 18:00 │                                                               │        
+ 19:00 └───────────────────────── Esc cancel ──────────────────────────┘        
  20:00  ─         ─         ▌with fr…▐─          ─         ─         ─          
  21:00  ─         ─         ─         ─          ─         ─         ─          
  22:00  ─         ─         ─         ─          ─         ─         ─          
