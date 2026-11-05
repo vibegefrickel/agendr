@@ -3,13 +3,13 @@ source: tests/render_snapshots.rs
 expression: screen
 ---
                                         
+      Today, Wednesday, January 14      
+      ────────────────────────────      
                                         
-     Today, Wednesday, January 14       
- ▶               ● Conference  Video c… 
-    09:00–09:30  ● Team stand-up  Vide… 
-    13:00–14:00  ● Architecture review  
+ ▶               ● Conference    Video… 
+    09:00–09:30  ● Team stand-…  Video… 
+    13:00–14:00  ● Architectur…         
     18:00–19:30  ● Gym                  
-                                        
                                         
                                         
 ────────────────────────────────────────

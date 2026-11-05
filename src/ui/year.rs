@@ -2,7 +2,9 @@
 
 use super::{
     text::{content_block, draw_empty},
-    theme::{accent_style, emphasis_style, heading_style, selection_style},
+    theme::{
+        accent_style, emphasis_style, heading_style, is_weekend, selection_style, weekend_style,
+    },
 };
 use crate::{
     app::App,
@@ -78,12 +80,14 @@ fn draw_month(frame: &mut Frame<'_>, app: &App, layout: &YearLayout, month: &Yea
     }
 }
 
-/// Gives the style of a day: the selection wins over today.
+/// Gives the style of a day: the selection wins over today, and a weekend day gets the shade.
 fn day_style(date: NaiveDate, today: NaiveDate, selected: NaiveDate) -> Style {
     if date == selected {
         selection_style()
     } else if date == today {
         accent_style()
+    } else if is_weekend(date) {
+        weekend_style()
     } else {
         Style::default()
     }
@@ -94,7 +98,7 @@ mod tests {
     use super::*;
     use crate::{app::Clock, config::Config, model::Snapshot};
     use chrono::TimeZone as _;
-    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
+    use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Color};
 
     fn drawn(app: &App, width: u16, height: u16) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -175,6 +179,24 @@ mod tests {
         assert_eq!(style_of(5).add_modifier, accent_style().add_modifier);
         assert_eq!(style_of(5).fg, accent_style().fg);
         assert_eq!(style_of(6).add_modifier, Style::default().add_modifier);
+    }
+
+    #[test]
+    fn a_weekend_day_gets_the_shade_and_a_weekday_keeps_the_terminal_background() {
+        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 10).unwrap());
+        let buffer = drawn(&app, 120, 40);
+        let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
+        let background_of = |day: u32| {
+            let date = NaiveDate::from_ymd_opt(2026, 11, day).unwrap();
+            let cell = layout.cells().find(|cell| cell.date == date).unwrap();
+            buffer[(cell.rect.x, cell.rect.y)].style().bg
+        };
+        // 7 November 2026 is a Saturday, 8 November a Sunday, 9 November a Monday.
+        assert_eq!(background_of(7), weekend_style().bg);
+        assert_eq!(background_of(8), weekend_style().bg);
+        assert_eq!(background_of(9), Some(Color::Reset));
+        // The selected day and today keep their own styles.
+        assert_eq!(background_of(10), Some(Color::Reset));
     }
 
     #[test]

@@ -236,6 +236,7 @@ src/app/tests/         App tests by topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
+src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors
 src/ui/timeline/       the Day and Week views: mod.rs (grid, headers), events.rs (timed events, long runs)
 src/ui/month.rs        the day grid of the Fortnight and the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day

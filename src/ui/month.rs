@@ -3,7 +3,9 @@ use super::text::{
     TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
     truncate_display_width,
 };
-use super::theme::{accent_style, event_color, event_style, palette, selection_style};
+use super::theme::{
+    accent_style, event_color, event_style, is_weekend, palette, selection_style, weekend_style,
+};
 use crate::{
     app::{App, ClockZone, DragPreview, Zoom},
     layout::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget},
@@ -230,6 +232,10 @@ fn draw_month_cell(
             .border_style(Style::default().fg(palette().border_muted)),
         cell.rect,
     );
+    if is_weekend(cell.date) {
+        // The shade goes under the glyphs. The content excludes the grid edges of the cell.
+        frame.render_widget(Block::default().style(weekend_style()), cell.content);
+    }
     if cell.content.height == 0 || cell.content.width == 0 {
         draw_collapsed_cell(frame, app, cell, events.len());
         return;

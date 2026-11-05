@@ -1,8 +1,8 @@
 use super::events::{box_inner, run_label};
 use super::*;
 use crate::layout::{timeline_runs, timeline_segments};
+use crate::ui::calendar_colors::calendar_color_of;
 use crate::ui::text::fit_label_lines;
-use crate::ui::theme::calendar_color;
 use crate::{
     app::{ClockZone, Zoom},
     backend::CalendarBackend,
@@ -17,7 +17,34 @@ use crate::{
 };
 use chrono::{Duration, NaiveDate, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, style::Color};
+
+#[tokio::test]
+async fn weekend_columns_get_the_shade_from_the_header_to_the_last_grid_row() {
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Days(7);
+    // A Monday start puts the weekend into the last two columns.
+    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    let area = Rect::new(0, 0, 120, 40);
+    let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("week geometry must be available");
+    };
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let background_of = |day_index: usize, y: u16| {
+        let column = geometry.day_columns[day_index].rect;
+        buffer[(column.x + column.width - 1, y)].style().bg
+    };
+    let header_y = geometry.day_columns[0].rect.y;
+    let last_grid_y = geometry.timed_area.y + geometry.timed_area.height - 1;
+    for day_index in [5, 6] {
+        assert_eq!(background_of(day_index, header_y), weekend_style().bg);
+        assert_eq!(background_of(day_index, last_grid_y), weekend_style().bg);
+    }
+    assert_eq!(background_of(0, header_y), Some(Color::Reset));
+    assert_eq!(background_of(4, last_grid_y), Some(Color::Reset));
+}
 
 #[tokio::test]
 async fn timeline_reports_all_day_overflow_instead_of_hiding_lanes() {
@@ -245,7 +272,7 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
         .iter()
         .position(|event| event.id == event_id)
         .unwrap();
-    let nas_color = calendar_color(app.calendar(&nas.1).map(|calendar| calendar.color.as_str()));
+    let nas_color = calendar_color_of(&app.snapshot.calendars, &nas.1);
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -257,7 +284,8 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
     assert!(contents.contains("▌Dev Stand-up"), "{contents:?}");
     let cell = &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
     assert_eq!(cell.symbol(), "▶");
-    assert_eq!(cell.bg, nas_color, "selection must retain calendar color");
+    assert_eq!(cell.fg, nas_color, "selection must retain calendar color");
+    assert!(cell.modifier.contains(Modifier::REVERSED));
 
     for (title, marker) in [
         ("Children - Music", "▶ Children - Music"),
@@ -333,12 +361,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
         .visible_events()
         .iter()
         .find(|event| event.id == selected_id)
-        .map(|event| {
-            calendar_color(
-                app.calendar(&event.calendar_id)
-                    .map(|calendar| calendar.color.as_str()),
-            )
-        })
+        .map(|event| calendar_color_of(&app.snapshot.calendars, &event.calendar_id))
         .unwrap();
 
     for width in [200, 160, 120, 100, 80] {
@@ -380,7 +403,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
         let selected_cell =
             &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
         assert_eq!(selected_cell.symbol(), "▶");
-        assert_eq!(selected_cell.bg, selected_color);
+        assert_eq!(selected_cell.fg, selected_color);
         assert!(
             !contents.contains("│1") && !contents.contains("│2"),
             "Week must not expose internal long-event lane numbers: {contents:?}"
@@ -482,9 +505,8 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
     assert_eq!(rows[1].trim(), "Veranstaltung", "{rows:?}");
     assert!(rows.iter().any(|row| row.contains("10:00–22:30")));
     let fill = &buffer[(first.rect.x + 2, first.rect.y + first.rect.height - 1)];
-    assert_ne!(
-        fill.bg,
-        ratatui::style::Color::Reset,
+    assert!(
+        fill.modifier.contains(Modifier::REVERSED),
         "the box is filled to its last row"
     );
     assert_eq!(buffer[(first.rect.x, first.rect.y)].symbol(), "▌");
@@ -522,7 +544,11 @@ async fn a_selected_box_brightens_its_edges() {
     app.selected_event = 0;
     let selected = edge(&app);
     assert_eq!(plain.symbol(), "▌");
-    assert_eq!(plain.bg, selected.bg);
+    assert!(plain.modifier.contains(Modifier::REVERSED));
+    assert_eq!(
+        selected.bg, plain.fg,
+        "the selected edge keeps the calendar color"
+    );
     assert_ne!(
         plain.fg, selected.fg,
         "the selected edge uses the full text color"

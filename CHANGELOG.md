@@ -25,6 +25,15 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- Event colors follow the terminal theme. Each calendar maps to the theme
+  color with the nearest hue and brightness, among the twelve chromatic ANSI
+  colors. Two calendars with one hue get two different colors as long as a
+  color is free. A gray calendar gets a gray. The event text is the terminal
+  background color on the theme color.
+- Saturdays and Sundays get a dark gray background in the day columns, the
+  Fortnight and Month cells and the Year. The Agenda header is centered with a
+  rule of its own length under it, and the places or the first line of the
+  notes start in one column after the widest title.
 - Quick Add is removed. `a` opens the insert line, like `i`. The date words, the
   `#calendar`, `/repeat:` and `/alert:` tokens are gone. The full editor keeps
   the recurrence and the alarms.

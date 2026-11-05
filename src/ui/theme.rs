@@ -1,9 +1,8 @@
 //! The fixed palette. It uses the ANSI colors, so that the terminal theme sets the look.
 
-use crate::{
-    app::App,
-    model::{Event, parse_hex_color},
-};
+use super::calendar_colors::calendar_color_of;
+use crate::{app::App, model::Event};
+use chrono::{Datelike as _, NaiveDate, Weekday};
 use ratatui::style::{Color, Modifier, Style};
 
 /// The color roles of the interface. Every value is an ANSI color or `Reset`, which the
@@ -26,6 +25,10 @@ pub struct Palette {
     pub border_muted: Color,
     /// Hour and half-hour rules in the timeline. Dimmer than the text, so events stand out.
     pub grid: Color,
+    /// The background of a Saturday or a Sunday column or cell. This is the one fixed shade of
+    /// the palette: `#1c1c1c` from the 256-color table, a small step above a dark terminal
+    /// background, so that the weekend stands out without a color.
+    pub weekend: Color,
 }
 
 /// The one palette of the process.
@@ -38,11 +41,22 @@ const PALETTE: Palette = Palette {
     border: Color::Reset,
     border_muted: Color::DarkGray,
     grid: Color::DarkGray,
+    weekend: Color::Indexed(234),
 };
 
 /// The palette that every renderer shares.
 pub fn palette() -> &'static Palette {
     &PALETTE
+}
+
+/// The background of a weekend column or cell. The glyphs on it keep their own foreground.
+pub(super) fn weekend_style() -> Style {
+    Style::default().bg(palette().weekend)
+}
+
+/// Tells whether a date is a Saturday or a Sunday.
+pub(super) fn is_weekend(date: NaiveDate) -> bool {
+    matches!(date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
 /// The style of a selected row, the active date and the highlighted list item. `REVERSED`
@@ -83,12 +97,14 @@ pub(super) fn permission_color(allowed: bool) -> Color {
     }
 }
 
-/// The style of a timed event block: readable text on the calendar color.
+/// The style of a timed event block: the calendar color as the background, the terminal
+/// background as the text. `REVERSED` does this for every theme, because the brightness of a
+/// theme color is not known.
 pub(super) fn event_style(color: Color, selected: bool) -> Style {
-    let style = match readable_foreground(color) {
-        Some(foreground) => Style::default().fg(foreground).bg(color),
-        None => Style::default().fg(color).add_modifier(Modifier::REVERSED),
-    };
+    let style = Style::default()
+        .fg(color)
+        .bg(Color::Reset)
+        .add_modifier(Modifier::REVERSED);
     if selected {
         style.add_modifier(Modifier::BOLD)
     } else {
@@ -96,48 +112,23 @@ pub(super) fn event_style(color: Color, selected: bool) -> Style {
     }
 }
 
-/// The style of the edges of an event box. A selected box gets the full text color in bold.
-/// The other boxes get a soft shade between the text and the calendar color, so that the edge
-/// separates two boxes without a fight with the title.
+/// The style of the edges of an event box. A plain box shows the edge in the terminal
+/// background, a soft notch. A selected box shows the edge in the terminal text color in bold,
+/// so that the selection stands out.
 pub(super) fn event_edge_style(color: Color, selected: bool) -> Style {
-    let style = event_style(color, selected);
-    let (Color::Rgb(red, green, blue), Some(text)) = (color, readable_foreground(color)) else {
-        return style;
-    };
     if selected {
-        return style;
-    }
-    let text_channel = if text == Color::Black { 0 } else { u8::MAX };
-    let mid = |channel: u8| channel.midpoint(text_channel);
-    style.fg(Color::Rgb(mid(red), mid(green), mid(blue)))
-}
-
-/// Gives the color of the calendar that holds the event.
-pub(super) fn event_color(app: &App, event: &Event) -> Color {
-    calendar_color(
-        app.calendar(&event.calendar_id)
-            .map(|calendar| calendar.color.as_str()),
-    )
-}
-
-pub(super) fn calendar_color(hex: Option<&str>) -> Color {
-    hex.and_then(parse_hex_color)
-        .map_or(palette().accent, |(red, green, blue)| {
-            Color::Rgb(red, green, blue)
-        })
-}
-
-/// The text color that reads on an RGB background. An ANSI color has no known brightness.
-fn readable_foreground(color: Color) -> Option<Color> {
-    let Color::Rgb(red, green, blue) = color else {
-        return None;
-    };
-    let luminance = (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000;
-    Some(if luminance > 155 {
-        Color::Black
+        Style::default()
+            .fg(palette().text)
+            .bg(color)
+            .add_modifier(Modifier::BOLD)
     } else {
-        Color::White
-    })
+        event_style(color, false)
+    }
+}
+
+/// Gives the terminal color of the calendar that holds the event.
+pub(super) fn event_color(app: &App, event: &Event) -> Color {
+    calendar_color_of(&app.snapshot.calendars, &event.calendar_id)
 }
 
 #[cfg(test)]
@@ -177,54 +168,27 @@ mod tests {
     }
 
     #[test]
-    fn event_edge_style_softens_the_edge_and_brightens_it_on_selection() {
-        let color = Color::Rgb(0x20, 0x40, 0x60);
-        let plain = event_edge_style(color, false);
-        assert_eq!(plain.bg, Some(color));
-        assert_eq!(plain.fg, Some(Color::Rgb(0x8f, 0x9f, 0xaf)));
-        let selected = event_edge_style(color, true);
-        assert_eq!(selected.fg, Some(Color::White));
+    fn event_edge_style_notches_a_plain_box_and_brightens_a_selected_one() {
+        let plain = event_edge_style(Color::Blue, false);
+        assert_eq!(plain, event_style(Color::Blue, false));
+        let selected = event_edge_style(Color::Blue, true);
+        assert_eq!(selected.fg, Some(palette().text));
+        assert_eq!(selected.bg, Some(Color::Blue));
         assert!(selected.add_modifier.contains(Modifier::BOLD));
-        let bright = event_edge_style(Color::Rgb(0xf0, 0xf0, 0xf0), false);
-        assert_eq!(bright.fg, Some(Color::Rgb(0x78, 0x78, 0x78)));
-        assert_eq!(
-            event_edge_style(Color::Blue, false),
-            event_style(Color::Blue, false)
+        assert!(!selected.add_modifier.contains(Modifier::REVERSED));
+    }
+
+    #[test]
+    fn event_style_reverses_the_theme_color_over_the_terminal_background() {
+        let style = event_style(Color::LightRed, false);
+        assert_eq!(style.fg, Some(Color::LightRed));
+        assert_eq!(style.bg, Some(Color::Reset));
+        assert!(style.add_modifier.contains(Modifier::REVERSED));
+        assert!(!style.add_modifier.contains(Modifier::BOLD));
+        assert!(
+            event_style(Color::LightRed, true)
+                .add_modifier
+                .contains(Modifier::BOLD)
         );
-    }
-
-    #[test]
-    fn event_style_reads_on_bright_and_dark_calendar_colors() {
-        let bright = event_style(Color::Rgb(0xff, 0xff, 0xff), false);
-        assert_eq!(bright.fg, Some(Color::Black));
-        let dark = event_style(Color::Rgb(0x10, 0x10, 0x10), true);
-        assert_eq!(dark.fg, Some(Color::White));
-        assert!(dark.add_modifier.contains(Modifier::BOLD));
-        let ansi = event_style(Color::Blue, false);
-        assert!(ansi.add_modifier.contains(Modifier::REVERSED));
-        assert_eq!(ansi.bg, None);
-    }
-
-    #[test]
-    fn calendar_color_rejects_non_ascii_hex_and_uses_accent() {
-        assert_eq!(calendar_color(Some("#1ä234")), palette().accent);
-    }
-
-    #[test]
-    fn calendar_color_parses_valid_hex_to_rgb() {
-        assert_eq!(
-            calendar_color(Some("#336699")),
-            Color::Rgb(0x33, 0x66, 0x99)
-        );
-    }
-
-    #[test]
-    fn calendar_color_rejects_signed_hex_parts_and_uses_accent() {
-        assert_eq!(calendar_color(Some("#+1+2+3")), palette().accent);
-    }
-
-    #[test]
-    fn calendar_color_missing_value_uses_accent() {
-        assert_eq!(calendar_color(None), palette().accent);
     }
 }

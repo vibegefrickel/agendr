@@ -341,6 +341,83 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
 }
 
 #[tokio::test]
+async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Agenda;
+    let date = app.active_date;
+    let mut event =
+        |index: usize, start: &str, end: &str, title: &str, location: &str, notes: &str| {
+            let event = &mut app.snapshot.events[index];
+            event.start = fixture_local_time(date, start);
+            event.end = fixture_local_time(date, end);
+            event.title = title.to_owned();
+            event.location = location.to_owned();
+            event.notes = notes.to_owned();
+        };
+    event(0, "09:00", "10:00", "Short", "Room 4", "");
+    event(
+        1,
+        "11:00",
+        "12:00",
+        "A much longer title",
+        "",
+        "Bring the slides\nand a cable",
+    );
+    event(2, "13:00", "14:00", "Mid title", "", "");
+    app.selected_event = usize::MAX;
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .unwrap();
+    let output = rendered(&terminal);
+    let buffer = terminal.backend().buffer();
+    let lines = (0..buffer.area.height)
+        .map(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>();
+    let label = date.format("%A, %B %-d").to_string();
+    let header = lines.iter().position(|line| line.contains(&label)).unwrap();
+    // The drawn label can start with "Today, ", so the test reads it from the row.
+    let label = lines[header].trim().to_owned();
+    let label_start = lines[header].find(&label).unwrap();
+    let rule = &lines[header + 1];
+    let rule_start = rule.find('─').unwrap();
+    let rule_width = rule.chars().filter(|glyph| *glyph == '─').count();
+    assert_eq!(rule_width, label.chars().count(), "{output}");
+    assert_eq!(
+        rule_start, label_start,
+        "the rule sits under the date: {output}"
+    );
+    assert!(
+        lines[header + 2].trim().is_empty(),
+        "a blank row follows the rule: {output}"
+    );
+    // The details start in one column, after the widest title.
+    let room = lines.iter().find(|line| line.contains("Room 4")).unwrap();
+    let slides = lines
+        .iter()
+        .find(|line| line.contains("Bring the slides"))
+        .unwrap();
+    assert_eq!(
+        room.find("Room 4"),
+        slides.find("Bring the slides"),
+        "{output}"
+    );
+    assert_eq!(
+        room.find("Room 4").unwrap(),
+        room.find("Short").unwrap() + "A much longer title".len() + 2,
+        "{output}"
+    );
+    assert!(
+        !output.contains("and a cable"),
+        "only the first line of the notes: {output}"
+    );
+}
+
+#[tokio::test]
 async fn a_day_without_events_shows_no_events_and_its_date() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Agenda;

@@ -1,10 +1,11 @@
+use super::calendar_colors::calendar_colors;
 use super::calendar_manager::calendar_manager_help;
 use super::key_hints::{
     DATE_HINT, DAY_WEEK_HINT, FORM_HINT, HELP_KEY, RECURRING_SCOPE_HINT, SELECT_HINT, ZOOM_HINT,
     event_action_hint, global_hint,
 };
 use super::text::{date_title, display_width, truncate_display_width};
-use super::theme::{calendar_color, emphasis_style, palette};
+use super::theme::{emphasis_style, palette};
 use crate::app::{App, Mode, PaletteCommand, VisibleStatus, Zoom};
 
 use ratatui::{
@@ -189,6 +190,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let mut lines = vec![Line::from(Span::styled("Calendars", emphasis_style()))];
     let mut last_account = None::<&str>;
     let mut selected_line = 0;
+    let colors = calendar_colors(&app.snapshot.calendars);
     for (index, calendar) in app.snapshot.calendars.iter().enumerate() {
         if last_account != Some(calendar.account.as_str()) {
             if last_account.is_some() {
@@ -210,7 +212,10 @@ pub(super) fn draw_sidebar(frame: &mut Frame<'_>, app: &App, area: Rect) {
         if index == app.selected_calendar {
             selected_line = lines.len();
         }
-        let color = calendar_color(Some(&calendar.color));
+        let color = colors
+            .get(&calendar.id)
+            .copied()
+            .unwrap_or(palette().accent);
         // The row never wraps, so that one calendar is one row and the scroll can count rows.
         // The marker, the dot, the lock and the checkbox take 8 to 12 columns.
         let lock_width = if calendar.is_writable { 0 } else { 4 };

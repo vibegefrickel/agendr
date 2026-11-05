@@ -43,7 +43,8 @@ helper, the calendar permission and the number of calendars. It never shows even
 - One timeline with a zoom (`+` and `-`): the agenda of the selected day, 2 to 13 day columns
   with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
-- All-day events, overlapping events and a current-time line in the day columns.
+- All-day events, overlapping events and a current-time line in the day columns. Event colors
+  follow the terminal theme: each calendar maps to the nearest of the twelve theme colors.
 - An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.

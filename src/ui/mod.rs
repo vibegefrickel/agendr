@@ -1,4 +1,5 @@
 mod agenda;
+mod calendar_colors;
 mod calendar_manager;
 mod chrome;
 mod drag_preview;

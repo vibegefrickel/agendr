@@ -14,13 +14,29 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{List, ListItem, ListState, Paragraph},
+    widgets::{HighlightSpacing, List, ListItem, ListState, Paragraph},
 };
 
 /// The widest the agenda list can be. A longer line is hard to read.
 const MAX_LIST_WIDTH: u16 = 80;
-/// The columns that the location needs at least, with its separator.
-const MIN_LOCATION_WIDTH: usize = 6;
+/// The columns that the detail (the place or the notes) needs at least.
+const MIN_DETAIL_WIDTH: usize = 6;
+/// The columns between the title column and the detail column.
+const COLUMN_GAP: usize = 2;
+/// The rows of the header item: the date, the rule under it and a blank row.
+const HEADER_ROWS: usize = 3;
+
+/// The widths of the columns of the event rows. Every row uses the same widths, so that the
+/// titles and the details line up like a table without borders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AgendaColumns {
+    /// The time range column. The widest range is two 12 hour times.
+    range: usize,
+    /// The title column: as wide as the widest title, within the room of the list.
+    title: usize,
+    /// The detail column after the gap. Zero when no row has a detail.
+    detail: usize,
+}
 
 /// Draws the agenda list of the selected day in the middle of the content area. The log lines use
 /// `trace`, because they hold event titles and come with each frame.
@@ -33,8 +49,9 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
         draw_no_events(frame, inner, app.active_date, today);
         return;
     }
-    let list_area = agenda_list_area(inner, agenda.rows.len());
+    let list_area = agenda_list_area(inner, agenda.rows.len() + HEADER_ROWS - 1);
     let zone = app.clock.zone();
+    let columns = agenda_columns(app, &events, &agenda.rows, list_area.width);
     let items = agenda
         .rows
         .iter()
@@ -50,7 +67,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
                     selected = event_index == app.selected_event,
                     "agenda event row"
                 );
-                event_item(app, event, date, zone, list_area.width)
+                event_item(app, event, date, zone, columns)
             }
         })
         .collect::<Vec<_>>();
@@ -61,9 +78,11 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
         viewport_rows,
         "agenda render"
     );
+    // The symbol column is always there, so that the rows do not move with the selection.
     let list = List::new(items)
         .highlight_style(selection_style())
-        .highlight_symbol("▶");
+        .highlight_symbol("▶")
+        .highlight_spacing(HighlightSpacing::Always);
     let selected_list_index = agenda.first_row_of(app.selected_event).filter(|row| {
         app.agenda_anchor != AgendaAnchor::Today || *row < usize::from(viewport_rows)
     });
@@ -107,12 +126,63 @@ fn day_label(date: NaiveDate, today: NaiveDate) -> String {
     }
 }
 
-/// Builds the header of the day.
+/// Builds the header of the day: the date in the middle, a rule as long as the date under it,
+/// and a blank row before the events.
 fn date_header_item(date: NaiveDate, today: NaiveDate) -> ListItem<'static> {
-    ListItem::new(Line::from(Span::styled(
-        format!("   {}", day_label(date, today)),
-        emphasis_style(),
-    )))
+    let label = day_label(date, today);
+    let rule = "─".repeat(display_width(&label));
+    ListItem::new(vec![
+        Line::from(Span::styled(label, emphasis_style())).centered(),
+        Line::from(Span::styled(rule, Style::default().fg(palette().muted))).centered(),
+        Line::from(""),
+    ])
+}
+
+/// Gives the detail of an event for its row: the place, or else the first line of the notes.
+fn event_detail(event: &Event) -> Option<&str> {
+    if !event.location.is_empty() {
+        return Some(event.location.as_str());
+    }
+    event.notes.lines().find(|line| !line.trim().is_empty())
+}
+
+/// Measures the columns of the event rows. The title column takes the widest title, and the
+/// detail column gets the rest. When the room is short, the detail keeps its minimum and the
+/// titles truncate.
+fn agenda_columns(app: &App, events: &[&Event], rows: &[AgendaRow], width: u16) -> AgendaColumns {
+    let range = if app.config.time_format.eq_ignore_ascii_case("12h") {
+        17
+    } else {
+        11
+    };
+    // The highlight symbol, the padded range and the bullet come before the title.
+    let used = 1 + 2 + range + 2 + 2;
+    let available = usize::from(width).saturating_sub(used);
+    let (widest_title, any_detail) = rows
+        .iter()
+        .filter_map(|row| match row {
+            AgendaRow::Event { event_index, .. } => Some(events[*event_index]),
+            AgendaRow::Date(_) => None,
+        })
+        .fold((0, false), |(widest, any_detail), event| {
+            (
+                widest.max(display_width(event.display_title())),
+                any_detail || event_detail(event).is_some(),
+            )
+        });
+    if !any_detail || available < MIN_DETAIL_WIDTH + COLUMN_GAP + 1 {
+        return AgendaColumns {
+            range,
+            title: widest_title.min(available),
+            detail: 0,
+        };
+    }
+    let title = widest_title.min(available - MIN_DETAIL_WIDTH - COLUMN_GAP);
+    AgendaColumns {
+        range,
+        title,
+        detail: available - title - COLUMN_GAP,
+    }
 }
 
 /// Gives the time range of a timed event on `date`. An arrow replaces a bound that lies outside
@@ -142,40 +212,39 @@ fn ends_after(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
     last_moment.date_naive() > date
 }
 
-/// Builds the row of an event on `date`: the bullet, the time range, the title and the location.
+/// Builds the row of an event on `date`: the time range, the bullet, the title in its column
+/// and the detail in its column.
 fn event_item(
     app: &App,
     event: &Event,
     date: NaiveDate,
     zone: ClockZone,
-    width: u16,
+    columns: AgendaColumns,
 ) -> ListItem<'static> {
     let muted = Style::default().fg(palette().muted);
-    // The widest range is two 12 hour times, so that the bullets line up.
-    let range_width = if app.config.time_format.eq_ignore_ascii_case("12h") {
-        17
-    } else {
-        11
-    };
     let range = if event.all_day {
         String::new()
     } else {
         time_range_text(app, event, date, zone)
     };
-    let range = format!("  {range:<range_width$}  ");
-    // The highlight symbol, the bullet and the range come before the title.
-    let used = 1 + 2 + display_width(&range);
-    let available = usize::from(width).saturating_sub(used);
-    let title = truncate_display_width(event.display_title(), available);
-    let room = available.saturating_sub(display_width(&title));
-    let location = (!event.location.is_empty() && room >= MIN_LOCATION_WIDTH)
-        .then(|| format!("  {}", truncate_display_width(&event.location, room - 2)));
+    let range = format!("  {range:<width$}  ", width = columns.range);
+    let title = truncate_display_width(event.display_title(), columns.title);
+    let detail = event_detail(event)
+        .filter(|_| columns.detail > 0)
+        .map(|detail| {
+            let padding = columns.title.saturating_sub(display_width(&title)) + COLUMN_GAP;
+            format!(
+                "{:padding$}{}",
+                "",
+                truncate_display_width(detail, columns.detail)
+            )
+        });
     let mut spans = vec![
         Span::styled(range, muted),
         Span::styled("● ", Style::default().fg(event_color(app, event))),
         Span::styled(title, emphasis_style()),
     ];
-    spans.extend(location.map(|text| Span::styled(text, muted)));
+    spans.extend(detail.map(|text| Span::styled(text, muted)));
     ListItem::new(Line::from(spans))
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::layout::FrameLayout;
-use crate::ui::theme::calendar_color;
+use crate::ui::calendar_colors::calendar_color_of;
 use crate::{
     app::Clock,
     config::Config,
@@ -12,7 +12,7 @@ use crate::{
     },
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, style::Color};
 use unicode_width::UnicodeWidthChar;
 
 #[tokio::test]
@@ -207,15 +207,13 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
         .iter()
         .find(|region| region.event_id == "dense-0")
         .unwrap();
-    let selected_color = calendar_color(
-        app.calendar(&app.snapshot.events[0].calendar_id)
-            .map(|calendar| calendar.color.as_str()),
-    );
+    let selected_color =
+        calendar_color_of(&app.snapshot.calendars, &app.snapshot.events[0].calendar_id);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let selected_cell = &terminal.backend().buffer()[(selected.rect.x, selected.rect.y)];
     assert_eq!(selected_cell.symbol(), "▶");
-    assert_eq!(selected_cell.bg, selected_color);
+    assert_eq!(selected_cell.fg, selected_color);
 
     let mut today_app = App::new(Config::default(), Snapshot::default());
     today_app.zoom = Zoom::Month;
@@ -322,6 +320,31 @@ fn month_renderer_marks_the_active_date_without_relying_on_color() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
     assert!(rendered.contains("▶ 10"), "{rendered:?}");
+}
+
+#[tokio::test]
+async fn weekend_cells_get_the_shade_under_their_glyphs() {
+    let mut app = dense_day_app(1, true).await;
+    app.zoom = Zoom::Month;
+    let area = Rect::new(0, 0, 120, 40);
+    let content = FrameLayout::new(area, app.sidebar_visible).content;
+    let layout = day_grid_layout(&app, content).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let background_of = |weekday: chrono::Weekday| {
+        let cell = layout
+            .cells
+            .iter()
+            .find(|cell| cell.date.weekday() == weekday)
+            .unwrap();
+        // The last content row of a cell holds no glyph, so it shows the plain shade.
+        let row = cell.content.y + cell.content.height - 1;
+        buffer[(cell.content.x + 1, row)].style().bg
+    };
+    assert_eq!(background_of(chrono::Weekday::Sat), weekend_style().bg);
+    assert_eq!(background_of(chrono::Weekday::Sun), weekend_style().bg);
+    assert_eq!(background_of(chrono::Weekday::Wed), Some(Color::Reset));
 }
 
 #[tokio::test]

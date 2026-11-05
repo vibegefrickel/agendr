@@ -5,7 +5,8 @@ mod tests;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text};
 use super::theme::{
-    accent_style, emphasis_style, event_color, event_style, palette, selection_style,
+    accent_style, emphasis_style, event_color, event_style, is_weekend, palette, selection_style,
+    weekend_style,
 };
 use crate::{
     app::{App, DragPreview},
@@ -18,7 +19,7 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
-    widgets::Paragraph,
+    widgets::{Block, Paragraph},
 };
 
 /// Draws the time grid of a day level. `TimelineLayout` picks the days from the zoom.
@@ -44,6 +45,7 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
         );
         return Vec::new();
     };
+    draw_weekend_columns(frame, &layout);
     draw_timeline_day_headers(frame, app, &layout);
     if layout.all_day_rows > 0 {
         draw_timeline_all_day(frame, app, &events, &layout);
@@ -51,6 +53,19 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
     draw_timeline_grid_rows(frame, app, &layout);
     draw_timeline_events(frame, app, &events, &layout);
     draw_drag_ghost(frame, app, &layout)
+}
+
+/// Shades the columns of the Saturdays and the Sundays before the glyphs, which keep their own
+/// foreground on that background.
+fn draw_weekend_columns(frame: &mut Frame<'_>, layout: &TimelineLayout) {
+    for (index, day) in layout.days.iter().enumerate() {
+        if is_weekend(*day) {
+            frame.render_widget(
+                Block::default().style(weekend_style()),
+                layout.day_column(index),
+            );
+        }
+    }
 }
 
 /// Paints the proposed slot or days of a drag over the grid, so that the target is visible.

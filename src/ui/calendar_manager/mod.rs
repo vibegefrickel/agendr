@@ -4,11 +4,12 @@ pub(super) use forms::{
     draw_calendar_create_form, draw_calendar_delete_confirm, draw_calendar_edit_form,
 };
 
+use super::calendar_colors::calendar_color_of;
 use super::key_hints::SELECT_HINT;
 use super::text::{
     bordered_content_block, centered, detail_line, draw_empty, fit_into, popup_block,
 };
-use super::theme::{calendar_color, emphasis_style, heading_style, palette, permission_color};
+use super::theme::{emphasis_style, heading_style, palette, permission_color};
 use crate::{
     app::{App, Mode},
     model::CalendarInfo,
@@ -82,7 +83,7 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
                 ),
                 Span::styled(
                     "● ",
-                    Style::default().fg(calendar_color(Some(&calendar.color))),
+                    Style::default().fg(calendar_color_of(&app.snapshot.calendars, &calendar.id)),
                 ),
                 Span::styled(
                     format!("{visibility} {}{readonly}", calendar.title),
@@ -134,7 +135,7 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
         Line::from(vec![
             Span::styled(
                 "● ",
-                Style::default().fg(calendar_color(Some(&calendar.color))),
+                Style::default().fg(calendar_color_of(&app.snapshot.calendars, &calendar.id)),
             ),
             Span::styled(calendar.title.clone(), emphasis_style()),
         ]),

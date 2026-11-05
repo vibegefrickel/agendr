@@ -3,8 +3,9 @@ use crate::{
     app::{App, PaletteEntry, QueryList},
     model::Event,
     ui::{
+        calendar_colors::calendar_color_of,
         text::{centered, centered_fixed, fit_into, popup_block, popup_padding},
-        theme::{calendar_color, emphasis_style, palette, selection_style},
+        theme::{emphasis_style, palette, selection_style},
     },
 };
 use ratatui::{
@@ -86,8 +87,9 @@ fn search_item(app: &App, event: &Event) -> ListItem<'static> {
                 "  {}",
                 calendar.map_or("", |calendar| calendar.title.as_str())
             ),
-            Style::default().fg(calendar_color(
-                calendar.map(|calendar| calendar.color.as_str()),
+            Style::default().fg(calendar_color_of(
+                &app.snapshot.calendars,
+                &event.calendar_id,
             )),
         ),
     ]))

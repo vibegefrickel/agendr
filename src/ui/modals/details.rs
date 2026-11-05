@@ -2,8 +2,9 @@ use crate::{
     app::{App, humanize_recurrence},
     model::{Attendee, Event, InvitationStatus},
     ui::{
+        calendar_colors::calendar_color_of,
         text::{centered, detail_line, fit_into, format_alarm, popup_block, time_text},
-        theme::{calendar_color, emphasis_style, palette},
+        theme::{emphasis_style, palette},
     },
 };
 use ratatui::{
@@ -67,7 +68,7 @@ fn details_paragraph(app: &App, event: &Event, area: Rect) -> Paragraph<'static>
         detail_line(
             "Calendar",
             calendar.map_or("Unknown", |calendar| calendar.title.as_str()),
-            calendar_color(calendar.map(|calendar| calendar.color.as_str())),
+            calendar_color_of(&app.snapshot.calendars, &event.calendar_id),
         ),
         detail_line(
             "Date",
@@ -190,11 +191,12 @@ mod tests {
         app::{App, Modal, Zoom},
         model::{Alarm, Attendee, Availability, Event, InvitationStatus},
         ui::{
+            calendar_colors::calendar_color_of,
             test_support::{
                 FIXTURE_DAY, fixed_berlin_app, popup_rows, popup_style_of, press, render_buffer,
                 type_text,
             },
-            theme::{calendar_color, palette},
+            theme::palette,
         },
     };
     use crossterm::event::KeyCode;
@@ -303,7 +305,7 @@ mod tests {
         assert_eq!(
             popup_style_of(&buffer, TITLE, "Personal"),
             (
-                calendar_color(Some(personal_color(&app))),
+                calendar_color_of(&app.snapshot.calendars, "personal"),
                 Modifier::empty()
             )
         );
@@ -327,10 +329,6 @@ mod tests {
             popup_style_of(&buffer, TITLE, "https"),
             (palette().accent, Modifier::empty())
         );
-    }
-
-    fn personal_color(app: &App) -> &str {
-        app.calendar("personal").unwrap().color.as_str()
     }
 
     #[tokio::test]
