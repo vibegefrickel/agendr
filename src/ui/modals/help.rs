@@ -16,7 +16,7 @@ fn help_frame(frame_area: Rect, body: Rect) -> (Rect, Block<'static>, Rect) {
     let area = fit_into(centered(frame_area, 72, 82), body);
     let block = popup_block(
         " Keyboard Shortcuts ",
-        " j/k scroll · PgUp/PgDn · ? / Esc close ",
+        " j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ",
         area,
     );
     let inner = block.inner(area);
@@ -132,6 +132,10 @@ fn help_entries() -> Vec<HelpEntry> {
         )),
         Text(format!("Editor: {FORM_HINT}")),
         Text(format!("Recurring: {RECURRING_SCOPE_HINT}")),
+        Text("Insert line: Enter save · Ctrl-E details · Esc cancel".into()),
+        Text("Search: ↑↓ result · Enter activate · Shift-Enter details · Esc close".into()),
+        Text("Palette: ↑↓ command · Enter run · Esc close".into()),
+        Text("Sidebar focus: j/k calendar · Space visibility · Esc return".into()),
         Text("Mouse: click selects; drag moves through the same safe event workflow".into()),
         Blank,
         key(HELP_KEY, "This help"),

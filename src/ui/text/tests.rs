@@ -152,7 +152,7 @@ fn the_layout_inner_area_matches_the_drawn_content_block() {
 }
 
 #[tokio::test]
-async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
+async fn the_status_line_follows_the_active_date_not_a_long_event_start() {
     let mut app = august_27_mixed_event_app().await;
     let long_event = app
         .snapshot
@@ -164,21 +164,18 @@ async fn month_and_agenda_titles_follow_active_date_not_a_long_event_start() {
     long_event.end = fixture_local_utc("2026-09-02 23:59");
     app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
 
-    app.zoom = Zoom::Agenda;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let agenda = rendered(&terminal);
-    assert!(
-        agenda.contains("Agenda for Thursday, August 27, 2026"),
-        "{agenda:?}"
-    );
-    assert!(!agenda.contains("July 20, 2026"), "{agenda:?}");
-
-    app.zoom = Zoom::Month;
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let month = rendered(&terminal);
-    assert!(month.contains("August 2026"), "{month:?}");
-    assert!(!month.contains("July 2026"), "{month:?}");
+    for zoom in [Zoom::Agenda, Zoom::Month] {
+        app.zoom = zoom;
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let screen = rendered(&terminal);
+        // The status line names the selected day, not the start of the long event.
+        assert!(
+            screen.contains(" · sel Thu 27 Aug "),
+            "{zoom:?}: {screen:?}"
+        );
+        assert!(!screen.contains("Mon 20 Jul"), "{zoom:?}: {screen:?}");
+    }
 }
 
 #[test]

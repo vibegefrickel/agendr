@@ -1,5 +1,5 @@
-//! The status line: one transient notice or error and the rule that selects what the footer
-//! shows instead of the key hints.
+//! The status text: one transient notice or error, its expiry, and the range or backend state
+//! that the sync text of the status bar shows.
 
 use crate::{
     app::{App, Clock, ClockZone, VisibleRangeState},
@@ -45,14 +45,16 @@ impl StatusLine {
     }
 }
 
-/// The one text that the footer shows instead of the key hints, after the priority rule.
+/// One visible status text. The footer shows a notice or an error on the message line, or in
+/// the status bar while the message line shows a typed query. A range or backend state shows
+/// only in the sync text at the right edge of the status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibleStatus<'a> {
-    /// A status error. It has priority over every other state.
+    /// A status error. It shows in the error color.
     Error(&'a str),
     /// A range or backend state. `failed` tells a failure from work in progress.
     Backend { text: &'static str, failed: bool },
-    /// A status notice. It shows only when no range or backend state shows.
+    /// A status notice. It shows in the text color.
     Notice(&'a str),
 }
 
@@ -67,7 +69,7 @@ impl App {
         self.set_status(text.into(), StatusKind::Error);
     }
 
-    /// Removes the status text, so that the footer shows the key hints again.
+    /// Removes the status text, so that the message line shows the typed query or nothing.
     pub fn clear_status(&mut self) {
         self.status = None;
     }
@@ -77,8 +79,8 @@ impl App {
         self.status.as_ref()
     }
 
-    /// Holds the expiry and the priority rule, so that the footer only formats the result.
-    /// An error comes first. A range or backend state comes next. A notice comes last.
+    /// Gives the most important text by priority, so that a test reads one state. An error
+    /// comes first. A range or backend state comes next. A notice comes last.
     pub fn visible_status(&self) -> Option<VisibleStatus<'_>> {
         let current = self
             .status
@@ -93,6 +95,18 @@ impl App {
         current.map(|status| VisibleStatus::Notice(&status.text))
     }
 
+    /// Holds the expiry rule of the notice or the error, so that the footer only formats it.
+    /// The range and backend states do not hide it, because the sync text shows them.
+    pub fn visible_message(&self) -> Option<VisibleStatus<'_>> {
+        self.status
+            .as_ref()
+            .filter(|status| status.is_visible_on(self.clock))
+            .map(|status| match status.kind {
+                StatusKind::Error => VisibleStatus::Error(&status.text),
+                StatusKind::Notice => VisibleStatus::Notice(&status.text),
+            })
+    }
+
     /// Writes the status with the time of `App::clock`, so that a fixed clock fixes the expiry.
     fn set_status(&mut self, text: String, kind: StatusKind) {
         self.status = Some(StatusLine {
@@ -103,8 +117,8 @@ impl App {
         });
     }
 
-    /// Names the range or backend state that hides a notice. `true` marks a failure.
-    fn backend_status(&self) -> Option<(&'static str, bool)> {
+    /// Names the range or backend state for the sync text. `true` marks a failure.
+    pub fn backend_status(&self) -> Option<(&'static str, bool)> {
         if matches!(self.visible_range_state, VisibleRangeState::Failed(_)) {
             Some(("RANGE FAILED · R retry", true))
         } else if matches!(self.backend.state, BackendState::ProtocolMismatch) {
@@ -217,5 +231,25 @@ mod tests {
         app.clear_status();
         app.backend.syncing = false;
         assert_eq!(app.visible_status(), None);
+    }
+
+    #[test]
+    fn the_message_text_ignores_the_backend_state_and_expires() {
+        let mut app = app_at(0);
+        assert_eq!(app.visible_message(), None);
+        app.backend.syncing = true;
+        app.set_notice("Event created");
+        assert_eq!(
+            app.visible_message(),
+            Some(VisibleStatus::Notice("Event created"))
+        );
+        assert_eq!(app.backend_status(), Some(("SYNCING", false)));
+        app.set_error("Permission denied");
+        assert_eq!(
+            app.visible_message(),
+            Some(VisibleStatus::Error("Permission denied"))
+        );
+        app.clock = app_at(9).clock;
+        assert_eq!(app.visible_message(), None);
     }
 }

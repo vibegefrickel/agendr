@@ -22,7 +22,6 @@ expression: "render(&mut app, 80, 24)"
  19:00  ▌  │ i / a        Insert line on the selected day          │ ─          
  20:00  ─  │ e            Edit selected event                      │ ─          
  21:00  ─  │                                                       │ ─          
- 22:00  ─  └─────── j/k scroll · PgUp/PgDn · ? / Esc close ────────┘ ─          
+ 22:00  ─  └── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ──┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
-────────────────────────────────────────────────────────────────────────────────
- j/k scroll · PgUp/PgDn page · Home/End · Esc close                    ✓ Cached
+ HELP  7-DAY · next 13:00 Architecture review       Wed 14 Jan 10:30 · ✓ Cached

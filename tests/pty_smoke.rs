@@ -380,23 +380,28 @@ for line in sys.stdin:
 
 #[tokio::test]
 async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
+    use chrono::Datelike as _;
     let today = chrono::Local::now().date_naive();
     let next_month = today.checked_add_months(chrono::Months::new(1)).unwrap();
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
     // From the 7-day start, six steps reach Days(13), then the Fortnight and the Month.
+    // The status bar names the zoom level, and the selected day when it is not today.
+    let selected = if next_month.year() == today.year() {
+        next_month.format("%a %-d %b").to_string()
+    } else {
+        next_month.format("%a %-d %b %Y").to_string()
+    };
+    session.press(b"++++++++", " NORMAL  MONTH ").await;
     session
-        .press(b"++++++++", &format!("MONTH · {}", today.format("%B %Y")))
-        .await;
-    session
-        .press(b"L", &next_month.format("%B %Y").to_string())
+        .press(b"L", &format!(" NORMAL  MONTH · sel {selected} "))
         .await;
     // Two more steps reach the Year, and the zoom stops there.
     session.press(b"++", "Mo Tu We Th Fr Sa Su").await;
     // `-` steps back to the Month, and `=` zooms out like `+`.
     session
-        .press(b"-", &format!("MONTH · {}", next_month.format("%B %Y")))
+        .press(b"-", &format!(" NORMAL  MONTH · sel {selected} "))
         .await;
     session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"gc", "Calendar Manager").await;

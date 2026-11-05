@@ -8,7 +8,6 @@ use crate::{
             agenda_frame_log, august_27_mixed_event_app, dense_day_app, fixture_local_time,
             fixture_local_utc, rendered,
         },
-        text::date_title,
     },
 };
 use ratatui::{Terminal, backend::TestBackend};
@@ -52,7 +51,6 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
             .draw(|frame| draw_agenda(frame, &app, area))
             .unwrap();
         let text = rendered(&terminal);
-        assert_eq!(date_title(&app), "Agenda for Thursday, October 1, 2026");
         assert!(text.contains("October appointment 0"), "{text}");
         assert!(text.contains("↑–10:00"), "{text}");
     }

@@ -7,7 +7,7 @@ use ratatui::{
 
 /// The minimum rows of the content area.
 const MIN_CONTENT_ROWS: u16 = 6;
-/// The rows of the footer bar.
+/// The rows of the footer bar: the status line and the message line under it.
 const FOOTER_ROWS: u16 = 2;
 /// The columns of the calendar sidebar.
 const SIDEBAR_COLUMNS: u16 = 28;

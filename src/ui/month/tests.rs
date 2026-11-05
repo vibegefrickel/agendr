@@ -24,7 +24,11 @@ async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    // The status line holds the time of the system clock, so only the grid rows count.
+    let buffer = terminal.backend().buffer();
+    let contents = (0..38)
+        .flat_map(|y| (0..120).map(move |x| buffer[(x, y)].symbol().to_owned()))
+        .collect::<String>();
     assert!(contents.contains("45"), "{contents}");
     assert!(!contents.contains("44"), "{contents}");
 }

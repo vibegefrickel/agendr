@@ -1,5 +1,5 @@
 use super::theme::{emphasis_style, heading_style, palette, selection_style};
-use crate::app::{App, ClockZone, Zoom};
+use crate::app::{App, ClockZone};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use ratatui::{
     Frame,
@@ -38,26 +38,6 @@ pub(super) fn bordered_content_block(title: Line<'static>) -> Block<'static> {
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette().border))
         .padding(Padding::horizontal(1))
-}
-
-/// Names the dates of the zoom level: one day, a range of days, a month or a year.
-pub(super) fn date_title(app: &App) -> String {
-    match app.zoom {
-        Zoom::Agenda => format!("Agenda for {}", app.active_date.format("%A, %B %-d, %Y")),
-        Zoom::Days(1) => app.active_date.format("%A, %B %-d, %Y").to_string(),
-        Zoom::Days(_) | Zoom::Fortnight => {
-            let (start, end) = app.view_range();
-            format!(
-                "{} – {}",
-                start.with_timezone(&app.clock.zone()).format("%b %-d"),
-                (end - Duration::seconds(1))
-                    .with_timezone(&app.clock.zone())
-                    .format("%b %-d, %Y")
-            )
-        }
-        Zoom::Month => app.active_date.format("%B %Y").to_string(),
-        Zoom::Year => app.active_date.format("%Y").to_string(),
-    }
 }
 
 /// Gives the longest start of `text`, or its end if `from_end` is set, that is at most `limit`

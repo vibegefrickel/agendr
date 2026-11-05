@@ -37,8 +37,7 @@ expression: "render(&mut app, 120, 40)"
  21:00  ─        │ Space        Show or hide the selected calendar in the sidebar                     │─                
         ┄        │ [ / ]        Select the previous / next calendar in the sidebar                    │┄                
  22:00  ─        │                                                                                    │─                
-        ┄        └────────────────────── j/k scroll · PgUp/PgDn · ? / Esc close ──────────────────────┘┄                
+        ┄        └──────────────── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ─────────────────┘┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  7-DAY · Jan 14 – Jan 20, 2026 · j/k scroll · PgUp/PgDn page · Home/End · Esc close                           ✓ Cached
+ HELP  7-DAY · next 13:00 Architecture review                                               Wed 14 Jan 10:30 · ✓ Cached
