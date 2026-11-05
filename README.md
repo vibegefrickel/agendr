@@ -44,7 +44,8 @@ helper, the calendar permission and the number of calendars. It never shows even
   with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
 - All-day events, overlapping events and a current-time line in the day columns.
-- An insert line (`i`) that creates an event on the selected day.
+- An insert line (`i`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat` and
+  press `Enter`. The event goes on the selected day. A line without a time is an all-day event.
 - A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.
@@ -66,6 +67,19 @@ All keys are in [docs/keybindings.md](docs/keybindings.md).
 - Alarms that agendr cannot edit (absolute, custom or provider-specific alarms) show as
   **Custom / protected alarm**. agendr keeps them unchanged on save.
 - Relative alarms of all-day events are read-only.
+
+## Insert line
+
+`i` opens one input line for the selected day:
+
+```
+[HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
+```
+
+Examples: `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`, `9-10:30 Standup IN work`,
+`Geburtstag Anna`. `IN` in uppercase selects the calendar by a part of its name. `Enter` saves,
+`Ctrl-E` opens the full editor with the parsed values. The full grammar is in
+[docs/keybindings.md](docs/keybindings.md).
 
 ## Event editor
 

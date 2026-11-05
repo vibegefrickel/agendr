@@ -32,7 +32,7 @@ the next move.
 | Key | Action |
 | --- | --- |
 | `n` | Create an event |
-| `i` | Open the insert line for the selected day |
+| `i` | Open the insert line for the selected day (INSERT mode) |
 | `a` | Open Quick Add Event |
 | `e` | Edit selected event |
 | `d` | Delete selected event or recurring scope |
@@ -244,6 +244,29 @@ Structured recurrence is materialized through one validation boundary before
 persistence: `RecurrenceEditorData → RecurrenceRule`. It preserves the base
 frequency, interval, and weekly days while requiring a valid end date or a
 positive occurrence count for the selected end condition.
+
+## Insert line (INSERT mode)
+
+`i` opens one input line for the selected day. The line never holds a date. The grammar is:
+
+```
+[HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
+```
+
+| Key | Action |
+| --- | --- |
+| `Enter`, `Ctrl-S` | Save the event on the selected day. If the line is not ready, the status line shows the first warning |
+| `Ctrl-E` | Open the full editor with the parsed values |
+| `Esc` | Cancel |
+| `Backspace` | Delete the last character |
+
+Time shapes: `9`, `09`, `9:30`, `09:30`, `9-10:30`, `14-16`, `9:30–11`, `22-24`. A line
+without a time creates an all-day event. A start without an end uses
+`event.default_duration_minutes`. A range can end at `24:00`. `@` starts the location, and
+`/` starts the notes, also at the start of a word (`@Cafe`). `IN` in uppercase, as a separate
+word, starts the calendar name. A lowercase `in` stays text. A later marker of a kind that
+already started stays text. The calendar name matches a part of a calendar title, and an exact
+title wins. A timed event gets the default alarm of the full editor.
 
 ## Quick Add
 
