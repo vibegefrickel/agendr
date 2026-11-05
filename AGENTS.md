@@ -174,7 +174,8 @@ that sets `AGENDR_SERVICE`.
   test first.
 - **Unit tests live next to the code** in a `#[cfg(test)] mod tests`. Process-level tests live
   in `tests/`:
-  - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`.
+  - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`. The session
+    helper is `tests/common/pty.rs`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
@@ -198,7 +199,9 @@ that sets `AGENDR_SERVICE`.
 ## Layout
 
 ```
-src/main.rs            process entry: argument dispatch, the terminal session, the event loop
+src/main.rs            process entry: argument dispatch, the startup notices, the backend connection
+src/terminal_session.rs  TerminalSession: raw mode, the alternate screen and the mouse capture
+src/event_loop.rs      the redraw cycle: input, worker updates and the tick
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `agendr doctor`
@@ -232,8 +235,9 @@ src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs
                        draft.rs (draft and time mutation), handlers.rs (keys, save, open),
                        confirmations.rs (delete and recurring-scope questions)
 src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the alarm text syntax)
-src/app/recurrence_editor.rs  the recurrence editor
-src/app/tests/         App tests by topic
+src/app/recurrence_editor.rs, recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
+src/app/tests/         App tests by topic. The editors and the worker keep their tests in
+                       `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
@@ -262,7 +266,7 @@ src/range/             loads EventKit ranges into the cache; diagnostics.rs hold
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
 src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
-src/config.rs          config.toml, defaults, validation
+src/config.rs          config.toml, defaults, validation; tests in config/tests.rs
 src/model/             mod.rs (fetch types, Snapshot), calendar.rs, event.rs, draft.rs, mutation.rs,
                        recurrence.rs, alarm.rs
 src/backend/mod.rs     CalendarBackend trait, BackendError, OfflineBackend
