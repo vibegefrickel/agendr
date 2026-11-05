@@ -5,12 +5,12 @@ use crate::{
     ui::{
         draw, sync_timeline_viewport,
         test_support::{
-            agenda_frame_log, august_27_mixed_event_app, dense_day_app, fixture_local_utc, rendered,
+            agenda_frame_log, august_27_mixed_event_app, dense_day_app, fixture_local_time,
+            fixture_local_utc, rendered,
         },
         text::date_title,
     },
 };
-use chrono::Duration;
 use ratatui::{Terminal, backend::TestBackend};
 
 #[tokio::test]
@@ -54,7 +54,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         let text = rendered(&terminal);
         assert_eq!(date_title(&app), "Agenda for Thursday, October 1, 2026");
         assert!(text.contains("October appointment 0"), "{text}");
-        assert!(text.contains("↳ cont."), "{text}");
+        assert!(text.contains("↑–10:00"), "{text}");
     }
     app.selected_event = 0;
     app.go_to_today_at(today);
@@ -203,7 +203,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     let output = rendered(&terminal);
     assert_eq!(output.matches("Colleague Homeoffice").count(), 1);
     assert!(output.contains("Teammate Homeoffice"));
-    assert!(output.contains("↳ cont."));
+    assert!(output.contains("↑–18:07"));
 }
 
 #[tokio::test]
@@ -227,8 +227,8 @@ async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
             "missing {title:?} in {contents:?}"
         );
     }
-    assert!(contents.contains("Thursday, 27 August"), "{contents:?}");
-    assert!(!contents.contains("Monday, 17 August"), "{contents:?}");
+    assert!(contents.contains("Thursday, August 27"), "{contents:?}");
+    assert!(!contents.contains("Monday, August 17"), "{contents:?}");
 
     app.selected_event = titles.len() - 1;
     let selected_title = titles.last().unwrap();
@@ -248,4 +248,126 @@ async fn an_agenda_frame_logs_nothing_at_debug_and_its_rows_at_trace() {
     for line in ["agenda render", "agenda state", "agenda event row"] {
         assert!(log.contains(line), "{line}: {log}");
     }
+}
+
+#[test]
+fn the_list_area_is_centered_and_at_most_80_columns_wide() {
+    let inner = Rect::new(1, 1, 118, 36);
+    assert_eq!(agenda_list_area(inner, 5), Rect::new(20, 16, 80, 5));
+    let inner = Rect::new(1, 1, 198, 46);
+    assert_eq!(agenda_list_area(inner, 6), Rect::new(60, 21, 80, 6));
+    let narrow = Rect::new(1, 1, 50, 20);
+    assert_eq!(agenda_list_area(narrow, 4), Rect::new(1, 9, 50, 4));
+}
+
+#[test]
+fn the_list_area_takes_the_full_height_when_the_rows_do_not_fit() {
+    let inner = Rect::new(1, 1, 118, 10);
+    assert_eq!(agenda_list_area(inner, 40), Rect::new(20, 1, 80, 10));
+}
+
+#[tokio::test]
+async fn the_time_range_shows_arrows_for_a_multi_day_event() {
+    let app = dense_day_app(1, false).await;
+    let zone = app.clock.zone();
+    let date = app.active_date;
+    let mut event = app.snapshot.events[0].clone();
+    event.start = fixture_local_time(date, "09:00");
+    event.end = fixture_local_time(date, "10:30");
+    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–10:30");
+    event.start = fixture_local_time(date - Duration::days(1), "22:00");
+    assert_eq!(time_range_text(&app, &event, date, zone), "↑–10:30");
+    event.start = fixture_local_time(date, "09:00");
+    event.end = fixture_local_time(date + Duration::days(1), "08:00");
+    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–↓");
+    event.end = fixture_local_time(date + Duration::days(1), "00:00");
+    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–00:00");
+}
+
+#[tokio::test]
+async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
+    let mut app = dense_day_app(2, false).await;
+    app.zoom = Zoom::Agenda;
+    let date = app.active_date;
+    app.snapshot.events[0].start = fixture_local_time(date, "09:00");
+    app.snapshot.events[0].end = fixture_local_time(date, "10:00");
+    app.snapshot.events[0].title = "Timed meeting".to_owned();
+    app.snapshot.events[0].location = "Room 4".to_owned();
+    let all_day = &mut app.snapshot.events[1];
+    all_day.all_day = true;
+    all_day.all_day_start_date = Some(date);
+    all_day.all_day_end_date_exclusive = date.succ_opt();
+    all_day.start = fixture_local_time(date, "00:00");
+    all_day.end = fixture_local_time(date.succ_opt().unwrap(), "00:00");
+    all_day.title = "Holiday".to_owned();
+    // The all-day event is the first visible event, so the timed event is the second.
+    app.selected_event = 1;
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .unwrap();
+    let output = rendered(&terminal);
+    let holiday = output.find("Holiday").unwrap();
+    let timed = output.find("09:00–10:00").unwrap();
+    assert!(holiday < timed, "{output}");
+    assert!(output.contains("Timed meeting  Room 4"), "{output}");
+    let buffer = terminal.backend().buffer();
+    let markers = buffer
+        .content
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| cell.symbol() == "▶")
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    assert_eq!(markers.len(), 1, "{output}");
+    let width = usize::from(buffer.area.width);
+    let (marker_row, list_left) = (markers[0] / width, markers[0] % width);
+    let row_text = |row: usize| {
+        buffer.content[row * width..(row + 1) * width]
+            .iter()
+            .map(ratatui::buffer::Cell::symbol)
+            .collect::<String>()
+    };
+    assert!(row_text(marker_row).contains("Timed meeting"), "{output}");
+    // The selection style covers the whole row of the list, and no other row.
+    let row_is_reversed = |row: usize, column: usize| {
+        buffer.content[row * width + column]
+            .modifier
+            .contains(ratatui::style::Modifier::REVERSED)
+    };
+    assert!((list_left..list_left + 80).all(|column| row_is_reversed(marker_row, column)));
+    assert!(!row_is_reversed(marker_row - 1, list_left + 5));
+    assert!(output.contains(&date.format("%A, %B %-d").to_string()));
+}
+
+#[tokio::test]
+async fn a_day_without_events_shows_no_events_and_its_date() {
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Agenda;
+    app.active_date = NaiveDate::from_ymd_opt(2030, 1, 2).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .unwrap();
+    let output = rendered(&terminal);
+    assert!(output.contains("No events"), "{output}");
+    assert!(output.contains("Wednesday, January 2"), "{output}");
+}
+
+#[tokio::test]
+async fn the_12_hour_range_column_is_17_columns_wide() {
+    let mut app = dense_day_app(1, false).await;
+    app.config.time_format = "12h".to_owned();
+    app.zoom = Zoom::Agenda;
+    let date = app.active_date;
+    app.snapshot.events[0].start = fixture_local_time(date, "12:00");
+    app.snapshot.events[0].end = fixture_local_time(date, "23:30");
+    app.snapshot.events[0].title = "Long day".to_owned();
+    app.selected_event = usize::MAX;
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .unwrap();
+    let output = rendered(&terminal);
+    assert!(output.contains("12:00 PM–11:30 PM  ● Long day"), "{output}");
 }

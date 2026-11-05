@@ -341,6 +341,32 @@ async fn selection_keys_move_the_event_selection_in_the_agenda() {
     }
 }
 
+#[tokio::test]
+async fn all_day_events_come_first_in_the_selection_order_of_a_day() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Agenda;
+    let (day_start, _) = app.view_range();
+    // A timed event from the day before sorts by start before the all-day event, without the rule.
+    app.snapshot.events[0].start = day_start - Duration::hours(2);
+    app.snapshot.events[0].end = day_start + Duration::hours(1);
+    let all_day = &mut app.snapshot.events[1];
+    all_day.all_day = true;
+    all_day.all_day_start_date = Some(FIXED_DAY);
+    all_day.all_day_end_date_exclusive = FIXED_DAY.succ_opt();
+    all_day.start = day_start;
+    all_day.end = day_start + Duration::days(1);
+    let early_id = app.snapshot.events[0].id.clone();
+    let visible = app.visible_events();
+    let first_timed = visible.iter().position(|event| !event.all_day).unwrap();
+    assert!(visible[..first_timed].iter().all(|event| event.all_day));
+    assert!(visible[first_timed..].iter().all(|event| !event.all_day));
+    assert!(
+        visible[first_timed..]
+            .iter()
+            .any(|event| event.id == early_id)
+    );
+}
+
 /// Gives the new start and end of a timed event update.
 fn updated_times(command: Option<AppCommand>) -> (DateTime<Utc>, DateTime<Utc>) {
     let Some(EventMutation::Update { event, .. }) = event_mutation(command) else {

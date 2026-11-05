@@ -2,13 +2,13 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
-   Today                                
- ▶  All day  ● Conference  Personal     
-    09:00    ● Team stand-up  Work      
-    13:00    ● Architecture review  Wor 
-    18:00    ● Gym  Personal            
                                         
                                         
+     Today, Wednesday, January 14       
+ ▶               ● Conference  Video c… 
+    09:00–09:30  ● Team stand-up  Vide… 
+    13:00–14:00  ● Architecture review  
+    18:00–19:30  ● Gym                  
                                         
                                         
                                         

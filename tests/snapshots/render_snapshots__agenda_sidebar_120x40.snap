@@ -2,11 +2,11 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-Calendars                  │   Today                                                                                    
-Google Workspace           │ ▶  All day  ● Conference  Personal                                                         
-  ● Work [x]               │    09:00    ● Team stand-up  Work                                                          
-                           │    13:00    ● Architecture review  Work                                                    
-iCloud                     │    18:00    ● Gym  Personal                                                                
+Calendars                  │                                                                                            
+Google Workspace           │                                                                                            
+  ● Work [x]               │                                                                                            
+                           │                                                                                            
+iCloud                     │                                                                                            
   ● Personal [x]           │                                                                                            
                            │                                                                                            
 Subscriptions              │                                                                                            
@@ -18,11 +18,11 @@ On My Mac                  │
 Team Exchange              │                                                                                            
   ● Shared Calendar [x]    │                                                                                            
                            │                                                                                            
-                           │                                                                                            
-                           │                                                                                            
-                           │                                                                                            
-                           │                                                                                            
-                           │                                                                                            
+                           │          Today, Wednesday, January 14                                                      
+                           │      ▶               ● Conference  Video call                                              
+                           │         09:00–09:30  ● Team stand-up  Video call                                           
+                           │         13:00–14:00  ● Architecture review                                                 
+                           │         18:00–19:30  ● Gym                                                                 
                            │                                                                                            
                            │                                                                                            
                            │                                                                                            

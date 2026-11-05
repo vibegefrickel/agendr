@@ -32,7 +32,7 @@ impl App {
                 intersects && enabled.contains(event.calendar_id.as_str())
             })
             .collect::<Vec<_>>();
-        events.sort_by_key(|event| (event.start, event.end));
+        events.sort_by_key(|event| (!event.all_day, event.start, event.end));
         events
     }
 

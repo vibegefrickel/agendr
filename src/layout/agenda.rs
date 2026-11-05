@@ -63,19 +63,18 @@ pub(crate) struct AgendaRows {
 }
 
 impl AgendaRows {
-    /// Lists the agenda rows from the active date to the end of the agenda range.
+    /// Lists the agenda rows of the active date. The all-day events come first, then the timed
+    /// events in the order of `events`.
     pub(crate) fn new(app: &App, events: &[&Event]) -> Self {
-        let end_date = app
-            .view_range()
-            .1
-            .with_timezone(&app.clock.zone())
-            .date_naive();
+        let end_date = app.active_date.succ_opt().unwrap_or(app.active_date);
         let mut rows = Vec::new();
         let mut first_rows = vec![None; events.len()];
         let mut previous_date = None;
-        for (date, event_index) in
-            agenda_event_rows(app.clock.zone(), events, app.active_date, end_date)
-        {
+        let mut occurrences =
+            agenda_event_rows(app.clock.zone(), events, app.active_date, end_date);
+        // The sort is stable, so the timed events keep their order by start.
+        occurrences.sort_by_key(|&(date, event_index)| (date, !events[event_index].all_day));
+        for (date, event_index) in occurrences {
             if previous_date != Some(date) {
                 rows.push(AgendaRow::Date(date));
                 previous_date = Some(date);
@@ -152,5 +151,33 @@ mod tests {
         assert_eq!(agenda.first_row_of(1), Some(2));
         assert_eq!(agenda.first_row_of(2), None);
         assert_eq!(agenda.first_row_of(usize::MAX), None);
+    }
+
+    #[tokio::test]
+    async fn the_agenda_lists_all_day_events_before_timed_events() {
+        let mut app = dense_day_app(3, false).await;
+        app.zoom = Zoom::Agenda;
+        let date = app.active_date;
+        app.snapshot.events[0].start = fixture_local_time(date - Duration::days(1), "22:00");
+        app.snapshot.events[0].end = fixture_local_time(date, "01:00");
+        app.snapshot.events[1].start = fixture_local_time(date, "08:00");
+        app.snapshot.events[1].end = fixture_local_time(date, "09:00");
+        let all_day = &mut app.snapshot.events[2];
+        all_day.all_day = true;
+        all_day.all_day_start_date = Some(date);
+        all_day.all_day_end_date_exclusive = date.succ_opt();
+        all_day.start = fixture_local_time(date, "00:00");
+        all_day.end = fixture_local_time(date.succ_opt().unwrap(), "00:00");
+        let events = app.visible_events();
+        let order = AgendaRows::new(&app, &events)
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                AgendaRow::Event { event_index, .. } => Some(events[*event_index].id.clone()),
+                AgendaRow::Date(_) => None,
+            })
+            .collect::<Vec<_>>();
+        let expected = [2, 0, 1].map(|index| app.snapshot.events[index].id.clone());
+        assert_eq!(order, expected);
     }
 }
