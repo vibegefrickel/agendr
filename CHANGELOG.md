@@ -13,6 +13,9 @@ All notable user-facing changes are documented here. This project follows
   show it. `j` and `k` move among the events of the selected day in the day
   levels. `i` opens the insert line for the selected day. The keys `gd`, `gw`,
   `gm` and `ga` and the config key `default_view` are removed.
+- The Fortnight and the Month cells are mini agendas: the day number, the
+  all-day events, then `HH:MM Title` rows. A continued multi-day event shows
+  `› Title`. The Fortnight shows the location of a timed event.
 - The Day and the Week view paint every timed event as a filled box in its
   calendar color, with an edge on each side. The edges turn bright when the
   event is selected. A long event is a box too, with its title and its times,
