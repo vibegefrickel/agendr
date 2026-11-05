@@ -19,23 +19,25 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
-    widgets::{Block, Paragraph},
+    widgets::{Block, Borders, Paragraph},
 };
 
-/// Draws the time grid of a day level. `TimelineLayout` picks the days from the zoom.
+/// Draws the time grids of a day level or the Fortnight. `TimelineLayout` picks the days from the
+/// zoom.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let ghosts = draw_timeline(frame, app, area);
     draw_drag_preview(frame, app, area, &ghosts);
 }
 
-/// Paints the view block, then the grid from the layout that the hit testing also uses. It gives
-/// the drag ghost rects, so that the preview box does not cover them.
+/// Paints the view block, then each grid from the layouts that the hit testing also uses. It
+/// gives the drag ghost rects, so that the preview box does not cover them.
 fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let events = app.visible_events();
-    let Some(layout) = TimelineLayout::new(app, area, &events).filter(TimelineLayout::fits_width)
+    let Some(layouts) = TimelineLayout::grids(app, area, &events)
+        .filter(|layouts| layouts.iter().all(TimelineLayout::fits_width))
     else {
         draw_empty(
             frame,
@@ -45,14 +47,41 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
         );
         return Vec::new();
     };
-    draw_weekend_columns(frame, &layout);
-    draw_timeline_day_headers(frame, app, &layout);
-    if layout.all_day_rows > 0 {
-        draw_timeline_all_day(frame, app, &events, &layout);
+    draw_grid_rules(frame, inner, &layouts);
+    layouts
+        .iter()
+        .flat_map(|layout| draw_timeline_grid(frame, app, &events, layout))
+        .collect()
+}
+
+/// Paints a muted rule in the gap row below each grid that has another grid under it, so that
+/// the weeks of the Fortnight read as two blocks.
+fn draw_grid_rules(frame: &mut Frame<'_>, inner: Rect, layouts: &[TimelineLayout]) {
+    for layout in layouts.iter().rev().skip(1) {
+        frame.render_widget(
+            Block::default()
+                .borders(Borders::TOP)
+                .border_style(Style::default().fg(palette().border_muted)),
+            Rect::new(inner.x, layout.inner.bottom(), inner.width, 1),
+        );
     }
-    draw_timeline_grid_rows(frame, app, &layout);
-    draw_timeline_events(frame, app, &events, &layout);
-    draw_drag_ghost(frame, app, &layout)
+}
+
+/// Paints one time grid: the headers, the all-day lanes, the rows, the events and the ghost.
+fn draw_timeline_grid(
+    frame: &mut Frame<'_>,
+    app: &App,
+    events: &[&Event],
+    layout: &TimelineLayout,
+) -> Vec<Rect> {
+    draw_weekend_columns(frame, layout);
+    draw_timeline_day_headers(frame, app, layout);
+    if layout.all_day_rows > 0 {
+        draw_timeline_all_day(frame, app, events, layout);
+    }
+    draw_timeline_grid_rows(frame, app, layout);
+    draw_timeline_events(frame, app, events, layout);
+    draw_drag_ghost(frame, app, layout)
 }
 
 /// Shades the columns of the Saturdays and the Sundays before the glyphs, which keep their own
@@ -103,7 +132,8 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
 }
 
 /// Gives the ISO week for the corner. The time grid is a rolling window of days. It names the
-/// week of its middle day: the only day of one column, the fourth day of seven.
+/// week of its middle day: the only day of one column, the fourth day of seven. Each Fortnight
+/// grid names its own week.
 fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
     let index = layout.days.len() / 2;
     layout.days.get(index).map(|day| day.iso_week().week())

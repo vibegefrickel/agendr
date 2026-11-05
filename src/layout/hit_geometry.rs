@@ -36,7 +36,20 @@ pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitG
                 CalendarHitGeometry::Week(geometry)
             })
         }
-        Zoom::Fortnight | Zoom::Month => month_hit_geometry(app, content),
+        Zoom::Fortnight => {
+            let events = app.visible_events();
+            let layouts = TimelineLayout::grids(app, content, &events)?;
+            if !layouts.iter().all(TimelineLayout::fits_width) {
+                return None;
+            }
+            Some(CalendarHitGeometry::Fortnight(
+                layouts
+                    .iter()
+                    .map(|layout| timeline_hit_geometry(layout, &events))
+                    .collect(),
+            ))
+        }
+        Zoom::Month => month_hit_geometry(app, content),
         Zoom::Year => year_hit_geometry(app, content),
         Zoom::Agenda => None,
     }

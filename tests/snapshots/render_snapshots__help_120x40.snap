@@ -32,7 +32,7 @@ expression: "render(&mut app, 120, 40)"
         ▌        │ Search, timeline & calendars                                                       │┄                
  19:00  ▌        │ /            Search events                                                         │─                
         ┄        │ :            Command palette                                                       │┄                
- 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels                                │─                
+ 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight              │─                
         ┄        │ c            Calendar sidebar                                                      │┄                
  21:00  ─        │ Space        Show or hide the selected calendar in the sidebar                     │─                
         ┄        │ [ / ]        Select the previous / next calendar in the sidebar                    │┄                

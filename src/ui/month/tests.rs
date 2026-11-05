@@ -2,7 +2,7 @@ use super::*;
 use crate::layout::FrameLayout;
 use crate::ui::calendar_colors::calendar_color_of;
 use crate::{
-    app::Clock,
+    app::{Clock, Zoom},
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     model::Snapshot,
@@ -449,37 +449,33 @@ async fn a_timed_label_starts_with_the_time_and_an_all_day_label_with_a_bullet()
 }
 
 #[tokio::test]
-async fn only_the_fortnight_shows_a_location_and_only_with_room() {
-    let fortnight = located_app(Zoom::Fortnight, "Room 4").await;
-    let event = &fortnight.snapshot.events[0];
-    let label = month_event_label(&fortnight, event, fortnight.active_date, false, 40);
-    assert_eq!(
-        location_suffix(&fortnight, event, &label, 40).as_deref(),
-        Some(" Room 4")
-    );
-    // Label is 14 columns wide. A width of 22 leaves 7 columns after the gap.
-    assert_eq!(location_suffix(&fortnight, event, &label, 22), None);
-    assert!(location_suffix(&fortnight, event, &label, 23).is_some());
-    let month = located_app(Zoom::Month, "Room 4").await;
-    let event = &month.snapshot.events[0];
-    assert_eq!(location_suffix(&month, event, &label, 40), None);
-    let empty = located_app(Zoom::Fortnight, "  ").await;
-    assert_eq!(
-        location_suffix(&empty, &empty.snapshot.events[0], &label, 40),
-        None
-    );
+async fn a_month_row_shows_no_location() {
+    let app = located_app(Zoom::Month, "Room 4").await;
+    let event = &app.snapshot.events[0];
+    let line = month_event_line(&app, event, app.active_date, false, 40);
+    assert!(!line.to_string().contains("Room 4"), "{line}");
 }
 
 #[tokio::test]
-async fn the_fortnight_has_no_padding_cells_and_the_month_mutes_other_months() {
+async fn the_month_mutes_other_months() {
     let mut app = dense_day_app(0, false).await;
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
-    let other_month = NaiveDate::from_ymd_opt(2026, 10, 30).unwrap();
-    app.zoom = Zoom::Fortnight;
-    assert!(cell_in_window(&app, other_month));
     app.zoom = Zoom::Month;
-    assert!(!cell_in_window(&app, other_month));
+    assert!(!cell_in_window(
+        &app,
+        NaiveDate::from_ymd_opt(2026, 10, 30).unwrap()
+    ));
     assert!(cell_in_window(&app, app.active_date));
+}
+
+#[tokio::test]
+async fn only_the_month_has_a_day_grid() {
+    let mut app = dense_day_app(0, false).await;
+    let content = FrameLayout::new(Rect::new(0, 0, 120, 40), false).content;
+    app.zoom = Zoom::Fortnight;
+    assert!(day_grid_layout(&app, content).is_none());
+    app.zoom = Zoom::Month;
+    assert!(day_grid_layout(&app, content).is_some());
 }
 
 #[test]
@@ -492,22 +488,6 @@ fn the_month_name_shows_on_the_first_day_and_in_the_first_cell() {
         date_text(NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(), start),
         "1 Feb"
     );
-}
-
-#[tokio::test]
-async fn a_fortnight_cell_shows_the_time_the_location_and_the_overflow_row() {
-    let mut app = dense_day_app(12, false).await;
-    app.zoom = Zoom::Fortnight;
-    for event in &mut app.snapshot.events {
-        event.title = "Sync".into();
-        event.location = "Room 4".into();
-    }
-    let mut terminal = Terminal::new(TestBackend::new(200, 30)).unwrap();
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
-    assert!(contents.contains("Room 4"), "{contents}");
-    assert!(contents.contains("more"), "{contents}");
-    assert!(contents.contains("Sync Room 4"), "{contents}");
 }
 
 /// Gives the position of the first match of `needle` in the drawn buffer.
@@ -525,15 +505,10 @@ fn find_text(terminal: &Terminal<TestBackend>, needle: &str) -> Option<(u16, u16
 }
 
 #[tokio::test]
-async fn the_drawn_overflow_row_follows_the_real_cell_height_at_both_levels() {
-    for (zoom, width, height) in [
-        (Zoom::Fortnight, 80, 24),
-        (Zoom::Fortnight, 120, 40),
-        (Zoom::Month, 80, 24),
-        (Zoom::Month, 120, 40),
-    ] {
+async fn the_drawn_overflow_row_follows_the_real_cell_height() {
+    for (width, height) in [(80, 24), (120, 40)] {
         let mut app = dense_day_app(40, false).await;
-        app.zoom = zoom;
+        app.zoom = Zoom::Month;
         let area = Rect::new(0, 0, width, height);
         let content = FrameLayout::new(area, app.sidebar_visible).content;
         let layout = day_grid_layout(&app, content).expect("a day grid level");
@@ -543,30 +518,23 @@ async fn the_drawn_overflow_row_follows_the_real_cell_height_at_both_levels() {
             .find(|cell| cell.date == app.active_date)
             .expect("the active date is in the grid");
         let (shown, hidden) = month_row_budget(40, cell.content.height);
-        assert!(hidden > 0, "{zoom:?} {width}x{height}");
+        assert!(hidden > 0, "{width}x{height}");
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let position = find_text(&terminal, &format!("+{hidden} more"));
         let expected = cell.event_row(shown);
-        assert_eq!(
-            position,
-            Some((expected.x, expected.y)),
-            "{zoom:?} {width}x{height}"
-        );
+        assert_eq!(position, Some((expected.x, expected.y)), "{width}x{height}");
     }
 }
 
 #[tokio::test]
-async fn the_date_color_follows_the_padding_rule_of_the_level() {
+async fn the_date_of_another_month_is_muted() {
     let mut app = dense_day_app(0, false).await;
     app.config.week_start = "monday".into();
     // Sunday, November 1 ends a week that starts on Monday, October 26.
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
-    for (zoom, expected) in [
-        (Zoom::Fortnight, palette().text),
-        (Zoom::Month, palette().muted),
-    ] {
-        app.zoom = zoom;
+    app.zoom = Zoom::Month;
+    {
         let area = Rect::new(0, 0, 120, 40);
         let content = FrameLayout::new(area, app.sidebar_visible).content;
         let layout = day_grid_layout(&app, content).unwrap();
@@ -579,33 +547,6 @@ async fn the_date_color_follows_the_padding_rule_of_the_level() {
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         // The header is a marker, a space and the day number.
         let style = terminal.backend().buffer()[(cell.content.x + 2, cell.content.y)].style();
-        assert_eq!(style.fg, Some(expected), "{zoom:?}");
+        assert_eq!(style.fg, Some(palette().muted));
     }
-}
-
-#[tokio::test]
-async fn a_selected_row_keeps_its_highlight_over_the_location() {
-    let mut app = located_app(Zoom::Fortnight, "Room 4").await;
-    assert!(app.selected_event_ref().is_some());
-    let mut terminal = Terminal::new(TestBackend::new(200, 30)).unwrap();
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let (x, y) = find_text(&terminal, "Room 4").expect("the location is drawn");
-    let buffer = terminal.backend().buffer();
-    let (_, title_y) = find_text(&terminal, "Stand-up").unwrap();
-    assert_eq!(title_y, y);
-    let (title_x, _) = find_text(&terminal, "Stand-up").unwrap();
-    let title_style = buffer[(title_x, y)].style();
-    let location_style = buffer[(x, y)].style();
-    assert_eq!(location_style.fg, title_style.fg);
-    assert_eq!(location_style.bg, title_style.bg);
-    assert_eq!(location_style.add_modifier, title_style.add_modifier);
-
-    // An unselected row mutes the location.
-    app.snapshot.events.push(app.snapshot.events[0].clone());
-    app.snapshot.events[1].id = "other".into();
-    app.snapshot.events[1].title = "Other".into();
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let (other_x, other_y) = find_text(&terminal, "Other").unwrap();
-    let rest = terminal.backend().buffer()[(other_x + 8, other_y)].style();
-    assert_eq!(rest.fg, Some(palette().muted));
 }

@@ -91,3 +91,105 @@ fn all_day_lanes_keep_two_grid_rows_and_report_the_overflow() {
     assert_eq!(all_day_lane_layout(8, 10), (5, 3));
     assert_eq!(all_day_lane_layout(4, 5), (0, 4));
 }
+
+#[test]
+fn stacked_grid_areas_get_the_same_height_and_a_gap_row() {
+    let inner = Rect::new(1, 3, 100, 33);
+    assert_eq!(grid_areas(inner, 1), [inner]);
+    // 33 rows: two grids of 16 rows and one gap row.
+    assert_eq!(
+        grid_areas(inner, 2),
+        [Rect::new(1, 3, 100, 16), Rect::new(1, 20, 100, 16)]
+    );
+    // 34 rows: the spare row stays below the lower grid.
+    assert_eq!(
+        grid_areas(Rect::new(1, 3, 100, 34), 2),
+        [Rect::new(1, 3, 100, 16), Rect::new(1, 20, 100, 16)]
+    );
+}
+
+#[tokio::test]
+async fn the_fortnight_stacks_the_week_of_the_active_date_above_the_next_week() {
+    let mut app = crate::ui::test_support::dense_day_app(0, false).await;
+    app.config.week_start = "monday".into();
+    // Thursday, November 5, 2026 is in the week that starts on Monday, November 2.
+    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    app.zoom = Zoom::Fortnight;
+    let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
+    let monday = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    let week = |start: NaiveDate| {
+        (0..7)
+            .map(|offset| start + Duration::days(offset))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(grids.len(), 2);
+    assert_eq!(grids[0].days, week(monday));
+    assert_eq!(grids[1].days, week(monday + Duration::days(7)));
+    assert_eq!(grids[0].inner, Rect::new(1, 3, 118, 16));
+    assert_eq!(grids[1].inner, Rect::new(1, 20, 118, 16));
+    assert_eq!(grids[0].day_header(0).y, 3);
+    assert_eq!(grids[1].day_header(0).y, 20);
+    // The day columns of both grids line up.
+    for (upper, lower) in grids[0].day_columns().iter().zip(grids[1].day_columns()) {
+        assert_eq!((upper.x, upper.width), (lower.x, lower.width));
+    }
+    // `new` gives the upper grid.
+    let first = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
+    assert_eq!(first.days, grids[0].days);
+    // A day level keeps one grid over the whole inner area.
+    app.zoom = Zoom::Days(7);
+    let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
+    assert_eq!(grids.len(), 1);
+    assert_eq!(grids[0].inner.height, 33);
+}
+
+#[tokio::test]
+async fn the_fortnight_grids_share_the_all_day_lanes_and_the_viewport() {
+    let mut app = crate::ui::test_support::dense_day_app(1, true).await;
+    app.zoom = Zoom::Fortnight;
+    app.timeline_start_minute = 9 * 60;
+    let events = app.visible_events();
+    let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &events).unwrap();
+    let active = grids
+        .iter()
+        .position(|grid| grid.days.contains(&app.active_date))
+        .unwrap();
+    let other = 1 - active;
+    // Only the grid of the active date holds the all-day event, but both grids get its lane.
+    assert!((0..7).any(|day| grids[active].all_day_event(day, 0).is_some()));
+    assert!((0..7).all(|day| grids[other].all_day_event(day, 0).is_none()));
+    assert_eq!(grids[0].all_day_lanes, 1);
+    assert_eq!(grids[1].all_day_lanes, 1);
+    assert_eq!(grids[0].viewport, grids[1].viewport);
+    assert_eq!(grids[0].viewport.start_minute, 9 * 60);
+    assert_eq!(
+        grids[0].grid_y - grids[0].inner.y,
+        grids[1].grid_y - grids[1].inner.y
+    );
+    // The grid rows of one range differ only by the offset of the lower grid.
+    let day = grids[1].days[2];
+    let at = |time| crate::ui::test_support::fixture_local_time(day, time);
+    let rects = grids[1].range_rects(at("10:00"), at("11:00"));
+    assert_eq!(rects.len(), 1);
+    assert_eq!(
+        rects[0].y,
+        grids[1].grid_y + (60 / grids[1].viewport.minutes_per_row)
+    );
+    assert!(grids[0].range_rects(at("10:00"), at("11:00")).is_empty());
+}
+
+#[tokio::test]
+async fn the_fortnight_fit_numbers_give_two_grids_with_six_timed_rows() {
+    let mut app = crate::ui::test_support::dense_day_app(0, false).await;
+    app.zoom = Zoom::Fortnight;
+    let (columns, rows) = Zoom::Fortnight.minimum_size();
+    // The content block adds one padding column on each side.
+    let grids_at = |width: u16, height: u16| {
+        TimelineLayout::grids(&app, Rect::new(0, 0, width + 2, height), &[]).unwrap()
+    };
+    let grids = grids_at(columns, rows);
+    assert!(grids.iter().all(TimelineLayout::fits_width));
+    assert!(grids.iter().all(|grid| grid.viewport.rows == 6));
+    assert!(!grids_at(columns - 1, rows)[0].fits_width());
+    assert!(grids_at(columns, rows - 1)[0].viewport.rows < 6);
+}

@@ -10,7 +10,8 @@ pub enum Zoom {
     /// The time grid with this count of day columns from the active date. No key reaches
     /// `Days(1)`, but the `debug-events` renderer and the tests use its single wide column.
     Days(u8),
-    /// Two rows of seven day cells from the configured week start of the active date.
+    /// Two stacked time grids of seven days: the week of the active date from the configured
+    /// week start, then the next week.
     Fortnight,
     /// Six rows of seven day cells from the aligned week start.
     Month,
@@ -85,8 +86,14 @@ impl Zoom {
                     .saturating_add(TIME_LABEL_COLUMNS),
                 10,
             ),
-            // Seven cells of about 10 columns, the weekday row and 6 rows for each week.
-            Self::Fortnight => (68, 2 * 6 + 1),
+            // Two time grids of seven day columns. Each grid has a header and 6 timed rows, and
+            // one blank row keeps the grids apart. The same rule as `TimelineLayout::grids`.
+            Self::Fortnight => (
+                MIN_DAY_COLUMNS
+                    .saturating_mul(7)
+                    .saturating_add(TIME_LABEL_COLUMNS),
+                2 * (1 + 6) + 1,
+            ),
             Self::Month => (68, 6 * 4 + 1),
             // Three small months in a row, four rows of months with 8 rows each.
             Self::Year => (3 * 24, 4 * 8 + 1),
@@ -99,6 +106,12 @@ impl Zoom {
             let (columns, rows) = closer.minimum_size();
             (own.0.max(columns), own.1.max(rows))
         })
+    }
+
+    /// Tells whether the level draws the time grid, so that the scroll keys and the wheel move
+    /// its rows.
+    pub fn has_time_grid(self) -> bool {
+        matches!(self, Self::Days(_) | Self::Fortnight)
     }
 
     /// Gives the name of the level for the status line and the footer.
@@ -202,7 +215,7 @@ mod tests {
             (Zoom::Days(7), 49, 10),
             (Zoom::Days(11), 73, 10),
             (Zoom::Days(13), 85, 10),
-            (Zoom::Fortnight, 68, 13),
+            (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
             (Zoom::Year, 72, 33),
         ];
@@ -240,6 +253,16 @@ mod tests {
                 Zoom::Days(count).minimum_size().0 + 6
             );
         }
+    }
+
+    #[test]
+    fn the_day_levels_and_the_fortnight_draw_the_time_grid() {
+        assert!(Zoom::Days(1).has_time_grid());
+        assert!(Zoom::Days(13).has_time_grid());
+        assert!(Zoom::Fortnight.has_time_grid());
+        assert!(!Zoom::Agenda.has_time_grid());
+        assert!(!Zoom::Month.has_time_grid());
+        assert!(!Zoom::Year.has_time_grid());
     }
 
     #[test]

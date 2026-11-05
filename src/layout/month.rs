@@ -1,5 +1,5 @@
-//! The day grid of the Fortnight and the Month level: the week number column, the day columns,
-//! the cells and the row budget of a cell.
+//! The day grid of the Month level: the week number column, the day columns, the cells and the
+//! row budget of a cell.
 
 use super::content_inner;
 use crate::app::{App, Zoom};
@@ -62,16 +62,14 @@ impl DayGridLayout {
     }
 }
 
-/// Lays out the day grid of the zoom level: a date header and a bounded list of event rows in
-/// each cell. The Month level has 6 rows from the week start of its first day, the Fortnight
-/// level 2 rows from the week start of the active date. The grid shares event IDs with the
+/// Lays out the day grid of the Month level: a date header and a bounded list of event rows in
+/// each cell, 6 rows from the week start of its first day. The grid shares event IDs with the
 /// timeline, but no geometry.
 pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
-    let (start, rows) = match app.zoom {
-        Zoom::Month => (app.month_grid_start(), 6),
-        Zoom::Fortnight => (app.week_start_of(app.active_date), 2),
-        Zoom::Agenda | Zoom::Days(_) | Zoom::Year => return None,
-    };
+    if app.zoom != Zoom::Month {
+        return None;
+    }
+    let (start, rows) = (app.month_grid_start(), 6);
     let inner = content_inner(area);
     // The weekday row, one row for each week and one spare row.
     if inner.width < 28 || inner.height < rows + 2 {

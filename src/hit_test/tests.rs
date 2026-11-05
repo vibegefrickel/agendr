@@ -280,7 +280,7 @@ fn month_coordinates_between_cells_hit_nothing() {
 }
 
 #[test]
-fn a_year_cell_gives_its_date_and_no_month_cell_date() {
+fn a_year_cell_gives_its_date_and_no_day_cell_date() {
     let geometry = CalendarHitGeometry::Year(YearHitGeometry {
         cells: vec![CalendarMonthCell {
             date: date(14),
@@ -293,5 +293,5 @@ fn a_year_cell_gives_its_date_and_no_month_cell_date() {
     );
     assert_eq!(geometry.drop_hit_test(5, 3), geometry.hit_test(5, 3));
     assert_eq!(geometry.hit_test(7, 3), CalendarHitTarget::OutsideCalendar);
-    assert_eq!(geometry.month_cell_date(5, 3), None);
+    assert_eq!(geometry.day_cell_date(5, 3), None);
 }

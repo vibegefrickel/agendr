@@ -1,13 +1,12 @@
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
-    TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
-    truncate_display_width,
+    TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
 };
 use super::theme::{
     accent_style, event_color, event_style, is_weekend, palette, selection_style, weekend_style,
 };
 use crate::{
-    app::{App, ClockZone, DragPreview, Zoom},
+    app::{App, ClockZone, DragPreview},
     layout::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget},
     model::Event,
 };
@@ -30,13 +29,9 @@ fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: Clo
 /// The narrowest cell that has room for a title after the `›` of a continued event.
 const CONTINUED_TITLE_MIN_WIDTH: u16 = 12;
 
-/// The free columns that a location needs before a Fortnight row shows it.
-const LOCATION_MIN_WIDTH: usize = 8;
-
-/// Tells if the day belongs to the grid window. The Month level mutes the days of other months.
-/// Every Fortnight cell belongs to the window.
+/// Tells if the day belongs to the month of the active date. The grid mutes the other days.
 fn cell_in_window(app: &App, date: NaiveDate) -> bool {
-    app.zoom != Zoom::Month || date.month() == app.active_date.month()
+    date.month() == app.active_date.month()
 }
 
 /// Gives the text of an event row without the location, cut to the cell width.
@@ -80,24 +75,7 @@ fn month_event_text(
     format!("{}{}", if selected { "▶ " } else { "" }, body)
 }
 
-/// Gives the location text that follows a timed title. Only the tall Fortnight cells show it, and
-/// only when at least `LOCATION_MIN_WIDTH` columns are left after the title.
-fn location_suffix(app: &App, event: &Event, label: &str, width: u16) -> Option<String> {
-    if app.zoom != Zoom::Fortnight || event.all_day || event.location.trim().is_empty() {
-        return None;
-    }
-    let left = usize::from(width).saturating_sub(display_width(label) + 1);
-    (left >= LOCATION_MIN_WIDTH).then(|| {
-        let location = event
-            .location
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        format!(" {}", truncate_display_width(&location, left))
-    })
-}
-
-/// Builds the row of one event: the label in the event color, then the muted location.
+/// Builds the row of one event: the label in the event color.
 fn month_event_line(
     app: &App,
     event: &Event,
@@ -112,16 +90,7 @@ fn month_event_line(
     } else {
         Style::default().fg(color)
     };
-    let suffix = location_suffix(app, event, &label, width);
-    let mut spans = vec![Span::styled(label, style)];
-    // A selected row keeps its highlight over the location. Other rows mute the location.
-    let suffix_style = if selected {
-        style
-    } else {
-        Style::default().fg(palette().muted)
-    };
-    spans.extend(suffix.map(|text| Span::styled(text, suffix_style)));
-    Line::from(spans)
+    Line::from(Span::styled(label, style))
 }
 
 pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -144,7 +113,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
             .style(Style::default().fg(palette().muted)),
         Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
     );
-    // Both grids start at the configured week start.
+    // The grid starts at the configured week start.
     for (index, column) in layout.day_columns.iter().enumerate() {
         let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
         frame.render_widget(

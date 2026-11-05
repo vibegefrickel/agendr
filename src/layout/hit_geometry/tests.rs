@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::Modal;
+use crate::hit_test::CalendarHitTarget;
 use crate::ui::test_support::{dense_day_app, fixture_local_time};
 use chrono::{Duration, NaiveDate};
 
@@ -137,4 +138,52 @@ async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
                     .y
                     .saturating_add(geometry.timed_area.height)
     }));
+}
+
+#[tokio::test]
+async fn the_fortnight_gives_one_time_grid_geometry_for_each_week() {
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Fortnight;
+    let Some(CalendarHitGeometry::Fortnight(grids)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
+    else {
+        panic!("the Fortnight gives two time grids");
+    };
+    let upper = &grids[0];
+    let lower = &grids[1];
+    assert_eq!(grids.len(), 2);
+    assert_eq!(upper.viewport, lower.viewport);
+    assert_eq!(
+        lower.day_columns[0].date,
+        upper.day_columns[0].date + Duration::days(7)
+    );
+    // The lower grid starts below the upper grid.
+    assert!(lower.timed_area.y > upper.timed_area.y + upper.timed_area.height);
+    // A click in the lower grid names the slot of its day and its row.
+    let column = lower.day_columns[2];
+    let point = (column.rect.x + 1, lower.timed_area.y + 3);
+    let minute = lower.viewport.start_minute + 3 * lower.viewport.minutes_per_row;
+    let geometry = CalendarHitGeometry::Fortnight(grids.clone());
+    assert_eq!(
+        geometry.hit_test(point.0, point.1),
+        CalendarHitTarget::TimedSlot {
+            date: column.date,
+            minute
+        }
+    );
+    assert_eq!(geometry.day_cell_date(point.0, point.1), Some(column.date));
+    // The upper event keeps its region in the upper grid.
+    let region = &upper.event_regions[0];
+    assert_eq!(
+        geometry.hit_test(region.rect.x, region.rect.y),
+        CalendarHitTarget::ExistingEvent {
+            event_id: region.event_id.clone()
+        }
+    );
+    // The gap row between the grids is no target.
+    let gap = lower.day_columns[0].rect.y - 2;
+    assert_eq!(
+        geometry.hit_test(column.rect.x + 1, gap),
+        CalendarHitTarget::OutsideCalendar
+    );
 }

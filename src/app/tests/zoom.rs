@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     app::test_support::{FIXED_DAY, app_on_fixed_day},
-    hit_test::{CalendarMonthCell, ScreenRect, YearHitGeometry},
+    hit_test::{CalendarMonthCell, ScreenRect, TimelineHitGeometry, YearHitGeometry},
     input::{PointerButton, PointerPosition},
     range::RangeReason,
 };
@@ -316,16 +316,19 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
     assert_eq!(app.active_date, FIXED_DAY);
 
     let page_down = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
-    for zoom in [Zoom::Agenda, Zoom::Fortnight, Zoom::Month, Zoom::Year] {
+    for zoom in [Zoom::Agenda, Zoom::Month, Zoom::Year] {
         app.zoom = zoom;
         let start = app.timeline_start_minute;
         app.handle_key(page_down);
         assert_eq!(app.timeline_start_minute, start, "{zoom:?}");
     }
-    app.zoom = Zoom::Days(3);
-    let start = app.timeline_start_minute;
-    app.handle_key(page_down);
-    assert_eq!(app.timeline_start_minute, start + 120);
+    // The Fortnight grids share the viewport, so one key scrolls both.
+    for zoom in [Zoom::Days(3), Zoom::Fortnight] {
+        app.zoom = zoom;
+        let start = app.timeline_start_minute;
+        app.handle_key(page_down);
+        assert_eq!(app.timeline_start_minute, start + 120, "{zoom:?}");
+    }
 
     // The Year has no events, so Tab selects nothing there.
     app.zoom = Zoom::Year;
@@ -390,7 +393,7 @@ fn pointer_at(x: u16, y: u16, action: PointerAction) -> PointerEvent {
     }
 }
 
-/// Gives a Fortnight app with a timed event on the Wednesday of the second row, the drawn
+/// Gives a Fortnight app with a timed event on the Wednesday of the lower grid, the drawn
 /// geometry and the top left point of the event.
 async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
     let mut app = app_on_fixed_day().await;
@@ -402,10 +405,7 @@ async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u
     app.zoom = Zoom::Fortnight;
     let area = ratatui::layout::Rect::new(0, 0, 160, 50);
     let geometry = crate::layout::calendar_hit_geometry(&app, area).unwrap();
-    let CalendarHitGeometry::Month(month) = &geometry else {
-        panic!("the Fortnight uses the day grid geometry");
-    };
-    let region = month
+    let region = fortnight_grids(&geometry)[1]
         .event_regions
         .iter()
         .find(|region| region.event_id == "second-row")
@@ -414,35 +414,53 @@ async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u
     (app, geometry, point)
 }
 
+/// Gives the two time grids of a Fortnight geometry, from top to bottom.
+fn fortnight_grids(geometry: &CalendarHitGeometry) -> &[TimelineHitGeometry] {
+    let CalendarHitGeometry::Fortnight(grids) = geometry else {
+        panic!("the Fortnight uses two time grids");
+    };
+    assert_eq!(grids.len(), 2);
+    grids
+}
+
+/// Gives the point of the 14:00 row in the day column of `date`.
+fn slot_point(grid: &TimelineHitGeometry, date: NaiveDate) -> (u16, u16) {
+    let column = grid
+        .day_columns
+        .iter()
+        .find(|column| column.date == date)
+        .unwrap();
+    let row = (14 * 60 - grid.viewport.start_minute) / grid.viewport.minutes_per_row;
+    (column.rect.x + 1, grid.timed_area.y + row)
+}
+
 #[tokio::test]
-async fn a_fortnight_press_keeps_the_grid_and_a_click_selects_the_day_on_release() {
+async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids() {
     let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
     let area = ratatui::layout::Rect::new(0, 0, 160, 50);
+    let range = app.view_date_range();
+    let wednesday = FIXED_DAY + Duration::days(6);
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
-    assert_eq!(app.active_date, FIXED_DAY);
+    // The day of the lower grid becomes the active date at once, because no grid moves.
+    assert_eq!(app.active_date, wednesday);
     assert_eq!(
         crate::layout::calendar_hit_geometry(&app, area).as_ref(),
         Some(&geometry)
     );
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Release), Some(&geometry));
-    let wednesday = FIXED_DAY + Duration::days(6);
     assert_eq!(app.active_date, wednesday);
     assert_eq!(app.selected_event_ref().unwrap().id, "second-row");
-    // The second row is now the first row.
-    assert_eq!(app.view_date_range().0, wednesday - Duration::days(2));
+    assert_eq!(app.view_date_range(), range);
 }
 
 #[tokio::test]
 async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointer() {
     let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
-    let CalendarHitGeometry::Month(month) = &geometry else {
-        panic!("the Fortnight uses the day grid geometry");
-    };
     let friday = FIXED_DAY + Duration::days(8);
-    let target = month.cells.iter().find(|cell| cell.date == friday).unwrap();
+    let (target_x, target_y) = slot_point(&fortnight_grids(&geometry)[1], friday);
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
     app.handle_pointer_with_hit_test(
-        pointer_at(target.rect.x + 1, target.rect.y + 1, PointerAction::Move),
+        pointer_at(target_x, target_y, PointerAction::Move),
         Some(&geometry),
     );
     let Some(DragPreview::Timed { proposed_start, .. }) = app.drag_preview() else {
@@ -454,10 +472,57 @@ async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointe
     );
     // A drop applies no deferred date.
     let action = app.handle_pointer_with_hit_test(
-        pointer_at(target.rect.x + 1, target.rect.y + 1, PointerAction::Release),
+        pointer_at(target_x, target_y, PointerAction::Release),
         Some(&geometry),
     );
     assert!(matches!(action, Some(UserAction::MoveEvent { .. })));
+    // The press selected the day of the dragged event, and the drop keeps it.
+    assert_eq!(app.active_date, FIXED_DAY + Duration::days(6));
+}
+
+#[tokio::test]
+async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
+    let (mut app, _, _) = fortnight_with_second_row_event().await;
+    let template = app.snapshot.events[0].clone();
+    let mut event = timeline_event(&template, FIXED_DAY, 9 * 60, 10 * 60, "upper");
+    event.id = "upper".into();
+    app.snapshot.events.push(event);
+    let geometry =
+        crate::layout::calendar_hit_geometry(&app, ratatui::layout::Rect::new(0, 0, 160, 50))
+            .unwrap();
+    let grids = fortnight_grids(&geometry);
+    let region = grids[0]
+        .event_regions
+        .iter()
+        .find(|region| region.event_id == "upper")
+        .unwrap();
+    let tuesday = FIXED_DAY + Duration::days(5);
+    let (target_x, target_y) = slot_point(&grids[1], tuesday);
+    app.handle_pointer_with_hit_test(
+        pointer_at(region.rect.x, region.rect.y, PointerAction::Press),
+        Some(&geometry),
+    );
+    app.handle_pointer_with_hit_test(
+        pointer_at(target_x, target_y, PointerAction::Move),
+        Some(&geometry),
+    );
+    let Some(DragPreview::Timed { proposed_start, .. }) = app.drag_preview() else {
+        panic!("the drag shows a timed preview");
+    };
+    let start = proposed_start.with_timezone(&app.clock.zone());
+    assert_eq!(start.date_naive(), tuesday);
+    assert_eq!(
+        start.time(),
+        chrono::NaiveTime::from_hms_opt(14, 0, 0).unwrap()
+    );
+    let action = app.handle_pointer_with_hit_test(
+        pointer_at(target_x, target_y, PointerAction::Release),
+        Some(&geometry),
+    );
+    let Some(UserAction::MoveEvent { event_id, .. }) = action else {
+        panic!("the drop moves the event");
+    };
+    assert_eq!(event_id, "upper");
     assert_eq!(app.active_date, FIXED_DAY);
 }
 
@@ -486,4 +551,25 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
         None,
     );
     assert_eq!(app.selected_event_ref(), None);
+}
+
+#[tokio::test]
+async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Fortnight;
+    let selected = app.selected_event;
+    let start = app.timeline_start_minute;
+    let wheel = |delta_y| PointerEvent {
+        position: Some(PointerPosition { x: 1, y: 1 }),
+        button: None,
+        action: PointerAction::Scroll {
+            delta_x: 0,
+            delta_y,
+        },
+    };
+    app.handle_pointer_with_hit_test(wheel(1), None);
+    assert_eq!(app.timeline_start_minute, start + 60);
+    app.handle_pointer_with_hit_test(wheel(-1), None);
+    assert_eq!(app.timeline_start_minute, start);
+    assert_eq!(app.selected_event, selected);
 }

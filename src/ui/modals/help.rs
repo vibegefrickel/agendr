@@ -111,7 +111,10 @@ fn help_entries() -> Vec<HelpEntry> {
         Heading("Search, timeline & calendars"),
         command(PaletteCommand::Search, "Search events"),
         key(PALETTE_KEY, "Command palette"),
-        key("PgUp/PgDn", "Scroll the time grid of the day levels"),
+        key(
+            "PgUp/PgDn",
+            "Scroll the time grid of the day levels and the Fortnight",
+        ),
         command(PaletteCommand::ToggleSidebar, "Calendar sidebar"),
         key("Space", "Show or hide the selected calendar in the sidebar"),
         key(

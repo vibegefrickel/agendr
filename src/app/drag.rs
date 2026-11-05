@@ -243,12 +243,14 @@ impl App {
         let CalendarHitTarget::ExistingEvent { event_id } = target else {
             return;
         };
-        // A grid event in another cell needs that cell as the active date.
+        // A grid event on another day needs that day as the active date.
         // Otherwise `selected_event_ref` filters the event out.
+        // The click keeps the shown Fortnight, so that a day in the lower grid moves no grid.
+        self.follow_fortnight();
         let previous_date = self.active_date;
         let previous_range = self.view_date_range();
         let mut deferred_date = None;
-        if let Some(date) = geometry.month_cell_date(position.x, position.y) {
+        if let Some(date) = geometry.day_cell_date(position.x, position.y) {
             self.active_date = date;
             // A new range moves every cell under the pointer. The date waits for a click.
             if self.view_date_range() != previous_range {
@@ -353,17 +355,14 @@ impl App {
         date.signed_duration_since(first_date).num_days().max(0)
     }
 
-    /// Scrolls the time grid of the day levels. The other levels move the selection.
+    /// Scrolls the time grid of the day levels and the Fortnight. The other levels move the
+    /// selection.
     fn handle_pointer_navigation(&mut self, pointer: PointerEvent) {
         match pointer.action {
-            PointerAction::Scroll { delta_y, .. }
-                if delta_y > 0 && matches!(self.zoom, Zoom::Days(_)) =>
-            {
+            PointerAction::Scroll { delta_y, .. } if delta_y > 0 && self.zoom.has_time_grid() => {
                 self.scroll_timeline(60);
             }
-            PointerAction::Scroll { delta_y, .. }
-                if delta_y < 0 && matches!(self.zoom, Zoom::Days(_)) =>
-            {
+            PointerAction::Scroll { delta_y, .. } if delta_y < 0 && self.zoom.has_time_grid() => {
                 self.scroll_timeline(-60);
             }
             // The Year level draws no events, so the wheel selects none there.

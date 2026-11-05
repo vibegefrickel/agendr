@@ -1,5 +1,5 @@
-//! The time grid of the day levels: the all-day lanes, the timed grid, the rows, the days and the event
-//! segments.
+//! The time grids of the day levels and the Fortnight: the all-day lanes, the timed grid, the
+//! rows, the days and the event segments.
 
 mod runs;
 mod segments;
@@ -33,6 +33,23 @@ const MIN_INNER_ROWS: u16 = 5;
 
 /// The rows of the day header above the all-day lanes.
 const DAY_HEADER_ROWS: u16 = 1;
+
+/// The rows between two stacked time grids. The renderer paints a muted rule there.
+const GRID_GAP_ROWS: u16 = 1;
+
+/// Splits a grid area into the time label column and one column for each day.
+fn day_columns(inner: Rect, day_count: usize) -> Vec<Rect> {
+    let ratio = u32::try_from(day_count).unwrap_or(u32::MAX);
+    Layout::horizontal(
+        [
+            vec![Constraint::Length(TIME_LABEL_COLUMNS)],
+            vec![Constraint::Ratio(1, ratio); day_count],
+        ]
+        .concat(),
+    )
+    .split(inner)
+    .to_vec()
+}
 
 /// Zooms the grid so that the configured window fits the grid height, aligned to the row step.
 fn timeline_viewport(
@@ -95,17 +112,50 @@ pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) ->
         .collect()
 }
 
-/// Gives the day columns of the time grid: `n` days from the active date. The other levels
-/// have no time grid.
-fn timeline_days(app: &App) -> Option<Vec<NaiveDate>> {
-    let Zoom::Days(count) = app.zoom else {
-        return None;
+/// Gives the days of each time grid, from top to bottom: `n` days from the active date for a day
+/// level, the two weeks of the shown Fortnight for the Fortnight. The other levels have no time
+/// grid.
+fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
+    let (start, grids, count) = match app.zoom {
+        Zoom::Days(count) => (app.active_date, 1, i64::from(count.max(1))),
+        Zoom::Fortnight => (app.shown_fortnight_start(), 2, 7),
+        Zoom::Agenda | Zoom::Month | Zoom::Year => return None,
     };
     Some(
-        (0..i64::from(count.max(1)))
-            .map(|offset| app.active_date + Duration::days(offset))
+        (0..grids)
+            .map(|grid| {
+                (0..count)
+                    .map(|offset| start + Duration::days(grid * count + offset))
+                    .collect()
+            })
             .collect(),
     )
+}
+
+/// Splits the inner area into `count` grid areas of the same height, `GRID_GAP_ROWS` apart, so
+/// that all grids get the same rows. A spare row stays below the last grid.
+fn grid_areas(inner: Rect, count: usize) -> Vec<Rect> {
+    let count = u16::try_from(count.max(1)).unwrap_or(u16::MAX);
+    let gaps = (count - 1).saturating_mul(GRID_GAP_ROWS);
+    let height = inner.height.saturating_sub(gaps) / count;
+    (0..count)
+        .map(|grid| {
+            let y = inner
+                .y
+                .saturating_add(grid.saturating_mul(height.saturating_add(GRID_GAP_ROWS)));
+            Rect::new(inner.x, y, inner.width, height)
+        })
+        .collect()
+}
+
+/// Gives the indices of the all-day events of one day in `visible_events()` order.
+fn all_day_event_indices(zone: ClockZone, events: &[&Event], day: NaiveDate) -> Vec<usize> {
+    events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| event.all_day && event.occurs_on_in(&zone, day))
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// The time grid geometry that the drawing, the hit testing and the viewport sync share.
@@ -113,7 +163,7 @@ fn timeline_days(app: &App) -> Option<Vec<NaiveDate>> {
 pub(crate) struct TimelineLayout {
     /// The days of the columns, from left to right.
     pub(crate) days: Vec<NaiveDate>,
-    /// The inner area of the view block.
+    /// The area of this grid in the view block. A Fortnight grid gets one half.
     pub(crate) inner: Rect,
     /// The time label column, then one column for each day.
     columns: Vec<Rect>,
@@ -134,27 +184,36 @@ pub(crate) struct TimelineLayout {
 }
 
 impl TimelineLayout {
-    /// Lays out the time grid of a day level, if the zoom has a usable grid height.
+    /// Lays out the first time grid of the level, if the zoom has a usable grid height.
     pub(crate) fn new(app: &App, content: Rect, events: &[&Event]) -> Option<Self> {
-        let days = timeline_days(app)?;
+        Self::grids(app, content, events)?.into_iter().next()
+    }
+
+    /// Lays out the time grids of the level from top to bottom. All grids share the all-day
+    /// lanes and the viewport, so that one scroll moves the same rows in each grid.
+    pub(crate) fn grids(app: &App, content: Rect, events: &[&Event]) -> Option<Vec<Self>> {
+        let grid_days = timeline_grid_days(app)?;
         let zone = app.clock.zone();
-        let inner = content_inner(content);
-        if days.is_empty() || inner.height < MIN_INNER_ROWS {
+        let areas = grid_areas(content_inner(content), grid_days.len());
+        let height = areas.first()?.height;
+        if height < MIN_INNER_ROWS {
             return None;
         }
-        let all_day_events = days
+        let all_day_events = grid_days
             .iter()
-            .map(|day| {
-                events
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, event)| event.all_day && event.occurs_on_in(&zone, *day))
-                    .map(|(index, _)| index)
+            .map(|days| {
+                days.iter()
+                    .map(|day| all_day_event_indices(zone, events, *day))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
-        let total_lanes = all_day_events.iter().map(Vec::len).max().unwrap_or(0);
-        let (all_day_lanes, all_day_overflow) = all_day_lane_layout(total_lanes, inner.height);
+        let total_lanes = all_day_events
+            .iter()
+            .flatten()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0);
+        let (all_day_lanes, all_day_overflow) = all_day_lane_layout(total_lanes, height);
         let all_day_rows = if all_day_lanes > 0 {
             all_day_lanes + u16::from(all_day_overflow > 0) + 1
         } else if all_day_overflow > 0 {
@@ -162,38 +221,35 @@ impl TimelineLayout {
         } else {
             0
         };
-        let grid_y = inner.y + DAY_HEADER_ROWS + all_day_rows;
         // With `MIN_INNER_ROWS`, `all_day_lane_layout` always leaves two grid rows.
-        let grid_height = inner.height.saturating_sub(DAY_HEADER_ROWS + all_day_rows);
+        let grid_height = height.saturating_sub(DAY_HEADER_ROWS + all_day_rows);
         if grid_height < 2 {
             return None;
         }
-        let day_count = u32::try_from(days.len()).unwrap_or(u32::MAX);
-        let columns = Layout::horizontal(
-            [
-                vec![Constraint::Length(TIME_LABEL_COLUMNS)],
-                vec![Constraint::Ratio(1, day_count); days.len()],
-            ]
-            .concat(),
+        let viewport = timeline_viewport(
+            app.timeline_start_minute,
+            grid_height,
+            app.config.timeline.window_minutes(),
+        );
+        Some(
+            grid_days
+                .into_iter()
+                .zip(all_day_events)
+                .zip(areas)
+                .map(|((days, all_day_events), inner)| Self {
+                    columns: day_columns(inner, days.len()),
+                    days,
+                    inner,
+                    all_day_events,
+                    all_day_lanes,
+                    all_day_overflow,
+                    all_day_rows,
+                    grid_y: inner.y + DAY_HEADER_ROWS + all_day_rows,
+                    viewport,
+                    zone,
+                })
+                .collect(),
         )
-        .split(inner)
-        .to_vec();
-        Some(Self {
-            days,
-            inner,
-            columns,
-            all_day_events,
-            all_day_lanes,
-            all_day_overflow,
-            all_day_rows,
-            grid_y,
-            zone,
-            viewport: timeline_viewport(
-                app.timeline_start_minute,
-                grid_height,
-                app.config.timeline.window_minutes(),
-            ),
-        })
     }
 
     /// Tells whether every day column gets its minimum width next to the time label.
