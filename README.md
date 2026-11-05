@@ -40,7 +40,7 @@ helper, the calendar permission and the number of calendars. It never shows even
 
 ## Features
 
-- One timeline with a zoom (`+` and `-`): the agenda of the selected day, 2 to 13 day columns
+- One timeline with a zoom (`+` and `-`): the agenda of the selected day, 3 to 11 day columns in steps of two
   with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
 - All-day events, overlapping events and a current-time line in the day columns. Event colors

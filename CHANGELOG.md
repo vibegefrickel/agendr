@@ -25,6 +25,8 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the Fortnight.
+  One step is a visible change, and the day columns stay below twelve.
 - The Month render at 10000 events takes about 3 ms instead of 26 ms, the
   structured search 2 ms instead of 14 ms, and the renderers build the calendar
   color map once per draw. The modules are split by topic. No behavior change.

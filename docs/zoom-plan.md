@@ -1,5 +1,9 @@
 # Zoom plan: one timeline, sixteen zoom levels
 
+Status: every phase is merged as of 2026-11-05. The Fortnight shows two stacked time grids, not
+mini agenda cells (decision 6). The status bar follows the vim status line of the schnattr
+project. `docs/todo.md` lists the follow-ups.
+
 This plan replaces the four views (Day, Week, Month, Agenda) with one timeline and a zoom. It
 also replaces Quick Add with an insert line that always acts on the selected day. The work runs
 in three phases with herdr worktree workers. Each phase ends with a merge into `main`.
@@ -19,8 +23,8 @@ levels.
 | Level | Name | Shows | Window | Alignment |
 | --- | --- | --- | --- | --- |
 | 0 | `Agenda` | The events of the selected day as a centered list | 1 day | The selected day |
-| 1 | `Days(2)` | Two day columns with the time grid | 2 days | Starts at the selected day |
-| 2 to 12 | `Days(3)` to `Days(13)` | One more day column per step, as far as the width allows | 3 to 13 days | Starts at the selected day |
+| 1 | `Days(3)` | Three day columns with the time grid | 3 days | Starts at the selected day |
+| 2 to 5 | `Days(5)`, `Days(7)`, `Days(9)`, `Days(11)` | Two more day columns per step, as far as the width allows | 5 to 11 days | Starts at the selected day |
 | 13 | `Fortnight` | Two stacked time grids of seven days, with a muted rule between them | 14 days | A stable start at a week start. The grids move only when the selected day leaves them |
 | 14 | `Month` | Six week rows, each cell is a mini agenda of its day | 6 weeks | The configured week start |
 | 15 | `Year` | Twelve small months, no events | 1 year | January to December |
@@ -169,7 +173,7 @@ Goal: agendr starts with the zoom instead of the views, and every level draws so
   - `src/ui/modals/insert_line.rs`: `draw_insert_line`.
   - `Modal::InsertLine(String)`, the `i` key and the palette command "Insert event" call them.
   - Quick Add stays on `a` until phase 3.
-- Snapshot fixtures render the levels Agenda, Days(2), Days(7), Days(13), Fortnight, Month and Year. The
+- Snapshot fixtures render the levels Agenda, Days(3), Days(7), Days(11), Fortnight, Month and Year. The
   PTY tests use `+` and `-` instead of `g` + letter.
 - Done when `just check` passes and the report lists the doc notes for `docs/keybindings.md`,
   `README.md`, `AGENTS.md` and `CHANGELOG.md`.
@@ -209,7 +213,8 @@ The maintainer decided these on 2026-11-05:
 1. `Enter` in the Year level zooms to `Days(7)` from the selected day.
 2. An insert line without a time creates an all-day event.
 3. Quick Add goes away in phase 3. `a` and `i` both open the insert line.
-4. The day levels go up to `Days(13)`. The width rule decides the last day level of a terminal.
+4. The day levels step by two from `Days(3)` to `Days(11)`, below the cap of twelve columns.
+   The width rule decides the last day level of a terminal.
 
 The orchestrator decided these during phase 1:
 

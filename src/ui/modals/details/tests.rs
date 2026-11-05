@@ -204,7 +204,7 @@ async fn j_scrolls_long_details_text_up_by_one_row() {
 async fn details_over_the_seven_day_grid_show_a_wide_title_and_clear_the_rest() {
     // The 7-day grid fills the popup area, so a missing clear shows in the blank cells.
     let mut app = app_with_gym(|gym| gym.title = "会議 Gym".into()).await;
-    type_text(&mut app, "++++++");
+    type_text(&mut app, "+++");
     assert_eq!(app.zoom, Zoom::Days(7));
     press(&mut app, KeyCode::Enter);
     let rows = render(&mut app, 100, 40);

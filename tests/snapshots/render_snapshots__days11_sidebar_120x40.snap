@@ -1,0 +1,43 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+Calendars                  │ W04     Wed 14 Thu 15  Fri 16 Sat 17  Sun 18 Mon 19  Tue 20 Wed 21  Thu 22 Fri 23  Sat 24  
+Google Workspace           │ all-day▶ Confe…▶ Conf…                                       Compa…                        
+  ● Work [x]               │                                                                                            
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+iCloud                     │ 07:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+  ● Personal [x]           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 08:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+Subscriptions              │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+  ● Holidays  🔒  [x]       │ 09:00  ▌Team …▐─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+On My Mac                  │ 10:00  ─       ▌Proj…▐─       ─      ─       ─      ─       ─      ─       ─      ─        
+  ● Delete Test [x]        │        ━━━━ now▌plan…▐┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 11:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+Team Exchange              │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+  ● Shared Calendar [x]    │ 12:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 13:00  ▌Archi…▐─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ▌review▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 14:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 15:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 16:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 17:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 18:00  ▌Gym   ▐─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ▌      ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 19:00  ▌      ▐─      ▌Dinner▐─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ▌with  ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 20:00  ─       ─      ▌frien…▐─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ▌      ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 21:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 22:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+                           │ 23:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
+                           │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+ NORMAL  11-DAY · next 13:00 Architecture review                                            Wed 14 Jan 10:30 · ✓ Cached

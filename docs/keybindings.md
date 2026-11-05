@@ -4,11 +4,11 @@
 
 agendr has one timeline and a zoom. A selected day is always set, and every key moves that day,
 moves the selected event of that day, or changes the zoom. The levels are the Agenda of the
-selected day, 2 to 13 day columns, the Fortnight, the Month and the Year.
+selected day, 3 to 11 day columns in steps of two, the Fortnight, the Month and the Year.
 
 | Key | Action |
 | --- | --- |
-| `+` / `=` | Zoom out: Agenda, 2 to 13 days, Fortnight, Month, Year |
+| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year |
 | `-` | Zoom in |
 | `h` / `l`, `←` / `→` | Previous / next day |
 | `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. Fortnight, Month and Year: one week back / forward |

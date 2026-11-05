@@ -19,20 +19,21 @@ pub enum Zoom {
     Year,
 }
 
-/// The fewest day columns of the time grid that a zoom key reaches.
-const FEWEST_DAY_COLUMNS: u8 = 2;
-/// The most day columns of the time grid.
-const MOST_DAY_COLUMNS: u8 = 13;
+/// The day columns that a zoom key reaches, from the closest to the widest. The steps grow by
+/// two, so that one step is a visible change, and stop below twelve columns.
+const DAY_STEPS: [u8; 5] = [3, 5, 7, 9, 11];
 
 impl Zoom {
     /// Gives the next wider level. The widest level has none, because the levels do not wrap.
     pub fn zoom_out(self) -> Option<Self> {
         match self {
-            Self::Agenda => Some(Self::Days(FEWEST_DAY_COLUMNS)),
-            Self::Days(count) if count < MOST_DAY_COLUMNS => {
-                Some(Self::Days((count + 1).max(FEWEST_DAY_COLUMNS)))
-            }
-            Self::Days(_) => Some(Self::Fortnight),
+            Self::Agenda => Some(Self::Days(DAY_STEPS[0])),
+            Self::Days(count) => Some(
+                DAY_STEPS
+                    .into_iter()
+                    .find(|step| *step > count)
+                    .map_or(Self::Fortnight, Self::Days),
+            ),
             Self::Fortnight => Some(Self::Month),
             Self::Month => Some(Self::Year),
             Self::Year => None,
@@ -43,11 +44,14 @@ impl Zoom {
     pub fn zoom_in(self) -> Option<Self> {
         match self {
             Self::Agenda => None,
-            Self::Days(count) if count > FEWEST_DAY_COLUMNS => {
-                Some(Self::Days((count - 1).min(MOST_DAY_COLUMNS)))
-            }
-            Self::Days(_) => Some(Self::Agenda),
-            Self::Fortnight => Some(Self::Days(MOST_DAY_COLUMNS)),
+            Self::Days(count) => Some(
+                DAY_STEPS
+                    .into_iter()
+                    .rev()
+                    .find(|step| *step < count)
+                    .map_or(Self::Agenda, Self::Days),
+            ),
+            Self::Fortnight => Some(Self::Days(DAY_STEPS[DAY_STEPS.len() - 1])),
             Self::Month => Some(Self::Fortnight),
             Self::Year => Some(Self::Month),
         }
@@ -73,9 +77,9 @@ impl Zoom {
     }
 
     /// Gives the smallest content area of the level as columns and rows. A level needs at
-    /// least the area of the closer levels, so that a zoom in always fits. The day levels from
-    /// `Days(2)` on are a run that a zoom key skips when the content is too narrow, so the
-    /// Fortnight compares with the start of that run only.
+    /// least the area of the closer levels, so that a zoom in always fits. The day levels are
+    /// a run that a zoom key skips when the content is too narrow, so the Fortnight compares
+    /// with the start of that run only.
     pub fn minimum_size(self) -> (u16, u16) {
         let own = match self {
             Self::Agenda => (38, 10),
@@ -99,7 +103,7 @@ impl Zoom {
             Self::Year => (3 * 24, 4 * 8 + 1),
         };
         let closer = match self {
-            Self::Fortnight => Some(Self::Days(FEWEST_DAY_COLUMNS)),
+            Self::Fortnight => Some(Self::Days(DAY_STEPS[0])),
             _ => self.zoom_in(),
         };
         closer.map_or(own, |closer| {
@@ -153,18 +157,11 @@ mod tests {
             walk(Zoom::Agenda, Zoom::zoom_out),
             [
                 Zoom::Agenda,
-                Zoom::Days(2),
                 Zoom::Days(3),
-                Zoom::Days(4),
                 Zoom::Days(5),
-                Zoom::Days(6),
                 Zoom::Days(7),
-                Zoom::Days(8),
                 Zoom::Days(9),
-                Zoom::Days(10),
                 Zoom::Days(11),
-                Zoom::Days(12),
-                Zoom::Days(13),
                 Zoom::Fortnight,
                 Zoom::Month,
                 Zoom::Year,
@@ -182,17 +179,19 @@ mod tests {
     }
 
     #[test]
-    fn the_single_day_level_joins_the_steps_but_no_step_reaches_it() {
-        assert_eq!(Zoom::Days(1).zoom_out(), Some(Zoom::Days(2)));
+    fn a_day_level_between_the_steps_joins_the_steps_but_no_step_reaches_it() {
+        assert_eq!(Zoom::Days(1).zoom_out(), Some(Zoom::Days(3)));
         assert_eq!(Zoom::Days(1).zoom_in(), Some(Zoom::Agenda));
+        assert_eq!(Zoom::Days(8).zoom_out(), Some(Zoom::Days(9)));
+        assert_eq!(Zoom::Days(8).zoom_in(), Some(Zoom::Days(7)));
         let reachable = walk(Zoom::Agenda, Zoom::zoom_out);
-        for level in [Zoom::Days(0), Zoom::Days(1), Zoom::Days(14)] {
+        for level in [Zoom::Days(0), Zoom::Days(1), Zoom::Days(2), Zoom::Days(12)] {
             assert!(!reachable.contains(&level), "{level:?}");
         }
         // A level out of range steps back into the range.
-        assert_eq!(Zoom::Days(15).zoom_in(), Some(Zoom::Days(13)));
+        assert_eq!(Zoom::Days(15).zoom_in(), Some(Zoom::Days(11)));
         assert_eq!(Zoom::Days(15).zoom_out(), Some(Zoom::Fortnight));
-        assert_eq!(Zoom::Days(0).zoom_out(), Some(Zoom::Days(2)));
+        assert_eq!(Zoom::Days(0).zoom_out(), Some(Zoom::Days(3)));
     }
 
     #[test]
@@ -209,12 +208,12 @@ mod tests {
     fn each_level_fits_from_its_minimum_content_size() {
         let minimums = [
             (Zoom::Agenda, 38, 10),
-            // The small day levels need the room of the Agenda.
-            (Zoom::Days(2), 38, 10),
-            (Zoom::Days(6), 43, 10),
+            // The smallest day level needs the room of the Agenda.
+            (Zoom::Days(3), 38, 10),
+            (Zoom::Days(5), 38, 10),
             (Zoom::Days(7), 49, 10),
+            (Zoom::Days(9), 61, 10),
             (Zoom::Days(11), 73, 10),
-            (Zoom::Days(13), 85, 10),
             (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
             (Zoom::Year, 72, 33),
@@ -230,7 +229,7 @@ mod tests {
     #[test]
     fn a_wider_level_never_needs_less_room_than_a_closer_level_outside_the_day_run() {
         let levels = walk(Zoom::Agenda, Zoom::zoom_out);
-        let in_day_run = |zoom: Zoom| matches!(zoom, Zoom::Days(count) if count > 2);
+        let in_day_run = |zoom: Zoom| matches!(zoom, Zoom::Days(count) if count > 3);
         for (index, level) in levels.iter().enumerate() {
             for closer in &levels[..index] {
                 // A zoom key skips the day levels that are too wide, so only they can need
@@ -246,11 +245,11 @@ mod tests {
                 );
             }
         }
-        // The day run grows by one day column for each step.
-        for count in 6..13 {
+        // The day run grows by two day columns for each step.
+        for step in [7, 9] {
             assert_eq!(
-                Zoom::Days(count + 1).minimum_size().0,
-                Zoom::Days(count).minimum_size().0 + 6
+                Zoom::Days(step + 2).minimum_size().0,
+                Zoom::Days(step).minimum_size().0 + 12
             );
         }
     }

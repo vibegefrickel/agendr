@@ -33,16 +33,16 @@ fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
     let mut app = zoom_app();
     assert_eq!(
         press_range(&mut app, '+'),
-        Some((FIXED_DAY, FIXED_DAY + Duration::days(8)))
+        Some((FIXED_DAY, FIXED_DAY + Duration::days(9)))
     );
-    assert_eq!(app.zoom, Zoom::Days(8));
-    assert!(press_range(&mut app, '=').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
+    assert!(press_range(&mut app, '=').is_some());
+    assert_eq!(app.zoom, Zoom::Days(11));
     assert_eq!(
         press_range(&mut app, '-'),
-        Some((FIXED_DAY, FIXED_DAY + Duration::days(8)))
+        Some((FIXED_DAY, FIXED_DAY + Duration::days(9)))
     );
-    assert_eq!(app.zoom, Zoom::Days(8));
+    assert_eq!(app.zoom, Zoom::Days(9));
     assert_eq!(app.active_date, FIXED_DAY);
 }
 
@@ -55,8 +55,8 @@ fn plus_reaches_the_year_on_a_large_terminal_and_stops_there() {
         assert!(press_range(&mut app, '+').is_some(), "{:?}", app.zoom);
         presses += 1;
     }
-    // Days(8) to Days(13), then the Fortnight, the Month and the Year.
-    assert_eq!(presses, 9);
+    // Days(9) and Days(11), then the Fortnight, the Month and the Year.
+    assert_eq!(presses, 5);
     assert!(app.handle_key(key('+')).is_none());
     assert_eq!(app.zoom, Zoom::Year);
     assert_eq!(app.status(), None);
@@ -67,7 +67,7 @@ fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
     let mut app = zoom_app();
     // The content of an 80x24 frame is 78x22: Days(11) is the widest day level that fits.
     app.fit_zoom_to_frame(80, 24);
-    for _ in 0..4 {
+    for _ in 0..2 {
         assert!(press_range(&mut app, '+').is_some());
     }
     assert_eq!(app.zoom, Zoom::Days(11));
@@ -84,44 +84,45 @@ fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
 #[test]
 fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
     let mut app = zoom_app();
-    app.zoom = Zoom::Days(11);
-    // The content of an 86x30 frame is 84 columns wide: Days(12) fits, and Days(13) needs 85.
-    app.fit_zoom_to_frame(86, 30);
+    app.zoom = Zoom::Days(7);
+    // The content of a 72x30 frame is 70 columns wide: Days(9) fits, Days(11) needs 73, and
+    // the Fortnight and the Month fit again.
+    app.fit_zoom_to_frame(72, 30);
     assert!(press_range(&mut app, '+').is_some());
-    assert_eq!(app.zoom, Zoom::Days(12));
+    assert_eq!(app.zoom, Zoom::Days(9));
     assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Fortnight);
     assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Month);
-    // A zoom in from the Fortnight skips Days(13) too, and a wider frame reaches it.
+    // A zoom in from the Fortnight skips Days(11) too, and a wider frame reaches it.
     assert!(press_range(&mut app, '-').is_some());
     assert!(press_range(&mut app, '-').is_some());
-    assert_eq!(app.zoom, Zoom::Days(12));
+    assert_eq!(app.zoom, Zoom::Days(9));
     app.zoom = Zoom::Fortnight;
     app.fit_zoom_to_frame(120, 40);
     assert!(press_range(&mut app, '-').is_some());
-    assert_eq!(app.zoom, Zoom::Days(13));
+    assert_eq!(app.zoom, Zoom::Days(11));
 }
 
 #[test]
 fn the_sidebar_narrows_the_content_that_the_zoom_keys_measure() {
     let mut app = zoom_app();
-    app.zoom = Zoom::Days(13);
+    app.zoom = Zoom::Days(11);
     app.fit_zoom_to_frame(120, 40);
-    assert_eq!(app.zoom, Zoom::Days(13));
-    // The sidebar takes 28 columns of 120. The content of 90 columns still holds Days(13).
+    assert_eq!(app.zoom, Zoom::Days(11));
+    // The sidebar takes 28 columns of 120. The content of 90 columns still holds Days(11).
     app.sidebar_visible = true;
     app.fit_zoom_to_frame(120, 40);
-    assert_eq!(app.zoom, Zoom::Days(13));
-    // At 100 columns, the content of 70 columns holds Days(10).
+    assert_eq!(app.zoom, Zoom::Days(11));
+    // At 100 columns, the content of 70 columns holds Days(9).
     app.fit_zoom_to_frame(100, 40);
-    assert_eq!(app.zoom, Zoom::Days(10));
+    assert_eq!(app.zoom, Zoom::Days(9));
 }
 
 #[test]
 fn minus_goes_back_to_the_agenda_and_stops_there() {
     let mut app = zoom_app();
-    for _ in 0..6 {
+    for _ in 0..3 {
         assert!(press_range(&mut app, '-').is_some());
     }
     assert_eq!(app.zoom, Zoom::Agenda);
@@ -129,10 +130,10 @@ fn minus_goes_back_to_the_agenda_and_stops_there() {
     assert_eq!(app.zoom, Zoom::Agenda);
 
     // A terminal below the Agenda minimum keeps the time grid.
-    app.zoom = Zoom::Days(2);
+    app.zoom = Zoom::Days(3);
     app.fit_zoom_to_frame(30, 20);
     assert!(app.handle_key(key('-')).is_none());
-    assert_eq!(app.zoom, Zoom::Days(2));
+    assert_eq!(app.zoom, Zoom::Days(3));
     assert_eq!(
         status_text(&app),
         Some("The terminal is too small for the Agenda level")
@@ -155,17 +156,17 @@ fn a_resize_zooms_in_to_the_nearest_level_that_fits() {
     app.fit_zoom_to_frame(100, 20);
     assert_eq!(app.zoom, Zoom::Fortnight);
 
-    app.zoom = Zoom::Days(13);
-    app.fit_zoom_to_frame(80, 24);
-    assert_eq!(app.zoom, Zoom::Days(11));
+    app.zoom = Zoom::Days(11);
+    app.fit_zoom_to_frame(70, 24);
+    assert_eq!(app.zoom, Zoom::Days(9));
 
     // A level that fits stays, and a frame where no level fits keeps the zoom.
     app.zoom = Zoom::Fortnight;
     app.fit_zoom_to_frame(200, 60);
     assert_eq!(app.zoom, Zoom::Fortnight);
-    app.zoom = Zoom::Days(2);
+    app.zoom = Zoom::Days(3);
     app.fit_zoom_to_frame(10, 5);
-    assert_eq!(app.zoom, Zoom::Days(2));
+    assert_eq!(app.zoom, Zoom::Days(3));
 }
 
 #[test]
@@ -175,7 +176,7 @@ fn each_level_requests_its_own_range_and_reason() {
         (Zoom::Agenda, 1, RangeReason::VisibleDay),
         (Zoom::Days(1), 1, RangeReason::VisibleDay),
         (Zoom::Days(5), 5, RangeReason::VisibleWeek),
-        (Zoom::Days(13), 13, RangeReason::VisibleWeek),
+        (Zoom::Days(11), 11, RangeReason::VisibleWeek),
     ];
     for (zoom, days, reason) in cases {
         app.zoom = zoom;
@@ -351,7 +352,7 @@ fn a_and_i_open_the_insert_line() {
 fn the_palette_zoom_commands_run_the_zoom_keys() {
     let mut app = zoom_app();
     assert!(app.execute_palette(PaletteCommand::ZoomOut).is_some());
-    assert_eq!(app.zoom, Zoom::Days(8));
+    assert_eq!(app.zoom, Zoom::Days(9));
     assert!(app.execute_palette(PaletteCommand::ZoomIn).is_some());
     assert_eq!(app.zoom, Zoom::Days(7));
     assert!(app.execute_palette(PaletteCommand::InsertEvent).is_none());

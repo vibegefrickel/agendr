@@ -149,20 +149,13 @@ fn zoom_to(app: &mut App, zoom: Zoom) {
 }
 
 /// Every level that a zoom key reaches, from the closest to the widest.
-const LEVEL_ORDER: [Zoom; 16] = [
+const LEVEL_ORDER: [Zoom; 9] = [
     Zoom::Agenda,
-    Zoom::Days(2),
     Zoom::Days(3),
-    Zoom::Days(4),
     Zoom::Days(5),
-    Zoom::Days(6),
     Zoom::Days(7),
-    Zoom::Days(8),
     Zoom::Days(9),
-    Zoom::Days(10),
     Zoom::Days(11),
-    Zoom::Days(12),
-    Zoom::Days(13),
     Zoom::Fortnight,
     Zoom::Month,
     Zoom::Year,
@@ -229,9 +222,9 @@ fn focus_field(app: &mut App, field: FormField) {
 /// The levels of the snapshots with their names.
 const LEVELS: [(Zoom, &str); 7] = [
     (Zoom::Agenda, "agenda"),
-    (Zoom::Days(2), "days2"),
+    (Zoom::Days(3), "days3"),
     (Zoom::Days(7), "days7"),
-    (Zoom::Days(13), "days13"),
+    (Zoom::Days(11), "days11"),
     (Zoom::Fortnight, "fortnight"),
     (Zoom::Month, "month"),
     (Zoom::Year, "year"),

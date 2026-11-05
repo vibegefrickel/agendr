@@ -1,0 +1,43 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+Calendars                  │ W03               Wed 14                     Thu 15                      Fri 16            
+Google Workspace           │ all-day▶ Conference                ▶ Conference                                            
+  ● Work [x]               │                                                                                            
+                           │        ┄                           ┄                          ┄                            
+iCloud                     │ 07:00  ─                           ─                          ─                            
+  ● Personal [x]           │        ┄                           ┄                          ┄                            
+                           │ 08:00  ─                           ─                          ─                            
+Subscriptions              │        ┄                           ┄                          ┄                            
+  ● Holidays  🔒  [x]       │ 09:00  ▌Team stand-up             ▐─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+On My Mac                  │ 10:00  ─                           ▌Project planning         ▐─                            
+  ● Delete Test [x]        │        ━━━━ now                    ▌                         ▐┄                            
+                           │ 11:00  ─                           ─                          ─                            
+Team Exchange              │        ┄                           ┄                          ┄                            
+  ● Shared Calendar [x]    │ 12:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 13:00  ▌Architecture review       ▐─                          ─                            
+                           │        ▌                          ▐┄                          ┄                            
+                           │ 14:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 15:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 16:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 17:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 18:00  ▌Gym                       ▐─                          ─                            
+                           │        ▌                          ▐┄                          ┄                            
+                           │ 19:00  ▌                          ▐─                          ▌Dinner with friends       ▐ 
+                           │        ┄                           ┄                          ▌                          ▐ 
+                           │ 20:00  ─                           ─                          ▌                          ▐ 
+                           │        ┄                           ┄                          ▌                          ▐ 
+                           │ 21:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 22:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+                           │ 23:00  ─                           ─                          ─                            
+                           │        ┄                           ┄                          ┄                            
+ NORMAL  3-DAY · next 13:00 Architecture review                                             Wed 14 Jan 10:30 · ✓ Cached

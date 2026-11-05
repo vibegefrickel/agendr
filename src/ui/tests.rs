@@ -190,7 +190,7 @@ async fn the_zoom_rule_and_the_time_grid_agree_on_the_day_levels_that_fit() {
             );
         }
     }
-    // The widest day level at 80 and at 120 columns.
-    assert!(Zoom::Days(11).fits(78, 22) && !Zoom::Days(12).fits(78, 22));
-    assert!(Zoom::Days(13).fits(118, 38));
+    // The widest day level at 80 columns, and the step above it.
+    assert!(Zoom::Days(11).fits(78, 22) && !Zoom::Days(13).fits(78, 22));
+    assert!(Zoom::Days(11).fits(118, 38));
 }
