@@ -19,6 +19,9 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+/// The columns of a day number and the space after it. The number ends this far from the cell end.
+const DAY_TEXT_SLOT: u16 = 3;
+
 /// Draws the twelve months of the year of the active date.
 pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block();
@@ -66,7 +69,11 @@ fn draw_month(frame: &mut Frame<'_>, app: &App, layout: &YearLayout, month: &Yea
     let weekdays: Vec<Span<'static>> = layout
         .weekday_order
         .iter()
-        .map(|weekday| Span::styled(format!("{} ", weekday_label(*weekday)), heading_style()))
+        .map(|weekday| {
+            let width = usize::from(layout.scale.cell_width);
+            let label = format!("{} ", weekday_label(*weekday));
+            Span::styled(format!("{label:>width$}"), heading_style())
+        })
         .collect();
     frame.render_widget(Paragraph::new(Line::from(weekdays)), month.weekdays);
     let today = app.clock.today();
@@ -75,7 +82,12 @@ fn draw_month(frame: &mut Frame<'_>, app: &App, layout: &YearLayout, month: &Yea
         let text = format!("{:>2}", cell.date.day());
         frame.render_widget(
             Paragraph::new(Span::styled(text, style)),
-            Rect::new(cell.rect.x, cell.rect.y, 2, 1),
+            Rect::new(
+                cell.rect.x + cell.rect.width - DAY_TEXT_SLOT,
+                cell.rect.y,
+                2,
+                1,
+            ),
         );
     }
 }

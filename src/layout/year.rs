@@ -9,10 +9,19 @@ use crate::{
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use ratatui::layout::Rect;
 
-/// The width of one day cell: two digits and one space.
+/// The width of one day cell at the smallest scale: two digits and one space.
 const DAY_CELL_WIDTH: u16 = 3;
-/// The width of the day grid of one month block: seven day cells.
+/// The columns of a day number and the space after it. They sit at the right end of a day cell.
+const TEXT_WIDTH: u16 = 3;
+/// The widest day cell.
+const MAX_DAY_CELL_WIDTH: u16 = 5;
+/// The width of the day grid of one month block at the smallest scale: seven day cells.
 const BLOCK_WIDTH: u16 = 7 * DAY_CELL_WIDTH;
+/// The columns that must stay free in one pitch next to a block with wider day cells. This keeps
+/// the blocks of a medium terminal at the smallest scale.
+const GROWN_PITCH_MARGIN: u16 = 12;
+/// The rows of one month block with a blank row between the week rows.
+const SPACED_BLOCK_HEIGHT: u16 = BLOCK_HEIGHT + 5;
 /// The rows of one month block: title, weekday row and six week rows.
 const BLOCK_HEIGHT: u16 = 8;
 /// The columns of a wide terminal.
@@ -26,11 +35,11 @@ const WIDE_ASPECT_LIMIT: u16 = 5;
 pub(crate) struct YearDayCell {
     /// The local calendar date of the cell.
     pub(crate) date: NaiveDate,
-    /// The cell, three columns wide and one row high.
+    /// The cell, one row high. Its width follows the scale of the layout.
     pub(crate) rect: Rect,
 }
 
-/// One small month with its rows.
+/// One small month with its rows. The title starts at the column of the first weekday label.
 #[derive(Debug, Clone)]
 pub(crate) struct YearMonthBlock {
     /// The first day of the month.
@@ -50,6 +59,8 @@ pub(crate) struct YearLayout {
     pub(crate) months: Vec<YearMonthBlock>,
     /// The weekdays of the weekday row, from the configured week start.
     pub(crate) weekday_order: [Weekday; 7],
+    /// The cell width and the row gap of every block.
+    pub(crate) scale: YearScale,
 }
 
 impl YearLayout {
@@ -57,6 +68,53 @@ impl YearLayout {
     pub(crate) fn cells(&self) -> impl Iterator<Item = &YearDayCell> {
         self.months.iter().flat_map(|block| block.days.iter())
     }
+}
+
+/// The size of the day grid of one month block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct YearScale {
+    /// The columns of one day cell, from 3 to 5.
+    pub(crate) cell_width: u16,
+    /// The blank rows between two week rows, 0 or 1.
+    pub(crate) row_gap: u16,
+}
+
+impl YearScale {
+    /// The columns of the day grid of one block.
+    pub(crate) fn block_width(self) -> u16 {
+        7 * self.cell_width
+    }
+
+    /// The rows of one block: the title, the weekday row and six week rows with their gaps.
+    pub(crate) fn block_height(self) -> u16 {
+        BLOCK_HEIGHT + 5 * self.row_gap
+    }
+
+    /// Tells if the blocks need the even spread, because the scale is above the smallest one.
+    fn is_grown(self) -> bool {
+        self.cell_width > DAY_CELL_WIDTH || self.row_gap > 0
+    }
+}
+
+/// Picks the largest scale that fits one pitch (the room of one block and its gaps).
+fn year_scale(pitch_width: u16, pitch_height: u16) -> YearScale {
+    let cell_width = (DAY_CELL_WIDTH..=MAX_DAY_CELL_WIDTH)
+        .rev()
+        .find(|width| *width == DAY_CELL_WIDTH || pitch_width >= 7 * width + GROWN_PITCH_MARGIN)
+        .unwrap_or(DAY_CELL_WIDTH);
+    let row_gap = u16::from(pitch_height >= SPACED_BLOCK_HEIGHT);
+    YearScale {
+        cell_width,
+        row_gap,
+    }
+}
+
+/// Gives the start of block `index` of `count` blocks of `size` in `length`. The gaps between
+/// the blocks and to the two edges are equal, apart from a rounding of one.
+fn spread(start: u16, length: u16, count: u16, size: u16, index: u16) -> u16 {
+    let free = u32::from(length.saturating_sub(count * size));
+    let offset = free * u32::from(index + 1) / u32::from(count + 1);
+    start + u16::try_from(offset).unwrap_or(0) + index * size
 }
 
 /// Gives the number of block columns. Wide terminals use four columns and three rows, all others
@@ -94,7 +152,12 @@ fn next_month(first_day: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// Builds one block at `origin`, so that the weekday columns follow the week start.
-fn month_block(origin: (u16, u16), first_day: NaiveDate, order: [Weekday; 7]) -> YearMonthBlock {
+fn month_block(
+    origin: (u16, u16),
+    scale: YearScale,
+    first_day: NaiveDate,
+    order: [Weekday; 7],
+) -> YearMonthBlock {
     let (x, y) = origin;
     let first_column = order
         .iter()
@@ -110,9 +173,9 @@ fn month_block(origin: (u16, u16), first_day: NaiveDate, order: [Weekday; 7]) ->
             Some(YearDayCell {
                 date: first_day + Duration::days(offset),
                 rect: Rect::new(
-                    x + slot % 7 * DAY_CELL_WIDTH,
-                    y + 2 + slot / 7,
-                    DAY_CELL_WIDTH,
+                    x + slot % 7 * scale.cell_width,
+                    y + 2 + slot / 7 * (1 + scale.row_gap),
+                    scale.cell_width,
                     1,
                 ),
             })
@@ -120,8 +183,13 @@ fn month_block(origin: (u16, u16), first_day: NaiveDate, order: [Weekday; 7]) ->
         .collect();
     YearMonthBlock {
         first_day,
-        title: Rect::new(x, y, BLOCK_WIDTH, 1),
-        weekdays: Rect::new(x, y + 1, BLOCK_WIDTH, 1),
+        title: Rect::new(
+            x + scale.cell_width - TEXT_WIDTH,
+            y,
+            scale.block_width() - (scale.cell_width - TEXT_WIDTH),
+            1,
+        ),
+        weekdays: Rect::new(x, y + 1, scale.block_width(), 1),
         days,
     }
 }
@@ -137,19 +205,30 @@ pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
     if pitch_width < BLOCK_WIDTH || pitch_height < BLOCK_HEIGHT {
         return None;
     }
+    let scale = year_scale(pitch_width, pitch_height);
     let order = weekday_order(app);
     let mut first_day = NaiveDate::from_ymd_opt(app.active_date.year(), 1, 1)?;
     let mut months = Vec::with_capacity(12);
     for index in 0..12 {
         let (column, row) = (index % columns, index / columns);
-        let x = inner.x + column * pitch_width + (pitch_width - BLOCK_WIDTH) / 2;
-        let y = inner.y + row * pitch_height + (pitch_height - BLOCK_HEIGHT) / 2;
-        months.push(month_block((x, y), first_day, order));
+        let (x, y) = if scale.is_grown() {
+            (
+                spread(inner.x, inner.width, columns, scale.block_width(), column),
+                spread(inner.y, inner.height, rows, scale.block_height(), row),
+            )
+        } else {
+            (
+                inner.x + column * pitch_width + (pitch_width - BLOCK_WIDTH) / 2,
+                inner.y + row * pitch_height + (pitch_height - BLOCK_HEIGHT) / 2,
+            )
+        };
+        months.push(month_block((x, y), scale, first_day, order));
         first_day = next_month(first_day)?;
     }
     Some(YearLayout {
         months,
         weekday_order: order,
+        scale,
     })
 }
 
@@ -267,11 +346,91 @@ mod tests {
     }
 
     #[test]
-    fn spare_rows_center_each_block_in_its_pitch() {
+    fn a_medium_terminal_keeps_the_smallest_scale() {
+        for (width, height) in [(74, 37), (120, 40)] {
+            let layout = year_layout(&app_in(2026, "monday"), area(width, height)).unwrap();
+            assert_eq!(layout.scale.cell_width, 3, "{width}x{height}");
+            assert_eq!(layout.scale.row_gap, 0, "{width}x{height}");
+            assert_eq!(layout.months[0].weekdays.width, 21);
+            assert!(layout.cells().all(|cell| cell.rect.width == 3));
+        }
+    }
+
+    #[test]
+    fn a_large_terminal_gets_wider_cells_and_a_gap_between_the_week_rows() {
         let layout = year_layout(&app_in(2026, "monday"), area(200, 50)).unwrap();
-        // The pitch is 16 rows high and a block takes 8, so 4 rows stay above each block.
-        assert_eq!(layout.months[0].title.y, 4);
-        assert_eq!(layout.months[4].title.y, 20);
+        assert_eq!(layout.scale.cell_width, 5);
+        assert_eq!(layout.scale.row_gap, 1);
+        let first = &layout.months[0];
+        assert_eq!(first.weekdays.width, 7 * layout.scale.cell_width);
+        let rows: Vec<u16> = first.days.iter().map(|cell| cell.rect.y).collect();
+        assert_eq!(rows[0], first.title.y + 2);
+        assert!(rows.contains(&(first.title.y + 4)));
+        assert!(!rows.contains(&(first.title.y + 3)));
+    }
+
+    #[test]
+    fn the_blocks_spread_with_equal_gaps_to_each_other_and_to_the_edges() {
+        let bounds = area(200, 50);
+        let layout = year_layout(&app_in(2026, "monday"), bounds).unwrap();
+        let inner = content_inner(bounds);
+        let width = layout.scale.block_width();
+        let height = layout.scale.block_height();
+        let first_row = layout.months[0].title.y;
+        let xs: Vec<u16> = layout
+            .months
+            .iter()
+            .filter(|block| block.title.y == first_row)
+            .map(|block| block.weekdays.x)
+            .collect();
+        let mut ys: Vec<u16> = layout.months.iter().map(|b| b.title.y).collect();
+        ys.dedup();
+        let gaps = |positions: &[u16], size: u16, start: u16, end: u16| {
+            let mut gaps = vec![positions[0] - start];
+            gaps.extend(positions.windows(2).map(|pair| pair[1] - pair[0] - size));
+            gaps.push(end - positions[positions.len() - 1] - size);
+            gaps
+        };
+        for gaps in [
+            gaps(&xs, width, inner.x, inner.x + inner.width),
+            gaps(&ys, height, inner.y, inner.y + inner.height),
+        ] {
+            let (least, most) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
+            assert!(most - least <= 1, "{gaps:?}");
+            assert!(*least >= 1, "{gaps:?}");
+        }
+    }
+
+    #[test]
+    fn a_click_on_any_column_of_a_wide_cell_selects_the_day() {
+        let app = app_in(2026, "monday");
+        let bounds = area(200, 50);
+        let layout = year_layout(&app, bounds).unwrap();
+        let Some(CalendarHitGeometry::Year(geometry)) = year_hit_geometry(&app, bounds) else {
+            panic!("no year geometry");
+        };
+        for cell in layout.cells().filter(|cell| cell.rect.width == 5) {
+            for column in 0..cell.rect.width {
+                assert_eq!(
+                    geometry.hit_test(cell.rect.x + column, cell.rect.y),
+                    CalendarHitTarget::EmptyCalendarCell { date: cell.date },
+                    "column {column}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_title_starts_at_the_first_weekday_label_at_every_scale() {
+        for (width, height) in [(120, 40), (200, 50)] {
+            let layout = year_layout(&app_in(2026, "monday"), area(width, height)).unwrap();
+            let scale = layout.scale;
+            for block in &layout.months {
+                let first_cell = block.days.iter().map(|cell| cell.rect.x).min().unwrap();
+                assert_eq!(block.title.x, block.weekdays.x + scale.cell_width - 3);
+                assert_eq!(block.title.x, first_cell + scale.cell_width - 3);
+            }
+        }
     }
 
     #[test]
