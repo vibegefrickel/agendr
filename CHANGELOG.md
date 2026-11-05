@@ -25,6 +25,9 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- The Fortnight shows two stacked seven-day time grids with a shared viewport
+  and a stable start, instead of mini agenda cells. The grids move only when
+  the selected day leaves them. The Month keeps the mini agenda cells.
 - The Year level spreads over a large terminal: the day cells grow to five
   columns, a blank row separates the weeks, and the months get equal gaps.
 - Event colors follow the terminal theme. Each calendar maps to the theme

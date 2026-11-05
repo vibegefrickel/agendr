@@ -21,7 +21,7 @@ levels.
 | 0 | `Agenda` | The events of the selected day as a centered list | 1 day | The selected day |
 | 1 | `Days(2)` | Two day columns with the time grid | 2 days | Starts at the selected day |
 | 2 to 12 | `Days(3)` to `Days(13)` | One more day column per step, as far as the width allows | 3 to 13 days | Starts at the selected day |
-| 13 | `Fortnight` | Two week rows, each cell is a mini agenda of its day | 14 days | The week of the selected day, then the next week, from the configured week start |
+| 13 | `Fortnight` | Two stacked time grids of seven days, with a muted rule between them | 14 days | A stable start at a week start. The grids move only when the selected day leaves them |
 | 14 | `Month` | Six week rows, each cell is a mini agenda of its day | 6 weeks | The configured week start |
 | 15 | `Year` | Twelve small months, no events | 1 year | January to December |
 
@@ -41,7 +41,7 @@ The minimum sizes:
 | --- | --- | --- |
 | `Agenda` | 40 | 12 |
 | `Days(n)` | 7 + 6n (the time label plus n columns of 6) | 12 |
-| `Fortnight` | 7 × 12 | 2 × 6 + 3 |
+| `Fortnight` | 49 (7 + 7 × 6) | 2 × 7 + 1 |
 | `Month` | 7 × 10 | 6 × 4 + 3 |
 | `Year` | 3 × 23 (three months per row) | 4 × 9 + 3 |
 
@@ -51,7 +51,7 @@ and the report says so.
 
 ### A grid cell is a mini agenda
 
-The Fortnight and the Month level share one cell renderer. A cell shows the day number, then
+The Month level draws a day grid. A cell shows the day number, then
 the all-day events, then the timed events with the start time before the title, for example
 `09:00 Stand-up`. The all-day events come first on every level: in the agenda list, in the
 all-day lanes of the time grid and in the grid cells. When the rows of a cell are not enough,
@@ -73,7 +73,7 @@ tests measure a single wide day column. No key reaches it.
 | `Enter` | details | details | details | zoom to `Days(7)` |
 | `i`, `a` | insert line | insert line | insert line | insert line |
 | `n` | full editor | full editor | full editor | full editor |
-| `PgUp` / `PgDn` | no action | scroll the time grid | no action | no action |
+| `PgUp` / `PgDn` | no action | scroll the time grid | Fortnight: scroll both grids. Month: no action | no action |
 
 "Event next / previous" moves the selected event among the events of the selected day. The
 events of a day are the all-day events first, then the timed events by start. The other keys
@@ -123,9 +123,9 @@ The full editor keeps the recurrence and the alarms.
   Fortnight and Month give `VisibleMonth`, Year gives `VisibleMonth` for the month of the
   selected day.
 - The month grid becomes a day grid with a start date and a row count (`DayGridLayout`). The
-  Month level uses 6 rows from the aligned week start. The Fortnight level uses 2 rows from the
-  week start of the week of the selected day. Both share the cell layout, the mini agenda cell,
-  the drag ghost and the hit test. A press on a cell selects its day without a shift of the grid.
+  Month level uses 6 rows from the aligned week start. The Fortnight level draws two
+  `TimelineLayout` grids with one shared viewport, and its hit geometry holds one time grid for
+  each week. A press on a cell or an event selects its day without a shift of the grids.
 - `Zoom::fits` gates the zoom keys and the resize. The key handler and `sync_timeline_viewport`
   (the one bridge from the frame size to the state) read it.
 - The timeline layout takes its days from `Zoom::Days(n)`. `compact_week_labels` becomes a
@@ -214,8 +214,10 @@ The maintainer decided these on 2026-11-05:
 The orchestrator decided these during phase 1:
 
 5. In the Days levels, `j` and `k` move among the events of the selected day only.
-6. The Fortnight aligns to the configured week start. A rolling fortnight shifts the grid on
-   every press on a cell.
+6. The Fortnight has a stable start at a week start. The grids move only when the selected day
+   leaves the shown 14 days: by one week when the date is less than a week away, else to the
+   week of the date. On 2026-11-05 the maintainer reverted the mini agenda cells of the
+   Fortnight: it shows two stacked time grids, like two 7-day levels.
 7. The fit numbers are monotonic in the step order. The Year needs 3 × 24 columns.
 8. A zoom to the Year level clears the selected event.
 9. The fit numbers of the phase 2 levels stay in `src/app/zoom.rs`. The workers report their

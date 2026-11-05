@@ -237,8 +237,8 @@ src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geo
 src/ui/key_hints.rs    the key text that the footer, the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors
-src/ui/timeline/       the Day and Week views: mod.rs (grid, headers), events.rs (timed events, long runs)
-src/ui/month.rs        the day grid of the Fortnight and the Month level
+src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes)
+src/ui/month.rs        the day grid of the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/drag_preview.rs the drag preview box above the grids
@@ -249,7 +249,7 @@ src/ui/text.rs         text width, truncation, labels, centered areas, popup blo
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, long_events.rs
-src/layout/month.rs    the day grid of the Fortnight and the Month level
+src/layout/month.rs    the day grid of the Month level
 src/layout/agenda.rs   the agenda rows of the selected day
 src/layout/year.rs     YearLayout: the month blocks and one mouse cell per day
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts

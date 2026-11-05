@@ -15,15 +15,15 @@ selected day, 2 to 13 day columns, the Fortnight, the Month and the Year.
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year) |
 | `H` / `L` | Previous / next window: n days, a fortnight, a month or a year |
 | `gg` / `t` | Jump to today |
-| `PgUp` / `PgDn` | Scroll the time grid of the day levels |
+| `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the Fortnight |
 | `Enter` | Open the details of the selected event. In the Year: show seven days from the selected day |
 
 A level is reachable only when the terminal can show it. `+` skips the levels that do not fit.
 When no larger level fits, the status line says so. After a resize, agendr zooms in until the
 level fits again.
 
-The day levels start at the selected day. The Fortnight shows the week of the selected day and
-the next week. The Month aligns to the configured week start. The Year shows no events and
+The day levels start at the selected day. The Fortnight shows two stacked seven-day time grids with a stable start. The grids move only
+when the selected day leaves them. The Month aligns to the configured week start. The Year shows no events and
 selects a day. In the Agenda, `t` returns to today, and the first rows belong to today until
 the next move.
 
