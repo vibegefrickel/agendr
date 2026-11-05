@@ -6,9 +6,10 @@ under it.
 ## Zoom (`docs/zoom-plan.md`)
 
 - [x] Phase 1: the zoom replaces the views. Merged on 2026-11-05.
-- [ ] Phase 2: the one-day Agenda, the insert line.
+- [ ] Phase 2: the insert line.
   - [x] The mini agenda cells of the Fortnight and the Month. Merged on 2026-11-05.
   - [x] The Year level. Merged on 2026-11-05.
+  - [x] The centered one-day Agenda. Merged on 2026-11-05.
 - [ ] Phase 3: Quick Add removal, `a` opens the insert line.
 
 ## Known bugs

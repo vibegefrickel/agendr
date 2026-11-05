@@ -18,6 +18,10 @@ All notable user-facing changes are documented here. This project follows
   `› Title`. The Fortnight shows the location of a timed event.
 - The Year level shows twelve months as a day selector. Today and the selected
   day are marked. A click selects a day, and `Enter` shows seven days from it.
+- The Agenda level is a centered list of the selected day: all-day events
+  first, then the timed events with their time ranges, `↑` and `↓` for a
+  multi-day event, and the location. The calendar name column is gone, the
+  bullet color shows the calendar. An empty day shows "No events".
 - The Day and the Week view paint every timed event as a filled box in its
   calendar color, with an edge on each side. The edges turn bright when the
   event is selected. A long event is a box too, with its title and its times,
