@@ -140,49 +140,39 @@ fn print_layer_counts(
     )?;
     writeln!(out, "\nLayer                         Count")?;
     writeln!(out, "-------------------------------------")?;
-    writeln!(out, "Cache rows (direct SQLite)     {}", counts.cache_rows)?;
-    writeln!(
-        out,
-        "Snapshot events                {}",
-        counts.snapshot_day
-    )?;
-    writeln!(
-        out,
-        "Calendar-enabled events        {} (before filter: {})",
-        counts.visible_day, counts.cache_rows
-    )?;
-    writeln!(out, "visible_events Day             {}", counts.visible_day)?;
-    writeln!(out, "Agenda candidates for day      {}", counts.agenda_day)?;
-    writeln!(out, "Timed timeline items           {}", counts.timed_items)?;
-    writeln!(
-        out,
-        "Timed overlap placements       {}",
-        counts.overlap_placements
-    )?;
-    writeln!(
-        out,
-        "All-day items                  {}",
-        counts.all_day_rectangles
-    )?;
-    writeln!(
-        out,
-        "Rendered timed rectangles      {}",
-        counts.timed_rectangles
-    )?;
-    writeln!(
-        out,
-        "Day cache coverage             {}",
-        if counts.coverage {
-            "complete"
-        } else {
-            "incomplete"
-        }
-    )?;
-    writeln!(
-        out,
-        "Missing cache ranges           {}",
-        missing_ranges.len()
-    )?;
+    let coverage = if counts.coverage {
+        "complete"
+    } else {
+        "incomplete"
+    };
+    let rows = [
+        ("Cache rows (direct SQLite)", counts.cache_rows.to_string()),
+        ("Snapshot events", counts.snapshot_day.to_string()),
+        (
+            "Calendar-enabled events",
+            format!(
+                "{} (before filter: {})",
+                counts.visible_day, counts.cache_rows
+            ),
+        ),
+        ("visible_events Day", counts.visible_day.to_string()),
+        ("Agenda candidates for day", counts.agenda_day.to_string()),
+        ("Timed timeline items", counts.timed_items.to_string()),
+        (
+            "Timed overlap placements",
+            counts.overlap_placements.to_string(),
+        ),
+        ("All-day items", counts.all_day_rectangles.to_string()),
+        (
+            "Rendered timed rectangles",
+            counts.timed_rectangles.to_string(),
+        ),
+        ("Day cache coverage", coverage.to_owned()),
+        ("Missing cache ranges", missing_ranges.len().to_string()),
+    ];
+    for (label, value) in rows {
+        writeln!(out, "{label:<31}{value}")?;
+    }
     for range in missing_ranges {
         writeln!(
             out,

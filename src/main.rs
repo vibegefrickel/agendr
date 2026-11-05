@@ -4,39 +4,28 @@
 )]
 
 mod cli;
+mod event_loop;
 mod log_file;
+mod terminal_session;
 
 use agendr::{
-    app::{App, WorkerCommand, WorkerUpdate, spawn_worker},
+    app::{App, WorkerUpdate, spawn_worker},
     backend::{
         BackendError, BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend,
     },
     cache::{Cache, CacheRecovery},
-    channel::SendOrDrop as _,
     config::Config,
-    terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
-    ui,
 };
 use anyhow::{Context, Result};
 use clap::Parser as _;
 use cli::{Cli, Command, ConfigAction};
-use crossterm::{
-    event::{DisableMouseCapture, EnableMouseCapture, Event, EventStream},
-    execute,
-    terminal::{
-        Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
-        enable_raw_mode,
-    },
-};
-use futures_util::StreamExt;
-use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
 use std::{
-    io::{self, IsTerminal as _, Stdout, Write},
+    io::{self, IsTerminal as _},
     path::PathBuf,
     process::ExitCode,
     sync::Arc,
 };
-use tokio::sync::mpsc;
+use terminal_session::TerminalSession;
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
@@ -129,7 +118,7 @@ async fn run_tui(
         cache_future_days,
     );
     let mut terminal = TerminalSession::enter()?;
-    event_loop(&mut app, &mut terminal, &commands, updates).await
+    event_loop::run(&mut app, &mut terminal, &commands, updates).await
 }
 
 /// Shows the startup problems in the status line, because the TUI hides stderr. The status line
@@ -174,202 +163,14 @@ fn offline_fallback(error: &BackendError) -> (Arc<dyn CalendarBackend>, Option<S
     )
 }
 
-/// Owns the redraw cycle until the user quits or the input stream ends.
-async fn event_loop(
-    app: &mut App,
-    terminal: &mut TerminalSession,
-    commands: &mpsc::UnboundedSender<WorkerCommand>,
-    mut updates: mpsc::UnboundedReceiver<WorkerUpdate>,
-) -> Result<()> {
-    let mut events = EventStream::new();
-    // Input and worker updates wake the loop at once. The tick of 1 s only moves the
-    // relative-time labels forward and expires the status messages.
-    let mut redraw = tokio::time::interval(std::time::Duration::from_secs(1));
-
-    loop {
-        let size = terminal.terminal.size()?;
-        let area = Rect::new(0, 0, size.width, size.height);
-        // A resize can zoom in to a level that fits, and that level shows another range.
-        if let Some(command) = ui::sync_timeline_viewport(app, area) {
-            commands.send_or_drop(app.dispatch(command));
-        }
-        terminal.terminal.draw(|frame| ui::draw(frame, app))?;
-        let calendar_geometry = ui::calendar_hit_geometry(app, area);
-        tokio::select! {
-            maybe_event = events.next() => {
-                let command = match maybe_event {
-                    Some(Ok(Event::Key(key))) => app.handle_key(key),
-                    Some(Ok(Event::Mouse(mouse))) => {
-                        let range_before = app.view_range();
-                        let action = app.handle_pointer_with_hit_test(
-                            pointer_event_from_crossterm(mouse),
-                            calendar_geometry.as_ref(),
-                        );
-                        // A drag gives a normal action. The event changes only when the
-                        // worker confirms the update request.
-                        let command = action.and_then(|action| {
-                            app.cancel_drag_session();
-                            app.execute_action(action)
-                        });
-                        // A click on a Month padding cell can move the grid to another month.
-                        command.or_else(|| app.range_request_after_change(range_before))
-                    }
-                    Some(Ok(Event::FocusLost)) => {
-                        app.handle_pointer(pointer_cancel_from_focus_loss());
-                        None
-                    }
-                    // A resize needs no arm. The loop runs again, and `draw` resizes the
-                    // buffers to the new terminal size.
-                    Some(Ok(_)) => None,
-                    Some(Err(error)) => return Err(error.into()),
-                    None => break,
-                };
-                // The key path and the pointer path leave the UI through one dispatch.
-                if let Some(command) = command {
-                    commands.send_or_drop(app.dispatch(command));
-                }
-            }
-            Some(update) = updates.recv() => {
-                let recovered = matches!(
-                    update,
-                    WorkerUpdate::BackendState(BackendState::Connected)
-                ) && !matches!(app.backend.state, BackendState::Connected);
-                app.apply_update(update);
-                if recovered {
-                    commands.send_or_drop(WorkerCommand::RefreshRange(
-                        app.visible_range_request(),
-                    ));
-                }
-            },
-            _ = redraw.tick() => {},
-        }
-        if app.should_quit {
-            break;
-        }
-    }
-    Ok(())
-}
-
-/// The alternate screen in raw mode. Its drop restores the terminal, also after an error.
-struct TerminalSession {
-    terminal: Terminal<CrosstermBackend<Stdout>>,
-}
-
-impl TerminalSession {
-    fn enter() -> Result<Self> {
-        enable_raw_mode()?;
-        let terminal = enter_screen(
-            &mut io::stdout(),
-            || Terminal::new(CrosstermBackend::new(io::stdout())),
-            disable_raw_mode,
-        )?;
-        Ok(Self { terminal })
-    }
-}
-
-/// Runs the entry steps after raw mode and restores the terminal when one of them fails.
-///
-/// The caller gives the raw mode step, so that a test can observe it without a real terminal.
-fn enter_screen<W: Write, T>(
-    writer: &mut W,
-    create_terminal: impl FnOnce() -> io::Result<T>,
-    leave_raw_mode: impl FnOnce() -> io::Result<()>,
-) -> io::Result<T> {
-    // Clear through crossterm. The `Terminal::clear` of ratatui asks the terminal for the cursor
-    // position, and a pseudo-terminal without a reader never answers.
-    let entered = execute!(
-        writer,
-        EnterAlternateScreen,
-        Clear(ClearType::All),
-        EnableMouseCapture
-    )
-    .and_then(|()| create_terminal());
-    if entered.is_err() {
-        abandon_entry(writer, leave_raw_mode);
-    }
-    entered
-}
-
-/// Restores a partly entered terminal, because no `TerminalSession` exists yet to do it.
-#[expect(
-    clippy::let_underscore_must_use,
-    reason = "the caller reports the entry error, and each restore step runs even when one fails"
-)]
-fn abandon_entry(writer: &mut impl Write, leave_raw_mode: impl FnOnce() -> io::Result<()>) {
-    let _ = execute!(writer, LeaveAlternateScreen, DisableMouseCapture);
-    let _ = leave_raw_mode();
-}
-
-impl Drop for TerminalSession {
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "Drop cannot return an error, and each restore step runs even when one fails"
-    )]
-    fn drop(&mut self) {
-        let _ = disable_raw_mode();
-        let _ = execute!(
-            self.terminal.backend_mut(),
-            LeaveAlternateScreen,
-            DisableMouseCapture
-        );
-        let _ = self.terminal.show_cursor();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         App, BackendError, BackendState, StartupNotices, WorkerUpdate, apply_startup_state, cli,
-        enter_screen, offline_fallback,
+        offline_fallback,
     };
     use agendr::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
-    use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
-    use std::{cell::Cell, io, path::PathBuf};
-
-    /// The escape sequences that leave the alternate screen and stop mouse capture.
-    fn restore_sequence() -> Vec<u8> {
-        let mut sequence = Vec::new();
-        execute!(sequence, LeaveAlternateScreen, DisableMouseCapture).unwrap();
-        sequence
-    }
-
-    #[test]
-    fn a_failed_terminal_creation_restores_the_screen_the_mouse_and_raw_mode() {
-        let mut screen = Vec::new();
-        let raw_mode_left = Cell::new(false);
-
-        let result = enter_screen(
-            &mut screen,
-            || Err::<(), _>(io::Error::other("no terminal size")),
-            || {
-                raw_mode_left.set(true);
-                Ok(())
-            },
-        );
-
-        assert!(result.is_err());
-        assert!(screen.ends_with(&restore_sequence()));
-        assert!(raw_mode_left.get());
-    }
-
-    #[test]
-    fn a_successful_entry_keeps_the_alternate_screen_and_raw_mode() {
-        let mut screen = Vec::new();
-        let raw_mode_left = Cell::new(false);
-
-        enter_screen(
-            &mut screen,
-            || Ok(()),
-            || {
-                raw_mode_left.set(true);
-                Ok(())
-            },
-        )
-        .unwrap();
-
-        assert!(!screen.ends_with(&restore_sequence()));
-        assert!(!raw_mode_left.get());
-    }
+    use std::path::PathBuf;
 
     #[test]
     fn the_tui_shows_the_same_cache_recovery_notice_as_stderr() {

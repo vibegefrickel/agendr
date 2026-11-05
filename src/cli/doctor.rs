@@ -12,7 +12,7 @@ use agendr::{
 use anyhow::Result;
 use std::{
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -36,26 +36,12 @@ pub(crate) async fn run_doctor(
     use_mock: bool,
     out: &mut impl Write,
 ) -> Result<()> {
-    let macos = std::process::Command::new("sw_vers")
-        .arg("-productVersion")
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map_or_else(|| "unavailable".into(), |version| version.trim().to_owned());
+    let macos = macos_version();
     let sqlite = match cache.health_check() {
         Ok(()) => format!("OK (schema v{})", cache.schema_version()?),
         Err(error) => format!("FAILED: {error}"),
     };
-    let helper_path = if use_mock {
-        None
-    } else {
-        resolve_service(config.service_path.as_deref()).or_else(|| {
-            service_search_paths(config.service_path.as_deref())
-                .into_iter()
-                .next()
-        })
-    };
+    let helper_path = helper_path(config, use_mock);
     let backend: Arc<dyn CalendarBackend> = if use_mock {
         Arc::new(MockBackend::seeded())
     } else {
@@ -102,6 +88,29 @@ pub(crate) async fn run_doctor(
         },
     )?;
     Ok(())
+}
+
+/// Reads the macOS version, because the report names it.
+fn macos_version() -> String {
+    std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map_or_else(|| "unavailable".into(), |version| version.trim().to_owned())
+}
+
+/// Finds the helper, or names the first search path when none exists. The mock needs no helper.
+fn helper_path(config: &Config, use_mock: bool) -> Option<PathBuf> {
+    if use_mock {
+        return None;
+    }
+    resolve_service(config.service_path.as_deref()).or_else(|| {
+        service_search_paths(config.service_path.as_deref())
+            .into_iter()
+            .next()
+    })
 }
 
 /// Prints the same report for a connected and for an unreachable backend.
