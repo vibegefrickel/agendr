@@ -4,7 +4,7 @@ expression: "render(&mut app, 120, 40)"
 ---
 Calendars                  │  Wk      Mon         Tue          Wed         Thu         Fri         Sat          Sun     
 Google Workspace           │  03 ┌───────────┌────────────┌───────────┌───────────┌───────────┌────────────┌─────────── 
-  ● Work [x]               │     │  12       │  13        │▶ 14       │  15       │  16       │  17        │  18        
+  ● Work [x]               │     │  12 Jan   │  13        │▶ 14       │  15       │  16       │  17        │  18        
                            │     │           │▶ • Confere…│▶ ›        │▶ ›        │19:00 Dinn…│            │            
 iCloud                     │     │           │            │09:00 Team…│10:00 Proj…│           │            │            
   ● Personal [x]           │     │           │            │13:00 Arch…│           │           │            │            

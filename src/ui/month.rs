@@ -1,10 +1,11 @@
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
-    TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
+    TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
+    truncate_display_width,
 };
 use super::theme::{accent_style, event_color, event_style, palette, selection_style};
 use crate::{
-    app::{App, ClockZone, DragPreview},
+    app::{App, ClockZone, DragPreview, Zoom},
     layout::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget},
     model::Event,
 };
@@ -13,6 +14,7 @@ use ratatui::{
     Frame,
     layout::{Alignment, Rect},
     style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
 };
 
@@ -23,6 +25,19 @@ fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: Clo
     )
 }
 
+/// The narrowest cell that has room for a title after the `›` of a continued event.
+const CONTINUED_TITLE_MIN_WIDTH: u16 = 12;
+
+/// The free columns that a location needs before a Fortnight row shows it.
+const LOCATION_MIN_WIDTH: usize = 8;
+
+/// Tells if the day belongs to the grid window. The Month level mutes the days of other months.
+/// Every Fortnight cell belongs to the window.
+fn cell_in_window(app: &App, date: NaiveDate) -> bool {
+    app.zoom != Zoom::Month || date.month() == app.active_date.month()
+}
+
+/// Gives the text of an event row without the location, cut to the cell width.
 fn month_event_label(
     app: &App,
     event: &Event,
@@ -30,9 +45,27 @@ fn month_event_label(
     selected: bool,
     width: u16,
 ) -> String {
+    truncate_display_width(
+        &month_event_text(app, event, date, selected, width),
+        usize::from(width),
+    )
+}
+
+/// Gives the full text of an event row: the marker, then the bullet, the time or the `›`.
+fn month_event_text(
+    app: &App,
+    event: &Event,
+    date: NaiveDate,
+    selected: bool,
+    width: u16,
+) -> String {
     let body = if month_event_continues_from_previous(event, date, app.clock.zone()) {
-        // A multi-day event keeps one row in each cell. Only the first cell shows the title.
-        "›".to_owned()
+        // A narrow cell keeps one row for the event and drops the title.
+        if width >= CONTINUED_TITLE_MIN_WIDTH {
+            format!("› {}", event.display_title())
+        } else {
+            "›".to_owned()
+        }
     } else if event.all_day {
         format!("• {}", event.display_title())
     } else {
@@ -42,10 +75,51 @@ fn month_event_label(
             event.display_title()
         )
     };
-    truncate_display_width(
-        &format!("{}{}", if selected { "▶ " } else { "" }, body),
-        usize::from(width),
-    )
+    format!("{}{}", if selected { "▶ " } else { "" }, body)
+}
+
+/// Gives the location text that follows a timed title. Only the tall Fortnight cells show it, and
+/// only when at least `LOCATION_MIN_WIDTH` columns are left after the title.
+fn location_suffix(app: &App, event: &Event, label: &str, width: u16) -> Option<String> {
+    if app.zoom != Zoom::Fortnight || event.all_day || event.location.trim().is_empty() {
+        return None;
+    }
+    let left = usize::from(width).saturating_sub(display_width(label) + 1);
+    (left >= LOCATION_MIN_WIDTH).then(|| {
+        let location = event
+            .location
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!(" {}", truncate_display_width(&location, left))
+    })
+}
+
+/// Builds the row of one event: the label in the event color, then the muted location.
+fn month_event_line(
+    app: &App,
+    event: &Event,
+    date: NaiveDate,
+    selected: bool,
+    width: u16,
+) -> Line<'static> {
+    let label = month_event_label(app, event, date, selected, width);
+    let color = event_color(app, event);
+    let style = if selected {
+        event_style(color, true)
+    } else {
+        Style::default().fg(color)
+    };
+    let suffix = location_suffix(app, event, &label, width);
+    let mut spans = vec![Span::styled(label, style)];
+    // A selected row keeps its highlight over the location. Other rows mute the location.
+    let suffix_style = if selected {
+        style
+    } else {
+        Style::default().fg(palette().muted)
+    };
+    spans.extend(suffix.map(|text| Span::styled(text, suffix_style)));
+    Line::from(spans)
 }
 
 pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -91,7 +165,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        draw_month_cell(frame, app, cell, selected_id);
+        draw_month_cell(frame, app, cell, layout.start, selected_id);
     }
     let ghosts = draw_month_drag_ghost(frame, app, &layout);
     draw_drag_preview(frame, app, area, &ghosts);
@@ -145,6 +219,7 @@ fn draw_month_cell(
     frame: &mut Frame<'_>,
     app: &App,
     cell: &MonthCellLayout,
+    grid_start: NaiveDate,
     selected_id: Option<&str>,
 ) {
     let events = app.month_cell_events(cell.date);
@@ -159,7 +234,7 @@ fn draw_month_cell(
         draw_collapsed_cell(frame, app, cell, events.len());
         return;
     }
-    draw_cell_date(frame, app, cell, events.len());
+    draw_cell_date(frame, app, cell, grid_start, events.len());
     draw_cell_events(frame, app, cell, &events, selected_id);
 }
 
@@ -170,7 +245,7 @@ fn draw_collapsed_cell(
     cell: &MonthCellLayout,
     event_count: usize,
 ) {
-    let in_month = cell.date.month() == app.active_date.month();
+    let in_month = cell_in_window(app, cell.date);
     let marker = if cell.date == app.active_date {
         "▶"
     } else {
@@ -193,9 +268,25 @@ fn draw_collapsed_cell(
     );
 }
 
+/// Gives the day number. The first day of a month and the first cell of the grid add the month
+/// name, for example `1 Feb`.
+fn date_text(date: NaiveDate, grid_start: NaiveDate) -> String {
+    if date.day() == 1 || date == grid_start {
+        date.format("%-d %b").to_string()
+    } else {
+        date.day().to_string()
+    }
+}
+
 /// Draws the first row of a cell: the day number with a marker for the active day or today.
-fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, event_count: usize) {
-    let in_month = cell.date.month() == app.active_date.month();
+fn draw_cell_date(
+    frame: &mut Frame<'_>,
+    app: &App,
+    cell: &MonthCellLayout,
+    grid_start: NaiveDate,
+    event_count: usize,
+) {
+    let in_month = cell_in_window(app, cell.date);
     let today = cell.date == app.clock.today();
     let active_date = cell.date == app.active_date;
     let marker = if active_date {
@@ -211,7 +302,7 @@ fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, even
     } else {
         String::new()
     };
-    let header = format!("{marker} {}{count}", cell.date.day());
+    let header = format!("{marker} {}{count}", date_text(cell.date, grid_start));
     frame.render_widget(
         Paragraph::new(truncate_display_width(
             &header,
@@ -241,20 +332,14 @@ fn draw_cell_events(
     let (shown_count, hidden_count) = month_row_budget(events.len(), cell.content.height);
     for (line, event) in events.iter().take(shown_count).enumerate() {
         let selected = selected_id == Some(event.id.as_str());
-        let color = event_color(app, event);
         frame.render_widget(
-            Paragraph::new(month_event_label(
+            Paragraph::new(month_event_line(
                 app,
                 event,
                 cell.date,
                 selected,
                 cell.content.width,
-            ))
-            .style(if selected {
-                event_style(color, true)
-            } else {
-                Style::default().fg(color)
-            }),
+            )),
             cell.event_row(line),
         );
     }
