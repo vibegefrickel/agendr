@@ -261,7 +261,7 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/insert_line.rs     the insert line parser (`i`, `a`): time, title, location, notes, calendar
+src/insert_line.rs, insert_line/  the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
@@ -269,8 +269,8 @@ src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
 src/config.rs          config.toml, defaults, validation; tests in config/tests.rs
 src/model/             mod.rs (fetch types, Snapshot), calendar.rs, event.rs, draft.rs, mutation.rs,
                        recurrence.rs, alarm.rs
-src/backend/mod.rs     CalendarBackend trait, BackendError, OfflineBackend
-src/backend/eventkit/  the IPC client: mod.rs, connection.rs (helper process), protocol.rs (wire
+src/backend/mod.rs     CalendarBackend trait and BackendState; error.rs (BackendError), offline.rs (OfflineBackend)
+src/backend/eventkit/  the IPC client: mod.rs, request.rs (the request path), connection.rs (helper process), protocol.rs (wire
                        format), service_path.rs (helper path search)
 src/backend/mock/      demo calendars for --mock and the tests: seed.rs, calendar_backend.rs
 
