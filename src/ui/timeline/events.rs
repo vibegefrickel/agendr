@@ -1,14 +1,10 @@
-use super::compact_week_labels;
 use crate::{
     app::{App, ClockZone},
-    layout::{
-        LongEventPaint, LongEventVisualRun, TimelineLayout, TimelineSegment, long_event_paints,
-        long_event_visual_runs, timed_items, timeline_segments,
-    },
+    layout::{TimelineLayout, TimelineRun, timed_items, timeline_runs, timeline_segments},
     model::Event,
     ui::{
-        text::{fit_timeline_label, time_text},
-        theme::{event_color, event_style, long_event_style, palette},
+        text::{fit_label_lines, time_text, truncate_display_width},
+        theme::{event_color, event_edge_style, event_style, palette},
     },
 };
 use chrono::{DateTime, Timelike};
@@ -16,9 +12,12 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::{Modifier, Style},
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Block, Paragraph},
 };
-use std::collections::HashSet;
+
+/// The glyphs of the left and the right edge of an event box.
+const LEFT_EDGE: &str = "▌";
+const RIGHT_EDGE: &str = "▐";
 
 /// Paints the timed events per day, because each day column has its own segment layout.
 pub(super) fn draw_timeline_events(
@@ -28,7 +27,6 @@ pub(super) fn draw_timeline_events(
     layout: &TimelineLayout,
 ) {
     let now = app.clock.zoned_now();
-    let mut labeled_long_events = HashSet::new();
     for (day_index, day) in layout.days.iter().enumerate() {
         let cell = layout.day_cell(day_index);
         if *day == now.date_naive() {
@@ -36,14 +34,9 @@ pub(super) fn draw_timeline_events(
         }
         let items = timed_items(app.clock.zone(), events, *day);
         let segments = timeline_segments(events, &items, cell, layout.viewport);
-        let paints = long_event_paints(
-            &long_event_visual_runs(&segments),
-            layout.days.len() == 1,
-            cell,
-            &mut labeled_long_events,
-        );
-        draw_long_event_runs(frame, app, events, &paints);
-        draw_foreground_segments(frame, app, events, layout, &segments);
+        for run in timeline_runs(&segments) {
+            draw_run(frame, app, events[run.event_index], &run);
+        }
     }
 }
 
@@ -68,107 +61,95 @@ fn draw_now_marker(
     );
 }
 
-/// Paints the short events over the long ones. Each segment is one row high.
-fn draw_foreground_segments(
-    frame: &mut Frame<'_>,
-    app: &App,
-    events: &[&Event],
-    layout: &TimelineLayout,
-    segments: &[TimelineSegment],
-) {
-    let compact = compact_week_labels(layout);
-    let mut labeled_events = HashSet::new();
-    for positioned in segments.iter().filter(|segment| !segment.is_long) {
-        debug_assert!(positioned.end_minute > positioned.start_minute);
-        let rect = positioned.rect;
-        let event = events[positioned.event_index];
-        let selected = positioned.event_index == app.selected_event;
-        let color = event_color(app, event);
-        let first_segment = labeled_events.insert(positioned.event_index);
-        let mut label = foreground_label(event.display_title(), selected, first_segment);
-        if compact {
-            label = fit_timeline_label(&label, rect.width);
-        }
-        // A Paragraph writes only its glyphs. The fill clears the cells of an earlier event.
-        let style = event_style(color, selected);
-        frame.render_widget(Block::default().style(style), rect);
+/// Paints one run as a box in the calendar color with an edge on each side. The first run of
+/// an event holds its title, wrapped into the rows between the edges. The long runs come first,
+/// so that a short event stays on top.
+fn draw_run(frame: &mut Frame<'_>, app: &App, event: &Event, run: &TimelineRun) {
+    let selected = run.event_index == app.selected_event;
+    let color = event_color(app, event);
+    let style = event_style(color, selected);
+    // A Paragraph writes only its glyphs. The fill clears the cells of an earlier event.
+    frame.render_widget(Block::default().style(style), run.rect);
+    draw_edges(frame, run.rect, event_edge_style(color, selected));
+    let inner = box_inner(run.rect);
+    if run.labeled {
         frame.render_widget(
-            Paragraph::new(label).wrap(Wrap { trim: true }).style(style),
-            rect,
+            Paragraph::new(run_label_lines(app, event, run, selected, inner).join("\n"))
+                .style(style),
+            inner,
+        );
+    }
+    if run.clipped.bottom && inner.width > 0 && inner.height > 0 {
+        frame.render_widget(
+            Paragraph::new("↓").style(style),
+            Rect::new(inner.x + inner.width - 1, inner.y + inner.height - 1, 1, 1),
         );
     }
 }
 
-/// Builds the label of a one-row event. Only its first segment shows the label.
-pub(super) fn foreground_label(title: &str, selected: bool, first_segment: bool) -> String {
-    if !first_segment {
-        return String::new();
+/// Paints the edge glyphs of a box. A one-column box has only the left edge.
+fn draw_edges(frame: &mut Frame<'_>, rect: Rect, style: Style) {
+    let column = |glyph: &str| vec![glyph; usize::from(rect.height)].join("\n");
+    if rect.width == 0 {
+        return;
     }
-    // A bare bullet makes a short event look dropped by the overlap layout.
-    let marker = if selected { "▶ " } else { "• " };
+    frame.render_widget(
+        Paragraph::new(column(LEFT_EDGE)).style(style),
+        Rect::new(rect.x, rect.y, 1, rect.height),
+    );
+    if rect.width > 1 {
+        frame.render_widget(
+            Paragraph::new(column(RIGHT_EDGE)).style(style),
+            Rect::new(rect.x + rect.width - 1, rect.y, 1, rect.height),
+        );
+    }
+}
+
+/// Gives the text area of a box: the rows between the two edges.
+pub(super) fn box_inner(rect: Rect) -> Rect {
+    Rect::new(
+        rect.x.saturating_add(1),
+        rect.y,
+        rect.width.saturating_sub(2),
+        rect.height,
+    )
+}
+
+/// Builds the rows of a label. A long event adds its times, because its box spans hours. The
+/// last row keeps a column free for the `↓` cue of a run that continues below the view.
+fn run_label_lines(
+    app: &App,
+    event: &Event,
+    run: &TimelineRun,
+    selected: bool,
+    inner: Rect,
+) -> Vec<String> {
+    let mut label = run_label(event.display_title(), selected, run.clipped.top);
+    if run.is_long {
+        let zone = app.clock.zone();
+        let start = time_text(app, &event.start.with_timezone(&zone));
+        let end = time_text(app, &event.end.with_timezone(&zone));
+        label = format!("{label} {start}–{end}");
+    }
+    let mut lines = fit_label_lines(&label, inner.width, inner.height);
+    if run.clipped.bottom
+        && lines.len() == usize::from(inner.height)
+        && let Some(last) = lines.last_mut()
+    {
+        *last = truncate_display_width(last, usize::from(inner.width.saturating_sub(1)));
+    }
+    lines
+}
+
+/// Builds the label of an event box. A marker tells the state before the title: the selection
+/// or a start above the view.
+pub(super) fn run_label(title: &str, selected: bool, clipped_top: bool) -> String {
+    let marker = if selected {
+        "▶ "
+    } else if clipped_top {
+        "↑ "
+    } else {
+        ""
+    };
     format!("{marker}{title}")
-}
-
-/// Paints the rails and the labels of the long events.
-fn draw_long_event_runs(
-    frame: &mut Frame<'_>,
-    app: &App,
-    events: &[&Event],
-    paints: &[LongEventPaint],
-) {
-    for paint in paints {
-        let run = &paint.run;
-        let event = events[run.event_index];
-        let selected = run.event_index == app.selected_event;
-        let style = long_event_style(selected);
-        if let Some(rail) = paint.rail {
-            frame.render_widget(
-                Paragraph::new(long_day_rail_text(run))
-                    .style(style)
-                    .wrap(Wrap { trim: true }),
-                rail,
-            );
-        }
-        let Some(label_area) = paint.label else {
-            continue;
-        };
-        let times = format!(
-            "{}–{}",
-            time_text(app, &event.start.with_timezone(&app.clock.zone())),
-            time_text(app, &event.end.with_timezone(&app.clock.zone()))
-        );
-        let marker = if selected { "▶ " } else { "" };
-        let label = if paint.rail.is_some() {
-            format!(" {marker}{}  {times}", event.display_title())
-        } else {
-            let continuation = if run.clipped_top { "↑ " } else { "" };
-            fit_timeline_label(
-                &format!("{marker}{continuation}{}  {times}", event.display_title()),
-                label_area.width,
-            )
-        };
-        frame.render_widget(
-            Paragraph::new(label).wrap(Wrap { trim: true }).style(style),
-            label_area,
-        );
-    }
-}
-
-/// Builds the rail glyphs, one per row. An arrow marks a run that continues out of the view.
-pub(super) fn long_day_rail_text(run: &LongEventVisualRun) -> String {
-    let mut text = String::new();
-    for row in 0..run.rect.height {
-        let glyph = if row == 0 {
-            if run.clipped_top { "↑" } else { "┌" }
-        } else if row + 1 == run.rect.height {
-            if run.clipped_bottom { "↓" } else { "└" }
-        } else {
-            "│"
-        };
-        if row > 0 {
-            text.push('\n');
-        }
-        text.push_str(glyph);
-    }
-    text
 }

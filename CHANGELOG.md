@@ -7,6 +7,12 @@ All notable user-facing changes are documented here. This project follows
 
 ### Changed
 
+- The Day and the Week view paint every timed event as a filled box in its
+  calendar color, with an edge on each side. The edges turn bright when the
+  event is selected. A long event is a box too, with its title and its times,
+  instead of a rail and a single label row. A title wraps over the rows of its
+  box and ends with an ellipsis when the rows are not enough. A `↑` or a `↓`
+  marks an event that continues above or below the visible hours.
 - `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
 - The project is renamed from `tui-calendar` to `agendr`. The binary is `agendr`,

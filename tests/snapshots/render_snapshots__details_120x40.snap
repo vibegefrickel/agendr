@@ -10,7 +10,7 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │                 
  08:00  ─        │ Team stand-up                                                                      │                 
         ┄        │                                                                                    │                 
- 09:00  ▶ Team st│ Calendar      Work                                                                 │                 
+ 09:00  ▌▶ Team s│ Calendar      Work                                                                 │               ▐ 
         ┄        │ Date          Wednesday, 14 January 2026                                           │                 
  10:00  ─        │ Time          09:00–09:30                                                          │                 
         ━━━━ now │ Location      Video call                                                           │                 
@@ -18,8 +18,8 @@ expression: "render(&mut app, 120, 40)"
         ┄        │ Repeat        Repeats every week on Wednesday                                      │                 
  12:00  ─        │ Availability  busy                                                                 │                 
         ┄        │                                                                                    │                 
- 13:00  • Archite│                                                                                    │                 
-        ┄        │                                                                                    │                 
+ 13:00  ▌Architec│                                                                                    │               ▐ 
+        ▌        │                                                                                    │               ▐ 
  14:00  ─        │                                                                                    │                 
         ┄        │                                                                                    │                 
  15:00  ─        │                                                                                    │                 
@@ -28,9 +28,9 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │                 
  17:00  ─        │                                                                                    │                 
         ┄        │                                                                                    │                 
- 18:00  • Gym    │                                                                                    │                 
-        ┄        │                                                                                    │                 
- 19:00  ─        │                                                                                    │                 
+ 18:00  ▌Gym     │                                                                                    │               ▐ 
+        ▌        │                                                                                    │               ▐ 
+ 19:00  ▌        │                                                                                    │               ▐ 
         ┄        │                                                                                    │                 
  20:00  ─        │                                                                                    │                 
         ┄        │                                                                                    │                 

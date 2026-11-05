@@ -10,7 +10,7 @@ expression: "render(&mut app, 120, 40)"
         ┄ │ Calendar:       Work                                                                             │          
  08:00  ─ │ Start:          2026-01-14 09:00                                                                 │          
         ┄ │ End:            2026-01-14 09:30                                                                 │          
- 09:00  ▶ │ All day:        no                                                                               │          
+ 09:00  ▌▶│ All day:        no                                                                               │        ▐ 
         ┄ │ Location:       Video call                                                                       │          
  10:00  ─ │ Notes:                                                                                           │          
         ━━│ URL:                                                                                             │          
@@ -18,8 +18,8 @@ expression: "render(&mut app, 120, 40)"
         ┄ │ Repeat:         Weekly                                                                           │          
  12:00  ─ │ Interval:       1                                                                                │          
         ┄ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
- 13:00  • │ Ends:           Never                                                                            │          
-        ┄ │ Time zone:      Europe/Berlin                                                                    │          
+ 13:00  ▌A│ Ends:           Never                                                                            │        ▐ 
+        ▌ │ Time zone:      Europe/Berlin                                                                    │        ▐ 
  14:00  ─ │ Availability:   busy                                                                             │          
         ┄ │ Repeat summary: Repeats every week on Wednesday                                                  │          
  15:00  ─ │                                                                                                  │          
@@ -28,9 +28,9 @@ expression: "render(&mut app, 120, 40)"
         ┄ │                                                                                                  │          
  17:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
- 18:00  • │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 19:00  ─ │                                                                                                  │          
+ 18:00  ▌G│                                                                                                  │        ▐ 
+        ▌ │                                                                                                  │        ▐ 
+ 19:00  ▌ │                                                                                                  │        ▐ 
         ┄ │                                                                                                  │          
  20:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          

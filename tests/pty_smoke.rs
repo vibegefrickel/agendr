@@ -30,6 +30,10 @@ const COLUMNS: usize = 120;
 const ROWS: usize = 40;
 /// The interval between two reads of the transcript.
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
+/// A demo title that the first Week frame shows in full. The selected stand-up is not usable,
+/// because its selection marker and the box edges truncate it in a 120-column week.
+const FIRST_FRAME_TITLE: &str = "Architecture";
+
 /// The longest wait for one condition. The limit is high, because the other tests load the
 /// machine at the same time.
 const WAIT_LIMIT: Duration = Duration::from_secs(10);
@@ -160,7 +164,7 @@ impl Session {
     /// Starts agendr with the demo calendars and waits for the first frame with demo events.
     async fn start_mock() -> Self {
         let session = Self::start(tempdir().unwrap(), "backend = \"mock\"\n", &["--mock"]);
-        session.wait_for("Team stand-up").await;
+        session.wait_for(FIRST_FRAME_TITLE).await;
         session
     }
 
@@ -402,7 +406,7 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
         &["--mock"],
         Some("trace"),
     );
-    session.wait_for("Team stand-up").await;
+    session.wait_for(FIRST_FRAME_TITLE).await;
     // The agenda view sends the agenda events, and the startup sync sends the pipeline events.
     // The dot before the title shows only in the agenda rows, not in the Week grid.
     session.press(b"ga", "● Team stand-up").await;
@@ -428,7 +432,7 @@ async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
     std::fs::create_dir_all(directory.path().join("data").join("agendr.log")).unwrap();
     let mut session = Session::start(directory, "backend = \"mock\"\n", &["--mock"]);
     session.wait_for("agendr cannot write the log file").await;
-    session.wait_for("Team stand-up").await;
+    session.wait_for(FIRST_FRAME_TITLE).await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -787,9 +791,10 @@ async fn tui_drags_an_event_and_a_focus_loss_cancels_the_drag_in_a_pseudo_termin
     session
         .press(&mouse_report(32, column, row + 4, false), "Drag preview")
         .await;
-    // A lost focus ends the drag without a drop.
+    // A lost focus ends the drag without a drop. The click selected the event, so its marker
+    // now takes the place where the title began, and the box stays where it was.
     session.press_until_gone(b"\x1b[O", "Drag preview").await;
-    assert_eq!(session.position_of("Architecture"), (column, row));
+    assert_eq!(session.position_of("▶ Architecture"), (column, row));
     let status = session.quit(b"q").await;
     assert!(status.success());
 }

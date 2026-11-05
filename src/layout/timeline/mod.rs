@@ -1,15 +1,15 @@
 //! The Day and Week grid: the all-day lanes, the timed grid, the rows, the days and the event
 //! segments.
 
-mod long_events;
+mod runs;
 mod segments;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use long_events::{
-    LongEventPaint, LongEventVisualRun, long_event_paints, long_event_visual_runs,
-};
-pub(crate) use segments::{TimelineSegment, timeline_segments};
+pub(crate) use runs::{TimelineRun, timeline_runs};
+#[cfg(test)]
+pub(crate) use segments::TimelineSegment;
+pub(crate) use segments::timeline_segments;
 
 use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day_in};
 use crate::{

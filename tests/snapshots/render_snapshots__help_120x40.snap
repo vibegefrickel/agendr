@@ -10,7 +10,7 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │┄                
  08:00  ─        │ Navigation                                                                         │─                
         ┄        │ Day/Agenda: j/k or ↑/↓ select an event                                             │┄                
- 09:00  • Team st│ Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event                                │─                
+ 09:00  ▌Team sta│ Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event                                │─                
         ┄        │ Week: h/l or ←/→ day · j/k week                                                    │┄                
  10:00  ─        │ gg / t        Today                                                                │─                
         ━━━━ now │ gd gw gm ga   Day / week / month / agenda view                                     │┄                
@@ -18,8 +18,8 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │┄                
  12:00  ─        │ Events                                                                             │─                
         ┄        │ n             New event                                                            │┄                
- 13:00  • Archite│ a             Quick Add                                                            │─                
-        ┄        │ e             Edit selected event                                                  │┄                
+ 13:00  ▌Architec│ a             Quick Add                                                            │─                
+        ▌review  │ e             Edit selected event                                                  │┄                
  14:00  ─        │ D             Duplicate selected event                                             │─                
         ┄        │ d             Delete selected event                                                │┄                
  15:00  ─        │ u / Ctrl-R    Undo / redo confirmed action                                         │─                
@@ -28,9 +28,9 @@ expression: "render(&mut app, 120, 40)"
         ┄        │ Alt-j/k       Move selected timed event by the time step                           │┄                
  17:00  ─        │ J/K           Make selected timed event longer / shorter                           │─                
         ┄        │                                                                                    │┄                
- 18:00  • Gym    │ Search, timeline & calendars                                                       │─                
-        ┄        │ /             Search events                                                        │┄                
- 19:00  ─        │ :             Command palette                                                      │─                
+ 18:00  ▌Gym     │ Search, timeline & calendars                                                       │─                
+        ▌        │ /             Search events                                                        │┄                
+ 19:00  ▌        │ :             Command palette                                                      │─                
         ┄        │ PgUp/PgDn     Scroll the Day and Week timeline                                     │┄                
  20:00  ─        │ c             Calendar sidebar                                                     │─                
         ┄        │ Space         Show or hide the selected calendar in the sidebar                    │┄                

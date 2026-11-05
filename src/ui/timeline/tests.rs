@@ -1,6 +1,7 @@
-use super::events::{foreground_label, long_day_rail_text};
+use super::events::{box_inner, run_label};
 use super::*;
-use crate::layout::{LongEventVisualRun, timeline_segments};
+use crate::layout::{timeline_runs, timeline_segments};
+use crate::ui::text::fit_label_lines;
 use crate::ui::theme::calendar_color;
 use crate::{
     app::{ClockZone, View},
@@ -108,7 +109,7 @@ async fn one_row_timeline_events_keep_an_identifying_label() {
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        rendered(&terminal).contains("• Dense event 1"),
+        rendered(&terminal).contains("▌Dense event 1"),
         "{}",
         rendered(&terminal)
     );
@@ -137,7 +138,7 @@ async fn long_events_with_the_same_start_keep_their_own_labels() {
 }
 
 #[tokio::test]
-async fn a_long_event_answers_only_where_the_renderer_paints_it() {
+async fn a_long_event_answers_in_its_whole_box_and_not_below_it() {
     let app = two_long_events_app().await;
     let Some(CalendarHitGeometry::Day(geometry)) =
         calendar_hit_geometry(&app, Rect::new(0, 0, 120, 60))
@@ -145,12 +146,21 @@ async fn a_long_event_answers_only_where_the_renderer_paints_it() {
         panic!("day geometry must be available");
     };
     let regions = &geometry.event_regions;
-    // The two labels use the first two rows. The row below has a rail only. The right half of the cell is empty.
+    // The two boxes share the width. The right box belongs to the second marathon.
     let column = geometry.day_columns[0].rect;
     let x = column.x + column.width - 1;
-    let y = regions.iter().map(|region| region.rect.y).min().unwrap() + 2;
+    let top = regions.iter().map(|region| region.rect.y).min().unwrap();
+    let bottom = regions
+        .iter()
+        .map(|region| region.rect.y + region.rect.height)
+        .max()
+        .unwrap();
     assert!(matches!(
-        geometry.hit_test(x, y),
+        geometry.hit_test(x, top + 2),
+        CalendarHitTarget::ExistingEvent { event_id } if event_id == app.snapshot.events[1].id
+    ));
+    assert!(matches!(
+        geometry.hit_test(x, bottom),
         CalendarHitTarget::TimedSlot { .. }
     ));
 }
@@ -244,8 +254,8 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
         contents.contains("▶ NAS Backup Disk Check Run 1"),
         "{contents:?}"
     );
-    assert!(contents.contains("• Dev Stand-up"), "{contents:?}");
-    let cell = &terminal.backend().buffer()[(nas_region.rect.x, nas_region.rect.y)];
+    assert!(contents.contains("▌Dev Stand-up"), "{contents:?}");
+    let cell = &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
     assert_eq!(cell.symbol(), "▶");
     assert_eq!(cell.bg, nas_color, "selection must retain calendar color");
 
@@ -274,10 +284,32 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
 }
 
 #[test]
-fn a_foreground_label_shows_a_bullet_or_the_selection_marker_on_its_first_segment_only() {
-    assert_eq!(foreground_label("Review", false, true), "• Review");
-    assert_eq!(foreground_label("Review", true, true), "▶ Review");
-    assert_eq!(foreground_label("Review", true, false), "");
+fn a_run_label_marks_the_selection_or_a_start_above_the_view() {
+    assert_eq!(run_label("Review", false, false), "Review");
+    assert_eq!(run_label("Review", true, false), "▶ Review");
+    assert_eq!(run_label("Review", false, true), "↑ Review");
+    assert_eq!(run_label("Review", true, true), "▶ Review");
+}
+
+#[test]
+fn a_label_wraps_into_the_rows_of_its_box_and_ends_with_an_ellipsis_when_it_does_not_fit() {
+    assert_eq!(
+        fit_label_lines("Service Review: Tickets in Jira", 10, 4),
+        vec!["Service", "Review:", "Tickets in", "Jira"]
+    );
+    assert_eq!(
+        fit_label_lines("Service Review: Tickets in Jira", 10, 2),
+        vec!["Service", "Review: T…"]
+    );
+    assert_eq!(fit_label_lines("Dev Stand-up", 20, 1), vec!["Dev Stand-up"]);
+    assert!(fit_label_lines("Dev Stand-up", 0, 1).is_empty());
+    assert!(fit_label_lines("Dev Stand-up", 20, 0).is_empty());
+}
+
+#[test]
+fn a_box_keeps_one_column_for_each_edge() {
+    assert_eq!(box_inner(Rect::new(5, 2, 10, 3)), Rect::new(6, 2, 8, 3));
+    assert_eq!(box_inner(Rect::new(5, 2, 1, 3)), Rect::new(6, 2, 0, 3));
 }
 
 #[tokio::test]
@@ -345,7 +377,8 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
             contents.contains('▶'),
             "selected marker missing at width {width}: {contents:?}"
         );
-        let selected_cell = &terminal.backend().buffer()[(nas_region.rect.x, nas_region.rect.y)];
+        let selected_cell =
+            &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
         assert_eq!(selected_cell.symbol(), "▶");
         assert_eq!(selected_cell.bg, selected_color);
         assert!(
@@ -390,22 +423,158 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
     }
 }
 
-#[test]
-fn day_long_event_rail_is_a_single_continuous_presentation_run() {
-    let run = LongEventVisualRun {
-        event_index: 0,
-        rect: Rect::new(0, 0, 1, 4),
-        clipped_top: true,
-        clipped_bottom: true,
-    };
-    assert_eq!(long_day_rail_text(&run), "↑\n│\n│\n↓");
+#[tokio::test]
+async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
+    let mut app = dense_day_app(2, false).await;
+    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    app.snapshot.events[0].start = fixture_local_utc("2026-08-27 10:00");
+    app.snapshot.events[0].end = fixture_local_utc("2026-08-27 22:30");
+    app.snapshot.events[0].title = "Antje Veranstaltung Stadtführung und Museum".into();
+    app.snapshot.events[1].start = fixture_local_utc("2026-08-27 21:00");
+    app.snapshot.events[1].end = fixture_local_utc("2026-08-27 23:00");
+    app.active_date = day;
+    app.view = View::Week;
+    app.timeline_start_minute = 8 * 60;
+    app.selected_event = 1;
 
-    let bounded = LongEventVisualRun {
-        clipped_top: false,
-        clipped_bottom: false,
-        ..run
+    // 27 grid rows of 30 minutes: the view ends at 21:30, before the long event does.
+    let area = Rect::new(0, 0, 120, 30);
+    let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("week geometry must be available");
     };
-    assert_eq!(long_day_rail_text(&bounded), "┌\n│\n│\n└");
+    let long_id = app.snapshot.events[0].id.clone();
+    let long_regions = geometry
+        .event_regions
+        .iter()
+        .filter(|region| region.event_id == long_id)
+        .collect::<Vec<_>>();
+    let first = long_regions[0];
+    assert!(
+        first.rect.height >= 10,
+        "the first run spans the hours before the overlap"
+    );
+    assert!(
+        long_regions.len() >= 2,
+        "the run splits where the short event narrows the long one"
+    );
+    let bottom = long_regions
+        .iter()
+        .map(|region| region.rect.y + region.rect.height)
+        .max();
+    assert_eq!(
+        bottom,
+        Some(geometry.timed_area.y + geometry.timed_area.height)
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 30)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let inner = box_inner(Rect::new(
+        first.rect.x,
+        first.rect.y,
+        first.rect.width,
+        first.rect.height,
+    ));
+    let rows = (0..first.rect.height)
+        .map(|row| row_text(buffer, Rect::new(inner.x, inner.y + row, inner.width, 1)))
+        .collect::<Vec<_>>();
+    assert_eq!(rows[0].trim(), "Antje", "{rows:?}");
+    assert_eq!(rows[1].trim(), "Veranstaltung", "{rows:?}");
+    assert!(rows.iter().any(|row| row.contains("10:00–22:30")));
+    let fill = &buffer[(first.rect.x + 2, first.rect.y + first.rect.height - 1)];
+    assert_ne!(
+        fill.bg,
+        ratatui::style::Color::Reset,
+        "the box is filled to its last row"
+    );
+    assert_eq!(buffer[(first.rect.x, first.rect.y)].symbol(), "▌");
+    assert_eq!(
+        buffer[(first.rect.x + first.rect.width - 1, first.rect.y)].symbol(),
+        "▐"
+    );
+    assert!(
+        rendered(&terminal).contains('↓'),
+        "the event continues below the view"
+    );
+}
+
+#[tokio::test]
+async fn a_selected_box_brightens_its_edges() {
+    let mut app = dense_day_app(2, false).await;
+    app.view = View::Day;
+    let area = Rect::new(0, 0, 120, 40);
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+    let region = geometry
+        .event_regions
+        .iter()
+        .find(|region| region.event_id == app.snapshot.events[0].id)
+        .unwrap()
+        .rect;
+    let edge = |app: &App| {
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+        terminal.backend().buffer()[(region.x, region.y)].clone()
+    };
+    app.selected_event = 1;
+    let plain = edge(&app);
+    app.selected_event = 0;
+    let selected = edge(&app);
+    assert_eq!(plain.symbol(), "▌");
+    assert_eq!(plain.bg, selected.bg);
+    assert_ne!(
+        plain.fg, selected.fg,
+        "the selected edge uses the full text color"
+    );
+    assert!(selected.modifier.contains(Modifier::BOLD));
+}
+
+#[tokio::test]
+async fn runs_join_rows_of_one_width_and_split_where_a_short_event_narrows_a_long_one() {
+    let mut app = dense_day_app(2, false).await;
+    app.snapshot.events[0].start = fixture_local_utc("2026-08-27 08:00");
+    app.snapshot.events[0].end = fixture_local_utc("2026-08-27 16:00");
+    app.snapshot.events[1].start = fixture_local_utc("2026-08-27 10:00");
+    app.snapshot.events[1].end = fixture_local_utc("2026-08-27 11:00");
+    let (long, short) = (
+        app.snapshot.events[0].clone(),
+        app.snapshot.events[1].clone(),
+    );
+    let events = vec![&long, &short];
+    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let items = crate::layout::timed_items(ClockZone::Machine, &events, day);
+    let cell = Rect::new(10, 2, 30, 16);
+    let viewport = crate::layout::TimelineViewport {
+        start_minute: 8 * 60,
+        minutes_per_row: 30,
+        rows: 16,
+    };
+    let runs = timeline_runs(&timeline_segments(&events, &items, cell, viewport));
+    let long_runs = runs
+        .iter()
+        .filter(|run| run.event_index == 0)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        long_runs.len(),
+        3,
+        "before, during and after the overlap: {runs:?}"
+    );
+    assert!(long_runs[0].labeled && !long_runs[1].labeled && !long_runs[2].labeled);
+    assert_eq!(long_runs[0].rect, Rect::new(10, 2, 30, 4));
+    assert_eq!(long_runs[1].rect.height, 2);
+    assert!(long_runs[1].rect.width < 30);
+    assert_eq!(long_runs[2].rect, Rect::new(10, 8, 30, 10));
+    assert!(long_runs.iter().all(|run| run.is_long));
+    let short_run = runs.iter().find(|run| run.event_index == 1).unwrap();
+    assert!(short_run.labeled && !short_run.is_long);
+    assert_eq!(short_run.rect.y, 6);
+    assert_eq!(short_run.rect.height, 2);
+    assert_eq!(
+        short_run.rect.x,
+        long_runs[1].rect.x + long_runs[1].rect.width
+    );
+    assert!(runs[0].is_long, "the long runs paint first");
 }
 
 #[tokio::test]
@@ -546,32 +715,32 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let contents = rendered(&terminal);
-    let maria_top = segments
-        .iter()
-        .filter(|segment| segment.event_index == maria_index)
-        .map(|segment| segment.rect.y)
-        .min()
-        .unwrap();
-    let lena_top = segments
-        .iter()
-        .filter(|segment| segment.event_index == lena_index)
-        .map(|segment| segment.rect.y)
-        .min()
-        .unwrap();
+    let (maria_x, maria_top) = top_left(&segments, maria_index);
+    let (lena_x, lena_top) = top_left(&segments, lena_index);
     let buffer = terminal.backend().buffer();
-    // Day presentation has exactly one dedicated rail strip immediately
-    // after the time axis. Its rails are continuous runs, while normal
-    // appointments retain their original main-content geometry. The grid
-    // shows the whole day, so the rail of Maria starts with its top corner.
-    assert_eq!(buffer[(geometry.timed_area.x, maria_top)].symbol(), "┌");
-    assert_eq!(buffer[(geometry.timed_area.x, maria_top + 1)].symbol(), "│");
-    assert_eq!(buffer[(geometry.timed_area.x + 1, lena_top)].symbol(), "┌");
+    // The two long events share the background next to the time axis. Each box starts with its
+    // left edge. The short events take the rest of the width.
+    assert_eq!(maria_x, geometry.timed_area.x);
+    assert_eq!(buffer[(maria_x, maria_top)].symbol(), "▌");
+    assert_eq!(buffer[(maria_x, maria_top + 1)].symbol(), "▌");
+    assert_eq!(buffer[(lena_x, lena_top)].symbol(), "▌");
     assert!(nas_segment.rect.x >= geometry.timed_area.x + 2);
     assert_eq!(
         app.snapshot.events[0].calendar_id, app.snapshot.events[1].calendar_id,
         "the two long events intentionally share a calendar color fixture"
     );
     assert_august_27_day_contents(&contents);
+}
+
+/// Gives the top left cell of the segments of one event.
+fn top_left(segments: &[crate::layout::TimelineSegment], event_index: usize) -> (u16, u16) {
+    segments
+        .iter()
+        .filter(|segment| segment.event_index == event_index)
+        .map(|segment| (segment.rect.y, segment.rect.x))
+        .min()
+        .map(|(y, x)| (x, y))
+        .unwrap()
 }
 
 /// Keeps the Week check of the August 27 fixture out of the long Day test body.
@@ -630,8 +799,8 @@ fn assert_august_27_day_contents(contents: &str) {
         "long-event title must remain discoverable: {contents:?}"
     );
     assert!(
-        contents.contains("┌Lena Anne Berglund-Homeoffice  08:00–17:00"),
-        "long events need one sparse duration label: {contents:?}"
+        contents.contains("▌Lena Anne Berglund-Homeoffice 08:00–17:00"),
+        "a long event box starts with its edge, its title and its times: {contents:?}"
     );
     assert_eq!(contents.matches("Maria Fieldstone-Vacation").count(), 1);
     assert_eq!(contents.matches("Lena Anne Berglund-Homeoffice").count(), 1);

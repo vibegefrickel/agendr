@@ -20,7 +20,7 @@ expression: "render(&mut app, 80, 24)"
  17:00 │ Ctrl-S saves · Ctrl-E opens structured editor                 │        
  18:00 │                                                               │        
  19:00 └───────────────────────── Esc cancel ──────────────────────────┘        
- 20:00  ─         ─         ─         ─          ─         ─         ─          
+ 20:00  ─         ─         ▌with fr…▐─          ─         ─         ─          
  21:00  ─         ─         ─         ─          ─         ─         ─          
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          

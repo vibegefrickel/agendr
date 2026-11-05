@@ -3,7 +3,7 @@
 use super::{
     FrameLayout, TimelineLayout,
     month::{month_grid_layout, month_row_budget},
-    timeline::{long_event_paints, long_event_visual_runs, timed_items, timeline_segments},
+    timeline::{timed_items, timeline_runs, timeline_segments},
 };
 use crate::{
     app::{App, View},
@@ -76,31 +76,15 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
             }
         }
     }
-    let mut labeled_long_events = std::collections::HashSet::new();
     for (day_index, day) in layout.days.iter().enumerate() {
         let items = timed_items(layout.zone, events, *day);
         let cell = layout.day_cell(day_index);
         let segments = timeline_segments(events, &items, cell, layout.viewport);
-        // A long event answers only where the renderer paints its rail and its label.
-        let paints = long_event_paints(
-            &long_event_visual_runs(&segments),
-            layout.days.len() == 1,
-            cell,
-            &mut labeled_long_events,
-        );
-        for paint in paints {
-            for rect in [paint.rail, paint.label].into_iter().flatten() {
-                event_regions.push(CalendarEventRegion {
-                    event_id: events[paint.run.event_index].id.clone(),
-                    rect: screen_rect(rect),
-                });
-            }
-        }
-        for positioned in segments.into_iter().filter(|segment| !segment.is_long) {
-            debug_assert!(positioned.end_minute > positioned.start_minute);
+        // A run is the painted box of an event. No two runs share a cell.
+        for run in timeline_runs(&segments) {
             event_regions.push(CalendarEventRegion {
-                event_id: events[positioned.event_index].id.clone(),
-                rect: screen_rect(positioned.rect),
+                event_id: events[run.event_index].id.clone(),
+                rect: screen_rect(run.rect),
             });
         }
     }

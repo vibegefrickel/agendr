@@ -6,11 +6,11 @@ expression: "render(&mut app, width, height)"
  all-day▶ Conference                    
                                         
  08:00  ─                               
- 09:00  • Team stand-up                 
+ 09:00  ▌Team stand-up                ▐ 
  10:00  ━━━━ now                        
  11:00  ─                               
  12:00  ─                               
- 13:00  • Architecture review           
+ 13:00  ▌Architecture review          ▐ 
  14:00  ─                               
 ────────────────────────────────────────
  j/k select · h/l date · PgUp… ✓ Cached

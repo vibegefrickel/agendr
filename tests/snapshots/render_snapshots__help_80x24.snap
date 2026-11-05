@@ -9,17 +9,17 @@ expression: "render(&mut app, 80, 24)"
  06:00  ─  │ Navigation                                            │ ─          
  07:00  ─  │ Day/Agenda: j/k or ↑/↓ select an event                │ ─          
  08:00  ─  │ Month: h/l or ←/→ day · j/k or ↑/↓ week · Tab event   │ ─          
- 09:00  • T│ Week: h/l or ←/→ day · j/k week                       │ ─          
+ 09:00  ▌Te│ Week: h/l or ←/→ day · j/k week                       │ ─          
  10:00  ━━━│ gg / t        Today                                   │ ─          
  11:00  ─  │ gd gw gm ga   Day / week / month / agenda view        │ ─          
  12:00  ─  │ H/L           Previous / next period                  │ ─          
- 13:00  • A│                                                       │ ─          
+ 13:00  ▌Ar│                                                       │ ─          
  14:00  ─  │ Events                                                │ ─          
  15:00  ─  │ n             New event                               │ ─          
  16:00  ─  │ a             Quick Add                               │ ─          
  17:00  ─  │ e             Edit selected event                     │ ─          
- 18:00  • G│ D             Duplicate selected event                │ ─          
- 19:00  ─  │ d             Delete selected event                   │ ─          
+ 18:00  ▌Gy│ D             Duplicate selected event                │ ─          
+ 19:00  ▌  │ d             Delete selected event                   │ ─          
  20:00  ─  │ u / Ctrl-R    Undo / redo confirmed action            │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └─────── j/k scroll · PgUp/PgDn · ? / Esc close ────────┘ ─          

@@ -10,7 +10,7 @@ iCloud                     │ 07:00  ─
   ● Personal [x]           │        ┄                                                                                   
                            │ 08:00  ─                                                                                   
 Subscriptions              │        ┄                                                                                   
-  ● Holidays  🔒  [x]       │ 09:00  • Team stand-up                                                                     
+  ● Holidays  🔒  [x]       │ 09:00  ▌Team stand-up                                                                    ▐ 
                            │        ┄                                                                                   
 On My Mac                  │ 10:00  ─                                                                                   
   ● Delete Test [x]        │        ━━━━ now                                                                            
@@ -18,8 +18,8 @@ On My Mac                  │ 10:00  ─
 Team Exchange              │        ┄                                                                                   
   ● Shared Calendar [x]    │ 12:00  ─                                                                                   
                            │        ┄                                                                                   
-                           │ 13:00  • Architecture review                                                               
-                           │        ┄                                                                                   
+                           │ 13:00  ▌Architecture review                                                              ▐ 
+                           │        ▌                                                                                 ▐ 
                            │ 14:00  ─                                                                                   
                            │        ┄                                                                                   
                            │ 15:00  ─                                                                                   
@@ -28,9 +28,9 @@ Team Exchange              │        ┄
                            │        ┄                                                                                   
                            │ 17:00  ─                                                                                   
                            │        ┄                                                                                   
-                           │ 18:00  • Gym                                                                               
-                           │        ┄                                                                                   
-                           │ 19:00  ─                                                                                   
+                           │ 18:00  ▌Gym                                                                              ▐ 
+                           │        ▌                                                                                 ▐ 
+                           │ 19:00  ▌                                                                                 ▐ 
                            │        ┄                                                                                   
                            │ 20:00  ─                                                                                   
                            │        ┄                                                                                   

@@ -1,0 +1,76 @@
+//! The painted boxes of the timed events: one run for each stretch of rows with one rect.
+
+use super::segments::TimelineSegment;
+use ratatui::layout::Rect;
+use std::collections::BTreeMap;
+
+/// Joins consecutive segments of one event for painting and for the hit test. A run ends where
+/// the width of the event changes, so that no run covers the rows of another event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TimelineRun {
+    pub(crate) event_index: usize,
+    pub(crate) rect: Rect,
+    /// A long event paints under the short events.
+    pub(crate) is_long: bool,
+    /// The sides where the viewport cuts the event.
+    pub(crate) clipped: RunClip,
+    /// The first run of the event in its day cell. Only this run shows the title.
+    pub(crate) labeled: bool,
+}
+
+/// The sides where the viewport cuts an event. The painter shows a cue for each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RunClip {
+    /// The event starts above the viewport.
+    pub(crate) top: bool,
+    /// The event ends below the viewport.
+    pub(crate) bottom: bool,
+}
+
+/// Joins the segments into runs. The long runs come first, because they paint under the rest.
+pub(crate) fn timeline_runs(segments: &[TimelineSegment]) -> Vec<TimelineRun> {
+    let mut by_event = BTreeMap::<usize, Vec<TimelineSegment>>::new();
+    for segment in segments {
+        debug_assert!(segment.end_minute > segment.start_minute);
+        by_event
+            .entry(segment.event_index)
+            .or_default()
+            .push(*segment);
+    }
+    let mut runs = Vec::new();
+    for (event_index, mut event_segments) in by_event {
+        event_segments.sort_by_key(|segment| (segment.rect.y, segment.rect.x));
+        let mut current = None::<TimelineRun>;
+        for segment in event_segments {
+            if let Some(run) = current.as_mut()
+                && run.rect.y.saturating_add(run.rect.height) == segment.rect.y
+                && run.rect.x == segment.rect.x
+                && run.rect.width == segment.rect.width
+            {
+                run.rect.height = run.rect.height.saturating_add(segment.rect.height);
+                run.clipped.bottom = segment.continues_below;
+            } else {
+                if let Some(run) = current.take() {
+                    runs.push(run);
+                }
+                current = Some(TimelineRun {
+                    event_index,
+                    rect: segment.rect,
+                    is_long: segment.is_long,
+                    clipped: RunClip {
+                        top: segment.continues_from_above,
+                        bottom: segment.continues_below,
+                    },
+                    labeled: !runs
+                        .iter()
+                        .any(|earlier: &TimelineRun| earlier.event_index == event_index),
+                });
+            }
+        }
+        if let Some(run) = current {
+            runs.push(run);
+        }
+    }
+    runs.sort_by_key(|run| (!run.is_long, run.rect.y, run.rect.x, run.event_index));
+    runs
+}

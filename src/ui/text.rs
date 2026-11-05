@@ -137,6 +137,22 @@ pub(super) fn fit_timeline_label(label: &str, width: u16) -> String {
     truncate_display_width(label, width)
 }
 
+/// Wraps a label into the rows of its box. When the text needs more rows, the last row holds
+/// the rest with an ellipsis, so that no title is cut without a sign.
+pub(super) fn fit_label_lines(label: &str, width: u16, height: u16) -> Vec<String> {
+    let width = usize::from(width);
+    let height = usize::from(height);
+    if width == 0 || height == 0 {
+        return Vec::new();
+    }
+    let mut lines = wrap_words(label, width);
+    if lines.len() > height {
+        let rest = lines.split_off(height - 1).join(" ");
+        lines.push(truncate_display_width(&rest, width));
+    }
+    lines
+}
+
 /// Builds the label of a form row. The selected row uses the accent color.
 pub(super) fn form_label(label: &str, selected: bool) -> Paragraph<'static> {
     Paragraph::new(format!("{label}:")).style(if selected {

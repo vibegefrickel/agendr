@@ -22,9 +22,10 @@ pub(crate) use agenda::{AgendaRow, AgendaRows};
 pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::calendar_hit_geometry;
 pub(crate) use month::{MonthCellLayout, MonthGridLayout, month_grid_layout, month_row_budget};
+#[cfg(test)]
+pub(crate) use timeline::TimelineSegment;
 pub(crate) use timeline::{
-    LongEventPaint, LongEventVisualRun, TimelineLayout, TimelineSegment, long_event_paints,
-    long_event_visual_runs, timed_items, timeline_segments,
+    TimelineLayout, TimelineRun, timed_items, timeline_runs, timeline_segments,
 };
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};

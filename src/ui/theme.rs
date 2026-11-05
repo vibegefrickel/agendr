@@ -96,13 +96,20 @@ pub(super) fn event_style(color: Color, selected: bool) -> Style {
     }
 }
 
-/// The style of an all-day or multi-day band.
-pub(super) fn long_event_style(selected: bool) -> Style {
+/// The style of the edges of an event box. A selected box gets the full text color in bold.
+/// The other boxes get a soft shade between the text and the calendar color, so that the edge
+/// separates two boxes without a fight with the title.
+pub(super) fn event_edge_style(color: Color, selected: bool) -> Style {
+    let style = event_style(color, selected);
+    let (Color::Rgb(red, green, blue), Some(text)) = (color, readable_foreground(color)) else {
+        return style;
+    };
     if selected {
-        accent_style()
-    } else {
-        Style::default().fg(palette().text).bg(Color::DarkGray)
+        return style;
     }
+    let text_channel = if text == Color::Black { 0 } else { u8::MAX };
+    let mid = |channel: u8| channel.midpoint(text_channel);
+    style.fg(Color::Rgb(mid(red), mid(green), mid(blue)))
 }
 
 /// Gives the color of the calendar that holds the event.
@@ -167,6 +174,23 @@ mod tests {
         assert_eq!(selection_style().bg, None);
         assert!(accent_style().add_modifier.contains(Modifier::REVERSED));
         assert_eq!(accent_style().fg, Some(palette().accent));
+    }
+
+    #[test]
+    fn event_edge_style_softens_the_edge_and_brightens_it_on_selection() {
+        let color = Color::Rgb(0x20, 0x40, 0x60);
+        let plain = event_edge_style(color, false);
+        assert_eq!(plain.bg, Some(color));
+        assert_eq!(plain.fg, Some(Color::Rgb(0x8f, 0x9f, 0xaf)));
+        let selected = event_edge_style(color, true);
+        assert_eq!(selected.fg, Some(Color::White));
+        assert!(selected.add_modifier.contains(Modifier::BOLD));
+        let bright = event_edge_style(Color::Rgb(0xf0, 0xf0, 0xf0), false);
+        assert_eq!(bright.fg, Some(Color::Rgb(0x78, 0x78, 0x78)));
+        assert_eq!(
+            event_edge_style(Color::Blue, false),
+            event_style(Color::Blue, false)
+        );
     }
 
     #[test]
