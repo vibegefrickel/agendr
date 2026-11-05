@@ -89,6 +89,7 @@ pub(super) fn emphasis_style() -> Style {
         .add_modifier(Modifier::BOLD)
 }
 
+/// Gives the color of a granted or an enabled state, and the muted color of the opposite.
 pub(super) fn permission_color(allowed: bool) -> Color {
     if allowed {
         palette().success
@@ -126,7 +127,8 @@ pub(super) fn event_edge_style(color: Color, selected: bool) -> Style {
     }
 }
 
-/// Gives the terminal color of the calendar that holds the event.
+/// Gives the terminal color of the calendar that holds the event, for a single lookup. A
+/// renderer with many events uses `CalendarColors`.
 pub(super) fn event_color(app: &App, event: &Event) -> Color {
     calendar_color_of(&app.snapshot.calendars, &event.calendar_id)
 }

@@ -3,15 +3,16 @@ use crate::{
     layout::{TimelineLayout, TimelineRun, timed_items, timeline_runs, timeline_segments},
     model::Event,
     ui::{
+        calendar_colors::CalendarColors,
         text::{fit_label_lines, time_text, truncate_display_width},
-        theme::{event_color, event_edge_style, event_style, palette},
+        theme::{event_edge_style, event_style, palette},
     },
 };
 use chrono::{DateTime, Timelike};
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     widgets::{Block, Paragraph},
 };
 
@@ -24,6 +25,7 @@ pub(super) fn draw_timeline_events(
     frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
+    colors: &CalendarColors,
     layout: &TimelineLayout,
 ) {
     let now = app.clock.zoned_now();
@@ -35,7 +37,8 @@ pub(super) fn draw_timeline_events(
         let items = timed_items(app.clock.zone(), events, *day);
         let segments = timeline_segments(events, &items, cell, layout.viewport);
         for run in timeline_runs(&segments) {
-            draw_run(frame, app, events[run.event_index], &run);
+            let event = events[run.event_index];
+            draw_run(frame, app, event, &run, colors.of_event(event));
         }
     }
 }
@@ -64,9 +67,8 @@ fn draw_now_marker(
 /// Paints one run as a box in the calendar color with an edge on each side. The first run of
 /// an event holds its title, wrapped into the rows between the edges. The long runs come first,
 /// so that a short event stays on top.
-fn draw_run(frame: &mut Frame<'_>, app: &App, event: &Event, run: &TimelineRun) {
+fn draw_run(frame: &mut Frame<'_>, app: &App, event: &Event, run: &TimelineRun, color: Color) {
     let selected = run.event_index == app.selected_event;
-    let color = event_color(app, event);
     let style = event_style(color, selected);
     // A Paragraph writes only its glyphs. The fill clears the cells of an earlier event.
     frame.render_widget(Block::default().style(style), run.rect);
@@ -89,19 +91,23 @@ fn draw_run(frame: &mut Frame<'_>, app: &App, event: &Event, run: &TimelineRun) 
 
 /// Paints the edge glyphs of a box. A one-column box has only the left edge.
 fn draw_edges(frame: &mut Frame<'_>, rect: Rect, style: Style) {
-    let column = |glyph: &str| vec![glyph; usize::from(rect.height)].join("\n");
     if rect.width == 0 {
         return;
     }
-    frame.render_widget(
-        Paragraph::new(column(LEFT_EDGE)).style(style),
-        Rect::new(rect.x, rect.y, 1, rect.height),
-    );
+    draw_edge_column(frame, rect.x, rect, LEFT_EDGE, style);
     if rect.width > 1 {
-        frame.render_widget(
-            Paragraph::new(column(RIGHT_EDGE)).style(style),
-            Rect::new(rect.x + rect.width - 1, rect.y, 1, rect.height),
-        );
+        draw_edge_column(frame, rect.right() - 1, rect, RIGHT_EDGE, style);
+    }
+}
+
+/// Writes one edge glyph into each row of a box in column `x`. It writes the cells directly,
+/// because a text of one glyph per row costs an allocation for each box in each frame.
+fn draw_edge_column(frame: &mut Frame<'_>, x: u16, rect: Rect, glyph: &str, style: Style) {
+    let buffer = frame.buffer_mut();
+    for y in rect.top()..rect.bottom() {
+        if let Some(cell) = buffer.cell_mut((x, y)) {
+            cell.set_symbol(glyph).set_style(style);
+        }
     }
 }
 

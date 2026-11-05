@@ -37,6 +37,21 @@ pub(in crate::ui) fn draw_calendar_create_form(
     );
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    draw_create_fields(frame, app, form, inner);
+    let sources_area = Rect::new(
+        inner.x,
+        inner.y + 4,
+        inner.width,
+        inner.height.saturating_sub(4),
+    );
+    frame.render_widget(
+        Paragraph::new(source_rows(app, form)).wrap(Wrap { trim: true }),
+        sources_area,
+    );
+}
+
+/// Draws one row per field of the create form: the label and the value.
+fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inner: Rect) {
     for (index, field) in CalendarFormField::ALL.iter().copied().enumerate() {
         let offset = u16::try_from(index).unwrap_or(u16::MAX);
         let row = Rect::new(inner.x, inner.y.saturating_add(offset), inner.width, 1);
@@ -52,8 +67,11 @@ pub(in crate::ui) fn draw_calendar_create_form(
         };
         frame.render_widget(form_value(value, selected), columns[1]);
     }
-    let source_rows = app
-        .calendar_sources
+}
+
+/// Lists the sources of the create form. The chosen source has the marker and the accent.
+fn source_rows(app: &App, form: &CalendarForm) -> Vec<Line<'static>> {
+    app.calendar_sources
         .iter()
         .enumerate()
         .map(|(index, source)| {
@@ -77,17 +95,7 @@ pub(in crate::ui) fn draw_calendar_create_form(
                 }),
             ))
         })
-        .collect::<Vec<_>>();
-    let sources_area = Rect::new(
-        inner.x,
-        inner.y + 4,
-        inner.width,
-        inner.height.saturating_sub(4),
-    );
-    frame.render_widget(
-        Paragraph::new(source_rows).wrap(Wrap { trim: true }),
-        sources_area,
-    );
+        .collect()
 }
 
 /// Draws the rename or the color form. The attribute of the form gives the labels and the hint.

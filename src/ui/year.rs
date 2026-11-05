@@ -36,9 +36,24 @@ pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
         );
         return;
     };
+    let weekdays = weekday_row(&layout);
+    let today = app.clock.today();
     for month in &layout.months {
-        draw_month(frame, app, &layout, month);
+        draw_month(frame, app, month, &weekdays, today);
     }
+}
+
+/// Builds the weekday row once per frame, because every month shows the same row.
+fn weekday_row(layout: &YearLayout) -> Line<'static> {
+    let width = usize::from(layout.scale.cell_width);
+    layout
+        .weekday_order
+        .iter()
+        .map(|weekday| {
+            let label = format!("{} ", weekday_label(*weekday));
+            Span::styled(format!("{label:>width$}"), heading_style())
+        })
+        .collect()
 }
 
 /// Gives the two-letter name of a weekday.
@@ -55,7 +70,13 @@ fn weekday_label(weekday: Weekday) -> &'static str {
 }
 
 /// Draws the title, the weekday row and the day numbers of one month.
-fn draw_month(frame: &mut Frame<'_>, app: &App, layout: &YearLayout, month: &YearMonthBlock) {
+fn draw_month(
+    frame: &mut Frame<'_>,
+    app: &App,
+    month: &YearMonthBlock,
+    weekdays: &Line<'static>,
+    today: NaiveDate,
+) {
     let title_style = if month.first_day.month() == app.active_date.month() {
         emphasis_style()
     } else {
@@ -66,17 +87,7 @@ fn draw_month(frame: &mut Frame<'_>, app: &App, layout: &YearLayout, month: &Yea
         Paragraph::new(Span::styled(title, title_style)),
         month.title,
     );
-    let weekdays: Vec<Span<'static>> = layout
-        .weekday_order
-        .iter()
-        .map(|weekday| {
-            let width = usize::from(layout.scale.cell_width);
-            let label = format!("{} ", weekday_label(*weekday));
-            Span::styled(format!("{label:>width$}"), heading_style())
-        })
-        .collect();
-    frame.render_widget(Paragraph::new(Line::from(weekdays)), month.weekdays);
-    let today = app.clock.today();
+    frame.render_widget(weekdays, month.weekdays);
     for cell in &month.days {
         let style = day_style(cell.date, today, app.active_date);
         let text = format!("{:>2}", cell.date.day());

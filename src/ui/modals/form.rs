@@ -21,7 +21,7 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
     };
     let visible_fields = form.visible_fields();
     let field_rows = u16::try_from(visible_fields.len()).unwrap_or(u16::MAX);
-    // The fields and the repeat summary below them.
+    // The content rows are the fields and the repeat summary below them.
     let inner_block = popup_block(
         title,
         " Tab field · ←/→ choices · Ctrl-S save · Esc cancel ",
@@ -48,21 +48,7 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
             inner.width,
             1,
         );
-        let columns = Layout::horizontal([Constraint::Length(16), Constraint::Min(10)]).split(row);
-        let selected = index == form.selected;
-        frame.render_widget(form_label(field.label(), selected), columns[0]);
-        let value = form.value_of(field, &app.snapshot.calendars);
-        // Only the fields that take typed text follow the end of the value.
-        let typed = matches!(
-            field,
-            FormField::Title | FormField::Location | FormField::Notes | FormField::Url
-        );
-        let value = if selected && typed {
-            tail_display_width(&value, columns[1].width)
-        } else {
-            value
-        };
-        frame.render_widget(form_value(value, selected), columns[1]);
+        draw_form_field(frame, app, form, field, index == form.selected, row);
     }
     if inner.height > available {
         frame.render_widget(
@@ -71,6 +57,31 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
             Rect::new(inner.x, inner.y + available, inner.width, 1),
         );
     }
+}
+
+/// Draws the label and the value of one field. A selected text field shows the end of its value.
+fn draw_form_field(
+    frame: &mut Frame<'_>,
+    app: &App,
+    form: &EventForm,
+    field: FormField,
+    selected: bool,
+    row: Rect,
+) {
+    let columns = Layout::horizontal([Constraint::Length(16), Constraint::Min(10)]).split(row);
+    frame.render_widget(form_label(field.label(), selected), columns[0]);
+    let value = form.value_of(field, &app.snapshot.calendars);
+    // Only the fields that take typed text follow the end of the value.
+    let typed = matches!(
+        field,
+        FormField::Title | FormField::Location | FormField::Notes | FormField::Url
+    );
+    let value = if selected && typed {
+        tail_display_width(&value, columns[1].width)
+    } else {
+        value
+    };
+    frame.render_widget(form_value(value, selected), columns[1]);
 }
 
 /// Gives the first shown row of a list, so that the selected row stays in the `rows` shown.

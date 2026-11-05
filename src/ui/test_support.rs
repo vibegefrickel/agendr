@@ -29,10 +29,12 @@ pub(crate) fn fixture_local_utc(local: &str) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
+/// Gives the UTC instant of a local wall time on `day`.
 pub(crate) fn fixture_local_time(day: NaiveDate, time: &str) -> DateTime<Utc> {
     fixture_local_utc(&format!("{} {time}", day.format("%Y-%m-%d")))
 }
 
+/// Builds an app with `count` copies of one seeded event on one day, timed or all-day.
 pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
     let backend = crate::backend::MockBackend::seeded();
     let mut calendars = backend.calendars().await.unwrap();
@@ -89,6 +91,7 @@ pub(crate) fn pin_half_hour_rows(app: &mut App) {
     app.timeline_start_minute = 0;
 }
 
+/// Builds the dense app of seven timed events with 27 August 2026 as the active date.
 pub(crate) async fn august_27_mixed_event_app() -> App {
     let mut app = dense_day_app(7, false).await;
     let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
@@ -137,6 +140,7 @@ pub(crate) async fn august_27_mixed_event_app() -> App {
     app
 }
 
+/// Joins the symbols of every cell of the test terminal into one text.
 pub(crate) fn rendered(terminal: &Terminal<TestBackend>) -> String {
     terminal
         .backend()

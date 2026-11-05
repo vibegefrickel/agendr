@@ -1,7 +1,8 @@
+use super::calendar_colors::CalendarColors;
 use super::text::{
     centered_fixed, content_block, display_width, time_text, truncate_display_width,
 };
-use super::theme::{emphasis_style, event_color, palette, selection_style};
+use super::theme::{emphasis_style, palette, selection_style};
 use crate::{
     app::{AgendaAnchor, App, ClockZone},
     layout::{AgendaRow, AgendaRows},
@@ -12,7 +13,7 @@ use chrono::{Duration, NaiveDate, NaiveTime};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::Style,
+    style::{Color, Style},
     text::{Line, Span},
     widgets::{HighlightSpacing, List, ListItem, ListState, Paragraph},
 };
@@ -52,6 +53,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let list_area = agenda_list_area(inner, agenda.rows.len() + HEADER_ROWS - 1);
     let zone = app.clock.zone();
     let columns = agenda_columns(app, &events, &agenda.rows, list_area.width);
+    let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = agenda
         .rows
         .iter()
@@ -67,7 +69,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
                     selected = event_index == app.selected_event,
                     "agenda event row"
                 );
-                event_item(app, event, date, zone, columns)
+                event_item(app, event, date, zone, columns, colors.of_event(event))
             }
         })
         .collect::<Vec<_>>();
@@ -220,6 +222,7 @@ fn event_item(
     date: NaiveDate,
     zone: ClockZone,
     columns: AgendaColumns,
+    color: Color,
 ) -> ListItem<'static> {
     let muted = Style::default().fg(palette().muted);
     let range = if event.all_day {
@@ -241,7 +244,7 @@ fn event_item(
         });
     let mut spans = vec![
         Span::styled(range, muted),
-        Span::styled("● ", Style::default().fg(event_color(app, event))),
+        Span::styled("● ", Style::default().fg(color)),
         Span::styled(title, emphasis_style()),
     ];
     spans.extend(detail.map(|text| Span::styled(text, muted)));

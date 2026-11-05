@@ -3,7 +3,7 @@ use crate::{
     app::{App, PaletteEntry, QueryList},
     model::Event,
     ui::{
-        calendar_colors::calendar_color_of,
+        calendar_colors::CalendarColors,
         text::{centered, centered_fixed, fit_into, popup_block, popup_padding},
         theme::{emphasis_style, palette, selection_style},
     },
@@ -31,9 +31,10 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
         rows[0],
     );
     let results = app.search_results_for(&search.query);
+    let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = results
         .iter()
-        .map(|event| search_item(app, event))
+        .map(|event| search_item(app, event, &colors))
         .collect::<Vec<_>>();
     let list = List::new(items)
         .block(
@@ -53,7 +54,7 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
 }
 
 /// Builds one result row: the start, the title, a repeat mark and the calendar.
-fn search_item(app: &App, event: &Event) -> ListItem<'static> {
+fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'static> {
     let when = if let Some((start, end_exclusive)) = event.all_day_date_range() {
         let inclusive_end = end_exclusive.pred_opt().unwrap_or(start);
         if start == inclusive_end {
@@ -87,10 +88,7 @@ fn search_item(app: &App, event: &Event) -> ListItem<'static> {
                 "  {}",
                 calendar.map_or("", |calendar| calendar.title.as_str())
             ),
-            Style::default().fg(calendar_color_of(
-                &app.snapshot.calendars,
-                &event.calendar_id,
-            )),
+            Style::default().fg(colors.of_event(event)),
         ),
     ]))
 }

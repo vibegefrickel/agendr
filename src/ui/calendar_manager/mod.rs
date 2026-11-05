@@ -4,7 +4,7 @@ pub(super) use forms::{
     draw_calendar_create_form, draw_calendar_delete_confirm, draw_calendar_edit_form,
 };
 
-use super::calendar_colors::calendar_color_of;
+use super::calendar_colors::{CalendarColors, calendar_color_of};
 use super::key_hints::SELECT_HINT;
 use super::text::{
     bordered_content_block, centered, detail_line, draw_empty, fit_into, popup_block,
@@ -17,7 +17,7 @@ use crate::{
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
@@ -62,54 +62,7 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
     )));
     let list_area = list_block.inner(panes[0]);
     frame.render_widget(list_block, panes[0]);
-    let focused = app.mode() == Mode::CalendarManager;
-    let items = app
-        .snapshot
-        .calendars
-        .iter()
-        .enumerate()
-        .map(|(index, calendar)| {
-            let selected = index == app.selected_calendar;
-            let visibility = if calendar.enabled { "☑" } else { "☐" };
-            let readonly = if calendar.is_writable { "" } else { "  🔒" };
-            ListItem::new(Line::from(vec![
-                Span::styled(
-                    if selected { "▶ " } else { "  " },
-                    Style::default().fg(if focused {
-                        palette().accent
-                    } else {
-                        palette().muted
-                    }),
-                ),
-                Span::styled(
-                    "● ",
-                    Style::default().fg(calendar_color_of(&app.snapshot.calendars, &calendar.id)),
-                ),
-                Span::styled(
-                    format!("{visibility} {}{readonly}", calendar.title),
-                    Style::default()
-                        .fg(palette().text)
-                        .add_modifier(if selected {
-                            Modifier::BOLD
-                        } else {
-                            Modifier::empty()
-                        }),
-                ),
-            ]))
-        })
-        .collect::<Vec<_>>();
-    if items.is_empty() {
-        draw_empty(
-            frame,
-            list_area,
-            "No calendars",
-            "Refresh calendar metadata to try again",
-        );
-    } else {
-        // The state scrolls the list, so that the selected row stays visible.
-        let mut state = ListState::default().with_selected(Some(app.selected_calendar));
-        frame.render_stateful_widget(List::new(items), list_area, &mut state);
-    }
+    draw_calendar_manager_list(frame, app, list_area);
 
     let details_block = bordered_content_block(Line::from(Span::styled(
         " Selected Calendar ",
@@ -118,6 +71,70 @@ pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect
     let details_area = details_block.inner(panes[1]);
     frame.render_widget(details_block, panes[1]);
     draw_calendar_manager_metadata(frame, app, details_area);
+}
+
+/// Draws the list pane of the Calendar Manager, or an empty state without calendars.
+fn draw_calendar_manager_list(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    let focused = app.mode() == Mode::CalendarManager;
+    let colors = CalendarColors::new(&app.snapshot.calendars);
+    let items = app
+        .snapshot
+        .calendars
+        .iter()
+        .enumerate()
+        .map(|(index, calendar)| {
+            calendar_manager_item(
+                calendar,
+                colors.of(&calendar.id),
+                index == app.selected_calendar,
+                focused,
+            )
+        })
+        .collect::<Vec<_>>();
+    if items.is_empty() {
+        draw_empty(
+            frame,
+            area,
+            "No calendars",
+            "Refresh calendar metadata to try again",
+        );
+    } else {
+        // The state scrolls the list, so that the selected row stays visible.
+        let mut state = ListState::default().with_selected(Some(app.selected_calendar));
+        frame.render_stateful_widget(List::new(items), area, &mut state);
+    }
+}
+
+/// Gives the list row of one calendar: the marker, the color, the visibility and the lock.
+fn calendar_manager_item(
+    calendar: &CalendarInfo,
+    color: Color,
+    selected: bool,
+    focused: bool,
+) -> ListItem<'static> {
+    let visibility = if calendar.enabled { "☑" } else { "☐" };
+    let readonly = if calendar.is_writable { "" } else { "  🔒" };
+    ListItem::new(Line::from(vec![
+        Span::styled(
+            if selected { "▶ " } else { "  " },
+            Style::default().fg(if focused {
+                palette().accent
+            } else {
+                palette().muted
+            }),
+        ),
+        Span::styled("● ", Style::default().fg(color)),
+        Span::styled(
+            format!("{visibility} {}{readonly}", calendar.title),
+            Style::default()
+                .fg(palette().text)
+                .add_modifier(if selected {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
+        ),
+    ]))
 }
 
 /// Draws the metadata pane of the selected calendar.

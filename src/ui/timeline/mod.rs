@@ -2,11 +2,11 @@ mod events;
 #[cfg(test)]
 mod tests;
 
+use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text};
 use super::theme::{
-    accent_style, emphasis_style, event_color, event_style, is_weekend, palette, selection_style,
-    weekend_style,
+    accent_style, emphasis_style, event_style, is_weekend, palette, selection_style, weekend_style,
 };
 use crate::{
     app::{App, DragPreview},
@@ -48,9 +48,10 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
         return Vec::new();
     };
     draw_grid_rules(frame, inner, &layouts);
+    let colors = CalendarColors::new(&app.snapshot.calendars);
     layouts
         .iter()
-        .flat_map(|layout| draw_timeline_grid(frame, app, &events, layout))
+        .flat_map(|layout| draw_timeline_grid(frame, app, &events, &colors, layout))
         .collect()
 }
 
@@ -72,15 +73,16 @@ fn draw_timeline_grid(
     frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
+    colors: &CalendarColors,
     layout: &TimelineLayout,
 ) -> Vec<Rect> {
     draw_weekend_columns(frame, layout);
     draw_timeline_day_headers(frame, app, layout);
     if layout.all_day_rows > 0 {
-        draw_timeline_all_day(frame, app, events, layout);
+        draw_timeline_all_day(frame, app, events, colors, layout);
     }
     draw_timeline_grid_rows(frame, app, layout);
-    draw_timeline_events(frame, app, events, layout);
+    draw_timeline_events(frame, app, events, colors, layout);
     draw_drag_ghost(frame, app, layout)
 }
 
@@ -149,8 +151,9 @@ fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &Timeline
             Rect::new(label_column.x, layout.inner.y, label_column.width, 1),
         );
     }
+    let today = app.clock.today();
     for (index, day) in layout.days.iter().enumerate() {
-        let is_today = *day == app.clock.today();
+        let is_today = *day == today;
         let is_selected = *day == app.active_date;
         frame.render_widget(
             Paragraph::new(format!("{} {}", day.format("%a"), day.day()))
@@ -172,6 +175,7 @@ fn draw_timeline_all_day(
     frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
+    colors: &CalendarColors,
     layout: &TimelineLayout,
 ) {
     let compact_week_labels = compact_week_labels(layout);
@@ -185,7 +189,7 @@ fn draw_timeline_all_day(
             if let Some(event_index) = layout.all_day_event(day_index, lane) {
                 let event = events[event_index];
                 let selected = event_index == app.selected_event;
-                let color = event_color(app, event);
+                let color = colors.of_event(event);
                 let rect = layout.all_day_lane(day_index, lane);
                 let label = if selected {
                     format!("▶ {}", event.display_title())

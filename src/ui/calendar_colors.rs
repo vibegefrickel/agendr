@@ -4,7 +4,7 @@
 //! second takes the nearest free slot, so that the calendars stay apart on the screen.
 
 use super::theme::palette;
-use crate::model::{CalendarInfo, parse_hex_color};
+use crate::model::{CalendarInfo, Event, parse_hex_color};
 use ratatui::style::Color;
 use std::collections::HashMap;
 
@@ -86,7 +86,7 @@ fn ranked_slots(tone: Tone) -> Vec<Color> {
 /// Gives the terminal color of each calendar, by id. The calendars with the best match claim
 /// their slot first. A gray calendar gets a gray. A calendar without a valid color gets the
 /// accent. When every slot is taken, a calendar shares its nearest slot.
-pub(super) fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
+fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
     let mut candidates = calendars
         .iter()
         .map(|calendar| {
@@ -128,12 +128,31 @@ pub(super) fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Col
     colors
 }
 
-/// Gives the terminal color of one calendar, or the accent for a calendar that is not known.
+/// The terminal colors of the calendars for one draw. A renderer builds it once and reads it for
+/// each event, because the map costs a sort per calendar.
+pub(super) struct CalendarColors(HashMap<String, Color>);
+
+impl CalendarColors {
+    /// Builds the colors of these calendars.
+    pub(super) fn new(calendars: &[CalendarInfo]) -> Self {
+        Self(calendar_colors(calendars))
+    }
+
+    /// Gives the color of one calendar, or the accent for a calendar that is not known.
+    pub(super) fn of(&self, id: &str) -> Color {
+        self.0.get(id).copied().unwrap_or(palette().accent)
+    }
+
+    /// Gives the color of the calendar that holds the event.
+    pub(super) fn of_event(&self, event: &Event) -> Color {
+        self.of(&event.calendar_id)
+    }
+}
+
+/// Gives the color of one calendar for a single lookup. It builds the whole map, so a renderer
+/// with many lookups uses `CalendarColors`.
 pub(super) fn calendar_color_of(calendars: &[CalendarInfo], id: &str) -> Color {
-    calendar_colors(calendars)
-        .get(id)
-        .copied()
-        .unwrap_or(palette().accent)
+    CalendarColors::new(calendars).of(id)
 }
 
 #[cfg(test)]
@@ -230,6 +249,18 @@ mod tests {
             palette().accent
         );
         assert_eq!(calendar_color_of(&[], "none"), palette().accent);
+    }
+
+    #[test]
+    fn the_colors_of_one_draw_match_the_map_and_give_the_accent_for_an_unknown_id() {
+        let calendars = [calendar("home", "#007AFF"), calendar("sky", "#5AC8FA")];
+        let colors = CalendarColors::new(&calendars);
+        let map = calendar_colors(&calendars);
+        assert_eq!(colors.of("home"), map["home"]);
+        assert_eq!(colors.of("sky"), map["sky"]);
+        assert_ne!(colors.of("home"), colors.of("sky"));
+        assert_eq!(colors.of("missing"), palette().accent);
+        assert_eq!(calendar_color_of(&calendars, "sky"), colors.of("sky"));
     }
 
     #[test]

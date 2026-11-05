@@ -35,6 +35,8 @@ use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
 use year::draw_year;
 
+/// Draws one frame from the state alone: the sidebar, the view of the zoom level, the footer and
+/// the top overlay.
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
     let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
     if let Some(sidebar) = layout.sidebar {
