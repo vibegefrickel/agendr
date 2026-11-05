@@ -116,7 +116,8 @@ that sets `AGENDR_SERVICE`.
   gives an event mutation its session and its undo record and returns the `WorkerCommand`.
   `main.rs` sends only what `dispatch` returns.
 - **The status line has one writer.** Use `set_notice`, `set_error` and `clear_status`
-  (`src/app/status.rs`). The footer reads `visible_status()` and has no rule of its own.
+  (`src/app/status.rs`). The message line reads `visible_message()`, the status bar reads
+  `backend_status()`, and neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `draw`, `calendar_hit_geometry` and
   `sync_timeline_viewport` use them. Never compute a rect again in a draw function.
@@ -234,7 +235,7 @@ src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the 
 src/app/recurrence_editor.rs  the recurrence editor
 src/app/tests/         App tests by topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
-src/ui/key_hints.rs    the key text that the footer, the help and the manager share
+src/ui/key_hints.rs    the key text that the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors
 src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes)
@@ -242,7 +243,7 @@ src/ui/month.rs        the day grid of the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/drag_preview.rs the drag preview box above the grids
-src/ui/chrome.rs       footer (the status line), sidebar
+src/ui/chrome.rs       the sidebar; chrome/status_bar.rs holds the status bar and the message line
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
 src/ui/modals/         one file per popup: insert_line, date_jump, details, query_lists, form, confirm, help
 src/ui/text.rs         text width, truncation, labels, centered areas, popup blocks

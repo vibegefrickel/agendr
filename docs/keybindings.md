@@ -94,20 +94,27 @@ Palette rows show the effective equivalent key when one exists. The palette,
 keyboard, and Details actions all invoke the same `UserAction` workflow;
 disabled rows are informational and cannot execute.
 
-## In-app Help and context hints
+## In-app Help and the bottom bar
 
-Press `?` in normal calendar browsing to open the scrollable Help overlay.
-Use `j` / `k` or arrows to scroll, `PageUp` / `PageDown` to move a page,
-`Home` / `End` to jump, and `?`, `Esc`, or `q` to return. The bottom bar is
-context-specific: an editor shows save/cancel/navigation controls, Search shows
-result controls, Details shows event actions, and the calendar sidebar shows
-visibility controls. The footer names the zoom level and the keys of that level.
+Press `?` in normal calendar browsing to open the scrollable Help overlay. Use `j` / `k` or
+arrows to scroll, `PageUp` / `PageDown` to move a page, `Home` / `End` to jump, and `?`,
+`Esc`, or `q` to return. The Help lists every key.
 
-Transient errors take priority over range/backend state; range failures and
-reconnect/permission/protocol states take priority over success confirmations;
-success confirmations then return to the contextual key hints. At narrow widths
-secondary context is omitted before the primary hint set, and strings are
-truncated by terminal display width.
+The bottom bar has two rows and no border, like the status line and the command line of vim.
+The status bar has a ground across the width. It shows, from left to right:
+
+- the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `DETAILS`, `EDIT`, `HELP`,
+  `CALENDARS` or `CONFIRM`, one letter below 60 columns,
+- the zoom level,
+- `sel Fri 6 Nov` when the selected day is not today, with the year when it differs,
+- `next 14:00 Treffen mit Horst` for the first event within seven days,
+- at the right edge the date with the time, then the sync state. A range or backend state
+  replaces the sync state.
+
+When the bar is short, the sync state goes first, then the last middle groups, and the time
+stays. The message line under the bar shows `❯ ` with the typed query of the palette, the
+search or the date jump, else a notice or an error. While a query shows, the notice or the
+error moves into the bar as its own group.
 
 Overlays retain their caller context. `Esc` cancels a child overlay and returns
 to its immediate parent—for example, Command Palette → Go to date → `Esc`

@@ -25,6 +25,13 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- The bottom bar works like the status line and the command line of vim, without
+  a border. The status bar shows the mode in a colored block, the zoom level,
+  the selected day when it is not today, the next event within seven days, and
+  at the right the date with the time and the sync state. The message line
+  under it shows the typed query of the palette, the search and the date jump,
+  or a notice or an error. The footer key hints are gone, and the Help lists
+  every key.
 - The Fortnight shows two stacked seven-day time grids with a shared viewport
   and a stable start, instead of mini agenda cells. The grids move only when
   the selected day leaves them. The Month keeps the mini agenda cells.
