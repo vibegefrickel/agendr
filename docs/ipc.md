@@ -94,7 +94,7 @@ The fields are additive under IPC v2 and absent from older cached payloads.
 Missing fields mean that trusted all-day date identity is unavailable: clients
 must not reconstruct it from legacy UTC timestamps. The staged migration is:
 metadata transport first; then rendering/search; then editor/save; then
-Quick Add and provider mutations; finally range and recurring-boundary audit.
+the insert line and provider mutations; finally range and recurring-boundary audit.
 
 For updates of existing events, `timeMutation` is explicit. `{"kind":"preserve"}`
 leaves EventKit `startDate`, `endDate`, `isAllDay`, and `timeZone` untouched.
@@ -169,13 +169,13 @@ requests with that state are rejected safely rather than guessed.
 The structured EventForm now emits `allDay` create input directly from its
 `YYYY-MM-DD` start and inclusive end-date buffers, converting the UI end to the
 exclusive domain end with calendar-date arithmetic. Existing-event updates
-continue to use `timeMutation`. Quick Add and duplicate creation remain on
+continue to use `timeMutation`. The insert line and duplicate creation remain on
 their separately staged compatibility migrations.
 
-Quick Add now follows the same split: all-day input resolves natural-language
-dates into `EventTimeInput::AllDay` directly, while timed input remains
+The insert line follows the same split: a line without a time gives
+`EventTimeInput::AllDay` for the selected day, while a timed line remains
 instant-based in the configured local time zone. Relative alerts for all-day
-Quick Add events remain rejected. Duplicate creation likewise uses trusted
+events from the insert line remain rejected. Duplicate creation likewise uses trusted
 all-day date metadata directly; an old all-day event without that metadata is
 rejected rather than guessed from its compatibility instants.
 

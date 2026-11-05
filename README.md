@@ -44,14 +44,13 @@ helper, the calendar permission and the number of calendars. It never shows even
   with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
 - All-day events, overlapping events and a current-time line in the day columns.
-- An insert line (`i`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat` and
-  press `Enter`. The event goes on the selected day. A line without a time is an all-day event.
+- An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
+  and press `Enter`. The event goes on the selected day. A line without a time is an all-day
+  event.
 - A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.
 - Recurrence rules and alarms as native EventKit data.
-- Quick Add (`a`): type `Lunch tomorrow 12:30-13:30 #Work @Cafe` and see the result before you
-  save with `Ctrl-S`. It understands English and German date words.
 - A Calendar Manager (`gc`): create, rename, recolor and delete calendars.
 - Search over titles, notes, locations and participants, also offline.
 - A demo mode with sample calendars: `agendr --mock`.
@@ -70,7 +69,7 @@ All keys are in [docs/keybindings.md](docs/keybindings.md).
 
 ## Insert line
 
-`i` opens one input line for the selected day:
+`i` or `a` opens one input line for the selected day:
 
 ```
 [HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]

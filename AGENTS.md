@@ -224,7 +224,6 @@ src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal
 src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
-src/app/quick_add.rs   Quick Add in the App (the parser is src/quick_add.rs)
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/calendar_forms.rs, calendar_forms/  Calendar Manager forms: handlers.rs (keys),
                        changes.rs (the worker results of calendar changes)
@@ -244,7 +243,7 @@ src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       footer (the status line), sidebar
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
-src/ui/modals/         one file per popup: insert_line, quick_add, date_jump, details, query_lists, form, confirm, help
+src/ui/modals/         one file per popup: insert_line, date_jump, details, query_lists, form, confirm, help
 src/ui/text.rs         text width, truncation, labels, centered areas, popup blocks
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
@@ -256,8 +255,7 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/quick_add.rs       offline Quick Add parser (`a`)
-src/insert_line.rs     the insert line parser (`i`): time, title, location, notes, calendar
+src/insert_line.rs     the insert line parser (`i`, `a`): time, title, location, notes, calendar
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs

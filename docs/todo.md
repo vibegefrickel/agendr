@@ -11,7 +11,7 @@ under it.
   - [x] The Year level.
   - [x] The centered one-day Agenda.
   - [x] The insert line.
-- [ ] Phase 3: Quick Add removal, `a` opens the insert line.
+- [x] Phase 3: Quick Add removal, `a` opens the insert line. Merged on 2026-11-05.
 
 ## Known bugs
 

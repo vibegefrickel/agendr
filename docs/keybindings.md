@@ -32,8 +32,7 @@ the next move.
 | Key | Action |
 | --- | --- |
 | `n` | Create an event |
-| `i` | Open the insert line for the selected day (INSERT mode) |
-| `a` | Open Quick Add Event |
+| `i`, `a` | Open the insert line for the selected day (INSERT mode) |
 | `e` | Edit selected event |
 | `d` | Delete selected event or recurring scope |
 | `D` | Duplicate selected event into the editor (without recurrence/attendees) |
@@ -85,7 +84,7 @@ deletes **This occurrence**, `2` applies to **This and future events**, and
 ## Command palette
 
 Press `:` to search and run common actions without leaving the keyboard:
-create, insert or Quick Add an event, edit/duplicate/delete the selected event,
+create or insert an event, edit/duplicate/delete the selected event,
 undo or redo a confirmed reversible action, search, go to today or a specific
 date, zoom in or out, refresh, or open the calendar sidebar. Event mutations reuse their normal editor, recurring-scope, and
 confirmation flows. Entries that need a selected writable event remain visible
@@ -247,7 +246,7 @@ positive occurrence count for the selected end condition.
 
 ## Insert line (INSERT mode)
 
-`i` opens one input line for the selected day. The line never holds a date. The grammar is:
+`i` or `a` opens one input line for the selected day. The line never holds a date. The grammar is:
 
 ```
 [HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
@@ -267,17 +266,6 @@ without a time creates an all-day event. A start without an end uses
 word, starts the calendar name. A lowercase `in` stays text. A later marker of a kind that
 already started stays text. The calendar name matches a part of a calendar title, and an exact
 title wins. A timed event gets the default alarm of the full editor.
-
-## Quick Add
-
-Quick Add is local, deterministic, and offline. Use `a` or the **Quick Add
-Event** command-palette entry, inspect the preview, then press `Ctrl-S` to
-save or `Ctrl-E` to open the existing structured editor. It supports `today` /
-`tomorrow`, `heute` / `morgen`, English and German weekday names, `YYYY-MM-DD`
-or `DD.MM.YYYY`, 24-hour times and ranges (`18:00-20:00`), `all-day`,
-`#Calendar`, and `@Location`. Quoted control values such as
-`#"Work Projects"` and `@"Munich Office"` are supported. This is a small
-explicit grammar, not arbitrary natural-language parsing.
 
 ## Search filters
 
