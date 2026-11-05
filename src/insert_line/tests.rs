@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::CalendarPermissions;
+use crate::model::{CalendarPermissions, EventTimeInput};
 use chrono::NaiveDateTime;
 use chrono_tz::Europe::Berlin;
 

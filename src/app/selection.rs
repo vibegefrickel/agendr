@@ -1,10 +1,11 @@
 //! The event selection: the visible events, the selected event and its moves.
 
 use crate::{
-    app::{AgendaAnchor, App, Modal, SelectionContext, Zoom},
+    app::{AgendaAnchor, App, ClockZone, Modal, SelectionContext, Zoom},
     model::Event,
 };
 use chrono::{Duration, NaiveDate};
+use std::collections::HashSet;
 
 impl App {
     /// Gives the events of enabled calendars in the visible range, sorted by start and end.
@@ -18,7 +19,7 @@ impl App {
             .iter()
             .filter(|calendar| calendar.enabled)
             .map(|calendar| calendar.id.as_str())
-            .collect::<std::collections::HashSet<_>>();
+            .collect::<HashSet<_>>();
         let mut events = self
             .snapshot
             .events
@@ -129,39 +130,48 @@ impl App {
         }
     }
 
-    /// Gives the day cells and the Tab selection one order: multi-day, all-day, then timed.
+    /// Gives the events of one day cell in the order of the cell: multi-day, all-day, then timed.
     pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
+        self.month_cell_events_by_day(date, 1)
+            .pop()
+            .unwrap_or_default()
+    }
+
+    /// Buckets the events of enabled calendars for `days` consecutive days from `first` in one
+    /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`.
+    pub(crate) fn month_cell_events_by_day(
+        &self,
+        first: NaiveDate,
+        days: usize,
+    ) -> Vec<Vec<&Event>> {
         let zone = self.clock.zone();
-        let mut events = self
+        let enabled = self
             .snapshot
-            .events
+            .calendars
             .iter()
-            .filter(|event| {
-                self.calendar(&event.calendar_id)
-                    .is_some_and(|calendar| calendar.enabled)
-                    && event.occurs_on_in(&zone, date)
-            })
-            .collect::<Vec<_>>();
-        events.sort_by(|left, right| {
-            let kind = |event: &&Event| {
-                let multi_day = event
-                    .all_day_date_range()
-                    .is_some_and(|(start, end)| end > start + Duration::days(1))
-                    || (!event.all_day
-                        && event.start.with_timezone(&zone).date_naive()
-                            != event.end.with_timezone(&zone).date_naive());
-                match (multi_day, event.all_day) {
-                    (true, _) => 0,
-                    (false, true) => 1,
-                    (false, false) => 2,
-                }
-            };
-            kind(left)
-                .cmp(&kind(right))
-                .then_with(|| left.start.cmp(&right.start))
-                .then_with(|| left.id.cmp(&right.id))
-        });
-        events
+            .filter(|calendar| calendar.enabled)
+            .map(|calendar| calendar.id.as_str())
+            .collect::<HashSet<_>>();
+        let mut buckets = vec![Vec::new(); days];
+        for event in &self.snapshot.events {
+            if !enabled.contains(event.calendar_id.as_str()) {
+                continue;
+            }
+            let (start, end) = event.date_span_in(&zone);
+            let offset = |date: NaiveDate| (date - first).num_days();
+            let from = usize::try_from(offset(start).max(0)).unwrap_or(0);
+            let to = usize::try_from(offset(end) + 1).unwrap_or(0).min(days);
+            for bucket in buckets.iter_mut().take(to).skip(from) {
+                bucket.push(event);
+            }
+        }
+        for events in &mut buckets {
+            events.sort_by_cached_key(|event| {
+                let event: &Event = event;
+                (cell_event_kind(event, zone), event.start, event.id.as_str())
+            });
+        }
+        buckets
     }
 
     /// Moves the selection through the events of the active date, in the order of a day cell.
@@ -222,5 +232,156 @@ impl App {
         {
             self.clear_event_selection();
         }
+    }
+}
+
+/// Ranks an event for a day cell: 0 for multi-day, 1 for all-day, 2 for timed.
+fn cell_event_kind(event: &Event, zone: ClockZone) -> u8 {
+    let multi_day = event
+        .all_day_date_range()
+        .is_some_and(|(start, end)| end > start + Duration::days(1))
+        || (!event.all_day
+            && event.start.with_timezone(&zone).date_naive()
+                != event.end.with_timezone(&zone).date_naive());
+    match (multi_day, event.all_day) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        app::Clock,
+        backend::{CalendarBackend, MockBackend},
+        config::Config,
+        model::Snapshot,
+    };
+    use chrono::TimeZone;
+
+    fn event(id: &str, calendar: &str, start: &str, end: &str, dates: Option<[&str; 2]>) -> Event {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "calendarId": calendar,
+            "title": id,
+            "start": start,
+            "end": end,
+            "allDay": dates.is_some(),
+            "allDayStartDate": dates.map(|pair| pair[0]),
+            "allDayEndDateExclusive": dates.map(|pair| pair[1]),
+        }))
+        .unwrap()
+    }
+
+    async fn app_with_events() -> App {
+        let mut calendars = MockBackend::seeded().calendars().await.unwrap();
+        calendars[0].id = "work".into();
+        calendars[0].enabled = true;
+        calendars[1].id = "off".into();
+        calendars[1].enabled = false;
+        let events = vec![
+            event(
+                "timed-b",
+                "work",
+                "2026-01-14T10:00:00Z",
+                "2026-01-14T11:00:00Z",
+                None,
+            ),
+            event(
+                "timed-a",
+                "work",
+                "2026-01-14T10:00:00Z",
+                "2026-01-14T11:00:00Z",
+                None,
+            ),
+            event(
+                "timed-c",
+                "work",
+                "2026-01-14T09:00:00Z",
+                "2026-01-14T09:30:00Z",
+                None,
+            ),
+            event(
+                "all-day",
+                "work",
+                "2026-01-14T00:00:00Z",
+                "2026-01-15T00:00:00Z",
+                Some(["2026-01-14", "2026-01-15"]),
+            ),
+            event(
+                "multi-all-day",
+                "work",
+                "2026-01-13T00:00:00Z",
+                "2026-01-16T00:00:00Z",
+                Some(["2026-01-13", "2026-01-16"]),
+            ),
+            event(
+                "multi-timed",
+                "work",
+                "2026-01-13T20:00:00Z",
+                "2026-01-14T09:00:00Z",
+                None,
+            ),
+            event(
+                "hidden",
+                "off",
+                "2026-01-14T10:00:00Z",
+                "2026-01-14T11:00:00Z",
+                None,
+            ),
+            event(
+                "later",
+                "work",
+                "2026-01-20T10:00:00Z",
+                "2026-01-20T11:00:00Z",
+                None,
+            ),
+        ];
+        let instant = chrono_tz::Europe::Berlin
+            .with_ymd_and_hms(2026, 1, 14, 10, 0, 0)
+            .unwrap();
+        App::with_clock(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events,
+                ..Snapshot::default()
+            },
+            Clock::Fixed(instant),
+        )
+    }
+
+    fn ids(events: &[&Event]) -> Vec<String> {
+        events.iter().map(|event| event.id.clone()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_day_cell_lists_multi_day_then_all_day_then_timed_events_of_enabled_calendars() {
+        let app = app_with_events().await;
+        let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+        assert_eq!(
+            ids(&app.month_cell_events(date)),
+            [
+                "multi-all-day",
+                "multi-timed",
+                "all-day",
+                "timed-c",
+                "timed-a",
+                "timed-b"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn day_buckets_hold_each_event_on_each_of_its_days_only() {
+        let app = app_with_events().await;
+        let first = NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
+        let buckets = app.month_cell_events_by_day(first, 5);
+        let counts = buckets.iter().map(Vec::len).collect::<Vec<_>>();
+        assert_eq!(counts, [0, 2, 6, 1, 0]);
+        assert_eq!(ids(&buckets[1]), ["multi-all-day", "multi-timed"]);
+        assert_eq!(ids(&buckets[3]), ["multi-all-day"]);
     }
 }

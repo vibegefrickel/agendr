@@ -117,12 +117,12 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
     let layout = day_grid_layout(app, area)?;
     let mut cells = Vec::new();
     let mut event_regions = Vec::new();
-    for cell in &layout.cells {
+    let cell_events = layout.cell_events(app);
+    for (cell, events) in layout.cells.iter().zip(cell_events) {
         cells.push(CalendarMonthCell {
             date: cell.date,
             rect: screen_rect(cell.rect),
         });
-        let events = app.month_cell_events(cell.date);
         let (shown_count, _) = month_row_budget(events.len(), cell.content.height);
         for (line, event) in events.into_iter().take(shown_count).enumerate() {
             event_regions.push(CalendarEventRegion {

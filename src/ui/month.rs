@@ -113,7 +113,6 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
             .style(Style::default().fg(palette().muted)),
         Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
     );
-    // The grid starts at the configured week start.
     for (index, column) in layout.day_columns.iter().enumerate() {
         let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
         frame.render_widget(
@@ -127,7 +126,8 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .selected_event_ref()
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
-    for (cell_index, cell) in layout.cells.iter().enumerate() {
+    let cell_events = layout.cell_events(app);
+    for (cell_index, (cell, events)) in layout.cells.iter().zip(&cell_events).enumerate() {
         if cell_index % 7 == 0 {
             frame.render_widget(
                 Paragraph::new(format!("{:02}", iso_week_of_row(cell.date)))
@@ -136,7 +136,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        draw_month_cell(frame, app, cell, layout.start, selected_id);
+        draw_month_cell(frame, app, cell, layout.start, events, selected_id);
     }
     let ghosts = draw_month_drag_ghost(frame, app, &layout);
     draw_drag_preview(frame, app, area, &ghosts);
@@ -191,9 +191,9 @@ fn draw_month_cell(
     app: &App,
     cell: &MonthCellLayout,
     grid_start: NaiveDate,
+    events: &[&Event],
     selected_id: Option<&str>,
 ) {
-    let events = app.month_cell_events(cell.date);
     // Every draw paints every cell, so that a shorter label leaves no stale glyph behind.
     frame.render_widget(
         Block::default()
@@ -210,7 +210,7 @@ fn draw_month_cell(
         return;
     }
     draw_cell_date(frame, app, cell, grid_start, events.len());
-    draw_cell_events(frame, app, cell, &events, selected_id);
+    draw_cell_events(frame, app, cell, events, selected_id);
 }
 
 /// Draws the day number and the event count of a cell that has no room for content rows.

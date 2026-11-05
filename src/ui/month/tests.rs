@@ -245,7 +245,6 @@ async fn month_tab_follows_the_display_order_of_the_active_cell() {
     app.zoom = Zoom::Month;
     let date = app.active_date;
     let next = date + Duration::days(1);
-    // The visible order is by start: all-day, timed, over midnight.
     // The month cell shows multi-day first, then all-day, then timed.
     {
         let event = &mut app.snapshot.events[0];

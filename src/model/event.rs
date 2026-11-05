@@ -194,10 +194,10 @@ impl Event {
         )
     }
 
-    /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.
-    pub fn occurs_on_in<Tz: TimeZone>(&self, zone: &Tz, date: NaiveDate) -> bool {
+    /// Gives the first and the last local date on which the event shows. Both dates are inclusive.
+    pub fn date_span_in<Tz: TimeZone>(&self, zone: &Tz) -> (NaiveDate, NaiveDate) {
         if let Some((start, end_exclusive)) = self.all_day_date_range() {
-            return start <= date && date < end_exclusive;
+            return (start, end_exclusive - Duration::days(1));
         }
         // Timed events and old all-day payloads without dates use the instants.
         let local_start = self.start.with_timezone(zone).date_naive();
@@ -209,7 +209,13 @@ impl Event {
         } else {
             local_end.date_naive()
         };
-        local_start <= date && date <= last_date
+        (local_start, last_date)
+    }
+
+    /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.
+    pub fn occurs_on_in<Tz: TimeZone>(&self, zone: &Tz, date: NaiveDate) -> bool {
+        let (first, last) = self.date_span_in(zone);
+        first <= date && date <= last
     }
 
     /// Gives the lowercase text that the search matches, with single spaces between the words.

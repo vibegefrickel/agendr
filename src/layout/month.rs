@@ -2,7 +2,10 @@
 //! row budget of a cell.
 
 use super::content_inner;
-use crate::app::{App, Zoom};
+use crate::{
+    app::{App, Zoom},
+    model::Event,
+};
 use chrono::{Duration, NaiveDate};
 use ratatui::layout::{Constraint, Layout, Rect};
 
@@ -33,7 +36,6 @@ impl MonthCellLayout {
 /// The day grid: rows of seven day cells from a start date.
 #[derive(Debug)]
 pub(crate) struct DayGridLayout {
-    /// The date of the first cell.
     pub(crate) start: NaiveDate,
     /// The inner area of the view block.
     pub(crate) inner: Rect,
@@ -41,11 +43,15 @@ pub(crate) struct DayGridLayout {
     pub(crate) week_number_column: Rect,
     /// The seven day columns, from the first weekday to the last.
     pub(crate) day_columns: Vec<Rect>,
-    /// The cells, row by row.
     pub(crate) cells: Vec<MonthCellLayout>,
 }
 
 impl DayGridLayout {
+    /// Gives the events of each cell, in the order of `cells`. Drawing and hit geometry share it.
+    pub(crate) fn cell_events<'a>(&self, app: &'a App) -> Vec<Vec<&'a Event>> {
+        app.month_cell_events_by_day(self.start, self.cells.len())
+    }
+
     /// Gives the first event row of each cell in a date range, so that a drag ghost covers a row
     /// of the cell that answers the drop. A cell without an event row gets no ghost.
     pub(crate) fn range_rects(
@@ -71,7 +77,6 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     }
     let (start, rows) = (app.month_grid_start(), 6);
     let inner = content_inner(area);
-    // The weekday row, one row for each week and one spare row.
     if inner.width < 28 || inner.height < rows + 2 {
         return None;
     }
