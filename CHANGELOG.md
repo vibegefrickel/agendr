@@ -25,6 +25,8 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- The Year level spreads over a large terminal: the day cells grow to five
+  columns, a blank row separates the weeks, and the months get equal gaps.
 - Event colors follow the terminal theme. Each calendar maps to the theme
   color with the nearest hue and brightness, among the twelve chromatic ANSI
   colors. Two calendars with one hue get two different colors as long as a
