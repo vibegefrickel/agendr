@@ -1,6 +1,9 @@
 //! The command palette: its commands, its entries and their execution.
 
-use crate::app::{App, AppCommand, Modal, action::UserAction, alarm_editor::AlarmEditorState};
+use crate::{
+    app::{App, AppCommand, Modal, action::UserAction, alarm_editor::AlarmEditorState},
+    model::Event,
+};
 
 impl App {
     /// Gives the entries for the query of the open palette, or every entry without a palette.
@@ -14,34 +17,42 @@ impl App {
     /// Gives the entries that match `query`, so that a test can filter without a palette.
     pub fn palette_entries_for(&self, query: &str) -> Vec<PaletteEntry> {
         let query = query.to_ascii_lowercase();
+        // The selected event comes from a sorted list. One lookup serves every entry.
+        let selected = self.selected_event_ref();
         PaletteCommand::ALL
             .into_iter()
             .filter(|command| query.is_empty() || command.matches_query(&query))
-            .map(|command| PaletteEntry {
-                command,
-                enabled: self.palette_command_enabled(command).is_none(),
-                unavailable_reason: self.palette_command_enabled(command),
+            .map(|command| {
+                let unavailable_reason = self.palette_unavailable_reason(command, selected);
+                PaletteEntry {
+                    command,
+                    enabled: unavailable_reason.is_none(),
+                    unavailable_reason,
+                }
             })
             .collect()
     }
 
-    fn palette_command_enabled(&self, command: PaletteCommand) -> Option<&'static str> {
+    /// Tells why `command` cannot run now, so that the palette shows the reason next to it.
+    fn palette_unavailable_reason(
+        &self,
+        command: PaletteCommand,
+        selected: Option<&Event>,
+    ) -> Option<&'static str> {
         match command {
-            PaletteCommand::NewEvent | PaletteCommand::InsertEvent => self
+            PaletteCommand::NewEvent | PaletteCommand::InsertEvent => (!self
                 .snapshot
                 .calendars
                 .iter()
-                .any(|calendar| calendar.is_writable)
-                .then_some(())
-                .is_none()
-                .then_some("No writable calendars are available"),
+                .any(|calendar| calendar.is_writable))
+            .then_some("No writable calendars are available"),
             PaletteCommand::EditEvent | PaletteCommand::DeleteEvent => {
-                self.selected_event_mutation_unavailable_reason()
+                self.event_mutation_unavailable_reason(selected)
             }
             PaletteCommand::DuplicateEvent => self
-                .selected_event_mutation_unavailable_reason()
+                .event_mutation_unavailable_reason(selected)
                 .or_else(|| {
-                    self.selected_event_ref()
+                    selected
                         .is_some_and(|event| {
                             AlarmEditorState::from_existing(&event.alarms).is_protected()
                         })
@@ -55,8 +66,10 @@ impl App {
         }
     }
 
-    fn selected_event_mutation_unavailable_reason(&self) -> Option<&'static str> {
-        let Some(event) = self.selected_event_ref() else {
+    /// Tells why a change of the selected event cannot run: no selection or a read-only
+    /// calendar.
+    fn event_mutation_unavailable_reason(&self, selected: Option<&Event>) -> Option<&'static str> {
+        let Some(event) = selected else {
             return Some("Select an event first");
         };
         (!self
@@ -175,6 +188,7 @@ impl PaletteCommand {
         }
     }
 
+    /// Matches the lowercase query with the label or with the other words of the command.
     fn matches_query(self, query: &str) -> bool {
         self.label().to_ascii_lowercase().contains(query)
             || match self {

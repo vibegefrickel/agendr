@@ -26,48 +26,52 @@ impl App {
             .snapshot
             .events
             .iter()
-            .filter(|event| {
-                query
-                    .calendar
-                    .as_ref()
-                    .is_none_or(|filter| self.event_in_calendar(event, filter))
-                    && query.location.as_ref().is_none_or(|filter| {
-                        normalized_search_text(&event.location).contains(filter)
-                    })
-                    && query
-                        .recurring
-                        .is_none_or(|value| event.has_recurrence == value)
-                    && query.all_day.is_none_or(|value| event.all_day == value)
-                    && event_matches_search_dates(
-                        event,
-                        query.from,
-                        query.to,
-                        event.display_start_date_in(&zone),
-                    )
-                    && query.attendee.as_ref().is_none_or(|filter| {
-                        let attendee_text = normalized_search_text(
-                            &event
-                                .attendees
-                                .iter()
-                                .map(|attendee| format!("{} {}", attendee.name, attendee.email))
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        );
-                        attendee_text.contains(filter)
-                    })
-                    && (query.terms.is_empty() || {
-                        let calendar = self
-                            .snapshot
-                            .calendars
-                            .iter()
-                            .find(|calendar| calendar.id == event.calendar_id);
-                        let text = event.searchable_text(calendar);
-                        query.terms.iter().all(|word| text.contains(word))
-                    })
-            })
+            .filter(|event| self.matches_search_query(event, &query, zone))
             .collect::<Vec<_>>();
-        events.sort_by_key(|event| search_rank(event, &query, self.active_date, zone));
+        events.sort_by_cached_key(|event| search_rank(event, &query, self.active_date, zone));
         events
+    }
+
+    /// Tells whether `event` passes every filter and holds every word of `query`.
+    fn matches_search_query(&self, event: &Event, query: &SearchQuery, zone: ClockZone) -> bool {
+        query
+            .calendar
+            .as_ref()
+            .is_none_or(|filter| self.event_in_calendar(event, filter))
+            && query
+                .location
+                .as_ref()
+                .is_none_or(|filter| normalized_search_text(&event.location).contains(filter))
+            && query
+                .recurring
+                .is_none_or(|value| event.has_recurrence == value)
+            && query.all_day.is_none_or(|value| event.all_day == value)
+            && event_matches_search_dates(
+                event,
+                query.from,
+                query.to,
+                event.display_start_date_in(&zone),
+            )
+            && query.attendee.as_ref().is_none_or(|filter| {
+                let attendee_text = normalized_search_text(
+                    &event
+                        .attendees
+                        .iter()
+                        .map(|attendee| format!("{} {}", attendee.name, attendee.email))
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                );
+                attendee_text.contains(filter)
+            })
+            && (query.terms.is_empty() || {
+                let calendar = self
+                    .snapshot
+                    .calendars
+                    .iter()
+                    .find(|calendar| calendar.id == event.calendar_id);
+                let text = event.searchable_text(calendar);
+                query.terms.iter().all(|word| text.contains(word))
+            })
     }
 
     /// Matches the normalized `/calendar:` value with the calendar ID or the calendar title.
@@ -144,6 +148,7 @@ impl SearchQuery {
         query
     }
 
+    /// Tells whether the query has no word and no filter. An empty query shows no results.
     fn is_empty(&self) -> bool {
         self.terms.is_empty()
             && self.calendar.is_none()
@@ -156,6 +161,7 @@ impl SearchQuery {
     }
 }
 
+/// Reads the value of a `true` or `false` filter. Another value gives no filter.
 fn parse_search_bool(value: &str) -> Option<bool> {
     match value {
         "true" => Some(true),
@@ -164,6 +170,8 @@ fn parse_search_bool(value: &str) -> Option<bool> {
     }
 }
 
+/// Lowercases the text and joins its words with single spaces, so that the space and the
+/// case of a match do not count.
 fn normalized_search_text(value: &str) -> String {
     value
         .split_whitespace()
@@ -172,6 +180,8 @@ fn normalized_search_text(value: &str) -> String {
         .to_lowercase()
 }
 
+/// Gives the sort key of a result: the closeness of the title match, the distance from the
+/// active date, the date and the identity.
 fn search_rank(
     event: &Event,
     query: &SearchQuery,
@@ -200,6 +210,7 @@ fn search_rank(
     )
 }
 
+/// Splits the query at the white space outside double quotes and drops the quotes.
 fn search_tokens(input: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();

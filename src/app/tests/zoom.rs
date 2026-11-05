@@ -76,7 +76,7 @@ fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
     assert!(app.handle_key(key('+')).is_none());
     assert_eq!(app.zoom, Zoom::Fortnight);
     assert_eq!(
-        app.status().map(|status| status.text.as_str()),
+        status_text(&app),
         Some("The terminal is too small for the Month level")
     );
 }
@@ -134,7 +134,7 @@ fn minus_goes_back_to_the_agenda_and_stops_there() {
     assert!(app.handle_key(key('-')).is_none());
     assert_eq!(app.zoom, Zoom::Days(2));
     assert_eq!(
-        app.status().map(|status| status.text.as_str()),
+        status_text(&app),
         Some("The terminal is too small for the Agenda level")
     );
 }

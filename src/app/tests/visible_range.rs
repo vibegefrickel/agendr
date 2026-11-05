@@ -146,8 +146,5 @@ fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_rang
             timestamp: now.with_timezone(&Utc),
         })
     );
-    assert_eq!(
-        app.status().map(|status| status.text.as_str()),
-        Some("Backend is offline")
-    );
+    assert_eq!(status_text(&app), Some("Backend is offline"));
 }

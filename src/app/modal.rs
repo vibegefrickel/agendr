@@ -157,6 +157,14 @@ impl App {
         self.modal_stack.last_mut()
     }
 
+    /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
+    pub fn popup_is_open(&self) -> bool {
+        self.mode().is_calendar_manager()
+            || self
+                .modal()
+                .is_some_and(|modal| !matches!(modal, Modal::Calendars))
+    }
+
     /// Gives the form of the open event editor. The form stays below the discard question.
     pub fn event_form(&self) -> Option<&EventForm> {
         self.modal_stack.iter().rev().find_map(|modal| match modal {
@@ -214,8 +222,7 @@ impl App {
     /// Closes every overlay and opens `modal` as the only one. The sidebar focus and the
     /// Calendar Manager are screens that never return to an older overlay.
     pub(super) fn reset_modals_to(&mut self, modal: Modal) {
-        self.modal_stack.clear();
-        self.editor_mutation_session = None;
+        self.close_all_modals();
         self.modal_stack.push(modal);
     }
 
@@ -274,14 +281,9 @@ impl App {
 
     /// Closes the Details and returns to the source zoom with the occurrence selected.
     pub(super) fn close_details(&mut self) {
-        let context = self.interaction_context.clone();
         self.leave_modal();
-        if let Some(context) = context {
-            self.zoom = context.source_zoom;
-            self.active_date = context.source_active_date;
-            if !self.select_visible_event_id(&context.occurrence_id) {
-                self.clear_event_selection();
-            }
+        if self.interaction_context.is_some() && !self.restore_interaction_context() {
+            self.clear_event_selection();
         }
         self.interaction_context = None;
     }

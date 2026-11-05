@@ -126,6 +126,15 @@ impl App {
         request
     }
 
+    /// Asks for the events of the new range when a click or a resize moved the visible range.
+    pub fn range_request_after_change(
+        &mut self,
+        range_before: (DateTime<Utc>, DateTime<Utc>),
+    ) -> Option<AppCommand> {
+        (self.view_range() != range_before)
+            .then(|| WorkerCommand::EnsureRange(self.visible_range_request()).into())
+    }
+
     /// Records the failure of the visible range. Without a stored request, the failure keeps a
     /// request for the current range, so that the retry has a target.
     pub(super) fn apply_visible_range_failure(&mut self, id: u64, error: String) {

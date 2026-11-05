@@ -78,6 +78,30 @@ pub(super) fn timeline_event(
     event
 }
 
+/// Gives a copy of the snapshot event `id`, so that a test can compare it after a change.
+pub(super) fn snapshot_event(app: &App, id: &str) -> Event {
+    app.snapshot
+        .events
+        .iter()
+        .find(|event| event.id == id)
+        .unwrap()
+        .clone()
+}
+
+/// Gives the snapshot event `id` for a change of the test data.
+pub(super) fn snapshot_event_mut<'a>(app: &'a mut App, id: &str) -> &'a mut Event {
+    app.snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.id == id)
+        .unwrap()
+}
+
+/// Gives the text of the status line, so that a test compares it with a string.
+pub(super) fn status_text(app: &App) -> Option<&str> {
+    app.status().map(|status| status.text.as_str())
+}
+
 pub(super) fn key(character: char) -> KeyEvent {
     KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)
 }

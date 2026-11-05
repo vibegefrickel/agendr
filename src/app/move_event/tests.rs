@@ -2,7 +2,10 @@ use super::*;
 use crate::{
     app::{
         Clock, Mode, Zoom,
-        test_support::{app_on_fixed_day, app_with_mock_events, key},
+        test_support::{
+            app_on_fixed_day, app_with_mock_events, key, snapshot_event, snapshot_event_mut,
+            status_text,
+        },
     },
     backend::CalendarBackend,
     config::Config,
@@ -63,12 +66,7 @@ async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
     app.zoom = Zoom::Days(1);
     app.active_date = start.date_naive();
     let id = {
-        let event = app
-            .snapshot
-            .events
-            .iter_mut()
-            .find(|event| event.id == "mock-review")
-            .unwrap();
+        let event = snapshot_event_mut(&mut app, "mock-review");
         event.start = start.with_timezone(&Utc);
         event.end = event.start + Duration::hours(1);
         event.id.clone()
@@ -95,12 +93,7 @@ async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() 
     app.zoom = Zoom::Days(1);
     app.active_date = start.date_naive();
     let id = {
-        let event = app
-            .snapshot
-            .events
-            .iter_mut()
-            .find(|event| event.id == "mock-review")
-            .unwrap();
+        let event = snapshot_event_mut(&mut app, "mock-review");
         event.start = start.with_timezone(&Utc);
         event.end = event.start + Duration::hours(3);
         event.id.clone()
@@ -124,13 +117,7 @@ async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() 
 #[tokio::test]
 async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
     let (mut app, backend) = app_with_mock_events().await;
-    let event = app
-        .snapshot
-        .events
-        .iter()
-        .find(|event| event.id == "mock-review")
-        .unwrap()
-        .clone();
+    let event = snapshot_event(&app, "mock-review");
     let target = EventMoveTarget::Timed {
         start: event.start + Duration::hours(3),
         end: event.end + Duration::hours(3),
@@ -193,7 +180,7 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
         },
     });
     assert_eq!(
-        app.status().map(|status| status.text.as_str()),
+        status_text(&app),
         Some("Legacy all-day events must be refreshed before moving")
     );
 
@@ -212,10 +199,7 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
             end: event.end + Duration::hours(1),
         },
     });
-    assert_eq!(
-        app.status().map(|status| status.text.as_str()),
-        Some("This calendar is read-only")
-    );
+    assert_eq!(status_text(&app), Some("This calendar is read-only"));
 
     app.execute_action(UserAction::MoveEvent {
         event_id: "removed-event".into(),
@@ -224,10 +208,7 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
             end: Utc::now() + Duration::hours(1),
         },
     });
-    assert_eq!(
-        app.status().map(|status| status.text.as_str()),
-        Some("Event no longer exists")
-    );
+    assert_eq!(status_text(&app), Some("Event no longer exists"));
 }
 
 #[tokio::test]
@@ -344,7 +325,7 @@ async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
     });
     assert!(command.is_none());
     assert_eq!(
-        app.status().map(|status| status.text.as_str()),
+        status_text(&app),
         Some("This event has no valid time interval")
     );
 }
@@ -368,12 +349,7 @@ async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
     app.zoom = Zoom::Days(1);
     app.active_date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
     let id = {
-        let event = app
-            .snapshot
-            .events
-            .iter_mut()
-            .find(|event| event.id == "mock-review")
-            .unwrap();
+        let event = snapshot_event_mut(&mut app, "mock-review");
         event.start = second;
         event.end = second + Duration::hours(1);
         event.id.clone()

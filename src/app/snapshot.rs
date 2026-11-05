@@ -56,6 +56,7 @@ impl App {
             .or_else(|| self.selected_event_ref().map(|event| event.id.clone()))
     }
 
+    /// Gives the identity of the calendar at `index`, so that a new snapshot finds it again.
     fn calendar_id_at(&self, index: usize) -> Option<String> {
         self.snapshot
             .calendars
@@ -63,6 +64,7 @@ impl App {
             .map(|calendar| calendar.id.clone())
     }
 
+    /// Finds a calendar again by its identity, because a new snapshot can reorder the list.
     fn calendar_index(&self, id: &str) -> Option<usize> {
         self.snapshot
             .calendars

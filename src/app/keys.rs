@@ -1,8 +1,7 @@
-//! The key handlers of the normal mode and of the simple modals.
+//! The key dispatch per mode and the key handlers of the normal mode.
 
 use crate::app::{
-    App, AppCommand, Modal, Mode, QueryList, Zoom, action::UserAction, search::parse_date_jump_on,
-    worker::WorkerCommand,
+    App, AppCommand, Modal, Mode, QueryList, Zoom, action::UserAction, worker::WorkerCommand,
 };
 use chrono::NaiveDate;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -13,6 +12,9 @@ pub(super) enum KeyPrefix {
     /// `g` waits for the key of today or the Calendar Manager.
     G,
 }
+
+/// A move of the active date that takes a signed step.
+type DateMove = fn(&mut App, i32);
 
 impl App {
     /// Handles one key on the date of the app clock.
@@ -59,24 +61,6 @@ impl App {
         }
     }
 
-    /// Closes or scrolls the Help overlay. No other key reaches the normal mode from it.
-    fn handle_help(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('q' | '?') => self.leave_modal(),
-            KeyCode::Char('j') | KeyCode::Down => {
-                self.scroll_modal(|scroll| scroll.saturating_add(1));
-            }
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.scroll_modal(|scroll| scroll.saturating_sub(1));
-            }
-            KeyCode::PageDown => self.scroll_modal(|scroll| scroll.saturating_add(8)),
-            KeyCode::PageUp => self.scroll_modal(|scroll| scroll.saturating_sub(8)),
-            KeyCode::Home => self.scroll_modal(|_| 0),
-            KeyCode::End => self.scroll_modal(|_| u16::MAX),
-            _ => {}
-        }
-    }
-
     /// Shows or hides the calendar sidebar. A shown sidebar gets the key focus.
     pub(super) fn toggle_sidebar(&mut self) {
         self.close_all_modals();
@@ -113,48 +97,18 @@ impl App {
         if self.pending_prefix == Some(KeyPrefix::G) {
             return self.handle_pending_g(key, today);
         }
+        if let Some((navigate, direction)) = self.date_move(key) {
+            return Some(self.navigate_and_load(navigate, direction));
+        }
+        if self.select_with_key(key) {
+            return None;
+        }
         let alt = key.modifiers.contains(KeyModifiers::ALT);
-        // The grid levels move the active date by a week. The other levels select an event.
-        let day_rows = self.zoom_has_day_cells();
-        let day_columns = matches!(self.zoom, Zoom::Days(_));
         let step = i64::from(self.config.event.move_step_minutes);
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Tab if self.zoom != Zoom::Year => {
-                self.move_active_date_event_selection(1, true);
-            }
-            KeyCode::BackTab if self.zoom != Zoom::Year => {
-                self.move_active_date_event_selection(-1, true);
-            }
-            KeyCode::Char('j') | KeyCode::Down if !alt && day_rows => {
-                return Some(self.navigate_and_load(Self::navigate_date, 7));
-            }
-            KeyCode::Char('k') | KeyCode::Up if !alt && day_rows => {
-                return Some(self.navigate_and_load(Self::navigate_date, -7));
-            }
-            // The day levels move among the events of the active date and keep the date.
-            KeyCode::Char('j') | KeyCode::Down if !alt && day_columns => {
-                self.move_active_date_event_selection(1, false);
-            }
-            KeyCode::Char('k') | KeyCode::Up if !alt && day_columns => {
-                self.move_active_date_event_selection(-1, false);
-            }
-            KeyCode::Char('j') if !alt => self.move_selection(1),
-            KeyCode::Char('k') if !alt => self.move_selection(-1),
-            KeyCode::Down => self.move_selection(1),
-            KeyCode::Up => self.move_selection(-1),
             KeyCode::Char('+' | '=') => return self.execute_action(UserAction::ZoomOut),
             KeyCode::Char('-') => return self.execute_action(UserAction::ZoomIn),
-            KeyCode::Char('h') if !alt => {
-                return Some(self.navigate_and_load(Self::navigate_date, -1));
-            }
-            KeyCode::Char('l') if !alt => {
-                return Some(self.navigate_and_load(Self::navigate_date, 1));
-            }
-            KeyCode::Left => return Some(self.navigate_and_load(Self::navigate_date, -1)),
-            KeyCode::Right => return Some(self.navigate_and_load(Self::navigate_date, 1)),
-            KeyCode::Char('H') => return Some(self.navigate_and_load(Self::navigate_period, -1)),
-            KeyCode::Char('L') => return Some(self.navigate_and_load(Self::navigate_period, 1)),
             KeyCode::PageUp if self.zoom.has_time_grid() => self.scroll_timeline(-120),
             KeyCode::PageDown if self.zoom.has_time_grid() => self.scroll_timeline(120),
             KeyCode::Char('g') => self.pending_prefix = Some(KeyPrefix::G),
@@ -184,23 +138,74 @@ impl App {
             KeyCode::Char('r') => return self.execute_action(UserAction::Refresh),
             KeyCode::Char('R') => return self.execute_action(UserAction::RetryVisibleRange),
             KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
-            KeyCode::Enter if self.zoom == Zoom::Year => {
-                self.set_zoom(Zoom::Days(7));
-                return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
-            }
-            KeyCode::Enter if self.selected_event_ref().is_some() => {
-                if let Some(event) = self.selected_event_ref().cloned() {
-                    self.interaction_context = Some(self.interaction_context_for(&event));
-                }
-                self.enter_modal(Modal::Details { scroll: 0 });
-            }
+            KeyCode::Enter => return self.handle_normal_enter(),
             _ => {}
         }
         None
     }
 
+    /// Moves the selection on Tab or on a row key. It tells whether the key was such a key.
+    fn select_with_key(&mut self, key: KeyEvent) -> bool {
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let day_columns = matches!(self.zoom, Zoom::Days(_));
+        match key.code {
+            KeyCode::Tab if self.zoom != Zoom::Year => {
+                self.move_active_date_event_selection(1, true);
+            }
+            KeyCode::BackTab if self.zoom != Zoom::Year => {
+                self.move_active_date_event_selection(-1, true);
+            }
+            // The day levels move among the events of the active date and keep the date.
+            KeyCode::Char('j') | KeyCode::Down if !alt && day_columns => {
+                self.move_active_date_event_selection(1, false);
+            }
+            KeyCode::Char('k') | KeyCode::Up if !alt && day_columns => {
+                self.move_active_date_event_selection(-1, false);
+            }
+            KeyCode::Char('j') if !alt => self.move_selection(1),
+            KeyCode::Char('k') if !alt => self.move_selection(-1),
+            KeyCode::Down => self.move_selection(1),
+            KeyCode::Up => self.move_selection(-1),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Gives the date move of a key in the normal mode. The grid levels move the active date
+    /// by a week on the row keys. The other levels use the row keys to select an event.
+    fn date_move(&self, key: KeyEvent) -> Option<(DateMove, i32)> {
+        let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let day_rows = self.zoom_has_day_cells();
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down if !alt && day_rows => {
+                Some((Self::navigate_date, 7))
+            }
+            KeyCode::Char('k') | KeyCode::Up if !alt && day_rows => Some((Self::navigate_date, -7)),
+            KeyCode::Char('h') if !alt => Some((Self::navigate_date, -1)),
+            KeyCode::Char('l') if !alt => Some((Self::navigate_date, 1)),
+            KeyCode::Left => Some((Self::navigate_date, -1)),
+            KeyCode::Right => Some((Self::navigate_date, 1)),
+            KeyCode::Char('H') => Some((Self::navigate_period, -1)),
+            KeyCode::Char('L') => Some((Self::navigate_period, 1)),
+            _ => None,
+        }
+    }
+
+    /// Opens the week of the selected Year day, or the Details of the selected event.
+    fn handle_normal_enter(&mut self) -> Option<AppCommand> {
+        if self.zoom == Zoom::Year {
+            self.set_zoom(Zoom::Days(7));
+            return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
+        }
+        if let Some(event) = self.selected_event_ref().cloned() {
+            self.interaction_context = Some(self.interaction_context_for(&event));
+            self.enter_modal(Modal::Details { scroll: 0 });
+        }
+        None
+    }
+
     /// Runs one date move and asks the worker for the events of the new range.
-    fn navigate_and_load(&mut self, navigate: fn(&mut Self, i32), direction: i32) -> AppCommand {
+    fn navigate_and_load(&mut self, navigate: DateMove, direction: i32) -> AppCommand {
         navigate(self, direction);
         WorkerCommand::EnsureRange(self.visible_range_request()).into()
     }
@@ -217,167 +222,9 @@ impl App {
             self.selected_calendar.saturating_sub(1)
         };
     }
-
-    fn handle_details(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => self.close_details(),
-            KeyCode::Char('e') => return self.details_event_action(UserAction::EditEvent),
-            KeyCode::Char('D') => return self.details_event_action(UserAction::DuplicateEvent),
-            KeyCode::Char('d') => return self.details_event_action(UserAction::DeleteEvent),
-            KeyCode::Down | KeyCode::Char('j') => {
-                self.scroll_modal(|scroll| scroll.saturating_add(1));
-            }
-            KeyCode::Up | KeyCode::Char('k') => {
-                self.scroll_modal(|scroll| scroll.saturating_sub(1));
-            }
-            KeyCode::PageDown => self.scroll_modal(|scroll| scroll.saturating_add(8)),
-            KeyCode::PageUp => self.scroll_modal(|scroll| scroll.saturating_sub(8)),
-            KeyCode::Char('o') => return self.open_detail_link(),
-            _ => {}
-        }
-        None
-    }
-
-    /// Edits the search query, moves through the results, or opens the selected result.
-    pub(super) fn handle_search(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        let Some(Modal::Search(search)) = self.modal() else {
-            return None;
-        };
-        let selected = search.selected;
-        match key.code {
-            KeyCode::Esc => self.leave_modal(),
-            KeyCode::Enter => {
-                let open_details = key.modifiers.contains(KeyModifiers::SHIFT);
-                if let Some((date, id)) = self.search_results().get(selected).map(|event| {
-                    (
-                        event.display_start_date_in(&self.clock.zone()),
-                        event.id.clone(),
-                    )
-                }) {
-                    self.active_date = date;
-                    self.zoom = Zoom::Agenda;
-                    if !self.select_visible_event_id(&id) {
-                        self.clear_event_selection();
-                    }
-                    if open_details {
-                        if let Some(event) = self
-                            .visible_events()
-                            .into_iter()
-                            .find(|event| event.id == id)
-                            .cloned()
-                        {
-                            self.interaction_context = Some(self.interaction_context_for(&event));
-                        }
-                        self.enter_modal(Modal::Details { scroll: 0 });
-                    } else {
-                        self.leave_modal();
-                    }
-                    return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
-                }
-            }
-            KeyCode::Down | KeyCode::Tab => {
-                let count = self.search_results().len();
-                self.edit_query_list(|search| search.select_next(count));
-            }
-            KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Backspace => self.edit_query_list(QueryList::pop),
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.edit_query_list(|search| search.push(character));
-            }
-            _ => {}
-        }
-        None
-    }
-
-    /// Changes the query or the selection of the search or the palette on top of the stack.
-    fn edit_query_list(&mut self, change: impl FnOnce(&mut QueryList)) {
-        if let Some(Modal::Search(list) | Modal::Palette(list)) = self.modal_mut() {
-            change(list);
-        }
-    }
-
-    /// Edits the palette query, moves through the commands, or runs the selected command.
-    pub(super) fn handle_palette(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        let Some(Modal::Palette(palette)) = self.modal() else {
-            return None;
-        };
-        let selected = palette.selected;
-        let entries = self.palette_entries();
-        match key.code {
-            KeyCode::Esc => self.leave_modal(),
-            KeyCode::Down | KeyCode::Tab => {
-                self.edit_query_list(|palette| palette.select_next(entries.len()));
-            }
-            KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Backspace => self.edit_query_list(QueryList::pop),
-            KeyCode::Enter => {
-                if let Some(entry) = entries.get(selected).copied() {
-                    if entry.enabled {
-                        return self.execute_palette(entry.command);
-                    }
-                    self.set_error(entry.unavailable_reason().to_owned());
-                }
-            }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.edit_query_list(|palette| palette.push(character));
-            }
-            _ => {}
-        }
-        None
-    }
-
-    fn handle_date_jump(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        let today = self.clock.today();
-        let Some(Modal::DateJump(input)) = self.modal_mut() else {
-            return None;
-        };
-        match key.code {
-            KeyCode::Esc => self.leave_modal(),
-            KeyCode::Enter => match parse_date_jump_on(input, today) {
-                Some(date) => return self.execute_action(UserAction::GoToDate(date)),
-                None => {
-                    self.set_error("Use YYYY-MM-DD, DD.MM.YYYY, today, tomorrow, or yesterday");
-                }
-            },
-            KeyCode::Backspace => {
-                input.pop();
-            }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                input.push(character);
-            }
-            _ => {}
-        }
-        None
-    }
-
-    fn open_detail_link(&mut self) -> Option<AppCommand> {
-        let event = self.details_event_ref()?;
-        let target = if !event.url.trim().is_empty() {
-            event.url.clone()
-        } else if !event.location.trim().is_empty() {
-            format!(
-                "https://maps.apple.com/?q={}",
-                encode_url_component(&event.location)
-            )
-        } else {
-            self.set_error("This event has no URL or location to open");
-            return None;
-        };
-        Some(WorkerCommand::OpenUrl(target).into())
-    }
 }
 
-fn encode_url_component(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(byte).to_string()
-            }
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
+mod overlays;
 
 #[cfg(test)]
 mod tests;

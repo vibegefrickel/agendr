@@ -1,6 +1,8 @@
 use super::*;
 use crate::{
-    app::test_support::{app_with_mock_events, dispatch_session, key, open_search, timeline_event},
+    app::test_support::{
+        app_with_mock_events, dispatch_session, key, open_search, status_text, timeline_event,
+    },
     backend::CalendarBackend,
     hit_test::CalendarHitGeometry,
     input::{PointerAction, PointerEvent},

@@ -122,8 +122,11 @@ pub struct VisibleRangeError {
 
 /// The state of the UI. The handlers change it, and the renderer only reads it.
 pub struct App {
+    // The shown view.
     pub config: Config,
     pub snapshot: Snapshot,
+    /// The source of the current time for the keys and the renderer.
+    pub clock: Clock,
     pub active_date: NaiveDate,
     /// The first day of the shown Fortnight. The start moves only when the active date leaves
     /// the shown 14 days. `None` aligns the next Fortnight to the week of the active date.
@@ -131,45 +134,51 @@ pub struct App {
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
     frame_size: Option<(u16, u16)>,
-    /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
-    modal_stack: Vec<Modal>,
-    pub selected_event: usize,
-    pub agenda_anchor: AgendaAnchor,
-    pub selected_calendar: usize,
-    pub calendar_capabilities: CalendarCapabilities,
-    pub calendar_sources: Vec<CalendarSource>,
     pub sidebar_visible: bool,
     pub timeline_start_minute: u16,
     pub timeline_viewport_owner: TimelineViewportOwner,
-    pub drag_session: DragSession,
-    pub mutation_state: MutationState,
-    pub backend: BackendStatus,
-    pub should_quit: bool,
-    /// The source of the current time for the keys and the renderer.
-    pub clock: Clock,
-    /// The last status text. Only the methods in `status.rs` write it.
-    status: Option<StatusLine>,
-    pub visible_range_request_id: u64,
-    pub visible_range: Option<RangeRequest>,
-    pub visible_range_state: VisibleRangeState,
+    pub agenda_anchor: AgendaAnchor,
+
+    // The selection and the identities that survive a new snapshot.
+    pub selected_event: usize,
+    pub selected_calendar: usize,
     /// The event that the next snapshot selects, from the reply of a confirmed change.
     pending_selection: Option<String>,
-    interaction_context: Option<InteractionContext>,
-    next_mutation_session: u64,
-    active_mutation_session: Option<u64>,
-    /// The session of the change that the open editor saved. Only its reply closes the editor.
-    editor_mutation_session: Option<u64>,
     /// The calendar that the next snapshot selects in the sidebar, after a calendar change.
     pending_calendar_selection: Option<String>,
+    interaction_context: Option<InteractionContext>,
+
+    // The overlays, the input in progress and the quit request.
+    /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
+    modal_stack: Vec<Modal>,
     /// The first key of a two-key command, while the second key is still to come.
     pending_prefix: Option<KeyPrefix>,
-    undo_stack: Vec<UndoRecord>,
-    redo_stack: Vec<UndoRecord>,
+    pub drag_session: DragSession,
     /// The largest Details scroll offset that still shows text. Only the renderer knows the
     /// wrapped height, so it reports the limit. `None` means that no limit is known yet.
     details_scroll_limit: Option<u16>,
     /// The largest Help scroll offset. The renderer reports it, as for the Details.
     help_scroll_limit: Option<u16>,
+    pub should_quit: bool,
+
+    // The backend state, the visible range and the status line.
+    pub backend: BackendStatus,
+    pub calendar_capabilities: CalendarCapabilities,
+    pub calendar_sources: Vec<CalendarSource>,
+    pub visible_range_request_id: u64,
+    pub visible_range: Option<RangeRequest>,
+    pub visible_range_state: VisibleRangeState,
+    /// The last status text. Only the methods in `status.rs` write it.
+    status: Option<StatusLine>,
+
+    // The event changes and their undo history.
+    pub mutation_state: MutationState,
+    next_mutation_session: u64,
+    active_mutation_session: Option<u64>,
+    /// The session of the change that the open editor saved. Only its reply closes the editor.
+    editor_mutation_session: Option<u64>,
+    undo_stack: Vec<UndoRecord>,
+    redo_stack: Vec<UndoRecord>,
     /// The undo or redo record that the next dispatch sends to the worker.
     staged_history: Option<PendingHistory>,
     /// The records that wait for the reply of their session.
@@ -194,42 +203,42 @@ impl App {
         Self {
             config,
             snapshot,
+            clock: Clock::System,
             active_date,
             fortnight_start: None,
             zoom: Zoom::Days(7),
             frame_size: None,
-            modal_stack: vec![],
-            selected_event: 0,
-            agenda_anchor: AgendaAnchor::Selection,
-            selected_calendar: 0,
-            calendar_capabilities: CalendarCapabilities::default(),
-            calendar_sources: vec![],
             sidebar_visible: false,
             timeline_start_minute,
             timeline_viewport_owner: TimelineViewportOwner::Auto,
+            agenda_anchor: AgendaAnchor::Selection,
+            selected_event: 0,
+            selected_calendar: 0,
+            pending_selection: None,
+            pending_calendar_selection: None,
+            interaction_context: None,
+            modal_stack: vec![],
+            pending_prefix: None,
             drag_session: DragSession::default(),
-            mutation_state: MutationState::Idle,
+            details_scroll_limit: None,
+            help_scroll_limit: None,
+            should_quit: false,
             backend: BackendStatus {
                 state: BackendState::Starting,
                 syncing: false,
             },
-            should_quit: false,
-            clock: Clock::System,
-            status: None,
+            calendar_capabilities: CalendarCapabilities::default(),
+            calendar_sources: vec![],
             visible_range_request_id: 0,
             visible_range: None,
             visible_range_state: VisibleRangeState::Ready,
-            pending_selection: None,
-            interaction_context: None,
+            status: None,
+            mutation_state: MutationState::Idle,
             next_mutation_session: 0,
             active_mutation_session: None,
             editor_mutation_session: None,
-            pending_calendar_selection: None,
-            pending_prefix: None,
             undo_stack: vec![],
             redo_stack: vec![],
-            details_scroll_limit: None,
-            help_scroll_limit: None,
             staged_history: None,
             pending_history: Vec::new(),
         }
@@ -261,33 +270,17 @@ impl App {
                 self.apply_visible_range_failure(id, error);
             }
             WorkerUpdate::CalendarSaving => self.mutation_state = MutationState::Saving,
-            WorkerUpdate::MutationSaving { session }
-                if self.mutation_session_is_current(session) =>
-            {
-                self.mutation_state = MutationState::Saving;
-            }
-            WorkerUpdate::MutationSucceeded { session, effect }
-                if self.mutation_session_is_current(session) =>
-            {
+            WorkerUpdate::MutationSaving { session } => self.apply_mutation_saving(session),
+            WorkerUpdate::MutationSucceeded { session, effect } => {
                 self.apply_mutation_success(session, &effect);
             }
-            WorkerUpdate::MutationFailed { session, error }
-                if self.mutation_session_is_current(session) =>
-            {
+            WorkerUpdate::MutationFailed { session, error } => {
                 self.apply_mutation_failure(session, error);
             }
-            // The provider decided an older change. Only its own undo record follows it.
-            WorkerUpdate::MutationSucceeded { session, effect } => {
-                self.complete_history(session, &effect);
-            }
-            WorkerUpdate::MutationFailed { session, .. } => self.fail_history(session),
+            // A stale range result belongs to a range that is not visible.
             WorkerUpdate::RangeStarted(_)
             | WorkerUpdate::RangeLoaded(_)
-            | WorkerUpdate::RangeFailed(_, _)
-            | WorkerUpdate::MutationSaving { .. } => {
-                // A stale range result belongs to a range that is not visible. A stale saving
-                // notice belongs to an older change and does not change the newer state.
-            }
+            | WorkerUpdate::RangeFailed(_, _) => {}
             WorkerUpdate::CalendarCreateSucceeded(calendar) => {
                 self.apply_calendar_success(CalendarChange::Create, Some(calendar.id));
             }
