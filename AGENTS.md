@@ -219,12 +219,15 @@ src/app/action.rs      UserAction and execute_action: the one path from a key, t
 src/app/clock.rs       Clock (the time source) and ClockZone (the machine zone or a named zone)
 src/app/worker/       the background worker: mod.rs (commands, updates, the loop), event_change.rs,
                        calendar.rs, sync.rs (cache window and visible ranges), open_url.rs
-src/app/history.rs     undo and redo, the mutation session
+src/app/history.rs, history/  undo and redo, the mutation session: record.rs (the undo record of a new
+                       change), replay.rs (the undo and redo steps)
 src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
 src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to the worker
-src/app/keys.rs        key handling per mode
+src/app/keys.rs, keys/  key dispatch per mode and the normal mode; overlays.rs (Help, Details, search,
+                       palette, date jump)
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
-src/app/drag.rs        the pointer input and the drag session
+src/app/drag.rs, drag/  the drag types: pointer.rs (press, move, release), session.rs (start, preview,
+                       drop, checks), target.rs (the move target of a drop), wheel.rs
 src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
 src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal size
 src/app/timeline.rs    the timeline viewport (scroll, the day start)

@@ -25,6 +25,9 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
+- The Month render at 10000 events takes about 3 ms instead of 26 ms, the
+  structured search 2 ms instead of 14 ms, and the renderers build the calendar
+  color map once per draw. The modules are split by topic. No behavior change.
 - The bottom bar works like the status line and the command line of vim, without
   a border. The status bar shows the mode in a colored block, the zoom level,
   the selected day when it is not today, the next event within seven days, and

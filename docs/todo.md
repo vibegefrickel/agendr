@@ -12,6 +12,23 @@ under it.
   - [x] The centered one-day Agenda.
   - [x] The insert line.
 - [x] Phase 3: Quick Add removal, `a` opens the insert line. Merged on 2026-11-05.
+- [x] The Year spread, the stacked Fortnight grids and the status bar. Merged on 2026-11-05.
+- [x] The tidy pass: seven workers, no behavior change, every snapshot unchanged. Merged on
+      2026-11-05.
+
+## Follow-ups from the tidy pass
+
+- [ ] One `visible_events()` and one `TimelineLayout` per frame. `sync_timeline_viewport` and
+      `draw` both compute them. A frame cache in `App` removes the second computation.
+- [ ] The search list filters and sorts on every frame while the search is open
+      (`src/ui/modals/query_lists.rs`). A result list in the `Modal::Search` state that changes
+      only with the query removes that work.
+- [ ] `drag_preview()` runs two times per frame during a drag. One call per frame is enough.
+- [ ] Move `SelectionContext` from `src/app/mod.rs` to `src/app/selection.rs`.
+- [ ] The key hint constants `event_action_hint` and `FORM_HINT` in `src/ui/key_hints.rs`
+      disagree with the literal hints of the Details and the form popups. Decide the text.
+- [ ] The grab offset of a multi-day all-day drag in the time grids is 0 (`grab_offset_days`
+      reads only `EmptyCalendarCell`). A drag by the last day of a three-day event lands wrong.
 
 ## Known bugs
 
