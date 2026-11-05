@@ -2,10 +2,9 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Lists the events that overlap a UTC range.
+    /// A v2 request can also carry `fetchRequest.allDayRange` with floating calendar dates.
     ///
-    /// A v2 request can also carry `fetchRequest.allDayRange` with floating calendar dates. The
-    /// helper reads only the UTC start and end. The two forms are not interchangeable, so the
+    /// The helper reads only the UTC start and end. The two forms are not interchangeable, so the
     /// helper does not convert one into the other.
     func fetchEvents(_ params: [String: Any]) throws -> [[String: Any]] {
         try requireReadAccess()
@@ -20,10 +19,9 @@ extension CalendarService {
         }
     }
 
-    /// Runs `fetch` with the requested calendars, or with nil for all calendars.
+    /// EventKit can read an empty calendar list as all calendars.
     ///
-    /// EventKit can read an empty calendar list as all calendars. A request whose calendars do
-    /// not exist gets no events.
+    /// A request whose calendars do not exist gets no events.
     func eventsInCalendars<Item>(
         _ ids: [String], lookup: (String) -> EKCalendar?, fetch: ([EKCalendar]?) -> [Item]
     ) -> [Item] {
@@ -42,8 +40,6 @@ extension CalendarService {
         return eventJSON(event)
     }
 
-    /// Updates one occurrence, or the occurrence and the future occurrences.
-    ///
     /// The lookup uses `occurrenceCalendarId` when it is present, because a move to another
     /// calendar sends the new calendar in `calendarId`.
     func updateEvent(_ params: [String: Any]) throws -> [String: Any] {
@@ -62,17 +58,16 @@ extension CalendarService {
         return eventJSON(event)
     }
 
-    /// Deletes one occurrence, or the occurrence and the future occurrences.
     func deleteEvent(_ params: [String: Any]) throws -> NSNull {
         let event = try mutationEvent(params)
         try store.remove(event, span: span(params["span"]), commit: true)
         return NSNull()
     }
 
-    /// Finds the occurrence that a mutation changes.
+    /// All occurrences of a series can share one event ID.
     ///
-    /// All occurrences of a series can share one event ID, so the start of the occurrence picks
-    /// the correct one. A window of one second around that start keeps the query small.
+    /// The start of the occurrence picks the correct one. A window of one second around that start
+    /// keeps the query small.
     private func mutationEvent(_ params: [String: Any]) throws -> EKEvent {
         // The occurrence ID of `eventJSON` is a cache key with a start that can be stale. The
         // lookup takes only `providerId`, so a mix-up fails with a clear error.
@@ -102,8 +97,6 @@ extension CalendarService {
         return event
     }
 
-    /// Gives the scope of a change to a recurring event.
-    ///
     /// Each value other than `futureEvents` changes only the one occurrence.
     private func span(_ value: Any?) -> EKSpan {
         (value as? String) == "futureEvents" ? .futureEvents : .thisEvent

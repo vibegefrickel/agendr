@@ -3,10 +3,9 @@ import Foundation
 
 let protocolVersion = 2
 
-/// Writes one JSON object per line to stdout.
+/// The store observer and the request loop write from different threads.
 ///
-/// The store observer and the request loop write from different threads. The lock keeps each
-/// line whole.
+/// The lock keeps each line whole.
 final class Output: @unchecked Sendable {
     private let lock = NSLock()
 
@@ -21,20 +20,16 @@ final class Output: @unchecked Sendable {
     }
 }
 
-/// Answers the IPC requests of agendr from the EventKit store.
-///
-/// The other files of this target extend the type with the calendar, event and codec parts.
+/// The other target files extend this type to answer agendr IPC requests from the EventKit store.
 final class CalendarService: @unchecked Sendable {
     let store = EKEventStore()
     private let output: Output
     let iso = ISO8601DateFormatter()
     let fractionalISO = ISO8601DateFormatter()
-    /// Reads the calendar permission.
-    ///
     /// The self-test replaces it to check a denial without calendar access.
     let accessStatus: () -> EKAuthorizationStatus
 
-    /// Starts to watch the store, so that agendr reloads after a change in another app.
+    /// The store observer makes agendr reload after a change in another app.
     init(
         output: Output,
         accessStatus: @escaping () -> EKAuthorizationStatus = {
@@ -54,8 +49,6 @@ final class CalendarService: @unchecked Sendable {
         }
     }
 
-    /// Answers one request.
-    ///
     /// Each failure becomes an error response with the ID of the request, so that agendr can match
     /// it to the waiting call.
     func handle(_ request: [String: Any]) -> [String: Any] {
@@ -69,34 +62,7 @@ final class CalendarService: @unchecked Sendable {
         }
         let params = request["params"] as? [String: Any] ?? [:]
         do {
-            let result: Any
-            switch method {
-            case "authorizationStatus": result = authorizationStatus()
-            case "requestAccess": result = try requestAccess()
-            case "listCalendars":
-                try requireReadAccess()
-                result = store.calendars(for: .event).map(calendarJSON)
-            case "calendar.capabilities":
-                result = [
-                    "canListSources": true, "canCreate": true, "canUpdate": true, "canDelete": true,
-                    "canChangeColor": true,
-                ]
-            case "calendar.sources": result = try calendarSources()
-            case "calendar.create": result = try createCalendar(params)
-            case "calendar.rename": result = try renameCalendar(params)
-            case "calendar.setColor": result = try setCalendarColor(params)
-            case "calendar.delete": result = try deleteCalendar(params)
-            case "fetchEvents": result = try fetchEvents(params)
-            case "createEvent": result = try createEvent(params)
-            case "updateEvent": result = try updateEvent(params)
-            case "deleteEvent": result = try deleteEvent(params)
-            case "respondInvitation":
-                throw ServiceFailure(
-                    "unsupported",
-                    "Apple's public EventKit API exposes invitation status as read-only; RSVP in Calendar.app"
-                )
-            default: throw ServiceFailure("invalid", "unknown method: \(method)")
-            }
+            let result = try execute(method, params: params)
             return ["protocol": protocolVersion, "id": id, "result": result]
         } catch let error as ServiceFailure {
             return failure(id, error)
@@ -104,6 +70,37 @@ final class CalendarService: @unchecked Sendable {
             return failure(id, ServiceFailure(error.code.rawValue, error.message))
         } catch {
             return failure(id, ServiceFailure("service", error.localizedDescription))
+        }
+    }
+
+    /// Keeps method failures separate from the response envelope.
+    private func execute(_ method: String, params: [String: Any]) throws -> Any {
+        switch method {
+        case "authorizationStatus": return authorizationStatus()
+        case "requestAccess": return try requestAccess()
+        case "listCalendars":
+            try requireReadAccess()
+            return store.calendars(for: .event).map(calendarJSON)
+        case "calendar.capabilities":
+            return [
+                "canListSources": true, "canCreate": true, "canUpdate": true, "canDelete": true,
+                "canChangeColor": true,
+            ]
+        case "calendar.sources": return try calendarSources()
+        case "calendar.create": return try createCalendar(params)
+        case "calendar.rename": return try renameCalendar(params)
+        case "calendar.setColor": return try setCalendarColor(params)
+        case "calendar.delete": return try deleteCalendar(params)
+        case "fetchEvents": return try fetchEvents(params)
+        case "createEvent": return try createEvent(params)
+        case "updateEvent": return try updateEvent(params)
+        case "deleteEvent": return try deleteEvent(params)
+        case "respondInvitation":
+            throw ServiceFailure(
+                "unsupported",
+                "Apple's public EventKit API exposes invitation status as read-only; RSVP in Calendar.app"
+            )
+        default: throw ServiceFailure("invalid", "unknown method: \(method)")
         }
     }
 

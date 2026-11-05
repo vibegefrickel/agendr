@@ -3,16 +3,14 @@ import Foundation
 
 #if DEBUG
     extension CalendarService {
-        /// Checks the update rules without calendar access, for `agendr-service --self-test`.
+        /// Runs without calendar access for `agendr-service --self-test`.
         func selfTestFailures() -> [String] {
-            var failures: [String] = []
             let checks =
                 recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
                 + requestChecks()
-            for (passed, name) in checks where !passed {
-                failures.append(name)
+            return checks.compactMap { passed, name in
+                passed ? nil : name
             }
-            return failures
         }
 
         private var weekdays: [EKRecurrenceDayOfWeek] {
@@ -33,7 +31,6 @@ import Foundation
                 daysOfTheYear: nil, setPositions: [-1], end: EKRecurrenceEnd(occurrenceCount: 6))
         }
 
-        /// Gives the rule that agendr sends back after an edit of the reduced fields.
         private func edited(_ rule: EKRecurrenceRule, _ changes: [String: Any]) -> EKRecurrenceRule
         {
             let input = recurrenceJSON(rule).merging(changes) { _, new in new }
@@ -104,7 +101,6 @@ import Foundation
             ]
         }
 
-        /// Gives "write" with the raw value, "keep" or "error", so that a check can tell them apart.
         private func availabilityOutcome(
             _ requested: String, _ current: EKEventAvailability,
             _ supported: EKCalendarEventAvailabilityMask
@@ -144,7 +140,6 @@ import Foundation
             ]
         }
 
-        /// Gives the error code of a request, or nil for a result.
         private func errorCode(
             _ service: CalendarService, _ method: String, _ params: [String: Any]
         ) -> String? {
@@ -154,7 +149,7 @@ import Foundation
             return (response["error"] as? [String: Any])?["code"] as? String
         }
 
-        /// Checks requests that fail before they read or write the store.
+        /// Avoids the EventKit store so the machine permission cannot affect these checks.
         private func requestChecks() -> [(Bool, String)] {
             let denied = CalendarService(output: Output(), accessStatus: { .denied })
             let target: [String: Any] = ["calendar": ["calendarId": "self-test-missing"]]

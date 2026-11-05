@@ -2,8 +2,6 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Writes the fields of a create or update request onto an event.
-    ///
     /// The rules in `UpdateRules.swift` decide which fields an update keeps.
     func apply(
         _ input: [String: Any], to event: EKEvent, creating: Bool, alarmMutation: [String: Any]?,
@@ -28,7 +26,7 @@ extension CalendarService {
         try applyRecurrence(input, to: event, creating: creating)
     }
 
-    /// Gives the title and the writable target calendar, or fails before the event changes.
+    /// If the title, target calendar or attendees are invalid, the event stays unchanged.
     private func titleAndCalendar(_ input: [String: Any], for event: EKEvent, creating: Bool)
         throws -> (String, EKCalendar)
     {
@@ -52,7 +50,7 @@ extension CalendarService {
         return (title, calendar)
     }
 
-    /// Writes the start and the end, and tells if the zone of the request applies.
+    /// The result tells whether the zone of the request applies.
     ///
     /// An update without a time mutation is a legacy request with a timed start and end.
     private func applyTime(
@@ -91,10 +89,10 @@ extension CalendarService {
         }
     }
 
-    /// Writes the typed time of a new event, and tells if the zone of the request applies.
+    /// The result tells whether the zone of the request applies.
     ///
-    /// An all-day event stays floating. The zone that `allDayDates` uses only builds the dates,
-    /// so the event does not get a zone.
+    /// An all-day event stays floating. The zone that `allDayDates` uses only builds the dates, so
+    /// the event does not get a zone.
     private func applyCreateTime(_ time: [String: Any], to event: EKEvent) throws -> Bool {
         guard let kind = time["kind"] as? String else {
             throw ServiceFailure("invalid", "event time kind is required")
@@ -127,7 +125,7 @@ extension CalendarService {
         }
     }
 
-    /// Writes the requested zone, but keeps a floating event floating on an update.
+    /// When an update echoes the machine zone, a floating event stays floating.
     private func applyTimeZone(_ input: [String: Any], to event: EKEvent, creating: Bool) {
         guard let identifier = input["timeZone"] as? String,
             let timeZone = TimeZone(identifier: identifier),
@@ -138,8 +136,6 @@ extension CalendarService {
         event.timeZone = timeZone
     }
 
-    /// Writes the availability that the calendar supports.
-    ///
     /// A new event carries the default value, not a choice of the user, so an unsupported value
     /// does not fail the create.
     private func applyAvailability(
@@ -158,8 +154,6 @@ extension CalendarService {
         }
     }
 
-    /// Writes the alarms of a new event, or of an update with the `replace` intent.
-    ///
     /// Other updates keep the stored alarms, also the alarms that agendr cannot edit.
     private func applyAlarms(
         _ input: [String: Any], to event: EKEvent, creating: Bool, alarmMutation: [String: Any]?
@@ -178,7 +172,7 @@ extension CalendarService {
         }
     }
 
-    /// Writes the recurrence rules, but keeps the stored rules when their reduced form is equal.
+    /// When the reduced recurrence stays equal, the provider details stay unchanged.
     private func applyRecurrence(_ input: [String: Any], to event: EKEvent, creating: Bool) throws {
         if let rules = input["recurrence"] as? [[String: Any]] {
             let incoming = try rules.map(recurrenceRule)

@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Lists the accounts that can hold calendars, with the error codes of the calendar requests.
+    /// Maps an access failure to `permission_denied` instead of the generic service code.
     func calendarSources() throws -> [[String: Any]] {
         do {
             try requireReadAccess()
@@ -17,29 +17,27 @@ extension CalendarService {
         return store.sources.map(sourceJSON)
     }
 
-    /// Creates a calendar in a source that already holds a writable calendar.
-    ///
-    /// EventKit has no public flag for calendar creation on a source. A writable calendar in the
-    /// source is the best sign that the account accepts a new one.
-    func createCalendar(_ params: [String: Any]) throws -> [String: Any] {
-        try requireCalendarAccess()
-        guard let input = params["calendar"] as? [String: Any],
-            let title = input["title"] as? String,
-            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
+    /// Prevents different title handling in calendar creation and renaming.
+    private func calendarTitle(_ input: [String: Any]) throws -> String {
+        let title = (input["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let title, !title.isEmpty else {
             throw CalendarFailure(code: .invalidTitle, message: "Calendar title is required")
         }
+        return title
+    }
+
+    func createCalendar(_ params: [String: Any]) throws -> [String: Any] {
+        try requireCalendarAccess()
+        guard let input = params["calendar"] as? [String: Any] else {
+            throw CalendarFailure(code: .invalidTitle, message: "Calendar title is required")
+        }
+        let title = try calendarTitle(input)
         guard let sourceID = input["sourceId"] as? String,
             let source = store.sources.first(where: { $0.sourceIdentifier == sourceID })
         else {
             throw CalendarFailure(code: .sourceNotFound, message: "Calendar source was not found")
         }
-        guard
-            store.calendars(for: .event).contains(where: {
-                $0.source.sourceIdentifier == source.sourceIdentifier
-                    && $0.allowsContentModifications
-            })
-        else {
+        guard sourceIsWritable(source) else {
             throw CalendarFailure(
                 code: .sourceUnavailable,
                 message: "Calendar source does not allow calendar creation")
@@ -50,7 +48,7 @@ extension CalendarService {
         }
         let calendar = EKCalendar(for: .event, eventStore: store)
         calendar.source = source
-        calendar.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        calendar.title = title
         calendar.cgColor = color
         do { try store.saveCalendar(calendar, commit: true) } catch {
             throw CalendarFailure(
@@ -62,18 +60,14 @@ extension CalendarService {
     func renameCalendar(_ params: [String: Any]) throws -> [String: Any] {
         try requireCalendarAccess()
         let (input, _, calendar) = try targetCalendar(params)
-        guard let title = input["title"] as? String,
-            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-            throw CalendarFailure(code: .invalidTitle, message: "Calendar title is required")
-        }
+        let title = try calendarTitle(input)
         // EventKit has no public flag for calendar metadata. `allowsContentModifications` is the
         // closest one. Deletion has its own rule in `supportsCalendarDeletion`.
         guard calendar.allowsContentModifications else {
             throw CalendarFailure(
                 code: .cannotModifyMetadata, message: "Calendar metadata cannot be modified")
         }
-        calendar.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        calendar.title = title
         do {
             try store.saveCalendar(calendar, commit: true)
         } catch {
@@ -122,7 +116,7 @@ extension CalendarService {
         return ["calendarId": calendarID]
     }
 
-    /// Reports each access failure with the `permission_denied` code of the calendar requests.
+    /// Maps an access failure to `permission_denied` instead of the generic service code.
     private func requireCalendarAccess() throws {
         do {
             try requireReadAccess()
@@ -131,7 +125,6 @@ extension CalendarService {
         }
     }
 
-    /// Gives the request input, the calendar ID and the calendar that a request changes.
     private func targetCalendar(_ params: [String: Any]) throws -> (
         [String: Any], String, EKCalendar
     ) {

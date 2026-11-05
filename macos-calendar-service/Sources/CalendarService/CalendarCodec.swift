@@ -17,11 +17,17 @@ extension CalendarService {
         ]
     }
 
-    /// Encodes a source, which is writable when it holds at least one writable calendar.
-    func sourceJSON(_ source: EKSource) -> [String: Any] {
-        let writable = store.calendars(for: .event).contains {
+    /// A writable calendar marks the source writable and is the best sign that the account accepts
+    /// a new one.
+    func sourceIsWritable(_ source: EKSource) -> Bool {
+        store.calendars(for: .event).contains {
             $0.source.sourceIdentifier == source.sourceIdentifier && $0.allowsContentModifications
         }
+    }
+
+    /// If a source holds a writable calendar, its encoded form is writable.
+    func sourceJSON(_ source: EKSource) -> [String: Any] {
+        let writable = sourceIsWritable(source)
         let kind: String
         switch source.sourceType {
         case .local: kind = "local"
@@ -38,10 +44,10 @@ extension CalendarService {
         ]
     }
 
-    /// Tells if agendr offers to delete a calendar.
+    /// EventKit has no flag for a deletable calendar.
     ///
-    /// EventKit has no flag for a deletable calendar. Only local calendars qualify, because the
-    /// write permission for events says nothing about the deletion of the calendar.
+    /// Only local calendars qualify because the write permission for events says nothing about
+    /// the deletion of the calendar.
     func supportsCalendarDeletion(_ calendar: EKCalendar) -> Bool {
         calendar.source.sourceType == .local
     }
@@ -55,7 +61,7 @@ extension CalendarService {
         ]
     }
 
-    /// Parses a `#RRGGBB` color, or gives nil for any other text.
+    /// Parses only `#RRGGBB` text and returns nil for every other form.
     func parseCalendarColor(_ value: String) -> CGColor? {
         guard value.count == 7, value.first == "#", let rgb = Int(value.dropFirst(), radix: 16)
         else { return nil }
@@ -76,7 +82,7 @@ extension CalendarService {
         }
     }
 
-    /// Gives the color as sRGB `#RRGGBB` text, or a fixed blue when the conversion fails.
+    /// Uses a fixed blue when the color cannot convert to sRGB.
     private func hex(_ color: CGColor) -> String {
         guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
             let components = color.converted(

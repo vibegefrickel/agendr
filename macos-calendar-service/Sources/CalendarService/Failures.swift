@@ -1,7 +1,6 @@
-/// The error codes of the calendar requests in protocol v2.
+/// The Rust side matches these raw values.
 ///
-/// The Rust side matches these raw values. They are not localized, and they never show an
-/// NSError domain.
+/// They are not localized and never show an NSError domain.
 enum CalendarErrorCode: String {
     case notFound = "not_found"
     case permissionDenied = "permission_denied"
@@ -16,13 +15,11 @@ enum CalendarErrorCode: String {
     case internalError = "internal"
 }
 
-/// A failed calendar request with a code from the wire contract.
 struct CalendarFailure: Error {
     let code: CalendarErrorCode
     let message: String
 }
 
-/// A failed request with the code and the message that agendr shows.
 struct ServiceFailure: Error {
     let code: String
     let message: String

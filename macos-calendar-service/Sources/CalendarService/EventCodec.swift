@@ -2,7 +2,6 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Parses an ISO 8601 instant with or without fractional seconds.
     func date(_ value: Any?) -> Date? {
         guard let text = value as? String else { return nil }
         return fractionalISO.date(from: text) ?? iso.date(from: text)
@@ -50,12 +49,11 @@ extension CalendarService {
         return result
     }
 
-    /// Gives the key of an event in the app and in the cache.
+    /// Some providers share `eventIdentifier` across the occurrences of a series.
     ///
-    /// Some providers share `eventIdentifier` across the occurrences of a series. The key of a
-    /// recurring occurrence adds the calendar, the kind of time and the start. A length prefix on
-    /// each part keeps any provider text unambiguous. The UTC start, or the floating all-day date,
-    /// keeps the key the same across restarts.
+    /// The key of a recurring occurrence adds the calendar, the kind of time and the start.
+    /// A length prefix on each part keeps any provider text unambiguous. The UTC start, or the
+    /// floating all-day date, keeps the key the same across restarts.
     private func occurrenceID(_ event: EKEvent, providerID: String, start: String) -> String {
         guard event.hasRecurrenceRules else { return providerID }
         let parts = [
@@ -79,8 +77,6 @@ extension CalendarService {
         ]
     }
 
-    /// Encodes an alarm and tells if agendr can edit it.
-    ///
     /// agendr edits only an alarm without a location or proximity trigger, with an absolute date
     /// or an offset in whole seconds.
     private func alarmJSON(_ alarm: EKAlarm) -> [String: Any] {
@@ -95,7 +91,6 @@ extension CalendarService {
         ]
     }
 
-    /// Decodes the alarm list that replaces all alarms of an event.
     func replacementAlarms(_ value: Any?) throws -> [EKAlarm] {
         guard let inputs = value as? [[String: Any]] else {
             throw ServiceFailure("invalidAlarm", "alarm replacement must contain an array")
@@ -103,7 +98,6 @@ extension CalendarService {
         return try inputs.map(alarm)
     }
 
-    /// Decodes one alarm, which has a relative offset or an absolute date, never both.
     private func alarm(_ input: [String: Any]) throws -> EKAlarm {
         let absolute = date(input["absoluteDate"])
         let relative = input["relativeSeconds"] as? NSNumber

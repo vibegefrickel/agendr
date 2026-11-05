@@ -1,19 +1,27 @@
 import Foundation
 
-/// The calendar dates that a floating all-day event covers.
-///
-/// The values are calendar dates, not UTC instants. The end date is exclusive.
+/// Avoids UTC conversion, which can move a floating all-day value to another date.
 struct AllDayDateRange: Equatable {
     let startDate: String
     let endDateExclusive: String
 }
 
-/// Gives the half-open range of calendar dates for the start and the end of an all-day event.
+/// Prevents locale and zone defaults from changing all-day date text.
+private func allDayDateFormatter(calendar: Calendar) -> DateFormatter {
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter
+}
+
+/// EventKit ends an all-day event in two ways.
 ///
-/// EventKit ends an all-day event in two ways. Current macOS releases give 23:59:59 of the last
-/// day. Older releases give midnight of the next day. Both become the same exclusive end date.
-/// The caller passes the calendar of EventKit. A floating event never goes through UTC before
-/// the date extraction, because that conversion can move a date by one day.
+/// Current macOS releases give 23:59:59 of the last day. Older releases give midnight of the next
+/// day. Both become the same exclusive end date. The caller passes the calendar of EventKit.
+/// A floating event never goes through UTC before the date extraction, because that conversion can
+/// move a date by one day.
 func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> AllDayDateRange? {
     guard end > start else { return nil }
 
@@ -34,11 +42,7 @@ func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> Al
         return nil
     }
 
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = calendar.timeZone
-    formatter.dateFormat = "yyyy-MM-dd"
+    let formatter = allDayDateFormatter(calendar: calendar)
     return AllDayDateRange(
         startDate: formatter.string(from: startBoundary),
         endDateExclusive: formatter.string(from: exclusiveBoundary)
@@ -46,15 +50,9 @@ func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> Al
 }
 
 extension CalendarService {
-    /// Parses two `yyyy-MM-dd` dates into the floating start and exclusive end of an event.
-    ///
     /// The current calendar builds the dates, so that EventKit shows them on the same days.
     func allDayDates(start: String, endExclusive: String) -> (Date, Date)? {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar.current
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = Calendar.current.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
+        let formatter = allDayDateFormatter(calendar: .current)
         guard let startDate = formatter.date(from: start),
             let endDate = formatter.date(from: endExclusive), endDate > startDate
         else { return nil }

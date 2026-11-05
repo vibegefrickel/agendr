@@ -2,7 +2,7 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Encodes the reduced form of a rule that agendr reads and edits.
+    /// Encodes only the reduced rule form that `sameReducedRules` compares.
     func recurrenceJSON(_ rule: EKRecurrenceRule) -> [String: Any] {
         var output: [String: Any] = [
             "frequency": frequencyName(rule.frequency),
@@ -19,20 +19,19 @@ extension CalendarService {
         return output
     }
 
-    /// Tells if two rule lists have the same reduced form that agendr reads.
+    /// agendr edits only the frequency, the interval, the weekdays and the end.
     ///
-    /// agendr edits only the frequency, the interval, the weekdays and the end. When these are
-    /// equal, the update keeps the existing rules with their month days, positions and months.
+    /// When these are equal, the update keeps the existing rules with their month days, positions
+    /// and months.
     func sameReducedRules(_ existing: [EKRecurrenceRule], _ incoming: [EKRecurrenceRule])
         -> Bool
     {
         NSArray(array: existing.map(recurrenceJSON)).isEqual(to: incoming.map(recurrenceJSON))
     }
 
-    /// Gives the incoming rules with the details that agendr does not model.
-    ///
     /// When a rule keeps its frequency and its weekdays, only the interval or the end changed.
-    /// Then the month days, months, weeks, year days and positions of the existing rule still
+    ///
+    /// The month days, months, weeks, year days and positions of the existing rule still
     /// apply, and the rule keeps its meaning.
     func mergedRules(_ existing: [EKRecurrenceRule], _ incoming: [EKRecurrenceRule])
         -> [EKRecurrenceRule]
@@ -52,8 +51,6 @@ extension CalendarService {
         }
     }
 
-    /// Decodes a reduced rule.
-    ///
     /// A count of zero or less means no count, and an interval below 1 becomes 1.
     func recurrenceRule(_ input: [String: Any]) throws -> EKRecurrenceRule {
         guard let frequencyText = input["frequency"] as? String,
@@ -100,7 +97,6 @@ extension CalendarService {
         }
     }
 
-    /// Encodes a weekday as an RRULE `BYDAY` value, with the week number as a prefix.
     private func dayName(_ day: EKRecurrenceDayOfWeek) -> String {
         let names: [EKWeekday: String] = [
             .monday: "MO", .tuesday: "TU", .wednesday: "WE",
@@ -110,7 +106,6 @@ extension CalendarService {
         return prefix + (names[day.dayOfTheWeek] ?? "MO")
     }
 
-    /// Decodes an RRULE `BYDAY` value such as `MO` or `-1FR`.
     private func recurrenceDay(_ text: String) -> EKRecurrenceDayOfWeek? {
         let upper = text.uppercased()
         let suffix = String(upper.suffix(2))

@@ -31,10 +31,7 @@ extension CalendarService {
         }
     }
 
-    /// Asks for full calendar access and waits up to 60 seconds for the answer.
-    ///
-    /// The wait keeps the run loop of this thread running, so that EventKit can deliver the
-    /// answer.
+    /// The wait keeps the run loop of this thread running, so that EventKit can deliver the answer.
     func requestAccess() throws -> String {
         let semaphore = DispatchSemaphore(value: 0)
         let result = AccessResult()
@@ -60,10 +57,9 @@ extension CalendarService {
         return authorizationStatus()
     }
 
-    /// Fails unless the helper has full calendar access.
+    /// Without full access, EventKit returns no events.
     ///
-    /// Without full access, EventKit returns no events. That empty result looks like an empty
-    /// calendar, so the request fails with a clear reason.
+    /// That empty result looks like an empty calendar, so the request fails with a clear reason.
     func requireReadAccess() throws {
         let status = accessStatus()
         if status == .denied || status == .restricted {
