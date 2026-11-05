@@ -1,7 +1,7 @@
 //! The key text that the footer, the help overlay and the Calendar Manager share.
 //!
-//! A key that has a palette command takes its text from `PaletteCommand::key_hint`. The
-//! constants hold the key text that more than one place shows.
+//! A key that has a palette command takes its text from `PaletteCommand::key_hint`. The footer
+//! uses its own short insert key. The constants hold the key text that more than one place shows.
 
 use crate::app::PaletteCommand;
 
@@ -9,6 +9,8 @@ use crate::app::PaletteCommand;
 pub(super) const PALETTE_KEY: &str = ":";
 /// The key that opens the help overlay.
 pub(super) const HELP_KEY: &str = "?";
+/// The primary insert-line key in the footer. The palette and the Help also name `a`.
+const INSERT_LINE_FOOTER_KEY: &str = "i";
 /// The list selection keys.
 pub(super) const SELECT_HINT: &str = "j/k select";
 /// The date keys of the Agenda and the time grid.
@@ -27,7 +29,7 @@ pub(super) fn global_hint() -> String {
     format!(
         "{} new · {} insert · {} search · {PALETTE_KEY} commands · {HELP_KEY} help",
         PaletteCommand::NewEvent.key_hint(),
-        PaletteCommand::InsertEvent.key_hint(),
+        INSERT_LINE_FOOTER_KEY,
         PaletteCommand::Search.key_hint(),
     )
 }

@@ -140,12 +140,10 @@ impl App {
         }
     }
 
-    /// Gives the input line of the open Quick Add, insert line or date jump.
+    /// Gives the input line of the open insert line or date jump.
     pub(super) fn input_line(&self) -> Option<&str> {
         match self.modal()? {
-            Modal::QuickAdd(input) | Modal::InsertLine(input) | Modal::DateJump(input) => {
-                Some(input)
-            }
+            Modal::InsertLine(input) | Modal::DateJump(input) => Some(input),
             _ => None,
         }
     }

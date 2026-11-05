@@ -27,15 +27,14 @@ impl App {
 
     fn palette_command_enabled(&self, command: PaletteCommand) -> Option<&'static str> {
         match command {
-            PaletteCommand::NewEvent | PaletteCommand::QuickAdd | PaletteCommand::InsertEvent => {
-                self.snapshot
-                    .calendars
-                    .iter()
-                    .any(|calendar| calendar.is_writable)
-                    .then_some(())
-                    .is_none()
-                    .then_some("No writable calendars are available")
-            }
+            PaletteCommand::NewEvent | PaletteCommand::InsertEvent => self
+                .snapshot
+                .calendars
+                .iter()
+                .any(|calendar| calendar.is_writable)
+                .then_some(())
+                .is_none()
+                .then_some("No writable calendars are available"),
             PaletteCommand::EditEvent | PaletteCommand::DeleteEvent => {
                 self.selected_event_mutation_unavailable_reason()
             }
@@ -72,7 +71,6 @@ impl App {
             PaletteCommand::Today => UserAction::Today,
             PaletteCommand::GoToDate => UserAction::OpenDateJump,
             PaletteCommand::NewEvent => UserAction::CreateEvent,
-            PaletteCommand::QuickAdd => UserAction::QuickAdd,
             PaletteCommand::InsertEvent => UserAction::InsertEvent,
             PaletteCommand::EditEvent => return self.selected_event_action(UserAction::EditEvent),
             PaletteCommand::DuplicateEvent => {
@@ -101,7 +99,6 @@ pub enum PaletteCommand {
     GoToDate,
     NewEvent,
     InsertEvent,
-    QuickAdd,
     EditEvent,
     DuplicateEvent,
     DeleteEvent,
@@ -117,12 +114,11 @@ pub enum PaletteCommand {
 
 impl PaletteCommand {
     /// Every command in the order of the palette.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 15] = [
         Self::Today,
         Self::GoToDate,
         Self::NewEvent,
         Self::InsertEvent,
-        Self::QuickAdd,
         Self::EditEvent,
         Self::DuplicateEvent,
         Self::DeleteEvent,
@@ -143,7 +139,6 @@ impl PaletteCommand {
             Self::GoToDate => "Go to date",
             Self::NewEvent => "New event",
             Self::InsertEvent => "Insert event",
-            Self::QuickAdd => "Quick Add Event",
             Self::EditEvent => "Edit selected event",
             Self::DuplicateEvent => "Duplicate selected event",
             Self::DeleteEvent => "Delete selected event",
@@ -165,8 +160,7 @@ impl PaletteCommand {
             Self::Today => "gg / t",
             Self::GoToDate => "",
             Self::NewEvent => "n",
-            Self::InsertEvent => "i",
-            Self::QuickAdd => "a",
+            Self::InsertEvent => "i / a",
             Self::EditEvent => "e",
             Self::DuplicateEvent => "D",
             Self::DeleteEvent => "d",
@@ -188,7 +182,6 @@ impl PaletteCommand {
                 Self::GoToDate => "jump date",
                 Self::NewEvent => "create event",
                 Self::InsertEvent => "insert line add event",
-                Self::QuickAdd => "add event",
                 Self::EditEvent => "edit",
                 Self::DuplicateEvent => "duplicate copy",
                 Self::DeleteEvent => "delete remove",
@@ -308,7 +301,7 @@ mod tests {
         assert_eq!(PaletteCommand::Search.key_hint(), "/");
         assert_eq!(PaletteCommand::ZoomIn.key_hint(), "-");
         assert_eq!(PaletteCommand::ZoomOut.key_hint(), "+");
-        assert_eq!(PaletteCommand::InsertEvent.key_hint(), "i");
+        assert_eq!(PaletteCommand::InsertEvent.key_hint(), "i / a");
         assert_eq!(PaletteCommand::RetryVisibleRange.key_hint(), "R");
     }
 }

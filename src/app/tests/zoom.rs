@@ -335,6 +335,16 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
 }
 
 #[test]
+fn a_and_i_open_the_insert_line() {
+    let mut app = zoom_app();
+    for key in ['a', 'i'] {
+        app.handle_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
+        assert_eq!(app.mode(), Mode::InsertLine, "key {key}");
+        app.close_all_modals();
+    }
+}
+
+#[test]
 fn the_palette_zoom_commands_run_the_zoom_keys() {
     let mut app = zoom_app();
     assert!(app.execute_palette(PaletteCommand::ZoomOut).is_some());

@@ -92,7 +92,6 @@ fn help_entries() -> Vec<HelpEntry> {
             PaletteCommand::InsertEvent,
             "Insert line on the selected day",
         ),
-        command(PaletteCommand::QuickAdd, "Quick Add"),
         command(PaletteCommand::EditEvent, "Edit selected event"),
         command(PaletteCommand::DuplicateEvent, "Duplicate selected event"),
         command(PaletteCommand::DeleteEvent, "Delete selected event"),

@@ -22,7 +22,6 @@ pub mod input;
 pub mod insert_line;
 pub mod layout;
 pub mod model;
-pub mod quick_add;
 pub mod range;
 pub mod terminal_input;
 pub mod ui;

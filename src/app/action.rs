@@ -15,7 +15,6 @@ use chrono::NaiveDate;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserAction {
     CreateEvent,
-    QuickAdd,
     /// Opens the insert line for the active date.
     InsertEvent,
     EditEvent(String),
@@ -90,7 +89,6 @@ impl App {
     ) -> Option<AppCommand> {
         match action {
             UserAction::CreateEvent => self.begin_new_form(),
-            UserAction::QuickAdd => self.begin_quick_add(),
             UserAction::InsertEvent => self.begin_insert_line(),
             UserAction::EditEvent(id) => {
                 let event = self.action_event(&id)?;

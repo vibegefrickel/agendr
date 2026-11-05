@@ -15,7 +15,6 @@ mod modal;
 mod move_event;
 mod navigation;
 mod palette;
-mod quick_add;
 mod recurrence_editor;
 mod search;
 mod selection;

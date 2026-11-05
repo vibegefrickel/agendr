@@ -41,7 +41,6 @@ impl App {
             Mode::CalendarCreate => self.handle_calendar_create(key),
             Mode::CalendarRename | Mode::CalendarColor => self.handle_calendar_edit(key),
             Mode::CalendarDeleteConfirm => self.handle_calendar_delete_confirm(key),
-            Mode::QuickAdd => self.handle_quick_add(key),
             Mode::InsertLine => self.handle_insert_line(key),
             Mode::Details => self.handle_details(key),
             Mode::Search => self.handle_search(key),
@@ -166,8 +165,7 @@ impl App {
             KeyCode::Char('/') => return self.execute_action(UserAction::Search),
             KeyCode::Char(':') => self.enter_modal(Modal::Palette(QueryList::default())),
             KeyCode::Char('n') => return self.execute_action(UserAction::CreateEvent),
-            KeyCode::Char('a') => return self.execute_action(UserAction::QuickAdd),
-            KeyCode::Char('i') => return self.execute_action(UserAction::InsertEvent),
+            KeyCode::Char('a' | 'i') => return self.execute_action(UserAction::InsertEvent),
             KeyCode::Char('D') => {
                 return self.selected_event_action(UserAction::DuplicateEvent);
             }

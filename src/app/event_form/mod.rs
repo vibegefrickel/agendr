@@ -21,7 +21,6 @@ use crate::{
         Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
         RecurrenceMutationScope, TimeZoneProvenance,
     },
-    quick_add::QuickAddDraft,
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use draft::{TIMED_FORMAT, event_zone};
@@ -135,28 +134,7 @@ impl EventForm {
         )
     }
 
-    /// Opens the details of a Quick Add draft. The form counts as changed, so Esc asks first.
-    pub(in crate::app) fn from_quick_add(
-        draft: QuickAddDraft,
-        calendar_index: usize,
-        start: String,
-        end: String,
-        all_day: bool,
-        time_zone: String,
-    ) -> Self {
-        Self {
-            title: draft.title,
-            all_day,
-            location: draft.location,
-            notes: draft.notes,
-            alarm_state: AlarmEditorState::from_existing(&draft.alarms),
-            recurrence: RecurrenceEditorState::from_rules(&draft.recurrence),
-            dirty: true,
-            ..Self::blank(calendar_index, start, end, time_zone)
-        }
-    }
-
-    /// Gives an empty timed create form, the common base of `new` and `from_quick_add`.
+    /// Gives an empty timed create form for `new`.
     fn blank(calendar_index: usize, start: String, end: String, time_zone: String) -> Self {
         Self {
             editor_mode: EditorMode::Create,

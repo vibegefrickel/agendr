@@ -23,7 +23,6 @@ pub enum Mode {
     CalendarRename,
     CalendarColor,
     CalendarDeleteConfirm,
-    QuickAdd,
     InsertLine,
     Details,
     Search,
@@ -97,8 +96,6 @@ pub enum Modal {
     /// The rename or the color form. The attribute of the form gives the mode.
     CalendarEdit(CalendarTextForm),
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
-    /// The Quick Add input line.
-    QuickAdd(String),
     /// The insert line of a new event on the active date.
     InsertLine(String),
     Details {
@@ -130,7 +127,6 @@ impl Modal {
             Self::CalendarCreate(_) => Mode::CalendarCreate,
             Self::CalendarEdit(form) => form.attribute.mode(),
             Self::CalendarDeleteConfirm(_) => Mode::CalendarDeleteConfirm,
-            Self::QuickAdd(_) => Mode::QuickAdd,
             Self::InsertLine(_) => Mode::InsertLine,
             Self::Details { .. } => Mode::Details,
             Self::Search(_) => Mode::Search,
@@ -225,17 +221,14 @@ impl App {
 
     /// Forgets the saving editor when a new editor opens, so that an old reply cannot close it.
     fn release_editor_session_for(&mut self, modal: &Modal) {
-        if matches!(
-            modal,
-            Modal::Form(_) | Modal::QuickAdd(_) | Modal::InsertLine(_)
-        ) {
+        if matches!(modal, Modal::Form(_) | Modal::InsertLine(_)) {
             self.editor_mutation_session = None;
         }
     }
 
     /// Tells whether the stack holds the event editor, also below the discard question.
     pub(super) fn editor_is_open(&self) -> bool {
-        self.event_form().is_some() || matches!(self.mode(), Mode::QuickAdd | Mode::InsertLine)
+        self.event_form().is_some() || self.mode() == Mode::InsertLine
     }
 
     /// Records the occurrence of an overlay and the zoom that the overlay returns to.

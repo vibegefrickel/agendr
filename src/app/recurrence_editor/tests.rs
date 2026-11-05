@@ -603,14 +603,14 @@ fn recurrence_state_preserves_existing_and_unsupported_rules_on_save() {
         occurrence_count: Some(5),
         end_date: None,
     };
-    let state = RecurrenceEditorState::from_rules(std::slice::from_ref(&existing));
+    let state = RecurrenceEditorState::from_rules_in(std::slice::from_ref(&existing), UTC_ZONE);
     assert_eq!(
         state.to_rules(start, UTC_ZONE).unwrap(),
         vec![existing.clone()]
     );
 
     let unsupported = vec![existing.clone(), existing];
-    let state = RecurrenceEditorState::from_rules(&unsupported);
+    let state = RecurrenceEditorState::from_rules_in(&unsupported, UTC_ZONE);
     assert_eq!(state.to_rules(start, UTC_ZONE).unwrap(), unsupported);
 }
 
@@ -726,7 +726,9 @@ fn a_rule_with_a_date_and_a_count_loads_as_an_invalid_end() {
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
     rule.occurrence_count = Some(3);
-    let RecurrenceEditorState::Structured(data) = RecurrenceEditorState::from_rules(&[rule]) else {
+    let RecurrenceEditorState::Structured(data) =
+        RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE)
+    else {
         panic!("a rule with two ends is structured");
     };
     assert_eq!(data.end_mode, RecurrenceEndMode::InvalidExisting);
@@ -760,12 +762,15 @@ fn rules_that_the_controls_cannot_show_load_as_unsupported() {
     let no_days = plain_rule(RecurrenceFrequency::Weekly, 1, &[]);
     for rule in [zero, no_days] {
         assert!(matches!(
-            RecurrenceEditorState::from_rules(std::slice::from_ref(&rule)),
+            RecurrenceEditorState::from_rules_in(std::slice::from_ref(&rule), UTC_ZONE),
             RecurrenceEditorState::Unsupported { .. }
         ));
     }
     assert!(matches!(
-        RecurrenceEditorState::from_rules(&[plain_rule(RecurrenceFrequency::Monthly, 1, &[])]),
+        RecurrenceEditorState::from_rules_in(
+            &[plain_rule(RecurrenceFrequency::Monthly, 1, &[])],
+            UTC_ZONE,
+        ),
         RecurrenceEditorState::Structured(_)
     ));
 }
@@ -825,7 +830,7 @@ fn summary_and_label_cover_none_unsupported_and_each_frequency() {
     for (frequency, label) in labels {
         let rule = plain_rule(frequency, 1, &["MO"]);
         assert_eq!(
-            RecurrenceEditorState::from_rules(&[rule]).picker_label(),
+            RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE).picker_label(),
             label
         );
     }
@@ -835,18 +840,18 @@ fn summary_and_label_cover_none_unsupported_and_each_frequency() {
 fn summary_appends_the_end_only_when_it_is_valid() {
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
-    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
     assert_eq!(state.summary(), "Repeats every day Until 24 Dec 2026");
 
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.occurrence_count = Some(4);
-    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
     assert_eq!(state.summary(), "Repeats every day For 4 occurrences");
 
     // A count of 0 is not valid: the summary shows no end.
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.occurrence_count = Some(0);
-    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
     let RecurrenceEditorState::Structured(data) = &state else {
         panic!("a rule with a zero count is structured");
     };
@@ -858,7 +863,7 @@ fn summary_appends_the_end_only_when_it_is_valid() {
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
     rule.occurrence_count = Some(4);
-    let state = RecurrenceEditorState::from_rules(&[rule]);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
     let RecurrenceEditorState::Structured(data) = &state else {
         panic!("a rule with two ends is structured");
     };
@@ -901,7 +906,7 @@ fn an_unsupported_state_ignores_the_mode_cycle() {
         plain_rule(RecurrenceFrequency::Daily, 1, &[]),
         plain_rule(RecurrenceFrequency::Monthly, 1, &[]),
     ];
-    let mut state = RecurrenceEditorState::from_rules(&rules);
+    let mut state = RecurrenceEditorState::from_rules_in(&rules, UTC_ZONE);
     let before = state.clone();
     state.cycle_mode(1, NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
     assert_eq!(state, before);

@@ -19,8 +19,8 @@ expression: "render(&mut app, 80, 24)"
  16:00  ─  │                                                       │ ─          
  17:00  ─  │ Events                                                │ ─          
  18:00  ▌Gy│ n            New event                                │ ─          
- 19:00  ▌  │ i            Insert line on the selected day          │ ─          
- 20:00  ─  │ a            Quick Add                                │ ─          
+ 19:00  ▌  │ i / a        Insert line on the selected day          │ ─          
+ 20:00  ─  │ e            Edit selected event                      │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └─────── j/k scroll · PgUp/PgDn · ? / Esc close ────────┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          

@@ -251,7 +251,7 @@ fn alarm_editor_add_edit_delete_and_custom_values_are_structured() {
     };
     let mut state = AlarmEditorState::from_existing(&[basic]);
 
-    // Edit 15m to 30m. Then add a custom 45m alarm through the parser of Quick Add.
+    // Edit 15m to 30m. Then add a custom 45m alarm through the alarm editor.
     assert!(
         !alarm_key(
             &mut state,

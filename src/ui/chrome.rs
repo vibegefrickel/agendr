@@ -168,7 +168,6 @@ fn footer_hint(app: &App) -> String {
         Mode::CalendarRename => "type title · Ctrl-S save · Esc cancel".into(),
         Mode::CalendarColor => "type #RRGGBB · Ctrl-S save · Esc cancel".into(),
         Mode::CalendarDeleteConfirm => "y delete · n / Esc cancel".into(),
-        Mode::QuickAdd => "type expression · Ctrl-S save · Ctrl-E details · Esc cancel".into(),
         Mode::InsertLine => "type event · Enter save · Ctrl-E details · Esc cancel".into(),
         Mode::DiscardConfirm => "Y save · N discard · Esc continue editing".into(),
         Mode::Delete => "Y / Enter delete · N / Esc cancel".into(),

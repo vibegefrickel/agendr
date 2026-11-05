@@ -325,16 +325,6 @@ fn calendar_manager_modes() {
 }
 
 #[test]
-fn quick_add_with_input() {
-    let mut app = fixture(Zoom::Days(7));
-    press(&mut app, KeyCode::Char('a'));
-    assert_eq!(app.mode(), Mode::QuickAdd);
-    type_text(&mut app, "Lunch with Anna tomorrow 12:30");
-    insta::assert_snapshot!("quick_add_120x40", render(&mut app, 120, 40));
-    insta::assert_snapshot!("quick_add_80x24", render(&mut app, 80, 24));
-}
-
-#[test]
 fn insert_line_with_input() {
     let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char('i'));

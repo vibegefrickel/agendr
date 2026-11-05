@@ -27,7 +27,7 @@ use calendar_manager::{
 use chrome::{draw_footer, draw_sidebar};
 use modals::{
     draw_date_jump, draw_delete, draw_details, draw_discard_confirm, draw_form, draw_help,
-    draw_insert_line, draw_palette, draw_quick_add, draw_recurring_scope, draw_search,
+    draw_insert_line, draw_palette, draw_recurring_scope, draw_search,
 };
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
@@ -66,7 +66,6 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
         Modal::CalendarDeleteConfirm(confirmation) => {
             draw_calendar_delete_confirm(frame, app, confirmation, body);
         }
-        Modal::QuickAdd(input) => draw_quick_add(frame, app, input, body),
         Modal::InsertLine(input) => draw_insert_line(frame, app, input, body),
         Modal::Details { scroll } => draw_details(frame, app, *scroll, body),
         Modal::Search(search) => draw_search(frame, app, search, body),

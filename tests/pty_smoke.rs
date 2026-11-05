@@ -619,25 +619,33 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
 }
 
 #[tokio::test]
-async fn tui_quick_adds_an_event_through_a_pseudo_terminal() {
+async fn tui_inserts_an_event_through_a_pseudo_terminal() {
+    let selected_day = chrono::Local::now().date_naive();
+    let expected_start = selected_day.and_hms_opt(14, 0, 0).unwrap();
     let mut session = Session::start_mock().await;
-    session.press(b"a", "Quick Add").await;
+    session.press(b"a", "New event on").await;
     session
-        .press(b"Lunch tomorrow 13:00 #Personal", "Title       Lunch")
+        .press(
+            b"14:00 PTY insert @ Room / note IN work",
+            "14:00 PTY insert @ Room / note IN work",
+        )
         .await;
-    // agendr selects the new event when the worker sends the saved range. The selected event in
-    // the grid is the signal, not the footer status.
-    let calendar = session.press(b"\x13", "▶ Lunch").await;
-    assert!(!calendar.contains("Quick Add"), "{calendar}");
+    session.press_until_gone(b"\r", "New event on").await;
+    session
+        .wait_for_cache("the inserted event in the cache", |snapshot| {
+            snapshot.events.iter().any(|event| {
+                let local_start = event.start.with_timezone(&chrono::Local).naive_local();
+                event.title == "PTY insert"
+                    && event.location == "Room"
+                    && event.notes == "note"
+                    && event.calendar_id == "work"
+                    && !event.all_day
+                    && local_start == expected_start
+            })
+        })
+        .await;
     let status = session.quit(b"q").await;
     assert!(status.success());
-    assert!(
-        session
-            .cached_snapshot()
-            .events
-            .iter()
-            .any(|event| event.title == "Lunch" && event.calendar_id == "personal")
-    );
 }
 
 #[tokio::test]

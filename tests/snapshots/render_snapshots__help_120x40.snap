@@ -19,23 +19,23 @@ expression: "render(&mut app, 120, 40)"
  12:00  ─        │                                                                                    │─                
         ┄        │ Events                                                                             │┄                
  13:00  ▌Architec│ n            New event                                                             │─                
-        ▌review  │ i            Insert line on the selected day                                       │┄                
- 14:00  ─        │ a            Quick Add                                                             │─                
-        ┄        │ e            Edit selected event                                                   │┄                
- 15:00  ─        │ D            Duplicate selected event                                              │─                
-        ┄        │ d            Delete selected event                                                 │┄                
- 16:00  ─        │ u / Ctrl-R   Undo / redo confirmed action                                          │─                
-        ┄        │ Enter        Event details                                                         │┄                
- 17:00  ─        │ Alt-h/l      Move selected event by one day                                        │─                
-        ┄        │ Alt-j/k      Move selected timed event by the time step                            │┄                
- 18:00  ▌Gym     │ J/K          Make selected timed event longer / shorter                            │─                
-        ▌        │                                                                                    │┄                
- 19:00  ▌        │ Search, timeline & calendars                                                       │─                
-        ┄        │ /            Search events                                                         │┄                
- 20:00  ─        │ :            Command palette                                                       │─                
-        ┄        │ PgUp/PgDn    Scroll the time grid of the day levels                                │┄                
- 21:00  ─        │ c            Calendar sidebar                                                      │─                
-        ┄        │ Space        Show or hide the selected calendar in the sidebar                     │┄                
+        ▌review  │ i / a        Insert line on the selected day                                       │┄                
+ 14:00  ─        │ e            Edit selected event                                                   │─                
+        ┄        │ D            Duplicate selected event                                              │┄                
+ 15:00  ─        │ d            Delete selected event                                                 │─                
+        ┄        │ u / Ctrl-R   Undo / redo confirmed action                                          │┄                
+ 16:00  ─        │ Enter        Event details                                                         │─                
+        ┄        │ Alt-h/l      Move selected event by one day                                        │┄                
+ 17:00  ─        │ Alt-j/k      Move selected timed event by the time step                            │─                
+        ┄        │ J/K          Make selected timed event longer / shorter                            │┄                
+ 18:00  ▌Gym     │                                                                                    │─                
+        ▌        │ Search, timeline & calendars                                                       │┄                
+ 19:00  ▌        │ /            Search events                                                         │─                
+        ┄        │ :            Command palette                                                       │┄                
+ 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels                                │─                
+        ┄        │ c            Calendar sidebar                                                      │┄                
+ 21:00  ─        │ Space        Show or hide the selected calendar in the sidebar                     │─                
+        ┄        │ [ / ]        Select the previous / next calendar in the sidebar                    │┄                
  22:00  ─        │                                                                                    │─                
         ┄        └────────────────────── j/k scroll · PgUp/PgDn · ? / Esc close ──────────────────────┘┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                

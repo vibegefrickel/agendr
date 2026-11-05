@@ -71,7 +71,7 @@ impl fmt::Display for RecurrenceValidationError {
 }
 
 impl RecurrenceEditorData {
-    /// Reads the end date in UTC. Rules without an event zone, such as Quick Add rules, use it.
+    /// Reads the end date in UTC. Rules without an event zone use it.
     fn from_rule(rule: RecurrenceRule) -> Self {
         Self::from_rule_in(rule, ClockZone::Named(chrono_tz::UTC))
     }
@@ -270,11 +270,6 @@ impl RecurrenceEditorState {
     /// Gives the state of an event that does not repeat.
     pub fn none() -> Self {
         Self::None
-    }
-
-    /// Reads the rules with their end dates in UTC.
-    pub fn from_rules(rules: &[RecurrenceRule]) -> Self {
-        Self::from_rules_in(rules, ClockZone::Named(chrono_tz::UTC))
     }
 
     /// Reads the rules with their end dates as local dates in the zone of the event.
