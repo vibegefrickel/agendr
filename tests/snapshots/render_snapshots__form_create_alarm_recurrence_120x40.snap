@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
- W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
           ┌ Create Event ────────────────────────────────────────────────────────────────────────────────────┐          
         ┄ │                                                                                                  │          
@@ -13,7 +13,7 @@ expression: "render(&mut app, 120, 40)"
  09:00  ▌T│ All day:        no                                                                               │          
         ┄ │ Location:                                                                                        │          
  10:00  ─ │ Notes:                                                                                           │          
-        ━━│ URL:                                                                                             │          
+        ━━│ URL:                                                                                             │┈┈┈┈┈┈┈┈┈ 
  11:00  ─ │ Alerts:         15m before · > At event time                                                     │          
         ┄ │ Repeat:         Weekly                                                                           │          
  12:00  ─ │ Interval:       1                                                                                │          
@@ -30,7 +30,7 @@ expression: "render(&mut app, 120, 40)"
         ┄ │                                                                                                  │          
  18:00  ▌G│                                                                                                  │          
         ▌ │                                                                                                  │          
- 19:00  ▌ │                                                                                                  │          
+ 19:00  ▌1│                                                                                                  │          
         ┄ │                                                                                                  │          
  20:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
@@ -40,4 +40,4 @@ expression: "render(&mut app, 120, 40)"
         ┄ │                                                                                                  │          
  23:00  ─ │                                                                                                  │          
         ┄ └─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘          
- EDIT  7-DAY · next 13:00 Architecture review                                               Wed 14 Jan 10:30 · ✓ Cached
+ EDIT  NEXT: 13:00 Architecture review                                              7-DAY · Wed 14 Jan 10:30 · ✓ Cached

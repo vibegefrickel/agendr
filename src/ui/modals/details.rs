@@ -3,7 +3,9 @@ use crate::{
     model::{Attendee, Event, InvitationStatus},
     ui::{
         calendar_colors::calendar_color_of,
-        text::{centered, detail_line, fit_into, format_alarm, popup_block, time_text},
+        text::{
+            centered, detail_line, detail_lines, fit_into, format_alarm, popup_block, time_text,
+        },
         theme::{emphasis_style, palette},
     },
 };
@@ -91,9 +93,11 @@ fn header_lines(app: &App, event: &Event) -> Vec<Line<'static>> {
         ),
         detail_line("Time", &time_range(app, event), palette().text),
     ];
-    if !event.location.is_empty() {
-        lines.push(detail_line("Location", &event.location, palette().text));
-    }
+    lines.extend(detail_lines(
+        "Location",
+        event.location_lines(),
+        palette().text,
+    ));
     if let Some(organizer) = &event.organizer {
         lines.push(detail_line(
             "Organizer",

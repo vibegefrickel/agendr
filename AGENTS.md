@@ -247,7 +247,7 @@ src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geo
 src/ui/key_hints.rs    the key text that the help and the manager share
 src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors; CalendarColors holds the map of one draw
-src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
+src/ui/timeline/       the time grids of the day levels and the TwoWeek: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
 src/ui/month.rs        the day grid of the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector

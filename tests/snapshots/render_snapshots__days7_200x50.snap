@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
- W03              Wed 14                      Thu 15                     Fri 16                     Sat 17                     Sun 18                      Mon 19                     Tue 20            
+ W03            ▶ WED 14 ◀                    Thu 15                     Fri 16                     Sat 17                     Sun 18                      Mon 19                     Tue 20            
  all-day▶ Conference               ▶ Conference                                                                                                                                                         
                                                                                                                                                                                                         
  08:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
@@ -12,8 +12,8 @@ expression: screen
         ▌                         ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
  10:00  ─                          ▌Project planning          ▐─                          ─                          ─                          ─                           ─                           
-        ━━━━ now                   ▌                          ▐┄                          ┄                          ┄                          ┄                           ┄                           
-        ┄                          ▌                          ▐┄                          ┄                          ┄                          ┄                           ┄                           
+        ━━━━━━━━━━━ NOW ━━━━━━━━━━━▌                          ▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+        ┄                          ▌10:00–11:00               ▐┄                          ┄                          ┄                          ┄                           ┄                           
  11:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
@@ -22,7 +22,7 @@ expression: screen
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
  13:00  ▌Architecture review      ▐─                           ─                          ─                          ─                          ─                           ─                           
         ▌                         ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
-        ▌                         ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
+        ▌13:00–14:00              ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
  14:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
@@ -37,10 +37,10 @@ expression: screen
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
  18:00  ▌Gym                      ▐─                           ─                          ─                          ─                          ─                           ─                           
         ▌                         ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
-        ▌                         ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
+        ▌18:00–19:30              ▐┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
  19:00  ▌                         ▐─                           ▌Dinner with friends      ▐─                          ─                          ─                           ─                           
         ▌                         ▐┄                           ▌                         ▐┄                          ┄                          ┄                           ┄                           
-        ┄                          ┄                           ▌                         ▐┄                          ┄                          ┄                           ┄                           
+        ┄                          ┄                           ▌19:00–21:00              ▐┄                          ┄                          ┄                           ┄                           
  20:00  ─                          ─                           ▌                         ▐─                          ─                          ─                           ─                           
         ┄                          ┄                           ▌                         ▐┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ▌                         ▐┄                          ┄                          ┄                           ┄                           
@@ -50,4 +50,4 @@ expression: screen
  22:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
         ┄                          ┄                           ┄                          ┄                          ┄                          ┄                           ┄                           
- NORMAL  7-DAY · next 13:00 Architecture review                                                                                                                             Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                                                                                                            7-DAY · Wed 14 Jan 10:30 · ✓ Cached

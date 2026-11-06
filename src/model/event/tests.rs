@@ -348,3 +348,15 @@ fn invitation_response_round_trips_as_camel_case() {
         crate::model::assert_wire_round_trip(&response, serde_json::json!(wire));
     }
 }
+
+#[test]
+fn the_location_lines_drop_blank_lines_and_the_spaces_around_each_line() {
+    let mut event: Event =
+        serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-13")).unwrap();
+    assert_eq!(event.location_lines().count(), 0);
+    event.location = " Augustusplatz 1 \r\n\n  Leipzig\n".into();
+    assert_eq!(
+        event.location_lines().collect::<Vec<_>>(),
+        ["Augustusplatz 1", "Leipzig"]
+    );
+}

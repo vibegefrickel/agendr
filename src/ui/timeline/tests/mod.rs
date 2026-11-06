@@ -3,6 +3,7 @@ use super::*;
 use crate::layout::{timeline_runs, timeline_segments};
 use crate::ui::calendar_colors::calendar_color_of;
 use crate::ui::text::fit_label_lines;
+use crate::ui::theme::accent_style;
 use crate::{
     app::{ClockZone, Zoom},
     backend::CalendarBackend,
@@ -21,10 +22,12 @@ use ratatui::{Terminal, backend::TestBackend, style::Color};
 
 mod august_27;
 mod boxes;
+mod details;
 mod drag;
-mod fortnight;
 mod grid;
 mod labels;
+mod today;
+mod two_week;
 
 /// Reads the symbols of the first row of `rect` from the buffer.
 fn row_text(buffer: &ratatui::buffer::Buffer, rect: Rect) -> String {

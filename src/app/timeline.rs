@@ -1,4 +1,4 @@
-//! The scroll position of the time grid of the day levels and the Fortnight.
+//! The scroll position of the time grid of the day levels and the TwoWeek.
 
 use crate::{
     app::{App, Zoom},
@@ -24,14 +24,14 @@ impl App {
         self.timeline_viewport_owner = TimelineViewportOwner::Manual;
     }
 
-    /// Moves the shown Fortnight to the active date after a navigation. It gives the timeline
+    /// Moves the shown TwoWeek to the active date after a navigation. It gives the timeline
     /// position back to the automatic position when the shown days change. A move inside the
-    /// shown Fortnight keeps a manual scroll.
+    /// shown TwoWeek keeps a manual scroll.
     pub(super) fn reset_timeline_viewport_if_needed(&mut self) {
-        let fortnight_moved = self.follow_fortnight();
+        let two_week_moved = self.follow_two_week();
         let days_changed = match self.zoom {
             Zoom::Days(_) => true,
-            Zoom::Fortnight => fortnight_moved,
+            Zoom::TwoWeek => two_week_moved,
             Zoom::Agenda | Zoom::Month | Zoom::Year => false,
         };
         if days_changed {
@@ -107,7 +107,7 @@ mod tests {
         app.refresh_auto_timeline_viewport();
         assert_eq!(app.timeline_start_minute, 6 * 60 + 30);
 
-        app.zoom = Zoom::Fortnight;
+        app.zoom = Zoom::TwoWeek;
         app.timeline_start_minute = 0;
         app.refresh_auto_timeline_viewport();
         assert_eq!(app.timeline_start_minute, 6 * 60 + 30);

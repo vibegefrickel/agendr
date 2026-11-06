@@ -114,11 +114,14 @@ fn the_mode_block_reverses_the_mode_color_and_shows_one_letter_when_narrow() {
 }
 
 #[tokio::test]
-async fn the_bar_holds_the_mode_the_zoom_and_at_the_right_edge_the_time_and_the_sync_text() {
+async fn the_bar_holds_the_mode_and_at_the_right_edge_the_zoom_the_time_and_the_sync_text() {
     let mut app = app_with_events(&[]).await;
     let line = status_bar(&app, 120).to_string();
-    assert!(line.starts_with(" NORMAL  AGENDA "), "{line:?}");
-    assert!(line.ends_with(RIGHT_EDGE), "{line:?}");
+    assert!(line.starts_with(" NORMAL   "), "{line:?}");
+    assert!(
+        line.ends_with(&format!(" AGENDA ·{RIGHT_EDGE}")),
+        "{line:?}"
+    );
     assert!(!line.contains("sel "), "{line:?}");
     assert_eq!(display_width(&line), 120);
     let bar = status_bar(&app, 120);
@@ -128,8 +131,7 @@ async fn the_bar_holds_the_mode_the_zoom_and_at_the_right_edge_the_time_and_the_
     app.zoom = Zoom::Days(7);
     app.config.time_format = "12h".into();
     let line = status_bar(&app, 120).to_string();
-    assert!(line.starts_with(" NORMAL  7-DAY "), "{line:?}");
-    assert!(line.contains(" Wed 14 Jan 10:30 AM · "), "{line:?}");
+    assert!(line.contains(" 7-DAY · Wed 14 Jan 10:30 AM · "), "{line:?}");
 }
 
 #[tokio::test]
@@ -153,13 +155,13 @@ async fn the_selected_day_shows_only_when_it_is_not_today_and_names_another_year
     let mut app = app_with_events(&[]).await;
     app.active_date = FIXTURE_DAY + Duration::days(2);
     let line = status_bar(&app, 120).to_string();
-    assert!(
-        line.starts_with(" NORMAL  AGENDA · sel Fri 16 Jan "),
-        "{line:?}"
-    );
+    assert!(line.starts_with(" NORMAL  sel Fri 16 Jan "), "{line:?}");
     app.active_date = FIXTURE_DAY + Duration::days(365);
     let line = status_bar(&app, 120).to_string();
-    assert!(line.contains(" · sel Thu 14 Jan 2027 "), "{line:?}");
+    assert!(
+        line.starts_with(" NORMAL  sel Thu 14 Jan 2027 "),
+        "{line:?}"
+    );
     // The today group at the right edge stays without the year.
     assert!(line.ends_with(RIGHT_EDGE), "{line:?}");
 }
@@ -178,7 +180,7 @@ async fn the_next_event_today_shows_its_time_and_title() {
     app.snapshot.calendars[1].enabled = false;
     let line = status_bar(&app, 120).to_string();
     assert!(
-        line.starts_with(" NORMAL  AGENDA · next 14:00 Treffen mit Horst "),
+        line.starts_with(" NORMAL  NEXT: 14:00 Treffen mit Horst "),
         "{line:?}"
     );
 }
@@ -189,46 +191,43 @@ async fn the_next_event_on_another_day_names_its_weekday() {
         app_with_events(&[("Holiday", berlin(15, 0, 0)), ("Standup", berlin(16, 9, 0))]).await;
     app.snapshot.events[0].all_day = true;
     let line = status_bar(&app, 120).to_string();
-    assert!(line.contains(" · next Fri 09:00 Standup "), "{line:?}");
+    assert!(line.contains(" NEXT: Fri 09:00 Standup "), "{line:?}");
 }
 
 #[tokio::test]
 async fn the_next_event_is_absent_after_7_days() {
     let app = app_with_events(&[("Far away", berlin(21, 10, 31))]).await;
     let line = status_bar(&app, 120).to_string();
-    assert!(!line.contains("next"), "{line:?}");
+    assert!(!line.contains("NEXT"), "{line:?}");
     let app = app_with_events(&[("Just in time", berlin(21, 10, 30))]).await;
     let line = status_bar(&app, 120).to_string();
-    assert!(line.contains("next Wed 10:30 Just in time"), "{line:?}");
+    assert!(line.contains("NEXT: Wed 10:30 Just in time"), "{line:?}");
 }
 
 #[tokio::test]
-async fn a_short_bar_drops_the_sync_text_then_the_last_middle_groups_and_keeps_the_time() {
+async fn a_short_bar_drops_the_sync_text_then_the_last_middle_groups_and_keeps_the_zoom() {
     let mut app = app_with_events(&[("A long meeting title", berlin(14, 14, 0))]).await;
     app.active_date = FIXTURE_DAY + Duration::days(2);
-    let middle = " AGENDA · sel Fri 16 Jan · next 14:00 A long meeting title ";
-    let time = " Wed 14 Jan 10:30 ";
-    // The block, the whole middle and the time fit, but not the sync text.
-    let width = 8 + display_width(middle) + display_width(time);
+    let middle = " sel Fri 16 Jan · NEXT: 14:00 A long meeting title ";
+    let right = " AGENDA · Wed 14 Jan 10:30 ";
+    // The block, the whole middle, the zoom and the time fit, but not the sync text.
+    let width = 8 + display_width(middle) + display_width(right);
     let line = status_bar(&app, u16::try_from(width).unwrap()).to_string();
-    assert_eq!(line, format!(" NORMAL {middle}{time}"));
+    assert_eq!(line, format!(" NORMAL {middle}{right}"));
 
     // Five columns less drop the next event as a whole.
     let line = status_bar(&app, u16::try_from(width - 5).unwrap()).to_string();
-    assert!(
-        line.starts_with(" NORMAL  AGENDA · sel Fri 16 Jan  "),
-        "{line:?}"
-    );
-    assert!(!line.contains("next"), "{line:?}");
-    assert!(line.ends_with(time), "{line:?}");
+    assert!(line.starts_with(" NORMAL  sel Fri 16 Jan  "), "{line:?}");
+    assert!(!line.contains("NEXT"), "{line:?}");
+    assert!(line.ends_with(right), "{line:?}");
 
     // Below 60 columns, the block shows one letter, and only the zoom and the time stay.
     let line = status_bar(&app, 30).to_string();
-    assert_eq!(line, format!(" N  AGENDA  {time}"));
+    assert_eq!(line, format!(" N {right}"));
 
-    // At last, the time is cut.
+    // At last, the time goes, and the zoom stays.
     let line = status_bar(&app, 20).to_string();
-    assert_eq!(line, " N  Wed 14 Jan 10:… ");
+    assert_eq!(line, " N  sel Fr…  AGENDA ");
 
     for width in [200, 160, 120, 100, 80, 59, 40, 12, 4, 0] {
         let line = status_bar(&app, width).to_string();
@@ -330,10 +329,7 @@ async fn the_status_moves_into_the_bar_while_the_message_line_shows_a_query() {
     app.set_error("No match");
     assert_eq!(message_line(&app, 80).to_string(), "❯ /re");
     let bar = status_bar(&app, 120);
-    assert!(
-        bar.to_string().starts_with(" SEARCH  AGENDA · No match "),
-        "{bar}"
-    );
+    assert!(bar.to_string().starts_with(" SEARCH  No match "), "{bar}");
     let error = bar
         .spans
         .iter()

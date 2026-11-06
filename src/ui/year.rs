@@ -3,7 +3,7 @@
 use super::{
     text::{content_block, draw_empty},
     theme::{
-        accent_style, emphasis_style, heading_style, is_weekend, selection_style, weekend_style,
+        emphasis_style, heading_style, is_weekend, selection_style, today_style, weekend_style,
     },
 };
 use crate::{
@@ -103,12 +103,13 @@ fn draw_month(
     }
 }
 
-/// Gives the style of a day: the selection wins over today, and a weekend day gets the shade.
+/// Gives the style of a day: today wins over the selection, as in the time grid header, and a
+/// weekend day gets the shade.
 fn day_style(date: NaiveDate, today: NaiveDate, selected: NaiveDate) -> Style {
-    if date == selected {
+    if date == today {
+        today_style()
+    } else if date == selected {
         selection_style()
-    } else if date == today {
-        accent_style()
     } else if is_weekend(date) {
         weekend_style()
     } else {
@@ -163,7 +164,7 @@ mod tests {
 
     #[test]
     fn the_selected_day_and_the_selected_month_title_are_marked() {
-        let date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let date = NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
         let app = app_on(date);
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
@@ -186,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn today_uses_the_accent_style_when_it_is_not_selected() {
+    fn today_uses_the_today_style_when_it_is_not_selected() {
         let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 10).unwrap());
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
@@ -199,9 +200,22 @@ mod tests {
             app.clock.today(),
             NaiveDate::from_ymd_opt(2026, 11, 5).unwrap()
         );
-        assert_eq!(style_of(5).add_modifier, accent_style().add_modifier);
-        assert_eq!(style_of(5).fg, accent_style().fg);
+        assert_eq!(style_of(5).add_modifier, today_style().add_modifier);
+        assert_eq!(style_of(5).fg, today_style().fg);
         assert_eq!(style_of(6).add_modifier, Style::default().add_modifier);
+    }
+
+    #[test]
+    fn today_keeps_the_today_style_when_it_is_selected() {
+        let today = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let app = app_on(today);
+        assert_eq!(app.clock.today(), today);
+        let buffer = drawn(&app, 120, 40);
+        let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
+        let cell = layout.cells().find(|cell| cell.date == today).unwrap();
+        let style = buffer[(cell.rect.x, cell.rect.y)].style();
+        assert_eq!(style.fg, today_style().fg);
+        assert_eq!(style.add_modifier, today_style().add_modifier);
     }
 
     #[test]

@@ -2,14 +2,14 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
- W03      Wed 14    Thu 15     Fri 16   
+ W03    ▶ WED 14 ◀  Thu 15     Fri 16   
  all-day▶ Confere…▶ Conferen…           
                                         
  08:00  ─         ─          ─          
  09:00  ▌Team st…▐─          ─          
- 10:00  ━━━━ now  ▌Project …▐─          
+ 10:00  ━━ NOW ━━━▌Project …▐┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─         ─          ─          
  12:00  ─         ─          ─          
  13:00  ▌Archite…▐─          ─          
  14:00  ─         ─          ─          
- N  3-DAY              Wed 14 Jan 10:30
+ N  NEXT: 13…  3-DAY · Wed 14 Jan 10:30

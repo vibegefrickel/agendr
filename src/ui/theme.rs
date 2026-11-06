@@ -13,8 +13,10 @@ pub struct Palette {
     pub text: Color,
     /// Secondary text.
     pub muted: Color,
-    /// Focus: today, the cursor borders and the popup borders.
+    /// Focus: the cursor borders and the popup borders.
     pub accent: Color,
+    /// Today: its header, its block and the line of the current time.
+    pub today: Color,
     /// Positive state: granted permissions, enabled calendars, notices.
     pub success: Color,
     /// Errors and destructive confirmations.
@@ -25,10 +27,14 @@ pub struct Palette {
     pub border_muted: Color,
     /// Hour and half-hour rules in the timeline. Dimmer than the text, so events stand out.
     pub grid: Color,
-    /// The background of a Saturday or a Sunday column or cell. This is the one fixed shade of
-    /// the palette: `#1c1c1c` from the 256-color table, a small step above a dark terminal
-    /// background, so that the weekend stands out without a color.
+    /// The background of a Saturday or a Sunday column or cell. This is a fixed shade:
+    /// `#1c1c1c` from the 256-color table, a small step above a dark terminal background, so
+    /// that the weekend stands out without a color.
     pub weekend: Color,
+    /// The background of the today column. This is the second fixed shade: a dark red with
+    /// about the luminance of the weekend shade, so that today has the same small contrast
+    /// with a hue. The 256-color table has no red this dark, so the shade is a true color.
+    pub today_shade: Color,
 }
 
 /// The one palette of the process.
@@ -36,12 +42,14 @@ const PALETTE: Palette = Palette {
     text: Color::Reset,
     muted: Color::DarkGray,
     accent: Color::Blue,
+    today: Color::Red,
     success: Color::Green,
     error: Color::Red,
     border: Color::Reset,
     border_muted: Color::DarkGray,
     grid: Color::DarkGray,
     weekend: Color::Indexed(234),
+    today_shade: Color::Rgb(0x2c, 0x17, 0x15),
 };
 
 /// The palette that every renderer shares.
@@ -52,6 +60,11 @@ pub fn palette() -> &'static Palette {
 /// The background of a weekend column or cell. The glyphs on it keep their own foreground.
 pub(super) fn weekend_style() -> Style {
     Style::default().bg(palette().weekend)
+}
+
+/// The background of the today column. It wins over the weekend shade.
+pub(super) fn today_shade_style() -> Style {
+    Style::default().bg(palette().today_shade)
 }
 
 /// Tells whether a date is a Saturday or a Sunday.
@@ -67,11 +80,20 @@ pub(super) fn selection_style() -> Style {
         .add_modifier(Modifier::REVERSED)
 }
 
-/// The style of today, the drag preview and the selected all-day band: the accent as the
-/// background, the terminal background as the text.
+/// The style of the drag preview and the selected all-day band: the accent as the background,
+/// the terminal background as the text.
 pub(super) fn accent_style() -> Style {
     Style::default()
         .fg(palette().accent)
+        .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+}
+
+/// The style of the header of today and the `TODAY` block: the today color as the background,
+/// the terminal background as the text, like the mode block of the status bar.
+pub(super) fn today_style() -> Style {
+    Style::default()
+        .fg(palette().today)
+        .bg(Color::Reset)
         .add_modifier(Modifier::REVERSED | Modifier::BOLD)
 }
 
@@ -144,6 +166,7 @@ mod tests {
             palette.text,
             palette.muted,
             palette.accent,
+            palette.today,
             palette.success,
             palette.error,
             palette.border,
@@ -159,6 +182,45 @@ mod tests {
         assert_eq!(palette.border, Color::Reset);
         assert_eq!(palette.border_muted, Color::DarkGray);
         assert_eq!(palette.grid, Color::DarkGray);
+    }
+
+    /// Gives the relative luminance of an sRGB color (WCAG 2.1).
+    fn luminance(red: u8, green: u8, blue: u8) -> f64 {
+        let linear = |channel: u8| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.040_45 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    #[test]
+    fn the_today_shade_is_a_red_with_the_luminance_of_the_weekend_shade() {
+        let Color::Rgb(red, green, blue) = palette().today_shade else {
+            panic!("the today shade is a true color");
+        };
+        assert!(red > green && red > blue);
+        // The weekend shade is #1c1c1c. The contrast between the two stays below 1.05:1.
+        let weekend = luminance(0x1c, 0x1c, 0x1c);
+        let today = luminance(red, green, blue);
+        let contrast = (today.max(weekend) + 0.05) / (today.min(weekend) + 0.05);
+        assert!(contrast < 1.05, "{contrast}");
+        assert_eq!(today_shade_style().bg, Some(palette().today_shade));
+    }
+
+    #[test]
+    fn the_today_style_reverses_the_today_color_like_the_mode_block() {
+        let style = today_style();
+        assert_eq!(style.fg, Some(Color::Red));
+        assert_eq!(style.bg, Some(Color::Reset));
+        assert!(
+            style
+                .add_modifier
+                .contains(Modifier::REVERSED | Modifier::BOLD)
+        );
     }
 
     #[test]

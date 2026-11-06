@@ -40,5 +40,5 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
- CALENDARS  7-DAY · next 13:00 Architecture review                                          Wed 14 Jan 10:30 · ✓ Cached 
+ CALENDARS  NEXT: 13:00 Architecture review                                         7-DAY · Wed 14 Jan 10:30 · ✓ Cached 
 j/k select  c create  e rename  C color  d delete  Enter details  Esc return

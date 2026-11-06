@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
- W04    Wed 14Thu 15 Fri 16Sat 17 Sun 18Mon 19 Tue 20Wed 21 Thu 22Fri 23 Sat 24 
+ W04    WED 14Thu 15 Fri 16Sat 17 Sun 18Mon 19 Tue 20Wed 21 Thu 22Fri 23 Sat 24 
  all-day▶ Con…▶ Conf…                                 Compa…                    
                                                                                 
  05:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
@@ -10,7 +10,7 @@ expression: screen
  07:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  08:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  09:00  ▌Tea…▐─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
- 10:00  ━━━━ n▌Proj…▐─     ─      ─     ─      ─     ─      ─     ─      ─      
+ 10:00  ━━━━━━▌Proj…▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  12:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  13:00  ▌Arc…▐─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
@@ -24,4 +24,4 @@ expression: screen
  21:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  22:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
  23:00  ─     ─      ─     ─      ─     ─      ─     ─      ─     ─      ─      
- NORMAL  11-DAY · next 13:00 Architecture review    Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review   11-DAY · Wed 14 Jan 10:30 · ✓ Cached

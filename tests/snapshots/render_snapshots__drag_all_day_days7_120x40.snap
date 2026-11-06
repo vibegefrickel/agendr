@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
- W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▷ Conference    ▷ Conference    ▷ Conference                                                    
                                                                                                                         
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -13,7 +13,7 @@ expression: "render(&mut app, 120, 40)"
  09:00  ▌Team stand-up ▐─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  10:00  ─               ▌Project       ▐─               ─              ─               ─               ─                
-        ━━━━ now        ▌planning      ▐┄               ┄              ┄               ┄               ┄                
+        ━━━━━ NOW ━━━━━━▌planning      ▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  12:00  ─               ─               ─               ─              ─               ─               ─                
@@ -30,14 +30,14 @@ expression: "render(&mut app, 120, 40)"
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  18:00  ▌Gym           ▐─               ─               ─              ─               ─               ─                
         ▌              ▐┄               ┄               ┄              ┄               ┄               ┄                
- 19:00  ▌              ▐─               ▌Dinner with   ▐─              ─               ─               ─                
+ 19:00  ▌18:00–19:30   ▐─               ▌Dinner with   ▐─              ─               ─               ─                
         ┄               ┄               ▌friends       ▐┄              ┄               ┄               ┄                
  20:00  ─               ─               ▌              ▐─              ─               ─               ─                
-        ┄               ┄               ▌              ▐┄     ┌ Drag preview ──────────────────────────────────────────┐
+        ┄               ┄               ▌19:00–21:00   ▐┄     ┌ Drag preview ──────────────────────────────────────────┐
  21:00  ─               ─               ─               ─     │Conference                                              │
         ┄               ┄               ┄               ┄     │From  [2026-01-13, 2026-01-16)                          │
  22:00  ─               ─               ─               ─     │To    [2026-01-15, 2026-01-18)                          │
         ┄               ┄               ┄               ┄     │Target  all-day 2026-01-15                              │
  23:00  ─               ─               ─               ─     │                                                        │
         ┄               ┄               ┄               ┄     └────────────────────────────────────────────────────────┘
- NORMAL  7-DAY · next 13:00 Architecture review                                             Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                            7-DAY · Wed 14 Jan 10:30 · ✓ Cached

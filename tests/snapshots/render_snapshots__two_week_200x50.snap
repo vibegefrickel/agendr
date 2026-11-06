@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
- W03              Mon 12                      Tue 13                     Wed 14                     Thu 15                     Fri 16                      Sat 17                     Sun 18            
+ W03              Mon 12                      Tue 13                   ▶ WED 14 ◀                   Thu 15                     Fri 16                      Sat 17                     Sun 18            
  all-day                           ▶ Conference                ▶ Conference               ▶ Conference                                                                                                  
                                                                                                                                                                                                         
  04:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
@@ -11,7 +11,7 @@ expression: screen
  07:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  08:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  09:00  ─                          ─                           ▌Team stand-up            ▐─                          ─                          ─                           ─                           
- 10:00  ─                          ─                           ━━━━ now                   ▌Project planning         ▐─                          ─                           ─                           
+ 10:00  ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈━━━━━━━━━━━ NOW ━━━━━━━━━━━▌Project planning         ▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  12:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  13:00  ─                          ─                           ▌Architecture review      ▐─                          ─                          ─                           ─                           
@@ -50,4 +50,4 @@ expression: screen
  22:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  23:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
                                                                                                                                                                                                         
- NORMAL  FORTNIGHT · next 13:00 Architecture review                                                                                                                         Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                                                                                                          TWOWEEK · Wed 14 Jan 10:30 · ✓ Cached

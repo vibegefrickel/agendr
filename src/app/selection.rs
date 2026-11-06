@@ -60,7 +60,7 @@ impl App {
 
     /// Tells whether the zoom level draws one cell for each day instead of a list or a grid.
     pub(crate) fn zoom_has_day_cells(&self) -> bool {
-        matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year)
+        matches!(self.zoom, Zoom::TwoWeek | Zoom::Month | Zoom::Year)
     }
 
     /// Gives the event of the open Details by its identity, not by the selected row. A refresh

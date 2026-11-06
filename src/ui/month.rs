@@ -3,7 +3,8 @@ use super::text::{
     TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
 };
 use super::theme::{
-    accent_style, event_color, event_style, is_weekend, palette, selection_style, weekend_style,
+    event_color, event_style, is_weekend, palette, selection_style, today_shade_style, today_style,
+    weekend_style,
 };
 use crate::{
     app::{App, ClockZone, DragPreview},
@@ -16,7 +17,7 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    widgets::{Block, Paragraph},
 };
 
 fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
@@ -127,6 +128,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
     let cell_events = layout.cell_events(app);
+    draw_grid_lines(frame, &layout);
     for (cell_index, (cell, events)) in layout.cells.iter().zip(&cell_events).enumerate() {
         if cell_index % 7 == 0 {
             frame.render_widget(
@@ -140,6 +142,64 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
     }
     let ghosts = draw_month_drag_ghost(frame, app, &layout);
     draw_drag_preview(frame, app, area, &ghosts);
+}
+
+/// Paints the grid lines of all cells in one pass, so that each crossing gets the box-drawing
+/// junction of the lines that meet there. The grid is closed on all four sides.
+fn draw_grid_lines(frame: &mut Frame<'_>, layout: &DayGridLayout) {
+    let (Some(first), Some(last)) = (layout.cells.first(), layout.cells.last()) else {
+        return;
+    };
+    let xs = layout
+        .cells
+        .iter()
+        .take(7)
+        .map(|cell| cell.rect.x)
+        .chain([last.rect.right()])
+        .collect::<Vec<_>>();
+    let ys = layout
+        .cells
+        .iter()
+        .step_by(7)
+        .map(|cell| cell.rect.y)
+        .chain([last.rect.bottom()])
+        .collect::<Vec<_>>();
+    let style = Style::default().fg(palette().border_muted);
+    let buffer = frame.buffer_mut();
+    for y in first.rect.y..=last.rect.bottom() {
+        for x in first.rect.x..=last.rect.right() {
+            let column = xs.iter().position(|line| *line == x);
+            let row = ys.iter().position(|line| *line == y);
+            let glyph = match (column, row) {
+                (Some(column), Some(row)) => grid_junction(
+                    (row > 0, row + 1 < ys.len()),
+                    (column > 0, column + 1 < xs.len()),
+                ),
+                (Some(_), None) => "│",
+                (None, Some(_)) => "─",
+                (None, None) => continue,
+            };
+            if let Some(cell) = buffer.cell_mut((x, y)) {
+                cell.set_symbol(glyph).set_style(style);
+            }
+        }
+    }
+}
+
+/// Gives the box-drawing glyph of a crossing from the lines that leave it: `(up, down)` and
+/// `(left, right)`.
+fn grid_junction(vertical: (bool, bool), horizontal: (bool, bool)) -> &'static str {
+    match (vertical, horizontal) {
+        ((false, true), (false, true)) => "┌",
+        ((false, true), (true, true)) => "┬",
+        ((false, true), (true, false)) => "┐",
+        ((true, true), (false, true)) => "├",
+        ((true, true), (true, false)) => "┤",
+        ((true, false), (false, true)) => "└",
+        ((true, false), (true, true)) => "┴",
+        ((true, false), (true, false)) => "┘",
+        _ => "┼",
+    }
 }
 
 /// Paints the target cells of a drag. A timed drag covers the cells of its new local dates.
@@ -194,16 +254,15 @@ fn draw_month_cell(
     events: &[&Event],
     selected_id: Option<&str>,
 ) {
-    // Every draw paints every cell, so that a shorter label leaves no stale glyph behind.
-    frame.render_widget(
-        Block::default()
-            .borders(Borders::TOP | Borders::LEFT)
-            .border_style(Style::default().fg(palette().border_muted)),
-        cell.rect,
-    );
-    if is_weekend(cell.date) {
-        // The shade goes under the glyphs. The content excludes the grid edges of the cell.
-        frame.render_widget(Block::default().style(weekend_style()), cell.content);
+    // The shade goes under the glyphs. The content excludes the grid lines of the cell. The
+    // today shade wins over the weekend shade.
+    let shade = if cell.date == app.clock.today() {
+        Some(today_shade_style())
+    } else {
+        is_weekend(cell.date).then(weekend_style)
+    };
+    if let Some(shade) = shade {
+        frame.render_widget(Block::default().style(shade), cell.content);
     }
     if cell.content.height == 0 || cell.content.width == 0 {
         draw_collapsed_cell(frame, app, cell, events.len());
@@ -284,7 +343,7 @@ fn draw_cell_date(
             usize::from(cell.content.width),
         ))
         .style(if today {
-            accent_style()
+            today_style()
         } else if active_date {
             selection_style().add_modifier(Modifier::BOLD)
         } else if in_month {

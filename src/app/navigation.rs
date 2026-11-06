@@ -29,8 +29,8 @@ impl App {
     /// and the request together. The grid levels align to the configured week start.
     pub(super) fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
         match self.zoom {
-            Zoom::Fortnight => {
-                let start = self.shown_fortnight_start();
+            Zoom::TwoWeek => {
+                let start = self.shown_two_week_start();
                 (start, start + Duration::days(14))
             }
             Zoom::Month => {
@@ -58,14 +58,14 @@ impl App {
         self.week_start_of(self.active_date - Duration::days(self.active_date.day0().into()))
     }
 
-    /// Gives the first day of the shown Fortnight from the stored start and the active date. A
+    /// Gives the first day of the shown TwoWeek from the stored start and the active date. A
     /// date inside the 14 days keeps the start. A date in the week after or before them moves
     /// the start by one week. A date farther away aligns the start to its own week.
-    pub(crate) fn shown_fortnight_start(&self) -> NaiveDate {
+    pub(crate) fn shown_two_week_start(&self) -> NaiveDate {
         let date = self.active_date;
         // A start that no longer matches the configured week start counts as no start.
         let Some(start) = self
-            .fortnight_start
+            .two_week_start
             .filter(|start| self.week_start_of(*start) == *start)
         else {
             return self.week_start_of(date);
@@ -78,19 +78,19 @@ impl App {
         }
     }
 
-    /// Stores the shown Fortnight start, so that the next move of the active date steps from
+    /// Stores the shown TwoWeek start, so that the next move of the active date steps from
     /// it. It tells whether the start moved. The other levels keep the stored start.
-    pub(crate) fn follow_fortnight(&mut self) -> bool {
-        if self.zoom != Zoom::Fortnight {
+    pub(crate) fn follow_two_week(&mut self) -> bool {
+        if self.zoom != Zoom::TwoWeek {
             return false;
         }
-        let start = self.shown_fortnight_start();
-        let moved = self.fortnight_start != Some(start);
-        self.fortnight_start = Some(start);
+        let start = self.shown_two_week_start();
+        let moved = self.two_week_start != Some(start);
+        self.two_week_start = Some(start);
         moved
     }
 
-    /// Gives the configured week start on or before `date`. The Fortnight grid starts there.
+    /// Gives the configured week start on or before `date`. The TwoWeek grid starts there.
     pub(crate) fn week_start_of(&self, date: NaiveDate) -> NaiveDate {
         let offset = if self.config.week_start.eq_ignore_ascii_case("sunday") {
             date.weekday().num_days_from_sunday()
@@ -117,7 +117,7 @@ impl App {
             reason: match self.zoom {
                 Zoom::Agenda | Zoom::Days(1) => RangeReason::VisibleDay,
                 Zoom::Days(_) => RangeReason::VisibleWeek,
-                Zoom::Fortnight | Zoom::Month | Zoom::Year => RangeReason::VisibleMonth,
+                Zoom::TwoWeek | Zoom::Month | Zoom::Year => RangeReason::VisibleMonth,
             },
             priority: RangePriority::Interactive,
         };
@@ -181,17 +181,17 @@ impl App {
     /// month or a year.
     pub(super) fn navigate_period(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
-        // `H` and `L` move the Fortnight by its 14 days, so that the date keeps its grid.
-        let fortnight_start = (self.zoom == Zoom::Fortnight)
+        // `H` and `L` move the TwoWeek by its 14 days, so that the date keeps its grid.
+        let two_week_start = (self.zoom == Zoom::TwoWeek)
             .then(|| {
-                self.shown_fortnight_start()
+                self.shown_two_week_start()
                     .checked_add_signed(Duration::days(14 * i64::from(direction)))
             })
             .flatten();
         let months = match self.zoom {
             Zoom::Month => Some(1),
             Zoom::Year => Some(12),
-            Zoom::Agenda | Zoom::Days(_) | Zoom::Fortnight => None,
+            Zoom::Agenda | Zoom::Days(_) | Zoom::TwoWeek => None,
         };
         self.active_date = match months {
             Some(months) if direction < 0 => self
@@ -208,8 +208,8 @@ impl App {
             }
         };
         self.clear_event_selection();
-        self.fortnight_start = fortnight_start.or(self.fortnight_start);
-        self.follow_fortnight();
+        self.two_week_start = two_week_start.or(self.two_week_start);
+        self.follow_two_week();
         // A period move always shows other days.
         self.reset_timeline_viewport();
     }
@@ -220,7 +220,7 @@ impl App {
         let context = self.selection_context();
         self.zoom = zoom;
         self.restore_selection_context(context);
-        self.follow_fortnight();
+        self.follow_two_week();
         // The Year level draws no events, so no event key acts there.
         if zoom == Zoom::Year {
             self.clear_event_selection();

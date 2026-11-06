@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-Calendars                  │ W04     Wed 14 Thu 15  Fri 16 Sat 17  Sun 18 Mon 19  Tue 20 Wed 21  Thu 22 Fri 23  Sat 24  
+Calendars                  │ W04     WED 14 Thu 15  Fri 16 Sat 17  Sun 18 Mon 19  Tue 20 Wed 21  Thu 22 Fri 23  Sat 24  
 Google Workspace           │ all-day▶ Confe…▶ Conf…                                       Compa…                        
   ● Work [x]               │                                                                                            
                            │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
@@ -13,7 +13,7 @@ Subscriptions              │        ┄       ┄      ┄       ┄      ┄ 
   ● Holidays  🔒  [x]       │ 09:00  ▌Team …▐─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
                            │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
 On My Mac                  │ 10:00  ─       ▌Proj…▐─       ─      ─       ─      ─       ─      ─       ─      ─        
-  ● Delete Test [x]        │        ━━━━ now▌plan…▐┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
+  ● Delete Test [x]        │        ━ NOW ━━▌plan…▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
                            │ 11:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
 Team Exchange              │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
   ● Shared Calendar [x]    │ 12:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
@@ -30,7 +30,7 @@ Team Exchange              │        ┄       ┄      ┄       ┄      ┄ 
                            │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
                            │ 18:00  ▌Gym   ▐─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
                            │        ▌      ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
-                           │ 19:00  ▌      ▐─      ▌Dinner▐─      ─       ─      ─       ─      ─       ─      ─        
+                           │ 19:00  ▌18:00…▐─      ▌Dinner▐─      ─       ─      ─       ─      ─       ─      ─        
                            │        ┄       ┄      ▌with  ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
                            │ 20:00  ─       ─      ▌frien…▐─      ─       ─      ─       ─      ─       ─      ─        
                            │        ┄       ┄      ▌      ▐┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
@@ -40,4 +40,4 @@ Team Exchange              │        ┄       ┄      ┄       ┄      ┄ 
                            │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
                            │ 23:00  ─       ─      ─       ─      ─       ─      ─       ─      ─       ─      ─        
                            │        ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄       ┄      ┄        
- NORMAL  11-DAY · next 13:00 Architecture review                                            Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                           11-DAY · Wed 14 Jan 10:30 · ✓ Cached

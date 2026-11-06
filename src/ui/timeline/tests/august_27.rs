@@ -206,8 +206,13 @@ fn assert_august_27_day_contents(contents: &str) {
         "long-event title must remain discoverable: {contents:?}"
     );
     assert!(
-        contents.contains("▌Lena Anne Berglund-Homeoffice 08:00–17:00"),
-        "a long event box starts with its edge, its title and its times: {contents:?}"
+        contents.contains("▌Lena Anne Berglund-Homeoffice"),
+        "a long event box starts with its edge and its title: {contents:?}"
+    );
+    // The first run of the box has two rows: no room for a blank row and the times.
+    assert!(
+        !contents.contains("08:00–17:00"),
+        "a box without room shows only its title: {contents:?}"
     );
     assert_eq!(contents.matches("Maria Fieldstone-Vacation").count(), 1);
     assert_eq!(contents.matches("Lena Anne Berglund-Homeoffice").count(), 1);

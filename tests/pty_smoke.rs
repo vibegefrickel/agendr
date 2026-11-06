@@ -75,23 +75,22 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
-    // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
-    // The status bar names the zoom level, and the selected day when it is not today.
+    // From the 7-day start, two steps reach Days(11), then the TwoWeek and the Month.
+    // The right edge of the status bar names the zoom level. The left side names the selected
+    // day when it is not today.
     let selected = if next_month.year() == today.year() {
         next_month.format("%a %-d %b").to_string()
     } else {
         next_month.format("%a %-d %b %Y").to_string()
     };
-    session.press(b"++++", " NORMAL  MONTH ").await;
+    session.press(b"++++", " MONTH · ").await;
     session
-        .press(b"L", &format!(" NORMAL  MONTH · sel {selected} "))
+        .press(b"L", &format!(" NORMAL  sel {selected} "))
         .await;
     // One more step reaches the Year, and the zoom stops there.
     session.press(b"++", "Mo Tu We Th Fr Sa Su").await;
     // `-` steps back to the Month, and `=` zooms out like `+`.
-    session
-        .press(b"-", &format!(" NORMAL  MONTH · sel {selected} "))
-        .await;
+    session.press(b"-", " MONTH · ").await;
     session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;

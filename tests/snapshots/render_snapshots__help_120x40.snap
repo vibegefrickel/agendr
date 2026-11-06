@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
- W03         Wed 14          Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
                                                                                                                         
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -10,10 +10,10 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │┄                
  08:00  ─        │ Navigation                                                                         │─                
         ┄        │ Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day             │┄                
- 09:00  ▌Team sta│ Fortnight, month and year: h/l or ←/→ day · j/k or ↑/↓ week                        │─                
+ 09:00  ▌Team sta│ TwoWeek, month and year: h/l or ←/→ day · j/k or ↑/↓ week                          │─                
         ┄        │ Year: Enter shows 7 days from the selected day                                     │┄                
  10:00  ─        │ gg / t       Today                                                                 │─                
-        ━━━━ now │ + = / -      Zoom out / zoom in                                                    │┄                
+        ━━━━━ NOW│ + = / -      Zoom out / zoom in                                                    │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─        │ H/L          Previous / next period of the zoom level                              │─                
         ┄        │ Tab          Next event of the selected day                                        │┄                
  12:00  ─        │                                                                                    │─                
@@ -30,9 +30,9 @@ expression: "render(&mut app, 120, 40)"
         ┄        │ J/K          Make selected timed event longer / shorter                            │┄                
  18:00  ▌Gym     │                                                                                    │─                
         ▌        │ Search, timeline & calendars                                                       │┄                
- 19:00  ▌        │ /            Search events                                                         │─                
+ 19:00  ▌18:00–19│ /            Search events                                                         │─                
         ┄        │ :            Command palette                                                       │┄                
- 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight              │─                
+ 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels and the TwoWeek                │─                
         ┄        │ c            Calendar sidebar                                                      │┄                
  21:00  ─        │ Space        Show or hide the selected calendar in the sidebar                     │─                
         ┄        │ [ / ]        Select the previous / next calendar in the sidebar                    │┄                
@@ -40,4 +40,4 @@ expression: "render(&mut app, 120, 40)"
         ┄        └──────────────── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ─────────────────┘┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- HELP  7-DAY · next 13:00 Architecture review                                               Wed 14 Jan 10:30 · ✓ Cached
+ HELP  NEXT: 13:00 Architecture review                                              7-DAY · Wed 14 Jan 10:30 · ✓ Cached

@@ -41,7 +41,7 @@ helper, the calendar permission and the number of calendars. It never shows even
 ## Features
 
 - One timeline with a zoom (`+` and `-`): the agenda of the selected day, 3 to 11 day columns in steps of two
-  with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
+  with a time grid, a TwoWeek grid, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
 - All-day events, overlapping events and a current-time line in the day columns. Event colors
   follow the terminal theme: each calendar maps to the nearest of the twelve theme colors.
@@ -49,7 +49,7 @@ helper, the calendar permission and the number of calendars. It never shows even
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.
 - A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
-- A vim-like status bar with the mode, the zoom level, the next event, the time and the sync
+- A vim-like status bar with the mode, the next event, the zoom level, the time and the sync
   state, and a message line under it for the typed query, the notices and the errors.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.

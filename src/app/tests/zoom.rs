@@ -55,7 +55,7 @@ fn plus_reaches_the_year_on_a_large_terminal_and_stops_there() {
         assert!(press_range(&mut app, '+').is_some(), "{:?}", app.zoom);
         presses += 1;
     }
-    // Days(9) and Days(11), then the Fortnight, the Month and the Year.
+    // Days(9) and Days(11), then the TwoWeek, the Month and the Year.
     assert_eq!(presses, 5);
     assert!(app.handle_key(key('+')).is_none());
     assert_eq!(app.zoom, Zoom::Year);
@@ -72,9 +72,9 @@ fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
     }
     assert_eq!(app.zoom, Zoom::Days(11));
     assert!(press_range(&mut app, '+').is_some());
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
     assert!(app.handle_key(key('+')).is_none());
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
     assert_eq!(
         status_text(&app),
         Some("The terminal is too small for the Month level")
@@ -86,19 +86,19 @@ fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
     let mut app = zoom_app();
     app.zoom = Zoom::Days(7);
     // The content of a 72x30 frame is 70 columns wide: Days(9) fits, Days(11) needs 73, and
-    // the Fortnight and the Month fit again.
+    // the TwoWeek and the Month fit again.
     app.fit_zoom_to_frame(72, 30);
     assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
     assert!(press_range(&mut app, '+').is_some());
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
     assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Month);
-    // A zoom in from the Fortnight skips Days(11) too, and a wider frame reaches it.
+    // A zoom in from the TwoWeek skips Days(11) too, and a wider frame reaches it.
     assert!(press_range(&mut app, '-').is_some());
     assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
-    app.zoom = Zoom::Fortnight;
+    app.zoom = Zoom::TwoWeek;
     app.fit_zoom_to_frame(120, 40);
     assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Days(11));
@@ -146,7 +146,7 @@ fn a_resize_zooms_in_to_the_nearest_level_that_fits() {
     app.zoom = Zoom::Year;
     let range_before = app.view_range();
     app.fit_zoom_to_frame(80, 24);
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
     assert!(matches!(
         app.range_request_after_change(range_before),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
@@ -154,16 +154,16 @@ fn a_resize_zooms_in_to_the_nearest_level_that_fits() {
 
     app.zoom = Zoom::Month;
     app.fit_zoom_to_frame(100, 20);
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
 
     app.zoom = Zoom::Days(11);
     app.fit_zoom_to_frame(70, 24);
     assert_eq!(app.zoom, Zoom::Days(9));
 
     // A level that fits stays, and a frame where no level fits keeps the zoom.
-    app.zoom = Zoom::Fortnight;
+    app.zoom = Zoom::TwoWeek;
     app.fit_zoom_to_frame(200, 60);
-    assert_eq!(app.zoom, Zoom::Fortnight);
+    assert_eq!(app.zoom, Zoom::TwoWeek);
     app.zoom = Zoom::Days(3);
     app.fit_zoom_to_frame(10, 5);
     assert_eq!(app.zoom, Zoom::Days(3));
@@ -192,8 +192,8 @@ fn each_level_requests_its_own_range_and_reason() {
         assert_eq!(request.reason, reason, "{zoom:?}");
     }
 
-    // The Fortnight starts at the Monday of the active date, a Thursday.
-    app.zoom = Zoom::Fortnight;
+    // The TwoWeek starts at the Monday of the active date, a Thursday.
+    app.zoom = Zoom::TwoWeek;
     let request = app.visible_range_request();
     let monday = FIXED_DAY - Duration::days(3);
     assert_eq!(
@@ -323,8 +323,8 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
         app.handle_key(page_down);
         assert_eq!(app.timeline_start_minute, start, "{zoom:?}");
     }
-    // The Fortnight grids share the viewport, so one key scrolls both.
-    for zoom in [Zoom::Days(3), Zoom::Fortnight] {
+    // The TwoWeek grids share the viewport, so one key scrolls both.
+    for zoom in [Zoom::Days(3), Zoom::TwoWeek] {
         app.zoom = zoom;
         let start = app.timeline_start_minute;
         app.handle_key(page_down);
@@ -394,19 +394,19 @@ fn pointer_at(x: u16, y: u16, action: PointerAction) -> PointerEvent {
     }
 }
 
-/// Gives a Fortnight app with a timed event on the Wednesday of the lower grid, the drawn
+/// Gives a TwoWeek app with a timed event on the Wednesday of the lower grid, the drawn
 /// geometry and the top left point of the event.
-async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
+async fn two_week_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
     let mut app = app_on_fixed_day().await;
     let template = app.snapshot.events[0].clone();
     let wednesday = FIXED_DAY + Duration::days(6);
     let mut event = timeline_event(&template, wednesday, 10 * 60, 11 * 60, "second-row");
     event.id = "second-row".into();
     app.snapshot.events.push(event);
-    app.zoom = Zoom::Fortnight;
+    app.zoom = Zoom::TwoWeek;
     let area = ratatui::layout::Rect::new(0, 0, 160, 50);
     let geometry = crate::layout::calendar_hit_geometry(&app, area).unwrap();
-    let region = fortnight_grids(&geometry)[1]
+    let region = two_week_grids(&geometry)[1]
         .event_regions
         .iter()
         .find(|region| region.event_id == "second-row")
@@ -415,10 +415,10 @@ async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u
     (app, geometry, point)
 }
 
-/// Gives the two time grids of a Fortnight geometry, from top to bottom.
-fn fortnight_grids(geometry: &CalendarHitGeometry) -> &[TimelineHitGeometry] {
-    let CalendarHitGeometry::Fortnight(grids) = geometry else {
-        panic!("the Fortnight uses two time grids");
+/// Gives the two time grids of a TwoWeek geometry, from top to bottom.
+fn two_week_grids(geometry: &CalendarHitGeometry) -> &[TimelineHitGeometry] {
+    let CalendarHitGeometry::TwoWeek(grids) = geometry else {
+        panic!("the TwoWeek uses two time grids");
     };
     assert_eq!(grids.len(), 2);
     grids
@@ -436,8 +436,8 @@ fn slot_point(grid: &TimelineHitGeometry, date: NaiveDate) -> (u16, u16) {
 }
 
 #[tokio::test]
-async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids() {
-    let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
+async fn a_click_in_the_lower_two_week_grid_selects_the_day_and_keeps_the_grids() {
+    let (mut app, geometry, (x, y)) = two_week_with_second_row_event().await;
     let area = ratatui::layout::Rect::new(0, 0, 160, 50);
     let range = app.view_date_range();
     let wednesday = FIXED_DAY + Duration::days(6);
@@ -455,10 +455,10 @@ async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids
 }
 
 #[tokio::test]
-async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointer() {
-    let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
+async fn a_two_week_drag_from_the_second_row_lands_on_the_cell_under_the_pointer() {
+    let (mut app, geometry, (x, y)) = two_week_with_second_row_event().await;
     let friday = FIXED_DAY + Duration::days(8);
-    let (target_x, target_y) = slot_point(&fortnight_grids(&geometry)[1], friday);
+    let (target_x, target_y) = slot_point(&two_week_grids(&geometry)[1], friday);
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
     app.handle_pointer_with_hit_test(
         pointer_at(target_x, target_y, PointerAction::Move),
@@ -482,8 +482,8 @@ async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointe
 }
 
 #[tokio::test]
-async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
-    let (mut app, _, _) = fortnight_with_second_row_event().await;
+async fn a_two_week_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
+    let (mut app, _, _) = two_week_with_second_row_event().await;
     let template = app.snapshot.events[0].clone();
     let mut event = timeline_event(&template, FIXED_DAY, 9 * 60, 10 * 60, "upper");
     event.id = "upper".into();
@@ -491,7 +491,7 @@ async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
     let geometry =
         crate::layout::calendar_hit_geometry(&app, ratatui::layout::Rect::new(0, 0, 160, 50))
             .unwrap();
-    let grids = fortnight_grids(&geometry);
+    let grids = two_week_grids(&geometry);
     let region = grids[0]
         .event_regions
         .iter()
@@ -555,9 +555,9 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
 }
 
 #[tokio::test]
-async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
+async fn the_wheel_scrolls_both_two_week_grids_and_keeps_the_selection() {
     let mut app = app_on_fixed_day().await;
-    app.zoom = Zoom::Fortnight;
+    app.zoom = Zoom::TwoWeek;
     let selected = app.selected_event;
     let start = app.timeline_start_minute;
     let wheel = |delta_y| PointerEvent {

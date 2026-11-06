@@ -7,15 +7,21 @@ All notable user-facing changes are documented here. This project follows
 
 ### Changed
 
+- Today stands out in red in every level. The time grids and the Month give
+  today a dark red shade, and the time grid header shows `▶ WED 14 ◀`. The
+  line of the current time crosses the today column above the events, with
+  `NOW` in the middle, and a thin line marks the same row in the other days.
+  The Agenda header of today starts with a `TODAY` block, and the Month grid
+  uses box-drawing junctions.
 - One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
-  and `-` step from the one-day Agenda over 2 to 13 day columns, the Fortnight
+  and `-` step from the one-day Agenda over 2 to 13 day columns, the TwoWeek
   and the Month to the Year. A level is reachable only when the terminal can
   show it. `j` and `k` move among the events of the selected day in the day
   levels. `i` opens the insert line for the selected day. The keys `gd`, `gw`,
   `gm` and `ga` and the config key `default_view` are removed.
-- The Fortnight and the Month cells are mini agendas: the day number, the
+- The TwoWeek and the Month cells are mini agendas: the day number, the
   all-day events, then `HH:MM Title` rows. A continued multi-day event shows
-  `› Title`. The Fortnight shows the location of a timed event.
+  `› Title`. The TwoWeek shows the location of a timed event.
 - The Year level shows twelve months as a day selector. Today and the selected
   day are marked. A click selects a day, and `Enter` shows seven days from it.
 - The Agenda level is a centered list of the selected day: all-day events
@@ -25,19 +31,19 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
-- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the Fortnight.
+- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the TwoWeek.
   One step is a visible change, and the day columns stay below twelve.
 - The Month render at 10000 events takes about 3 ms instead of 26 ms, the
   structured search 2 ms instead of 14 ms, and the renderers build the calendar
   color map once per draw. The modules are split by topic. No behavior change.
 - The bottom bar works like the status line and the command line of vim, without
-  a border. The status bar shows the mode in a colored block, the zoom level,
-  the selected day when it is not today, the next event within seven days, and
-  at the right the date with the time and the sync state. The message line
+  a border. The status bar shows the mode in a colored block, the selected day
+  when it is not today, the next event within seven days (`NEXT:`), and at the
+  right the zoom level, the date with the time and the sync state. The message line
   under it shows the typed query of the palette, the search and the date jump,
   or a notice or an error. The footer key hints are gone, and the Help lists
   every key.
-- The Fortnight shows two stacked seven-day time grids with a shared viewport
+- The TwoWeek shows two stacked seven-day time grids with a shared viewport
   and a stable start, instead of mini agenda cells. The grids move only when
   the selected day leaves them. The Month keeps the mini agenda cells.
 - The Year level spreads over a large terminal: the day cells grow to five
@@ -48,7 +54,7 @@ All notable user-facing changes are documented here. This project follows
   color is free. A gray calendar gets a gray. The event text is the terminal
   background color on the theme color.
 - Saturdays and Sundays get a dark gray background in the day columns, the
-  Fortnight and Month cells and the Year. The Agenda header is centered with a
+  TwoWeek and Month cells and the Year. The Agenda header is centered with a
   rule of its own length under it, and the places or the first line of the
   notes start in one column after the widest title.
 - Quick Add is removed. `a` opens the insert line, like `i`. The date words, the

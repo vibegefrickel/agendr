@@ -1,7 +1,7 @@
 //! The footer as the status line and the command line of vim. The status bar holds the mode
-//! block, the middle groups (the zoom, the selected day, the next event and the status text
-//! while the message line cannot show it) and at the right edge the date, the time and the sync
-//! text. The message line under it shows the typed query or the status text.
+//! block, the middle groups (the selected day, the next event and the status text while the
+//! message line cannot show it) and at the right edge the zoom, the date with the time and the
+//! sync text. The message line under it shows the typed query or the status text.
 
 use super::super::calendar_manager::calendar_manager_help;
 use super::super::key_hints::PALETTE_KEY;
@@ -138,7 +138,7 @@ type Group = (String, Style);
 /// Gives the groups of the middle, from left to right. A short bar drops them from the end.
 fn middle_groups(app: &App) -> Vec<Group> {
     let today = app.clock.today();
-    let mut groups = vec![(app.zoom.name().to_ascii_uppercase(), Style::default())];
+    let mut groups = Vec::new();
     if app.active_date != today {
         let format = if app.active_date.year() == today.year() {
             "%a %-d %b"
@@ -158,7 +158,7 @@ fn middle_groups(app: &App) -> Vec<Group> {
             format!("{} ", start.format("%a"))
         };
         groups.push((
-            format!("next {day}{} {}", time_text(app, &start), event.title),
+            format!("NEXT: {day}{} {}", time_text(app, &start), event.title),
             Style::default(),
         ));
     }
@@ -199,8 +199,8 @@ fn next_event(app: &App) -> Option<&Event> {
         .min_by_key(|event| (event.start, event.end))
 }
 
-/// Gives the groups of the right edge: the date with the time, then the sync text. A range or
-/// backend state replaces the sync text, and a failure shows in the error color.
+/// Gives the groups of the right edge: the zoom, the date with the time, then the sync text. A
+/// range or backend state replaces the sync text, and a failure shows in the error color.
 fn right_groups(app: &App) -> Vec<Group> {
     let now = app.clock.zoned_now();
     let when = format!("{} {}", now.format("%a %-d %b"), time_text(app, &now));
@@ -210,7 +210,11 @@ fn right_groups(app: &App) -> Vec<Group> {
         Some((text, false)) if !app.backend.syncing => (text, right_style()),
         _ => (sync_text(app), right_style()),
     };
-    vec![(when, right_style()), (sync.0.to_owned(), sync.1)]
+    vec![
+        (app.zoom.name().to_ascii_uppercase(), right_style()),
+        (when, right_style()),
+        (sync.0.to_owned(), sync.1),
+    ]
 }
 
 /// Gives the sync state text at the right end of the status bar.
@@ -270,7 +274,7 @@ fn group_spans(groups: &[Group], room: usize, base: Style) -> Vec<Span<'static>>
 }
 
 /// Fits the groups into `room`: the last groups go first, and the first group stays, cut if it
-/// must. In the middle, the zoom stays. At the right edge, the time stays.
+/// must. At the right edge, the zoom stays.
 fn fit_groups(mut groups: Vec<Group>, room: usize, base: Style) -> Vec<Span<'static>> {
     while groups.len() > 1 && groups_width(&groups) > room {
         groups.pop();
@@ -284,17 +288,18 @@ fn spans_width(spans: &[Span<'_>]) -> usize {
 }
 
 /// Builds the status bar: the mode block, the middle and the right edge. The right edge gives
-/// up the sync text when the middle does not fit whole, and keeps the time as long as it can.
+/// up the sync text when the middle does not fit whole. It keeps the zoom and the time as long
+/// as it can, and the zoom longest.
 fn status_bar(app: &App, width: u16) -> Line<'static> {
     let block = mode_block(app.mode(), width);
     let room = usize::from(width).saturating_sub(display_width(&block.content));
     let middle = middle_groups(app);
     let right = right_groups(app);
-    let time = groups_width(&right[..1]);
+    let zoom_and_time = groups_width(&right[..2]);
     let right = fit_groups(
         right,
         room.saturating_sub(groups_width(&middle))
-            .max(time)
+            .max(zoom_and_time)
             .min(room),
         right_style(),
     );

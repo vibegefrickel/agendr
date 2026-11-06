@@ -4,8 +4,9 @@ use super::*;
 async fn weekend_columns_get_the_shade_from_the_header_to_the_last_grid_row() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Days(7);
-    // A Monday start puts the weekend into the last two columns.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    // A Monday start puts the weekend into the last two columns. The week lies in the past, so
+    // that no column gets the today shade.
+    app.active_date = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
     let area = Rect::new(0, 0, 120, 40);
     let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("week geometry must be available");

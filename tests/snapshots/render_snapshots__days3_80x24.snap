@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
- W03             Wed 14                 Thu 15                  Fri 16          
+ W03           ▶ WED 14 ◀               Thu 15                  Fri 16          
  all-day▶ Conference            ▶ Conference                                    
                                                                                 
  05:00  ─                       ─                      ─                        
@@ -10,7 +10,7 @@ expression: screen
  07:00  ─                       ─                      ─                        
  08:00  ─                       ─                      ─                        
  09:00  ▌Team stand-up         ▐─                      ─                        
- 10:00  ━━━━ now                ▌Project planning     ▐─                        
+ 10:00  ━━━━━━━━━ NOW ━━━━━━━━━━▌Project planning     ▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─                       ─                      ─                        
  12:00  ─                       ─                      ─                        
  13:00  ▌Architecture review   ▐─                      ─                        
@@ -24,4 +24,4 @@ expression: screen
  21:00  ─                       ─                      ─                        
  22:00  ─                       ─                      ─                        
  23:00  ─                       ─                      ─                        
- NORMAL  3-DAY · next 13:00 Architecture review     Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review    3-DAY · Wed 14 Jan 10:30 · ✓ Cached

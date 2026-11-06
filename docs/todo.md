@@ -7,12 +7,12 @@ under it.
 
 - [x] Phase 1: the zoom replaces the views. Merged on 2026-11-05.
 - [x] Phase 2: merged on 2026-11-05.
-  - [x] The mini agenda cells of the Fortnight and the Month.
+  - [x] The mini agenda cells of the TwoWeek and the Month.
   - [x] The Year level.
   - [x] The centered one-day Agenda.
   - [x] The insert line.
 - [x] Phase 3: Quick Add removal, `a` opens the insert line. Merged on 2026-11-05.
-- [x] The Year spread, the stacked Fortnight grids and the status bar. Merged on 2026-11-05.
+- [x] The Year spread, the stacked TwoWeek grids and the status bar. Merged on 2026-11-05.
 - [x] The tidy pass: seven workers, no behavior change, every snapshot unchanged. Merged on
       2026-11-05.
 

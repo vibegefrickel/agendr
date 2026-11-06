@@ -6,7 +6,7 @@ use crate::{
 };
 
 impl App {
-    /// Scrolls the time grid of the day levels and the Fortnight. The other levels move the
+    /// Scrolls the time grid of the day levels and the TwoWeek. The other levels move the
     /// selection.
     pub(super) fn handle_pointer_navigation(&mut self, pointer: PointerEvent) {
         match pointer.action {

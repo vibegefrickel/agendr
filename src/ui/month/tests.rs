@@ -1,6 +1,7 @@
 use super::*;
 use crate::layout::FrameLayout;
 use crate::ui::calendar_colors::calendar_color_of;
+use crate::ui::theme::accent_style;
 use crate::{
     app::{Clock, Zoom},
     config::Config,
@@ -234,8 +235,8 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
     terminal.draw(|frame| draw(frame, &today_app)).unwrap();
     let today_cell = &terminal.backend().buffer()[(today.rect.x + 1, today.rect.y + 1)];
     assert_eq!(today_cell.symbol(), "▶");
-    // Today reverses the accent, so the accent is the background in every terminal theme.
-    assert_eq!(today_cell.fg, palette().accent);
+    // Today reverses the today color, so that color is the background in every terminal theme.
+    assert_eq!(today_cell.fg, palette().today);
     assert!(today_cell.modifier.contains(Modifier::REVERSED));
 }
 
@@ -475,7 +476,7 @@ async fn the_month_mutes_other_months() {
 async fn only_the_month_has_a_day_grid() {
     let mut app = dense_day_app(0, false).await;
     let content = FrameLayout::new(Rect::new(0, 0, 120, 40), false).content;
-    app.zoom = Zoom::Fortnight;
+    app.zoom = Zoom::TwoWeek;
     assert!(day_grid_layout(&app, content).is_none());
     app.zoom = Zoom::Month;
     assert!(day_grid_layout(&app, content).is_some());
@@ -552,4 +553,43 @@ async fn the_date_of_another_month_is_muted() {
         let style = terminal.backend().buffer()[(cell.content.x + 2, cell.content.y)].style();
         assert_eq!(style.fg, Some(palette().muted));
     }
+}
+
+#[tokio::test]
+async fn the_month_grid_has_junctions_and_a_today_shade() {
+    let mut app = crate::ui::test_support::fixed_berlin_app(Vec::clear).await;
+    app.zoom = Zoom::Month;
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let Some(CalendarHitGeometry::Month(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
+    else {
+        panic!("month geometry must be available");
+    };
+    let cells = &geometry.cells;
+    let (first, last) = (cells[0].rect, cells[41].rect);
+    let (right, bottom) = (last.x + last.width, last.y + last.height);
+    let symbol = |x: u16, y: u16| buffer[(x, y)].symbol().to_owned();
+    // The four corners, a junction on each edge and one inside.
+    assert_eq!(symbol(first.x, first.y), "┌");
+    assert_eq!(symbol(right, first.y), "┐");
+    assert_eq!(symbol(first.x, bottom), "└");
+    assert_eq!(symbol(right, bottom), "┘");
+    assert_eq!(symbol(cells[1].rect.x, first.y), "┬");
+    assert_eq!(symbol(first.x, cells[7].rect.y), "├");
+    assert_eq!(symbol(right, cells[7].rect.y), "┤");
+    assert_eq!(symbol(cells[1].rect.x, bottom), "┴");
+    assert_eq!(symbol(cells[8].rect.x, cells[8].rect.y), "┼");
+    assert_eq!(symbol(right, first.y + 1), "│");
+    assert_eq!(symbol(first.x + 1, bottom), "─");
+
+    // The cell of today gets the today shade. Its grid lines keep the muted color.
+    let today = cells
+        .iter()
+        .find(|cell| cell.date == app.clock.today())
+        .unwrap()
+        .rect;
+    assert_eq!(buffer[(today.x, today.y)].fg, palette().border_muted);
+    assert_eq!(buffer[(today.x + 1, today.y)].fg, palette().border_muted);
+    // The content of today gets the today shade.
+    assert_eq!(buffer[(today.x + 2, today.y + 2)].bg, palette().today_shade);
 }

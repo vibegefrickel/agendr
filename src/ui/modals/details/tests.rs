@@ -179,6 +179,28 @@ async fn details_show_each_line_of_multi_line_notes_in_its_own_row() {
 }
 
 #[tokio::test]
+async fn details_show_each_line_of_an_address_in_the_value_column() {
+    let mut app = app_with_gym(|gym| {
+        gym.location = "HNO-Praxis\nAugustusplatz 1\r\n\nLeipzig".into();
+    })
+    .await;
+    press(&mut app, KeyCode::Enter);
+    let rows = render(&mut app, 100, 40);
+    let first = rows
+        .iter()
+        .position(|row| row.starts_with(" Location"))
+        .unwrap();
+    assert_eq!(
+        rows[first..first + 3],
+        [
+            " Location      HNO-Praxis",
+            "               Augustusplatz 1",
+            "               Leipzig",
+        ]
+    );
+}
+
+#[tokio::test]
 async fn j_scrolls_long_details_text_up_by_one_row() {
     let mut app = app_with_gym(|gym| {
         gym.notes = "Note line ".repeat(40);

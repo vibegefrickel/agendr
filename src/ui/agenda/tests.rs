@@ -378,8 +378,14 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
         .collect::<Vec<_>>();
     let label = date.format("%A, %B %-d").to_string();
     let header = lines.iter().position(|line| line.contains(&label)).unwrap();
-    // The drawn label can start with "Today, ", so the test reads it from the row.
+    // The drawn label can start with the TODAY block, so the test reads it from the row. The
+    // trim removes the leading space of the block, so the test adds it back.
     let label = lines[header].trim().to_owned();
+    let label = if label.starts_with("TODAY") {
+        format!(" {label}")
+    } else {
+        label
+    };
     let label_start = lines[header].find(&label).unwrap();
     let rule = &lines[header + 1];
     let rule_start = rule.find('─').unwrap();
@@ -445,4 +451,44 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
         .unwrap();
     let output = rendered(&terminal);
     assert!(output.contains("12:00 PM–11:30 PM  ● Long day"), "{output}");
+}
+
+#[tokio::test]
+async fn the_header_of_today_starts_with_the_today_block() {
+    let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let lines = (0..buffer.area.height)
+        .map(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>();
+    let y = lines
+        .iter()
+        .position(|line| line.contains(" TODAY  Wednesday, January 14 "))
+        .expect("the header names today with the block");
+    let x = lines[y].find("TODAY").unwrap();
+    let block = &buffer[(u16::try_from(x).unwrap(), u16::try_from(y).unwrap())];
+    assert_eq!(block.fg, today_style().fg.unwrap());
+    assert!(block.modifier.contains(ratatui::style::Modifier::REVERSED));
+    assert!(!lines.iter().any(|line| line.contains("Today,")));
+    // The rule under the header is as wide as the block and the date.
+    let rule = lines[y + 1].chars().filter(|glyph| *glyph == '─').count();
+    assert_eq!(rule, " TODAY  Wednesday, January 14".chars().count());
+}
+
+#[tokio::test]
+async fn the_detail_joins_the_lines_of_an_address_with_a_comma() {
+    let mut event = dense_day_app(1, false).await.snapshot.events[0].clone();
+    event.location = "Augustusplatz 1\nLeipzig".into();
+    event.notes = "Bring the card".into();
+    assert_eq!(
+        event_detail(&event).as_deref(),
+        Some("Augustusplatz 1, Leipzig")
+    );
+    event.location = "Room 4".into();
+    assert_eq!(event_detail(&event).as_deref(), Some("Room 4"));
+    event.location = " \n ".into();
+    assert_eq!(event_detail(&event).as_deref(), Some("Bring the card"));
 }

@@ -4,25 +4,25 @@
 
 agendr has one timeline and a zoom. A selected day is always set, and every key moves that day,
 moves the selected event of that day, or changes the zoom. The levels are the Agenda of the
-selected day, 3 to 11 day columns in steps of two, the Fortnight, the Month and the Year.
+selected day, 3 to 11 day columns in steps of two, the TwoWeek, the Month and the Year.
 
 | Key | Action |
 | --- | --- |
-| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year |
+| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, TwoWeek, Month, Year |
 | `-` | Zoom in |
 | `h` / `l`, `←` / `→` | Previous / next day |
-| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. Fortnight, Month and Year: one week back / forward |
+| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. TwoWeek, Month and Year: one week back / forward |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year) |
-| `H` / `L` | Previous / next window: n days, a fortnight, a month or a year |
+| `H` / `L` | Previous / next window: n days, two weeks, a month or a year |
 | `gg` / `t` | Jump to today |
-| `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the Fortnight |
+| `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the TwoWeek |
 | `Enter` | Open the details of the selected event. In the Year: show seven days from the selected day |
 
 A level is reachable only when the terminal can show it. `+` skips the levels that do not fit.
 When no larger level fits, the status line says so. After a resize, agendr zooms in until the
 level fits again.
 
-The day levels start at the selected day. The Fortnight shows two stacked seven-day time grids with a stable start. The grids move only
+The day levels start at the selected day. The TwoWeek shows two stacked seven-day time grids with a stable start. The grids move only
 when the selected day leaves them. The Month aligns to the configured week start. The Year shows no events and
 selects a day. In the Agenda, `t` returns to today, and the first rows belong to today until
 the next move.
@@ -105,14 +105,13 @@ The status bar has a ground across the width. It shows, from left to right:
 
 - the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `DETAILS`, `EDIT`, `HELP`,
   `CALENDARS` or `CONFIRM`, one letter below 60 columns,
-- the zoom level,
 - `sel Fri 6 Nov` when the selected day is not today, with the year when it differs,
-- `next 14:00 Treffen mit Horst` for the first event within seven days,
-- at the right edge the date with the time, then the sync state. A range or backend state
-  replaces the sync state.
+- `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
+- at the right edge the zoom level (`TWOWEEK`), the date with the time, then the sync state.
+  A range or backend state replaces the sync state.
 
-When the bar is short, the sync state goes first, then the last middle groups, and the time
-stays. The message line under the bar shows `❯ ` with the typed query of the palette, the
+When the bar is short, the sync state goes first, then the last middle groups, then the time.
+The zoom level stays. The message line under the bar shows `❯ ` with the typed query of the palette, the
 search or the date jump, else a notice or an error. While a query shows, the notice or the
 error moves into the bar as its own group.
 

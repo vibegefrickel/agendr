@@ -102,8 +102,8 @@ impl App {
         };
         // A grid event on another day needs that day as the active date.
         // Otherwise `selected_event_ref` filters the event out.
-        // The click keeps the shown Fortnight, so that a day in the lower grid moves no grid.
-        self.follow_fortnight();
+        // The click keeps the shown TwoWeek, so that a day in the lower grid moves no grid.
+        self.follow_two_week();
         let previous_date = self.active_date;
         let previous_range = self.view_date_range();
         let mut deferred_date = None;

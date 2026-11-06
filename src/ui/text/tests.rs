@@ -171,7 +171,7 @@ async fn the_status_line_follows_the_active_date_not_a_long_event_start() {
         let screen = rendered(&terminal);
         // The status line names the selected day, not the start of the long event.
         assert!(
-            screen.contains(" · sel Thu 27 Aug "),
+            screen.contains(" NORMAL  sel Thu 27 Aug "),
             "{zoom:?}: {screen:?}"
         );
         assert!(!screen.contains("Mon 20 Jul"), "{zoom:?}: {screen:?}");

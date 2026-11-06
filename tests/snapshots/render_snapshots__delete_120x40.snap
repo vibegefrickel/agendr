@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
- W03                                                        Wed 14                                                      
+ W03                                                      ▶ WED 14 ◀                                                    
  all-day Conference                                                                                                     
                                                                                                                         
         ┄                                                                                                               
@@ -13,7 +13,7 @@ expression: "render(&mut app, 120, 40)"
  09:00  ▌Team stand-up                                                                                                ▐ 
         ┄                                                                                                               
  10:00  ─                                                                                                               
-        ━━━━ now                                                                                                        
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ NOW ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
  11:00  ─                                                                                                               
         ┄                                                                                                               
  12:00  ─                                                                                                               
@@ -30,7 +30,7 @@ expression: "render(&mut app, 120, 40)"
         ┄                                                                                                               
  18:00  ▌Gym                                                                                                          ▐ 
         ▌                                                                                                             ▐ 
- 19:00  ▌                                                                                                             ▐ 
+ 19:00  ▌18:00–19:30                                                                                                  ▐ 
         ┄                                                                                                               
  20:00  ─                                                                                                               
         ┄                                                                                                               
@@ -40,4 +40,4 @@ expression: "render(&mut app, 120, 40)"
         ┄                                                                                                               
  23:00  ─                                                                                                               
         ┄                                                                                                               
- CONFIRM  DAY · next 13:00 Architecture review                                              Wed 14 Jan 10:30 · ✓ Cached
+ CONFIRM  NEXT: 13:00 Architecture review                                             DAY · Wed 14 Jan 10:30 · ✓ Cached

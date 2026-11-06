@@ -2,7 +2,7 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
- W03      Wed 14    Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
+ W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-day▶ Confere…▶ Confere…                                                    
                                                                                 
  05:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐        
@@ -10,7 +10,7 @@ expression: "render(&mut app, 80, 24)"
  07:00 │ > 14:00 Stand-up @ Room 3█                                    │        
  08:00 │                                                               │        
  09:00 │ Date        Wed 14 Jan 2026                                   │        
- 10:00 │ Time        14:00 – 15:00                                     │        
+ 10:00 │ Time        14:00 – 15:00                                     │┈┈┈┈┈┈┈ 
  11:00 │ Title       Stand-up                                          │        
  12:00 │ Location    Room 3                                            │        
  13:00 │ Notes       —                                                 │        
@@ -24,4 +24,4 @@ expression: "render(&mut app, 80, 24)"
  21:00  ─         ─         ─         ─          ─         ─         ─          
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
- INSERT  7-DAY · next 13:00 Architecture review     Wed 14 Jan 10:30 · ✓ Cached
+ INSERT  NEXT: 13:00 Architecture review    7-DAY · Wed 14 Jan 10:30 · ✓ Cached

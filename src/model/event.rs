@@ -158,6 +158,15 @@ impl Event {
         }
     }
 
+    /// Gives the lines of the location without blank lines. A provider writes an address with a
+    /// line break between the street and the city.
+    pub fn location_lines(&self) -> impl Iterator<Item = &str> {
+        self.location
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+    }
+
     /// Gives the zone for a draft of this event. A floating event has only the helper fallback
     /// zone, and an empty zone keeps it floating on save, also after the machine zone changed.
     pub fn draft_time_zone(&self) -> String {

@@ -6,7 +6,7 @@
 //!
 //! - `frame` splits the screen into the content, the sidebar and the footer.
 //! - `timeline` lays out the time grid of the day levels and its event segments.
-//! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
+//! - `month` lays out the day grid of the TwoWeek and the Month level, and the cell budget.
 //! - `year` lays out the twelve months of the Year level and gives its mouse targets.
 //! - `agenda` gives the rows of the agenda list.
 //! - `hit_geometry` builds the mouse targets from these layouts.

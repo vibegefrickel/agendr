@@ -1,4 +1,4 @@
-//! The time grids of the day levels and the Fortnight: the all-day lanes, the timed grid, the
+//! The time grids of the day levels and the TwoWeek: the all-day lanes, the timed grid, the
 //! rows, the days and the event segments.
 
 mod runs;
@@ -113,12 +113,12 @@ pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) ->
 }
 
 /// Gives the days of each time grid, from top to bottom: `n` days from the active date for a day
-/// level, the two weeks of the shown Fortnight for the Fortnight. The other levels have no time
+/// level, the two weeks of the shown TwoWeek for the TwoWeek. The other levels have no time
 /// grid.
 fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
     let (start, grids, count) = match app.zoom {
         Zoom::Days(count) => (app.active_date, 1, i64::from(count.max(1))),
-        Zoom::Fortnight => (app.shown_fortnight_start(), 2, 7),
+        Zoom::TwoWeek => (app.shown_two_week_start(), 2, 7),
         Zoom::Agenda | Zoom::Month | Zoom::Year => return None,
     };
     Some(
@@ -163,7 +163,7 @@ fn all_day_event_indices(zone: ClockZone, events: &[&Event], day: NaiveDate) -> 
 pub(crate) struct TimelineLayout {
     /// The days of the columns, from left to right.
     pub(crate) days: Vec<NaiveDate>,
-    /// The area of this grid in the view block. A Fortnight grid gets one half.
+    /// The area of this grid in the view block. A TwoWeek grid gets one half.
     pub(crate) inner: Rect,
     /// The time label column, then one column for each day.
     columns: Vec<Rect>,
@@ -282,7 +282,7 @@ impl TimelineLayout {
         Rect::new(column.x, self.inner.y, column.width, 1)
     }
 
-    /// Gives the visible timed rows of one day, where its segments and its today band go.
+    /// Gives the visible timed rows of one day, where its segments and the now line go.
     pub(crate) fn day_cell(&self, day_index: usize) -> Rect {
         let column = self.day_column(day_index);
         Rect::new(column.x, self.grid_y, column.width, self.viewport.rows)

@@ -4,17 +4,20 @@ mod tests;
 
 use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
-use super::text::{TOO_SMALL_HINT, content_block, draw_empty, fit_timeline_label, hour_text};
+use super::text::{
+    TOO_SMALL_HINT, content_block, display_width, draw_empty, fit_timeline_label, hour_text,
+};
 use super::theme::{
-    accent_style, emphasis_style, event_style, is_weekend, palette, selection_style, weekend_style,
+    emphasis_style, event_style, is_weekend, palette, selection_style, today_shade_style,
+    today_style, weekend_style,
 };
 use crate::{
     app::{App, DragPreview},
     layout::TimelineLayout,
     model::Event,
 };
-use chrono::Datelike;
-use events::draw_timeline_events;
+use chrono::{Datelike, NaiveDate};
+use events::{draw_thin_now_lines, draw_timeline_events, draw_today_now_line};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -22,7 +25,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 
-/// Draws the time grids of a day level or the Fortnight. `TimelineLayout` picks the days from the
+/// Draws the time grids of a day level or the TwoWeek. `TimelineLayout` picks the days from the
 /// zoom.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let ghosts = draw_timeline(frame, app, area);
@@ -56,7 +59,7 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
 }
 
 /// Paints a muted rule in the gap row below each grid that has another grid under it, so that
-/// the weeks of the Fortnight read as two blocks.
+/// the weeks of the TwoWeek read as two blocks.
 fn draw_grid_rules(frame: &mut Frame<'_>, inner: Rect, layouts: &[TimelineLayout]) {
     for layout in layouts.iter().rev().skip(1) {
         frame.render_widget(
@@ -76,26 +79,31 @@ fn draw_timeline_grid(
     colors: &CalendarColors,
     layout: &TimelineLayout,
 ) -> Vec<Rect> {
-    draw_weekend_columns(frame, layout);
+    draw_day_shades(frame, app, layout);
     draw_timeline_day_headers(frame, app, layout);
     if layout.all_day_rows > 0 {
         draw_timeline_all_day(frame, app, events, colors, layout);
     }
     draw_timeline_grid_rows(frame, app, layout);
+    draw_thin_now_lines(frame, app, layout);
     draw_timeline_events(frame, app, events, colors, layout);
+    draw_today_now_line(frame, app, layout);
     draw_drag_ghost(frame, app, layout)
 }
 
-/// Shades the columns of the Saturdays and the Sundays before the glyphs, which keep their own
-/// foreground on that background.
-fn draw_weekend_columns(frame: &mut Frame<'_>, layout: &TimelineLayout) {
+/// Shades the column of today and the columns of the Saturdays and the Sundays before the
+/// glyphs, which keep their own foreground on that background. The today shade wins.
+fn draw_day_shades(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
+    let today = app.clock.today();
     for (index, day) in layout.days.iter().enumerate() {
-        if is_weekend(*day) {
-            frame.render_widget(
-                Block::default().style(weekend_style()),
-                layout.day_column(index),
-            );
-        }
+        let shade = if *day == today {
+            today_shade_style()
+        } else if is_weekend(*day) {
+            weekend_style()
+        } else {
+            continue;
+        };
+        frame.render_widget(Block::default().style(shade), layout.day_column(index));
     }
 }
 
@@ -134,15 +142,16 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
 }
 
 /// Gives the ISO week for the corner. The time grid is a rolling window of days. It names the
-/// week of its middle day: the only day of one column, the fourth day of seven. Each Fortnight
+/// week of its middle day: the only day of one column, the fourth day of seven. Each TwoWeek
 /// grid names its own week.
 fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
     let index = layout.days.len() / 2;
     layout.days.get(index).map(|day| day.iso_week().week())
 }
 
-/// Paints the headers before the grid rows, so the today band stays under the grid lines.
-/// The corner above the time labels shows the ISO week of the view.
+/// Paints the day headers. The header of today has the today style and its name between two
+/// triangles, the header of the selected day has a `▶`. The corner above the time labels shows
+/// the ISO week of the view.
 fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     if let Some(week) = timeline_iso_week(layout) {
         let label_column = layout.label_column();
@@ -153,20 +162,51 @@ fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &Timeline
     }
     let today = app.clock.today();
     for (index, day) in layout.days.iter().enumerate() {
-        let is_today = *day == today;
-        let is_selected = *day == app.active_date;
+        // The today mark wins over the selection mark.
+        let (mark, style) = if *day == today {
+            (HeaderMark::Today, today_style())
+        } else if *day == app.active_date {
+            (
+                HeaderMark::Selected,
+                selection_style().add_modifier(Modifier::BOLD),
+            )
+        } else {
+            (HeaderMark::Plain, emphasis_style())
+        };
+        let header = layout.day_header(index);
         frame.render_widget(
-            Paragraph::new(format!("{} {}", day.format("%a"), day.day()))
+            Paragraph::new(day_header_text(*day, mark, header.width))
                 .alignment(Alignment::Center)
-                .style(if is_today {
-                    accent_style()
-                } else if is_selected {
-                    selection_style().add_modifier(Modifier::BOLD)
-                } else {
-                    emphasis_style()
-                }),
-            layout.day_header(index),
+                .style(style),
+            header,
         );
+    }
+}
+
+/// The mark of a day header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeaderMark {
+    Plain,
+    Selected,
+    Today,
+}
+
+/// Gives the header text of a day. Today is `▶ WED 14 ◀`, so that both triangles point to its
+/// name. A narrow column drops the triangles, so that the date stays whole.
+fn day_header_text(day: NaiveDate, mark: HeaderMark, width: u16) -> String {
+    let label = format!("{} {}", day.format("%a"), day.day());
+    let (label, marked) = match mark {
+        HeaderMark::Plain => return label,
+        HeaderMark::Selected => (format!("▶ {label}"), label),
+        HeaderMark::Today => {
+            let label = label.to_uppercase();
+            (format!("▶ {label} ◀"), label)
+        }
+    };
+    if display_width(&label) <= usize::from(width) {
+        label
+    } else {
+        marked
     }
 }
 

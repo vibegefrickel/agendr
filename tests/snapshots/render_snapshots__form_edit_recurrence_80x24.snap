@@ -10,7 +10,7 @@ expression: "render(&mut app, 80, 24)"
  07:00│ End:            2026-01-14 09:30                                │       
  08:00│ All day:        no                                              │       
  09:00│ Location:       Video call                                      │     ▐ 
- 10:00│ Notes:                                                          │       
+ 10:00│ Notes:                                                          │━━━━━━ 
  11:00│ URL:                                                            │       
  12:00│ Alerts:         > 15m before                                    │       
  13:00│ Repeat:         Weekly                                          │     ▐ 
@@ -24,4 +24,4 @@ expression: "render(&mut app, 80, 24)"
  21:00│                                                                 │       
  22:00│                                                                 │       
  23:00└────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────┘       
- EDIT  DAY · next 13:00 Architecture review         Wed 14 Jan 10:30 · ✓ Cached
+ EDIT  NEXT: 13:00 Architecture review        DAY · Wed 14 Jan 10:30 · ✓ Cached

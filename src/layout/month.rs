@@ -82,8 +82,10 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     }
     let mut constraints = vec![Constraint::Length(4)];
     constraints.extend([Constraint::Ratio(1, 7); 7]);
-    let columns = Layout::horizontal(constraints).split(inner);
-    let row_height = ((inner.height - 1) / rows).max(1);
+    // The last column and the last row of the area hold the right and the bottom grid edge.
+    let grid = Rect::new(inner.x, inner.y, inner.width - 1, inner.height);
+    let columns = Layout::horizontal(constraints).split(grid);
+    let row_height = ((inner.height - 2) / rows).max(1);
     let cells = (0..rows * 7)
         .map(|cell_index| {
             let column = usize::from(cell_index % 7);
@@ -97,8 +99,8 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
             MonthCellLayout {
                 date: start + Duration::days(cell_index.into()),
                 rect,
-                // The renderer paints the top and left grid edges. The content rows and the hit
-                // rows come from this same area.
+                // The renderer paints the grid lines on the top and the left edge of each cell.
+                // The content rows and the hit rows come from this same area.
                 content: Rect::new(
                     rect.x.saturating_add(1),
                     rect.y.saturating_add(1),

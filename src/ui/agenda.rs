@@ -2,13 +2,14 @@ use super::calendar_colors::CalendarColors;
 use super::text::{
     centered_fixed, content_block, display_width, time_text, truncate_display_width,
 };
-use super::theme::{emphasis_style, palette, selection_style};
+use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
     app::{AgendaAnchor, App, ClockZone},
     layout::{AgendaRow, AgendaRows},
     model::Event,
 };
 use chrono::{Duration, NaiveDate, NaiveTime};
+use std::borrow::Cow;
 
 use ratatui::{
     Frame,
@@ -110,7 +111,7 @@ fn draw_no_events(frame: &mut Frame<'_>, inner: Rect, date: NaiveDate, today: Na
     let muted = Style::default().fg(palette().muted);
     let lines = vec![
         Line::from(Span::styled("No events", muted)),
-        Line::from(Span::styled(day_label(date, today), muted)),
+        Line::from(day_label(date, today, muted)),
     ];
     frame.render_widget(
         Paragraph::new(lines).alignment(Alignment::Center),
@@ -118,34 +119,49 @@ fn draw_no_events(frame: &mut Frame<'_>, inner: Rect, date: NaiveDate, today: Na
     );
 }
 
-/// Names a day with its weekday and date. Today and tomorrow get a relative name before it.
-fn day_label(date: NaiveDate, today: NaiveDate) -> String {
+/// The block before the date of today. It looks like the mode block of the status bar.
+const TODAY_BLOCK: &str = " TODAY ";
+
+/// Names a day with its weekday and date in `style`. Today gets the `TODAY` block before it, and
+/// tomorrow gets its relative name.
+fn day_label(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
     let full = date.format("%A, %B %-d").to_string();
     match date.signed_duration_since(today).num_days() {
-        0 => format!("Today, {full}"),
-        1 => format!("Tomorrow, {full}"),
-        _ => full,
+        0 => vec![
+            Span::styled(TODAY_BLOCK, today_style()),
+            Span::styled(format!(" {full}"), style),
+        ],
+        1 => vec![Span::styled(format!("Tomorrow, {full}"), style)],
+        _ => vec![Span::styled(full, style)],
     }
 }
 
 /// Builds the header of the day: the date in the middle, a rule as long as the date under it,
 /// and a blank row before the events.
 fn date_header_item(date: NaiveDate, today: NaiveDate) -> ListItem<'static> {
-    let label = day_label(date, today);
-    let rule = "─".repeat(display_width(&label));
+    let label = day_label(date, today, emphasis_style());
+    let width = label.iter().map(|span| display_width(&span.content)).sum();
+    let rule = "─".repeat(width);
     ListItem::new(vec![
-        Line::from(Span::styled(label, emphasis_style())).centered(),
+        Line::from(label).centered(),
         Line::from(Span::styled(rule, Style::default().fg(palette().muted))).centered(),
         Line::from(""),
     ])
 }
 
 /// Gives the detail of an event for its row: the place, or else the first line of the notes.
-fn event_detail(event: &Event) -> Option<&str> {
-    if !event.location.is_empty() {
-        return Some(event.location.as_str());
+/// The row has one line, so the lines of an address join with a comma.
+fn event_detail(event: &Event) -> Option<Cow<'_, str>> {
+    let location = event.location_lines().collect::<Vec<_>>();
+    match location.as_slice() {
+        [] => event
+            .notes
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .map(Cow::Borrowed),
+        [line] => Some(Cow::Borrowed(line)),
+        lines => Some(Cow::Owned(lines.join(", "))),
     }
-    event.notes.lines().find(|line| !line.trim().is_empty())
 }
 
 /// Measures the columns of the event rows. The title column takes the widest title, and the
@@ -239,7 +255,7 @@ fn event_item(
             format!(
                 "{:padding$}{}",
                 "",
-                truncate_display_width(detail, columns.detail)
+                truncate_display_width(&detail, columns.detail)
             )
         });
     let mut spans = vec![

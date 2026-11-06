@@ -413,61 +413,55 @@ fn month_period_move_keeps_the_date_when_the_month_is_out_of_range() {
     );
 }
 
-/// The Monday of the week of `FORTNIGHT_DAY`, the first day of its Fortnight.
-const FORTNIGHT_MONDAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+/// The Monday of the week of `TWO_WEEK_DAY`, the first day of its TwoWeek.
+const TWO_WEEK_MONDAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
 
-/// Gives a Fortnight app on Thursday, November 5, 2026, with Monday as the week start.
-fn fortnight_app() -> App {
+/// Gives a TwoWeek app on Thursday, November 5, 2026, with Monday as the week start.
+fn two_week_app() -> App {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.config.week_start = "monday".into();
-    app.active_date = FORTNIGHT_MONDAY + Duration::days(3);
-    app.set_zoom(Zoom::Fortnight);
+    app.active_date = TWO_WEEK_MONDAY + Duration::days(3);
+    app.set_zoom(Zoom::TwoWeek);
     app
 }
 
 #[test]
-fn the_fortnight_keeps_its_start_while_the_date_stays_in_its_two_weeks() {
-    let mut app = fortnight_app();
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
+fn the_two_week_keeps_its_start_while_the_date_stays_in_its_two_weeks() {
+    let mut app = two_week_app();
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
     // `j` moves the date into the lower grid, and the grids stay.
     app.handle_key(key('j'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(10));
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY + Duration::days(10));
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
     for _ in 0..3 {
         app.handle_key(key('l'));
     }
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(13));
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY + Duration::days(13));
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
     // A click on a day of the lower grid moves no grid either.
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(8));
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
+    app.select_date(TWO_WEEK_MONDAY + Duration::days(8));
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
 }
 
 #[test]
-fn the_fortnight_moves_by_one_week_when_the_date_leaves_it_by_less_than_a_week() {
-    let mut app = fortnight_app();
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(13));
+fn the_two_week_moves_by_one_week_when_the_date_leaves_it_by_less_than_a_week() {
+    let mut app = two_week_app();
+    app.select_date(TWO_WEEK_MONDAY + Duration::days(13));
     // Below the lower grid: the lower week becomes the upper week.
     app.handle_key(key('l'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(14));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY + Duration::days(7)
-    );
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY + Duration::days(14));
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY + Duration::days(7));
     // Above the upper grid: the upper week becomes the lower week.
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(7));
+    app.select_date(TWO_WEEK_MONDAY + Duration::days(7));
     app.handle_key(key('k'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY);
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY);
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
     app.handle_key(key('h'));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY - Duration::days(7)
-    );
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY - Duration::days(7));
 }
 
 #[test]
-fn the_fortnight_aligns_to_the_week_of_a_date_farther_away() {
+fn the_two_week_aligns_to_the_week_of_a_date_farther_away() {
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
@@ -478,20 +472,20 @@ fn the_fortnight_aligns_to_the_week_of_a_date_farther_away() {
         ),
     );
     app.config.week_start = "monday".into();
-    app.active_date = FORTNIGHT_MONDAY + Duration::days(3);
-    app.set_zoom(Zoom::Fortnight);
-    // Friday, December 18 lies weeks after the Fortnight: it starts on Monday, December 14.
+    app.active_date = TWO_WEEK_MONDAY + Duration::days(3);
+    app.set_zoom(Zoom::TwoWeek);
+    // Friday, December 18 lies weeks after the TwoWeek: it starts on Monday, December 14.
     app.go_to_today_at(app.clock.today());
     assert_eq!(
         app.view_date_range().0,
         NaiveDate::from_ymd_opt(2026, 12, 14).unwrap()
     );
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(1));
-    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
-    // A zoom into the Fortnight from a level far away aligns to the week of the date too.
+    app.select_date(TWO_WEEK_MONDAY + Duration::days(1));
+    assert_eq!(app.view_date_range().0, TWO_WEEK_MONDAY);
+    // A zoom into the TwoWeek from a level far away aligns to the week of the date too.
     app.set_zoom(Zoom::Month);
     app.active_date = NaiveDate::from_ymd_opt(2027, 3, 3).unwrap();
-    app.set_zoom(Zoom::Fortnight);
+    app.set_zoom(Zoom::TwoWeek);
     assert_eq!(
         app.view_date_range().0,
         NaiveDate::from_ymd_opt(2027, 3, 1).unwrap()
@@ -505,27 +499,27 @@ fn the_fortnight_aligns_to_the_week_of_a_date_farther_away() {
 }
 
 #[test]
-fn h_and_l_move_the_fortnight_by_its_fourteen_days_and_keep_the_grid_of_the_date() {
-    let mut app = fortnight_app();
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(10));
+fn h_and_l_move_the_two_week_by_its_fourteen_days_and_keep_the_grid_of_the_date() {
+    let mut app = two_week_app();
+    app.select_date(TWO_WEEK_MONDAY + Duration::days(10));
     app.handle_key(key('L'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(24));
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY + Duration::days(24));
     assert_eq!(
         app.view_date_range().0,
-        FORTNIGHT_MONDAY + Duration::days(14)
+        TWO_WEEK_MONDAY + Duration::days(14)
     );
     app.handle_key(key('H'));
     app.handle_key(key('H'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY - Duration::days(4));
+    assert_eq!(app.active_date, TWO_WEEK_MONDAY - Duration::days(4));
     assert_eq!(
         app.view_date_range().0,
-        FORTNIGHT_MONDAY - Duration::days(14)
+        TWO_WEEK_MONDAY - Duration::days(14)
     );
 }
 
 #[test]
-fn a_manual_scroll_stays_while_the_date_moves_inside_the_fortnight() {
-    let mut app = fortnight_app();
+fn a_manual_scroll_stays_while_the_date_moves_inside_the_two_week() {
+    let mut app = two_week_app();
     app.refresh_auto_timeline_viewport();
     let day_start = app.timeline_start_minute;
     app.handle_key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));

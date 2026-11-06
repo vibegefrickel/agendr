@@ -91,13 +91,13 @@ pub struct YearHitGeometry {
 }
 
 /// Calendar-view geometry that converts screen positions to logical targets. `Day` is the time
-/// grid with one column, `Week` the time grid with more columns, `Fortnight` the two stacked
+/// grid with one column, `Week` the time grid with more columns, `TwoWeek` the two stacked
 /// week grids from top to bottom, `Month` the day grid of the Month level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
     Day(TimelineHitGeometry),
     Week(TimelineHitGeometry),
-    Fortnight(Vec<TimelineHitGeometry>),
+    TwoWeek(Vec<TimelineHitGeometry>),
     Month(MonthHitGeometry),
     Year(YearHitGeometry),
 }
@@ -107,7 +107,7 @@ impl CalendarHitGeometry {
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         match self {
             Self::Day(geometry) | Self::Week(geometry) => geometry.hit_test(x, y),
-            Self::Fortnight(grids) => first_hit(grids, |grid| grid.hit_test(x, y)),
+            Self::TwoWeek(grids) => first_hit(grids, |grid| grid.hit_test(x, y)),
             Self::Month(geometry) => geometry.hit_test(x, y),
             Self::Year(geometry) => geometry.hit_test(x, y),
         }
@@ -118,19 +118,19 @@ impl CalendarHitGeometry {
     pub fn drop_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         match self {
             Self::Day(geometry) | Self::Week(geometry) => geometry.slot_hit_test(x, y),
-            Self::Fortnight(grids) => first_hit(grids, |grid| grid.slot_hit_test(x, y)),
+            Self::TwoWeek(grids) => first_hit(grids, |grid| grid.slot_hit_test(x, y)),
             Self::Month(geometry) => geometry.cell_hit_test(x, y),
             Self::Year(geometry) => geometry.hit_test(x, y),
         }
     }
 
     /// Gives the date of the day under a point on a level whose keys act on the active date
-    /// only: a Month cell or a Fortnight day column. The other levels give no date.
+    /// only: a Month cell or a TwoWeek day column. The other levels give no date.
     pub fn day_cell_date(&self, x: u16, y: u16) -> Option<NaiveDate> {
         match (self, self.drop_hit_test(x, y)) {
             (Self::Month(_), CalendarHitTarget::EmptyCalendarCell { date })
             | (
-                Self::Fortnight(_),
+                Self::TwoWeek(_),
                 CalendarHitTarget::AllDayRow { date } | CalendarHitTarget::TimedSlot { date, .. },
             ) => Some(date),
             _ => None,

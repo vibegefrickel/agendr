@@ -128,9 +128,9 @@ pub struct App {
     /// The source of the current time for the keys and the renderer.
     pub clock: Clock,
     pub active_date: NaiveDate,
-    /// The first day of the shown Fortnight. The start moves only when the active date leaves
-    /// the shown 14 days. `None` aligns the next Fortnight to the week of the active date.
-    pub(crate) fortnight_start: Option<NaiveDate>,
+    /// The first day of the shown TwoWeek. The start moves only when the active date leaves
+    /// the shown 14 days. `None` aligns the next TwoWeek to the week of the active date.
+    pub(crate) two_week_start: Option<NaiveDate>,
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
     frame_size: Option<(u16, u16)>,
@@ -205,7 +205,7 @@ impl App {
             snapshot,
             clock: Clock::System,
             active_date,
-            fortnight_start: None,
+            two_week_start: None,
             zoom: Zoom::Days(7),
             frame_size: None,
             sidebar_visible: false,

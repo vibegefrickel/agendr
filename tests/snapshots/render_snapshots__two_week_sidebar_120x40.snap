@@ -2,12 +2,12 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-Calendars                  │ W03       Mon 12      Tue 13      Wed 14     Thu 15      Fri 16      Sat 17      Sun 18    
+Calendars                  │ W03       Mon 12      Tue 13    ▶ WED 14 ◀   Thu 15      Fri 16      Sat 17      Sun 18    
 Google Workspace           │ all-day            ▶ Conference▶ Conference▶ Conferen…                                     
   ● Work [x]               │                                                                                            
                            │ 08:00  ─           ─           ─           ─          ─           ─           ─            
 iCloud                     │ 09:00  ─           ─           ▌Team stan…▐─          ─           ─           ─            
-  ● Personal [x]           │ 10:00  ─           ─           ━━━━ now    ▌Project …▐─           ─           ─            
+  ● Personal [x]           │ 10:00  ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈━━━ NOW ━━━━▌Project …▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
                            │ 11:00  ─           ─           ─           ─          ─           ─           ─            
 Subscriptions              │ 12:00  ─           ─           ─           ─          ─           ─           ─            
   ● Holidays  🔒  [x]       │ 13:00  ─           ─           ▌Architect…▐─          ─           ─           ─            
@@ -40,4 +40,4 @@ Team Exchange              │ 18:00  ─           ─           ▌Gym       �
                            │ 21:00  ─           ─           ─           ─          ─           ─           ─            
                            │ 22:00  ─           ─           ─           ─          ─           ─           ─            
                            │                                                                                            
- NORMAL  FORTNIGHT · next 13:00 Architecture review                                         Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                          TWOWEEK · Wed 14 Jan 10:30 · ✓ Cached

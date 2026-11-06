@@ -47,7 +47,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     } else {
         match app.zoom {
             Zoom::Agenda => draw_agenda(frame, app, layout.content),
-            Zoom::Days(_) | Zoom::Fortnight => draw_timeline_view(frame, app, layout.content),
+            Zoom::Days(_) | Zoom::TwoWeek => draw_timeline_view(frame, app, layout.content),
             Zoom::Month => draw_month(frame, app, layout.content),
             Zoom::Year => draw_year(frame, app, layout.content),
         }
@@ -100,7 +100,7 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> Option<AppComm
     app.fit_zoom_to_frame(frame_area.width, frame_area.height);
     // A direct change of the active date, such as a search preview, moves no stored start. The
     // shown days do not change here, only the start of the next step.
-    app.follow_fortnight();
+    app.follow_two_week();
     sync_viewport(app, frame_area);
     app.range_request_after_change(range_before)
 }
