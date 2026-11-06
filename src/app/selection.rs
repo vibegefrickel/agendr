@@ -1,11 +1,19 @@
 //! The event selection: the visible events, the selected event and its moves.
 
 use crate::{
-    app::{AgendaAnchor, App, ClockZone, Modal, SelectionContext, Zoom},
+    app::{AgendaAnchor, App, ClockZone, Modal, Zoom},
     model::Event,
 };
 use chrono::{Duration, NaiveDate};
 use std::collections::HashSet;
+
+/// The active date and the selected event by identity, while the view changes. An index into
+/// the visible events does not survive another order or another visible range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SelectionContext {
+    pub(super) active_date: NaiveDate,
+    pub(super) selected_event_id: Option<String>,
+}
 
 impl App {
     /// Gives the events of enabled calendars in the visible range, sorted by start and end.
@@ -207,10 +215,11 @@ impl App {
 
     /// Gives the events of the active date in the order of the screen, as indices into
     /// `visible_events()`. A time grid draws the all-day lanes and then the timed events in the
-    /// order of `visible_events()`. A day cell of the Month and the Fortnight has its own order.
+    /// order of `visible_events()`. The Fortnight is a time grid, so it uses this order too. A day
+    /// cell of the Month has its own order.
     fn active_date_event_order(&self) -> Vec<usize> {
         let visible = self.visible_events();
-        if matches!(self.zoom, Zoom::Days(_)) {
+        if matches!(self.zoom, Zoom::Days(_) | Zoom::Fortnight) {
             let zone = self.clock.zone();
             return visible
                 .iter()
@@ -219,8 +228,8 @@ impl App {
                 .map(|(index, _)| index)
                 .collect();
         }
-        // The selection stays an index into `visible_events()`, so a cell event outside the
-        // visible range is skipped.
+        // The selection stays an index into `visible_events()`, so this code skips a cell event
+        // outside the visible range.
         self.month_cell_events(self.active_date)
             .into_iter()
             .filter_map(|event| {

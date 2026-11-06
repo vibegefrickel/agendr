@@ -79,14 +79,6 @@ pub struct BackendStatus {
     pub syncing: bool,
 }
 
-/// The active date and the selected event by identity, while the view changes. An index into
-/// the visible events does not survive another order or another visible range.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct SelectionContext {
-    active_date: NaiveDate,
-    selected_event_id: Option<String>,
-}
-
 /// The occurrence that an open Details or editor overlay belongs to. A snapshot can reorder
 /// the rows, and a change of a series can replace the occurrence identity, so the overlay keeps
 /// the identity and not the index. The provider identity serves the lookup of a change only,

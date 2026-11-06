@@ -16,6 +16,7 @@ use chrono::{Datelike, Duration, TimeZone};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod navigation;
+mod selection;
 mod snapshot;
 mod today;
 mod visible_range;
