@@ -30,7 +30,7 @@ pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 pub(crate) use timeline::{
     TimelineLayout, TimelineRun, raise_selected, timed_items, timeline_runs, timeline_segments,
 };
-pub(crate) use year::{YearLayout, YearMonthBlock, year_layout};
+pub(crate) use year::{YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 

@@ -5,37 +5,83 @@ All notable user-facing changes are documented here. This project follows
 
 ## Unreleased
 
+agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since that version.
+
 ### Changed
 
+- The project is renamed from `tui-calendar` to `agendr`. The binary is `agendr`,
+  the helper is `agendr-service` in `libexec/agendr/`, the configuration and data
+  directories are `agendr`, and the environment variables use the `AGENDR_`
+  prefix. Move an existing `tui-calendar` configuration and cache to the new
+  directories by hand.
+- One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
+  and `-` step from the one-day Agenda over 3, 5, 7, 9 and 11 day columns, the
+  Fortnight and the Month to the Year. One step is a visible change, and the
+  day columns stay below twelve. A level is reachable only when the terminal
+  can show it. `j`, `k` and `Tab` move among the events of the selected day in
+  the day levels, in the order of the screen. `Enter` in the Fortnight, the
+  Month and the Year opens the seven days of the selected day. The keys `gd`,
+  `gw`, `gm` and `ga` and the config key `default_view` are removed.
+- The Fortnight shows two stacked seven-day time grids with a shared viewport
+  and a stable start. The grids move only when the selected day leaves them.
+- The Month shows only the weeks of the selected month, with the month name in
+  a block on top and a week number column. The days of other months stay empty,
+  and a move out of the month shows the whole next or previous month. A cell is
+  a mini agenda: the day number, the all-day events, then `HH:MM Title` rows. A
+  continued multi-day event shows `› Title`, and a full cell ends with `+N
+  more`. The grid uses box-drawing junctions.
+- The Year level shows twelve months as a day selector, with the year in a
+  block on top, as the month name in the Month. Today and the selected
+  day are marked. A click selects a day. On a large terminal the day cells grow
+  to five columns, a blank row separates the weeks, and the months get equal
+  gaps.
+- The Agenda level is a centered list of the selected day: all-day events
+  first, then the timed events with their time ranges, `↑` and `↓` for a
+  multi-day event, and the location. The bullet color shows the calendar. The
+  header is centered with a rule of its own length under it, and the places or
+  the first line of the notes start in one column after the widest title. An
+  empty day shows "No events".
+- The insert line replaces Quick Add. `i` or `a` opens one line for the
+  selected day. It parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
+  [IN calendar]` and shows a preview. `Enter` saves the event, and `Ctrl-E`
+  opens the full editor with the parsed values. A line without a time creates
+  an all-day event. The date words, the `#calendar`, `/repeat:` and `/alert:`
+  tokens are gone. The full editor keeps the recurrence and the alarms.
+- The time grids paint every timed event as a filled box in its calendar color,
+  with an edge of one eighth of a cell on each side. Two boxes side by side
+  keep a gap of a quarter cell. A box shows the title in bold, then the start
+  and the end time, then the lines of the location and the notes in the rows
+  that are free. If an overlap splits a box into parts, the text goes on in the
+  next part. A long event is a box too. A title wraps over the rows of its box
+  and ends with an ellipsis when the rows are not enough. A word that is wider
+  than its row breaks after a `-` or a `/`, else between two syllables with an
+  added `-`. A `↑` or a `↓` marks an event that continues above or below the
+  visible hours. A box hides the grid and the line of the current time below
+  it.
+- The selected event box has wide edges of half a cell and the partner of its
+  theme color: the bright variant of a normal color, or the normal variant of a
+  bright color. It takes the full width of its day and covers the events under
+  it. While an event is selected, the other boxes show only their titles.
 - Today stands out in red in every level. The time grids and the Month give
   today a dark red shade, and the time grid header shows `▶ WED 14 ◀`. The
   line of the current time crosses the today column above the events, with
   `NOW` in the middle, and a thin line marks the same row in the other days.
-  The Agenda header of today starts with a `TODAY` block, and the Month grid
-  uses box-drawing junctions.
-- One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
-  and `-` step from the one-day Agenda over 2 to 13 day columns, the Fortnight
-  and the Month to the Year. A level is reachable only when the terminal can
-  show it. `j` and `k` move among the events of the selected day in the day
-  levels. `i` opens the insert line for the selected day. The keys `gd`, `gw`,
-  `gm` and `ga` and the config key `default_view` are removed.
-- The Fortnight and the Month cells are mini agendas: the day number, the
-  all-day events, then `HH:MM Title` rows. A continued multi-day event shows
-  `› Title`. The Fortnight shows the location of a timed event.
-- The Year level shows twelve months as a day selector. Today and the selected
-  day are marked. A click selects a day, and `Enter` shows seven days from it.
-- The Agenda level is a centered list of the selected day: all-day events
-  first, then the timed events with their time ranges, `↑` and `↓` for a
-  multi-day event, and the location. The calendar name column is gone, the
-  bullet color shows the calendar. An empty day shows "No events".
-- The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
-  [IN calendar]` for the selected day and shows a preview. `Enter` saves the
-  event, and `Ctrl-E` opens the full editor with the parsed values.
-- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the Fortnight.
-  One step is a visible change, and the day columns stay below twelve.
-- The Month render at 10000 events takes about 3 ms instead of 26 ms, the
-  structured search 2 ms instead of 14 ms, and the renderers build the calendar
-  color map once per draw. The modules are split by topic. No behavior change.
+  The Year shows today as a red block, and the Agenda header of today starts
+  with a `TODAY` block. Saturdays and Sundays get a dark gray background in the
+  day columns, the Fortnight and Month cells and the Year.
+- agendr uses the ANSI colors of the terminal. The levels, the sidebar, the
+  status bar and the popups show the terminal background, and the lines use
+  the terminal foreground. The `theme` key is removed, and there is no
+  `[colors]` table. A configuration with `theme` stops at startup and names
+  the key. Each calendar maps to the theme color with the nearest hue and
+  brightness, among the twelve chromatic ANSI colors. Red and green come last,
+  because red marks today and green marks the enabled calendars. Two calendars
+  with one hue get two different colors as long as a color is free. A gray
+  calendar gets a gray. The event text is the terminal background color on the
+  theme color.
+- The header bar with the brand, the view tabs and the sync state is removed.
+  The levels have no border and start at the top row. The sidebar shows its
+  title as its first line and only a right separator.
 - The bottom bar works like the status line and the command line of vim, without
   a border. The status bar shows the mode in a colored block, the selected day
   when it is not today, the next event within seven days (`NEXT:`), and at the
@@ -43,36 +89,22 @@ All notable user-facing changes are documented here. This project follows
   under it shows the typed query of the palette, the search and the date jump,
   or a notice or an error. The footer key hints are gone, and the Help lists
   every key.
-- The Fortnight shows two stacked seven-day time grids with a shared viewport
-  and a stable start, instead of mini agenda cells. The grids move only when
-  the selected day leaves them. The Month keeps the mini agenda cells.
-- The Year level spreads over a large terminal: the day cells grow to five
-  columns, a blank row separates the weeks, and the months get equal gaps.
-- Event colors follow the terminal theme. Each calendar maps to the theme
-  color with the nearest hue and brightness, among the twelve chromatic ANSI
-  colors. Two calendars with one hue get two different colors as long as a
-  color is free. A gray calendar gets a gray. The event text is the terminal
-  background color on the theme color.
-- Saturdays and Sundays get a dark gray background in the day columns, the
-  Fortnight and Month cells and the Year. The Agenda header is centered with a
-  rule of its own length under it, and the places or the first line of the
-  notes start in one column after the widest title.
-- Quick Add is removed. `a` opens the insert line, like `i`. The date words, the
-  `#calendar`, `/repeat:` and `/alert:` tokens are gone. The full editor keeps
-  the recurrence and the alarms.
-- The Day and the Week view paint every timed event as a filled box in its
-  calendar color, with an edge on each side. The edges turn bright when the
-  event is selected. A long event is a box too, with its title and its times,
-  instead of a rail and a single label row. A title wraps over the rows of its
-  box and ends with an ellipsis when the rows are not enough. A `↑` or a `↓`
-  marks an event that continues above or below the visible hours.
+- Week numbers always show. The Month keeps its week column, and the time grids
+  show the ISO week in the corner above the time labels. The
+  `show_week_numbers` key is removed. A configuration that still has it stops
+  at startup and names the key.
+- The time grids fit the hours between `timeline.day_start` and
+  `timeline.day_end` (08:00 to 21:00 by default) onto the screen, like "Day
+  starts at" and "Day ends at" in Calendar.app. The row height zooms between
+  10 and 60 minutes per row. The timeline starts at the day start, or earlier
+  when the rows up to midnight leave spare rows. The smart focus on the
+  densest cluster of events is removed. PgUp and PgDn scroll through the rest
+  of the day.
+- The Month render at 10000 events takes about 3 ms instead of 26 ms, the
+  structured search 2 ms instead of 14 ms, and the renderers build the calendar
+  color map once per draw. The modules are split by topic. No behavior change.
 - `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
-- The project is renamed from `tui-calendar` to `agendr`. The binary is `agendr`,
-  the helper is `agendr-service` in `libexec/agendr/`, the configuration and data
-  directories are `agendr`, and the environment variables use the `AGENDR_`
-  prefix. Move an existing `tui-calendar` configuration and cache to the new
-  directories by hand.
 - Development and release tooling as in schnattr: `justfile` (replaces the
   `Makefile`), pinned toolchain, rustfmt, clippy and rust-analyzer settings,
   `cargo deny`, nextest, `cargo llvm-cov` coverage, a pre-commit hook, and a
@@ -88,54 +120,9 @@ All notable user-facing changes are documented here. This project follows
 - The command line uses clap. `agendr --help` lists the commands. An unknown
   argument is now an error with exit code 1 and no longer starts the TUI.
   `--mock` also works before a command (`agendr --mock doctor`).
-- The header bar with the brand, the view tabs and the sync state is removed.
-  The views have no border and start at the top row. The status line shows
-  the view and its date range (from 98 columns), the calendar count (from 122
-  columns) and the sync state at its right end. The sidebar shows its title
-  as its first line and only a right separator. The keys and the command
-  palette still switch the view.
-- agendr uses the ANSI colors of the terminal. The views, the sidebar, the status
-  line and the popups show the terminal background. The lines use the terminal
-  foreground. The selection, today and the all-day bands reverse the terminal
-  colors. The `theme` key is removed, and there is no `[colors]` table. A
-  configuration with `theme` stops at startup and names the key. Calendar
-  colors still come from the calendars.
-- Week numbers always show. The month grid keeps its week column, and the Day
-  and Week views show the ISO week in the corner above the time labels. The
-  `show_week_numbers` key is removed. A configuration that still has it stops
-  at startup and names the key.
-- The Day and Week views fit the hours between `timeline.day_start` and
-  `timeline.day_end` (08:00 to 21:00 by default) onto the screen, like "Day
-  starts at" and "Day ends at" in Calendar.app. The row height zooms between
-  10 and 60 minutes per row. The timeline starts at the day start, or earlier
-  when the rows up to midnight leave spare rows. The smart focus on the
-  densest cluster of events is removed. PgUp and PgDn scroll through the rest
-  of the day.
 
 ### Added
 
-- An event box in a time grid shows the title in bold, then the start and the
-  end time. The lines of the location and the lines of the notes follow in the
-  rows that are free. If an overlap splits a box into parts, the text goes on
-  in the next part.
-- The side edges of an event box are one eighth of a cell wide. Two boxes side
-  by side keep a gap of a quarter cell, not a full black column.
-- A selected event box has wide edges of half a cell and the partner of its
-  theme color: the bright variant of a normal color, or the normal variant of a
-  bright color.
-- The Month shows only the weeks of the selected month, with the month name in
-  a block on top. The days of other months stay empty, and a move out of the
-  month shows the whole next or previous month. `Enter` in the Fortnight and in
-  the Month opens the seven days of the selected day, as in the Year.
-- The selected event box takes the full width of its day and covers the events
-  under it. While an event is selected, the other boxes show only their titles.
-- The calendars take red and green last. Red marks today, and green marks the
-  enabled calendars. If the eight other theme colors are taken, the next
-  calendar gets red or green.
-- A word that is wider than its row breaks: after a `-` or a `/` of the word,
-  else between two syllables with an added `-`. A rule finds the syllables of
-  German and English words without a dictionary, so a compound word can get an
-  odd break. The Month shows no details.
 - The mouse wheel scrolls the Details and Help popups.
 - A timed event drops on a month cell. It keeps its start time and its duration,
   also across a DST change. A multi-day event keeps the day that you grabbed.
@@ -144,13 +131,14 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
-- `j`, `k` and `Tab` in the day levels walk the events of the selected day in
-  the order of the screen. Before, all-day events with one start, such as many
-  birthdays on 1 January, got a selection order by ID, and the focus jumped up
-  and down.
+- The row and the column keys in the Year move on the screen, not on the
+  calendar. `j` and `k` go to the cell below or above in the same column, also
+  across a month border. `h` and `l` go to the cell left or right, and at the
+  end of a row to the next row, also across a month border. Before, the keys
+  moved by a week or a day, and the selection jumped to the next month block
+  at the end of a month.
 - A location with a line break shows each line in its own row in the Details
   popup. The Agenda row joins the lines with a comma.
-- An event box hides the grid and the line of the current time below it.
 - A keyboard day move of an event that crosses a DST change keeps its duration
   instead of failing.
 - The cache search matches the calendar title, also after a rename, like the
@@ -158,8 +146,6 @@ All notable user-facing changes are documented here. This project follows
 - `agendr cache prune` shrinks the cache file with a VACUUM and reports the real
   size. If the VACUUM fails, the prune still succeeds and names the error.
 - Details shows each line of a multi-line note in its own row.
-- Quick Add shows its preview at 80x24, and the preview follows
-  `time_format = "12h"`.
 - The Help scroll stops at the end of its text, like the Details scroll.
 - A timed drag back to its start no longer paints the ghost over the event.
 - A calendar create without calendar access reports the same permission error as
@@ -171,8 +157,6 @@ All notable user-facing changes are documented here. This project follows
   and keep the step.
 - The keyboard move and resize keep the time of an event in the repeated hour of
   a DST fall-back night.
-- Quick Add weekly repeats store the weekday of the start date, as Calendar.app
-  does. The event form can edit the rule after Ctrl-E.
 - The calendar details popup shows "account · provider" as Source, like the
   metadata pane.
 - Undo restores the right event after quick consecutive moves.
@@ -186,8 +170,7 @@ All notable user-facing changes are documented here. This project follows
 - A plain click on an event selects it without an error, also after a small
   jitter and on a read-only calendar. A drag keeps the offset of the grabbed
   row, and a drop onto the rows of the event itself moves it.
-- A long event answers a click only where it is drawn. Long-event labels in
-  the Day view no longer overlap.
+- A long event answers a click only where it is drawn.
 - A click on a padding cell of the month grid loads the events of that month.
 - The sidebar, the Calendar Manager list and long typed form values scroll to
   keep the selection or the cursor end visible.
@@ -212,9 +195,6 @@ All notable user-facing changes are documented here. This project follows
 - A calendar change updates the ranges outside the cache window that agendr
   showed before. At startup, agendr fetches such ranges again on the next view.
 - The `o` key in Details opens only http, https and mailto links.
-- Quick Add: a title word with a colon, such as "re:", is no longer an invalid
-  time. Only a word that starts with a digit is a time.
-- Quick Add: `/alert:-5m` is invalid instead of an alarm after the start.
 - A calendar error with the code `permission_denied` sets the backend state
   to permission denied, like the service code.
 - The cache recovery notice names the quarantined files.
@@ -226,14 +206,12 @@ All notable user-facing changes are documented here. This project follows
 - Command output to a closed pipe (`agendr doctor | head -1`) ends with exit
   code 0 instead of a panic.
 - Local midnight and new events in a DST gap no longer panic.
-- Quick Add `/alert:` with a non-ASCII unit or a very large count no longer
-  panics. It shows "Invalid alert value".
 - A cache search with a limit of 0 returns no events.
 - A save that you confirm while the discard question is open closes the
   editor too. Before, the question stayed open over an editor with no form.
 - A pending delete or recurring-scope question keeps its target when another
   event change completes. Before, its confirm said "Event no longer exists".
-- In the Month view, Tab and Shift-Tab select the events of a cell in the
+- In the Month, Tab and Shift-Tab select the events of a cell in the
   order that the cell shows them.
 - A status message expires after 8 s also when the system clock moves back.
 - An event that ends at 00:00 no longer shows on the next day.
@@ -244,14 +222,13 @@ All notable user-facing changes are documented here. This project follows
   reinstall agendr") instead of Rust debug text.
 - The offline backend reports its Disconnected state to every subscriber.
 - The command palette shows its query line.
-- Small terminals: the month and week views show a short "needs more space"
+- Small terminals: a level that does not fit shows a short "needs more space"
   message.
-- Modals stay above the footer, long bottom hints drop their first items, and
-  the event form scrolls to the selected field.
+- Modals stay above the bottom bar, and the event form scrolls to the selected
+  field.
 - The calendar details keep a space after each label, and the Calendar Manager
   and the help no longer say "read-only".
-- The help aligns its key column and lists every binding (`gd gw gm ga`,
-  `J`/`K`, `Space`, `[`/`]`, `q`, `Esc`).
+- The help aligns its key column and lists every binding.
 - A drag shows a ghost at the target slot and no internal event ID.
 - The edit form selects the weekday of a weekly event from the mock data.
 

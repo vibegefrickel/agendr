@@ -2,6 +2,7 @@
 source: tests/render_snapshots.rs
 expression: screen
 ---
+                                                                                                  2026                                                                                                  
                                                                                                                                                                                                         
                                                                                                                                                                                                         
               January                                        February                                      March                                          April                                         
@@ -47,7 +48,6 @@ expression: screen
               28   29   30                                   26   27   28   29   30   31                   23   24   25   26   27   28   29               28   29   30   31                             
                                                                                                                                                                                                         
                                                                                                            30                                                                                           
-                                                                                                                                                                                                        
                                                                                                                                                                                                         
                                                                                                                                                                                                         
  NORMAL  NEXT: 13:00 Architecture review                                                                                                                             YEAR · Wed 14 Jan 10:30 · ✓ Cached

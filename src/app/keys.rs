@@ -171,12 +171,24 @@ impl App {
         true
     }
 
-    /// Gives the date move of a key in the normal mode. The grid levels move the active date
-    /// by a week on the row keys. The other levels use the row keys to select an event.
+    /// Gives the date move of a key in the normal mode. The Year moves the active date to the
+    /// neighbor cell on the screen. The Fortnight and the Month move it by a week on the row
+    /// keys. The other levels use the row keys to select an event.
     fn date_move(&self, key: KeyEvent) -> Option<(DateMove, i32)> {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
+        let year = self.zoom == Zoom::Year;
         let day_rows = self.zoom_has_day_cells();
         match key.code {
+            KeyCode::Char('j') | KeyCode::Down if !alt && year => {
+                Some((Self::navigate_year_row, 1))
+            }
+            KeyCode::Char('k') | KeyCode::Up if !alt && year => Some((Self::navigate_year_row, -1)),
+            KeyCode::Char('h') | KeyCode::Left if !alt && year => {
+                Some((Self::navigate_year_column, -1))
+            }
+            KeyCode::Char('l') | KeyCode::Right if !alt && year => {
+                Some((Self::navigate_year_column, 1))
+            }
             KeyCode::Char('j') | KeyCode::Down if !alt && day_rows => {
                 Some((Self::navigate_date, 7))
             }

@@ -363,6 +363,75 @@ fn the_palette_zoom_commands_run_the_zoom_keys() {
 }
 
 #[test]
+fn j_and_k_in_the_year_move_to_the_day_below_and_above_on_the_screen() {
+    let mut app = zoom_app();
+    app.fit_zoom_to_frame(120, 40);
+    app.zoom = Zoom::Year;
+    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    app.active_date = date(1, 25);
+    // The last Sunday of January has no row below in its block. The day below on the screen is
+    // the first Sunday of April, the block under January. A week later is 1 February.
+    assert!(app.handle_key(key('j')).is_some());
+    assert_eq!(app.active_date, date(4, 5));
+    assert!(app.handle_key(key('k')).is_some());
+    assert_eq!(app.active_date, date(1, 25));
+}
+
+#[test]
+fn j_in_the_year_goes_on_in_the_next_year_in_the_same_column() {
+    let mut app = zoom_app();
+    app.fit_zoom_to_frame(120, 40);
+    app.zoom = Zoom::Year;
+    let last_sunday = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+    app.active_date = last_sunday;
+    // December is the last block of its column. The next year goes on at the top of that
+    // column, in March.
+    assert!(app.handle_key(key('j')).is_some());
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2027, 3, 7).unwrap()
+    );
+    assert!(app.handle_key(key('k')).is_some());
+    assert_eq!(app.active_date, last_sunday);
+}
+
+#[test]
+fn h_and_l_in_the_year_follow_the_reading_order_of_the_screen() {
+    let mut app = zoom_app();
+    app.fit_zoom_to_frame(120, 40);
+    app.zoom = Zoom::Year;
+    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    app.active_date = date(1, 4);
+    // Sunday 4 January ends the first row of January. The cell right of it is the first row of
+    // February, which holds only 1 February. The next day, 5 January, starts the next row.
+    assert!(app.handle_key(key('l')).is_some());
+    assert_eq!(app.active_date, date(2, 1));
+    assert!(app.handle_key(key('h')).is_some());
+    assert_eq!(app.active_date, date(1, 4));
+    // At the first day of the year, h goes on at the last cell of the previous year.
+    app.active_date = date(1, 1);
+    assert!(app.handle_key(key('h')).is_some());
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2025, 12, 31).unwrap()
+    );
+    assert!(app.handle_key(key('l')).is_some());
+    assert_eq!(app.active_date, date(1, 1));
+}
+
+#[test]
+fn j_in_the_year_moves_by_a_week_before_the_first_frame() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Year;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 1, 25).unwrap();
+    assert!(app.handle_key(key('j')).is_some());
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
+    );
+}
+
+#[test]
 fn a_click_on_a_year_cell_selects_its_date_and_loads_its_month() {
     let mut app = zoom_app();
     app.zoom = Zoom::Year;

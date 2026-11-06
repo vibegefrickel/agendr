@@ -55,6 +55,8 @@ pub(crate) struct YearMonthBlock {
 /// The twelve month blocks of the year of the active date.
 #[derive(Debug, Clone)]
 pub(crate) struct YearLayout {
+    /// The row of the year title block, above the month blocks.
+    pub(crate) title: Rect,
     /// The blocks from January to December.
     pub(crate) months: Vec<YearMonthBlock>,
     /// The weekdays of the weekday row, from the configured week start.
@@ -67,6 +69,68 @@ impl YearLayout {
     /// Gives every day cell of the year in date order.
     pub(crate) fn cells(&self) -> impl Iterator<Item = &YearDayCell> {
         self.months.iter().flat_map(|block| block.days.iter())
+    }
+
+    /// Gives the cell of `date`, if the year shows it.
+    pub(crate) fn cell_of(&self, date: NaiveDate) -> Option<&YearDayCell> {
+        self.cells().find(|cell| cell.date == date)
+    }
+
+    /// Gives the day below (`direction` > 0) or above `date` in the same screen column, also
+    /// across a month border. The result is `None` when the column ends at the edge of the year.
+    pub(crate) fn vertical_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
+        let current = self.cell_of(date)?.rect;
+        let column = self.cells().filter(|cell| cell.rect.x == current.x);
+        let neighbor = if direction > 0 {
+            column
+                .filter(|cell| cell.rect.y > current.y)
+                .min_by_key(|cell| cell.rect.y)
+        } else {
+            column
+                .filter(|cell| cell.rect.y < current.y)
+                .max_by_key(|cell| cell.rect.y)
+        };
+        neighbor.map(|cell| cell.date)
+    }
+
+    /// Gives the day right (`direction` > 0) or left of `date` in the reading order of the
+    /// screen: along the row, then the next row, also across a month border. The result is
+    /// `None` when `date` is the last or the first day on the screen.
+    pub(crate) fn horizontal_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
+        let current = reading_key(self.cell_of(date)?.rect);
+        let neighbor = if direction > 0 {
+            self.cells()
+                .filter(|cell| reading_key(cell.rect) > current)
+                .min_by_key(|cell| reading_key(cell.rect))
+        } else {
+            self.cells()
+                .filter(|cell| reading_key(cell.rect) < current)
+                .max_by_key(|cell| reading_key(cell.rect))
+        };
+        neighbor.map(|cell| cell.date)
+    }
+
+    /// Gives the first (`direction` > 0) or the last day of the year in the reading order of the
+    /// screen, for a move that enters this year from the year before or after it.
+    pub(crate) fn reading_edge(&self, direction: i32) -> Option<NaiveDate> {
+        let edge = if direction > 0 {
+            self.cells().min_by_key(|cell| reading_key(cell.rect))
+        } else {
+            self.cells().max_by_key(|cell| reading_key(cell.rect))
+        };
+        edge.map(|cell| cell.date)
+    }
+
+    /// Gives the first (`direction` > 0) or the last day of the screen column at `x`, for a move
+    /// that enters this year from the year before or after it.
+    pub(crate) fn column_edge(&self, x: u16, direction: i32) -> Option<NaiveDate> {
+        let column = self.cells().filter(|cell| cell.rect.x == x);
+        let edge = if direction > 0 {
+            column.min_by_key(|cell| cell.rect.y)
+        } else {
+            column.max_by_key(|cell| cell.rect.y)
+        };
+        edge.map(|cell| cell.date)
     }
 }
 
@@ -94,6 +158,11 @@ impl YearScale {
     fn is_grown(self) -> bool {
         self.cell_width > DAY_CELL_WIDTH || self.row_gap > 0
     }
+}
+
+/// Gives the place of a cell in the reading order of the screen: the row first, then the column.
+fn reading_key(rect: Rect) -> (u16, u16) {
+    (rect.y, rect.x)
 }
 
 /// Picks the largest scale that fits one pitch (the room of one block and its gaps).
@@ -194,38 +263,53 @@ fn month_block(
     }
 }
 
-/// Lays out the twelve months in `area`, the content area of the frame. A block that does not fit
-/// the area has no place, so the layout is `None` when the area is too small for the grid.
+/// Lays out the twelve months of the year of the active date in `area`, the content area of the
+/// frame.
 pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
+    year_layout_for(app, app.active_date.year(), area)
+}
+
+/// Lays out the year title and the twelve months of `year` in `area`. The title takes the first
+/// row, as the month name does in the Month. A block that does not fit the rows below has no
+/// place, so the layout is `None` when the area is too small for the grid.
+pub(crate) fn year_layout_for(app: &App, year: i32, area: Rect) -> Option<YearLayout> {
     let inner = content_inner(area);
-    let columns = block_columns(inner);
+    let title = Rect::new(inner.x, inner.y, inner.width, 1);
+    let grid = Rect::new(
+        inner.x,
+        inner.y.saturating_add(1),
+        inner.width,
+        inner.height.saturating_sub(1),
+    );
+    let columns = block_columns(grid);
     let rows = 12 / columns;
-    let pitch_width = inner.width / columns;
-    let pitch_height = inner.height / rows;
+    let pitch_width = grid.width / columns;
+    let pitch_height = grid.height / rows;
     if pitch_width < BLOCK_WIDTH || pitch_height < BLOCK_HEIGHT {
         return None;
     }
     let scale = year_scale(pitch_width, pitch_height);
     let order = weekday_order(app);
-    let mut first_day = NaiveDate::from_ymd_opt(app.active_date.year(), 1, 1)?;
+    let mut first_day = NaiveDate::from_ymd_opt(year, 1, 1)?;
     let mut months = Vec::with_capacity(12);
     for index in 0..12 {
         let (column, row) = (index % columns, index / columns);
         let (x, y) = if scale.is_grown() {
             (
-                spread(inner.x, inner.width, columns, scale.block_width(), column),
-                spread(inner.y, inner.height, rows, scale.block_height(), row),
+                spread(grid.x, grid.width, columns, scale.block_width(), column),
+                spread(grid.y, grid.height, rows, scale.block_height(), row),
             )
         } else {
             (
-                inner.x + column * pitch_width + (pitch_width - BLOCK_WIDTH) / 2,
-                inner.y + row * pitch_height + (pitch_height - BLOCK_HEIGHT) / 2,
+                grid.x + column * pitch_width + (pitch_width - BLOCK_WIDTH) / 2,
+                grid.y + row * pitch_height + (pitch_height - BLOCK_HEIGHT) / 2,
             )
         };
         months.push(month_block((x, y), scale, first_day, order));
         first_day = next_month(first_day)?;
     }
     Some(YearLayout {
+        title,
         months,
         weekday_order: order,
         scale,
@@ -271,11 +355,74 @@ mod tests {
     }
 
     #[test]
+    fn the_title_row_sits_above_every_month_block() {
+        let bounds = area(120, 38);
+        let layout = year_layout(&app_in(2026, "monday"), bounds).unwrap();
+        assert_eq!(layout.title.y, bounds.y);
+        assert_eq!(layout.title.width, content_inner(bounds).width);
+        assert!(
+            layout
+                .months
+                .iter()
+                .all(|month| month.title.y > layout.title.y)
+        );
+    }
+
+    #[test]
     fn a_leap_year_has_the_twenty_ninth_of_february() {
         let layout = year_layout(&app_in(2028, "monday"), area(120, 38)).unwrap();
         assert_eq!(layout.cells().count(), 366);
         let leap_day = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
         assert!(layout.cells().any(|cell| cell.date == leap_day));
+    }
+
+    #[test]
+    fn the_day_below_keeps_its_screen_column_across_the_month_border() {
+        let layout = year_layout(&app_in(2026, "monday"), area(120, 38)).unwrap();
+        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        // Inside January, the row below holds the same weekday a week later.
+        assert_eq!(layout.vertical_neighbor(date(1, 18), 1), Some(date(1, 25)));
+        // The last Sunday of January has no row below in its block. The move goes on in the
+        // block below, April, at the first Sunday.
+        assert_eq!(layout.vertical_neighbor(date(1, 25), 1), Some(date(4, 5)));
+        assert_eq!(layout.vertical_neighbor(date(4, 5), -1), Some(date(1, 25)));
+        // The column ends at the edges of the year.
+        assert_eq!(layout.vertical_neighbor(date(12, 27), 1), None);
+        assert_eq!(layout.vertical_neighbor(date(1, 4), -1), None);
+    }
+
+    #[test]
+    fn the_day_right_follows_the_reading_order_of_the_screen() {
+        let layout = year_layout(&app_in(2026, "monday"), area(120, 38)).unwrap();
+        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        // Inside a row, the day right is the next day.
+        assert_eq!(layout.horizontal_neighbor(date(1, 3), 1), Some(date(1, 4)));
+        // At the end of the first row of January, the day right is the first row of February,
+        // which holds only Sunday 1 February. Then March, then the next row of January.
+        assert_eq!(layout.horizontal_neighbor(date(1, 4), 1), Some(date(2, 1)));
+        assert_eq!(layout.horizontal_neighbor(date(2, 1), 1), Some(date(3, 1)));
+        assert_eq!(layout.horizontal_neighbor(date(3, 1), 1), Some(date(1, 5)));
+        assert_eq!(layout.horizontal_neighbor(date(1, 5), -1), Some(date(3, 1)));
+        assert_eq!(layout.horizontal_neighbor(date(2, 1), -1), Some(date(1, 4)));
+        // The reading order ends at the edges of the year. November has six rows, so its last
+        // day is the last cell on the screen.
+        assert_eq!(layout.horizontal_neighbor(date(1, 1), -1), None);
+        assert_eq!(layout.horizontal_neighbor(date(11, 30), 1), None);
+        assert_eq!(layout.reading_edge(1), Some(date(1, 1)));
+        assert_eq!(layout.reading_edge(-1), Some(date(11, 30)));
+    }
+
+    #[test]
+    fn the_column_edge_gives_the_first_or_the_last_day_of_a_screen_column() {
+        let layout = year_layout(&app_in(2027, "monday"), area(120, 38)).unwrap();
+        let first_sunday = NaiveDate::from_ymd_opt(2027, 3, 7).unwrap();
+        let x = layout.cell_of(first_sunday).unwrap().rect.x;
+        // The column of March, June, September and December, at the Sunday cells.
+        assert_eq!(layout.column_edge(x, 1), Some(first_sunday));
+        assert_eq!(
+            layout.column_edge(x, -1),
+            NaiveDate::from_ymd_opt(2027, 12, 26)
+        );
     }
 
     #[test]

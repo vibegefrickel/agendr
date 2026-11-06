@@ -5,8 +5,9 @@ already set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and
 calendars. agendr never sees your account passwords and has no sync of its own. Apple's EventKit
 does all the calendar work.
 
-It feels like Neovim with Apple Calendar: day, week, month and agenda views, Vim-style keys, a
-command palette, full event editing, recurring events, alarms, search and an offline cache.
+It feels like Neovim with Apple Calendar: one timeline with a zoom from one day to one year,
+Vim-style keys, a command palette, full event editing, recurring events, alarms, search and an
+offline cache.
 
 agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar)
 (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors.
@@ -130,7 +131,7 @@ past_days = 365
 future_days = 730
 
 [timeline]
-day_start = "08:00"            # the hours that the day and week views fit on the screen
+day_start = "08:00"            # the hours that the time grids fit on the screen
 day_end = "21:00"
 ```
 

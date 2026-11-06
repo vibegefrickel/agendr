@@ -99,8 +99,9 @@ impl Zoom {
                 2 * (1 + 6) + 1,
             ),
             Self::Month => (68, 6 * 4 + 1),
-            // Three small months in a row, four rows of months with 8 rows each.
-            Self::Year => (3 * 24, 4 * 8 + 1),
+            // Three small months in a row, four rows of months with 8 rows each, and the year
+            // title row on top.
+            Self::Year => (3 * 24, 4 * 8 + 2),
         };
         let closer = match self {
             Self::Fortnight => Some(Self::Days(DAY_STEPS[0])),
@@ -216,7 +217,7 @@ mod tests {
             (Zoom::Days(11), 73, 10),
             (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
-            (Zoom::Year, 72, 33),
+            (Zoom::Year, 72, 34),
         ];
         for (zoom, width, height) in minimums {
             assert_eq!(zoom.minimum_size(), (width, height), "{zoom:?}");

@@ -79,7 +79,8 @@ fn help_entries() -> Vec<HelpEntry> {
     vec![
         Heading("Navigation"),
         Text("Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day".into()),
-        Text("Fortnight, month and year: h/l or ←/→ day · j/k or ↑/↓ week".into()),
+        Text("Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week".into()),
+        Text("Year: h/l or ←/→ the cell left / right · j/k or ↑/↓ the cell below / above".into()),
         Text("Fortnight, month and year: Enter shows 7 days from the selected day".into()),
         command(PaletteCommand::Today, "Today"),
         key(&zoom, "Zoom out / zoom in"),

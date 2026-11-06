@@ -3,7 +3,8 @@
 use super::{
     text::{content_block, draw_empty},
     theme::{
-        emphasis_style, heading_style, is_weekend, selection_style, today_style, weekend_style,
+        emphasis_style, heading_style, is_weekend, selection_style, title_block_style, today_style,
+        weekend_style,
     },
 };
 use crate::{
@@ -13,7 +14,7 @@ use crate::{
 use chrono::{Datelike, NaiveDate, Weekday};
 use ratatui::{
     Frame,
-    layout::Rect,
+    layout::{Alignment, Rect},
     style::Style,
     text::{Line, Span},
     widgets::Paragraph,
@@ -36,6 +37,12 @@ pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
         );
         return;
     };
+    // The year sits in a block on top, as the month name does in the Month.
+    let title = format!(" {} ", app.active_date.format("%Y"));
+    frame.render_widget(
+        Paragraph::new(Span::styled(title, title_block_style())).alignment(Alignment::Center),
+        layout.title,
+    );
     let weekdays = weekday_row(&layout);
     let today = app.clock.today();
     for month in &layout.months {
@@ -160,6 +167,22 @@ mod tests {
         let last = january.days.last().unwrap();
         assert_eq!(buffer[(last.rect.x, last.rect.y)].symbol(), "3");
         assert_eq!(buffer[(last.rect.x + 1, last.rect.y)].symbol(), "1");
+    }
+
+    #[test]
+    fn the_year_sits_in_a_title_block_above_the_months() {
+        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
+        let buffer = drawn(&app, 120, 40);
+        let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
+        let row = row_text(&buffer, layout.title.y);
+        let start = u16::try_from(row.find(" 2026 ").unwrap()).unwrap();
+        assert_eq!(
+            buffer[(start, layout.title.y)].style().add_modifier,
+            title_block_style().add_modifier
+        );
+        // The block sits in the middle of the row, and the month titles start below it.
+        assert!(start > 50 && start < 70, "{start}");
+        assert!(layout.months[0].title.y > layout.title.y);
     }
 
     #[test]

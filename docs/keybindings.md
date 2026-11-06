@@ -10,8 +10,8 @@ selected day, 3 to 11 day columns in steps of two, the Fortnight, the Month and 
 | --- | --- |
 | `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year |
 | `-` | Zoom in |
-| `h` / `l`, `←` / `→` | Previous / next day |
-| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day, in the order of the screen: the all-day lanes from top to bottom, then the timed events. Fortnight, Month and Year: one week back / forward |
+| `h` / `l`, `←` / `→` | Previous / next day. Year: the cell left / right on the screen, at the end of a row the next row, also across a month border |
+| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day, in the order of the screen: the all-day lanes from top to bottom, then the timed events. Fortnight and Month: one week back / forward. Year: the cell above / below on the screen, in the same column, also across a month border |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year) |
 | `H` / `L` | Previous / next window: n days, a fortnight, a month or a year |
 | `gg` / `t` | Jump to today |
@@ -29,8 +29,9 @@ The Month shows only the weeks of the selected month, from the configured week s
 month name in a block on top. The days of other months stay empty. A move out of the month shows
 the next or the previous month.
 
-The Year shows no events and selects a day. In the Agenda, `t` returns to today, and the first
-rows belong to today until the next move.
+The Year shows the year in a block on top and twelve small months. It shows no events and
+selects a day. In the Agenda, `t` returns to today, and the first rows belong to today until
+the next move.
 
 Today shows in red in every level:
 

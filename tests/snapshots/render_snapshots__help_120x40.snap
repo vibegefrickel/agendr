@@ -10,32 +10,32 @@ expression: "render(&mut app, 120, 40)"
         ┄        │                                                                                    │┄                
  08:00  ─        │ Navigation                                                                         │─                
         ┄        │ Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day             │┄                
- 09:00  ▏Team sta│ Fortnight, month and year: h/l or ←/→ day · j/k or ↑/↓ week                        │─                
-        ┄        │ Fortnight, month and year: Enter shows 7 days from the selected day                │┄                
- 10:00  ─        │ gg / t       Today                                                                 │─                
-        ━━━━━ NOW│ + = / -      Zoom out / zoom in                                                    │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ─        │ H/L          Previous / next period of the zoom level                              │─                
-        ┄        │ Tab          Next event of the selected day                                        │┄                
- 12:00  ─        │                                                                                    │─                
-        ┄        │ Events                                                                             │┄                
- 13:00  ▏Architec│ n            New event                                                             │─                
-        ▏review  │ i / a        Insert line on the selected day                                       │┄                
- 14:00  ─        │ e            Edit selected event                                                   │─                
-        ┄        │ D            Duplicate selected event                                              │┄                
- 15:00  ─        │ d            Delete selected event                                                 │─                
-        ┄        │ u / Ctrl-R   Undo / redo confirmed action                                          │┄                
- 16:00  ─        │ Enter        Event details                                                         │─                
-        ┄        │ Alt-h/l      Move selected event by one day                                        │┄                
- 17:00  ─        │ Alt-j/k      Move selected timed event by the time step                            │─                
-        ┄        │ J/K          Make selected timed event longer / shorter                            │┄                
- 18:00  ▏Gym     │                                                                                    │─                
-        ▏        │ Search, timeline & calendars                                                       │┄                
- 19:00  ▏        │ /            Search events                                                         │─                
-        ┄        │ :            Command palette                                                       │┄                
- 20:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight              │─                
-        ┄        │ c            Calendar sidebar                                                      │┄                
- 21:00  ─        │ Space        Show or hide the selected calendar in the sidebar                     │─                
-        ┄        │ [ / ]        Select the previous / next calendar in the sidebar                    │┄                
+ 09:00  ▏Team sta│ Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week                              │─                
+        ┄        │ Year: h/l or ←/→ the cell left / right · j/k or ↑/↓ the cell below / above         │┄                
+ 10:00  ─        │ Fortnight, month and year: Enter shows 7 days from the selected day                │─                
+        ━━━━━ NOW│ gg / t       Today                                                                 │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─        │ + = / -      Zoom out / zoom in                                                    │─                
+        ┄        │ H/L          Previous / next period of the zoom level                              │┄                
+ 12:00  ─        │ Tab          Next event of the selected day                                        │─                
+        ┄        │                                                                                    │┄                
+ 13:00  ▏Architec│ Events                                                                             │─                
+        ▏review  │ n            New event                                                             │┄                
+ 14:00  ─        │ i / a        Insert line on the selected day                                       │─                
+        ┄        │ e            Edit selected event                                                   │┄                
+ 15:00  ─        │ D            Duplicate selected event                                              │─                
+        ┄        │ d            Delete selected event                                                 │┄                
+ 16:00  ─        │ u / Ctrl-R   Undo / redo confirmed action                                          │─                
+        ┄        │ Enter        Event details                                                         │┄                
+ 17:00  ─        │ Alt-h/l      Move selected event by one day                                        │─                
+        ┄        │ Alt-j/k      Move selected timed event by the time step                            │┄                
+ 18:00  ▏Gym     │ J/K          Make selected timed event longer / shorter                            │─                
+        ▏        │                                                                                    │┄                
+ 19:00  ▏        │ Search, timeline & calendars                                                       │─                
+        ┄        │ /            Search events                                                         │┄                
+ 20:00  ─        │ :            Command palette                                                       │─                
+        ┄        │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight              │┄                
+ 21:00  ─        │ c            Calendar sidebar                                                      │─                
+        ┄        │ Space        Show or hide the selected calendar in the sidebar                     │┄                
  22:00  ─        │                                                                                    │─                
         ┄        └──────────────── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ─────────────────┘┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                

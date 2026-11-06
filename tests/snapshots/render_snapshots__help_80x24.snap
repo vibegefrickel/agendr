@@ -9,18 +9,18 @@ expression: "render(&mut app, 80, 24)"
  06:00  ─  │ Navigation                                            │ ─          
  07:00  ─  │ Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of │ ─          
  08:00  ─  │ the selected day                                      │ ─          
- 09:00  ▏Te│ Fortnight, month and year: h/l or ←/→ day · j/k or    │ ─          
- 10:00  ━━ │ ↑/↓ week                                              │┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ─  │ Fortnight, month and year: Enter shows 7 days from    │ ─          
- 12:00  ─  │ the selected day                                      │ ─          
- 13:00  ▏Ar│ gg / t       Today                                    │ ─          
- 14:00  ─  │ + = / -      Zoom out / zoom in                       │ ─          
- 15:00  ─  │ H/L          Previous / next period of the zoom level │ ─          
- 16:00  ─  │ Tab          Next event of the selected day           │ ─          
- 17:00  ─  │                                                       │ ─          
- 18:00  ▏Gy│ Events                                                │ ─          
- 19:00  ▏  │ n            New event                                │ ─          
- 20:00  ─  │ i / a        Insert line on the selected day          │ ─          
+ 09:00  ▏Te│ Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week │ ─          
+ 10:00  ━━ │ Year: h/l or ←/→ the cell left / right · j/k or ↑/↓   │┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─  │ the cell below / above                                │ ─          
+ 12:00  ─  │ Fortnight, month and year: Enter shows 7 days from    │ ─          
+ 13:00  ▏Ar│ the selected day                                      │ ─          
+ 14:00  ─  │ gg / t       Today                                    │ ─          
+ 15:00  ─  │ + = / -      Zoom out / zoom in                       │ ─          
+ 16:00  ─  │ H/L          Previous / next period of the zoom level │ ─          
+ 17:00  ─  │ Tab          Next event of the selected day           │ ─          
+ 18:00  ▏Gy│                                                       │ ─          
+ 19:00  ▏  │ Events                                                │ ─          
+ 20:00  ─  │ n            New event                                │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ──┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          

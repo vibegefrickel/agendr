@@ -6,7 +6,10 @@ use crate::{
         AgendaAnchor, App, AppCommand, VisibleRangeError, VisibleRangeState, Zoom,
         worker::WorkerCommand,
     },
-    layout::{FrameLayout, content_inner, local_midnight_in},
+    layout::{
+        FrameLayout, YearDayCell, YearLayout, content_inner, local_midnight_in, year_layout,
+        year_layout_for,
+    },
     model::CalendarDateRange,
     range::{RangePriority, RangeReason, RangeRequest},
 };
@@ -169,6 +172,56 @@ impl App {
         self.reset_timeline_viewport_if_needed();
     }
 
+    /// Moves the active date to the day below or above it on the Year screen. The move keeps its
+    /// column, also across a month border. At the edge of the year, it goes on in the next or
+    /// the previous year in the same column. Before the first frame, it moves by a week.
+    pub(super) fn navigate_year_row(&mut self, direction: i32) {
+        let target = self.year_screen_neighbor(
+            direction,
+            |layout, date| layout.vertical_neighbor(date, direction),
+            |layout, cell| layout.column_edge(cell.rect.x, direction),
+        );
+        match target {
+            Some(date) => self.select_date(date),
+            None => self.navigate_date(7 * direction),
+        }
+    }
+
+    /// Moves the active date to the day right or left of it on the Year screen, in the reading
+    /// order: along the row, then the next row, also across a month border. At the edge of the
+    /// year, it goes on in the next or the previous year. Before the first frame, it moves by
+    /// a day.
+    pub(super) fn navigate_year_column(&mut self, direction: i32) {
+        let target = self.year_screen_neighbor(
+            direction,
+            |layout, date| layout.horizontal_neighbor(date, direction),
+            |layout, _| layout.reading_edge(direction),
+        );
+        match target {
+            Some(date) => self.select_date(date),
+            None => self.navigate_date(direction),
+        }
+    }
+
+    /// Finds the neighbor of the active date on the Year screen of the last frame. `neighbor`
+    /// looks in the layout of the active year. When the year has none, `edge` gives the entry
+    /// day of the next or the previous year from the cell of the active date.
+    fn year_screen_neighbor(
+        &self,
+        direction: i32,
+        neighbor: impl Fn(&YearLayout, NaiveDate) -> Option<NaiveDate>,
+        edge: impl Fn(&YearLayout, &YearDayCell) -> Option<NaiveDate>,
+    ) -> Option<NaiveDate> {
+        let content = self.content_rect()?;
+        let layout = year_layout(self, content)?;
+        if let Some(date) = neighbor(&layout, self.active_date) {
+            return Some(date);
+        }
+        let cell = layout.cell_of(self.active_date)?;
+        let year = self.active_date.year().checked_add(direction.signum())?;
+        edge(&year_layout_for(self, year, content)?, cell)
+    }
+
     /// Makes `date` the active date and drops the selection, as a click on a day cell does.
     pub(super) fn select_date(&mut self, date: NaiveDate) {
         self.agenda_anchor = AgendaAnchor::Selection;
@@ -255,10 +308,14 @@ impl App {
     /// Gives the columns and the rows of the content area of the last frame: the frame without
     /// the sidebar, the footer and the block padding. The layouts draw into this area.
     fn content_size(&self) -> Option<(u16, u16)> {
-        let (width, height) = self.frame_size?;
-        let frame = FrameLayout::new(Rect::new(0, 0, width, height), self.sidebar_visible);
-        let content = content_inner(frame.content);
+        let content = content_inner(self.content_rect()?);
         Some((content.width, content.height))
+    }
+
+    /// Gives the content area of the last frame: the frame without the sidebar and the footer.
+    fn content_rect(&self) -> Option<Rect> {
+        let (width, height) = self.frame_size?;
+        Some(FrameLayout::new(Rect::new(0, 0, width, height), self.sidebar_visible).content)
     }
 
     /// Stores the frame size for the zoom keys. When the current level no longer fits, the zoom
