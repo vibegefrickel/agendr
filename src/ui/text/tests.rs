@@ -68,7 +68,7 @@ fn a_detail_line_keeps_a_space_after_a_long_label() {
 }
 
 #[test]
-fn words_wrap_at_spaces_and_long_words_truncate() {
+fn words_wrap_at_spaces_and_long_words_break_at_syllables() {
     assert_eq!(
         super::wrap_words("Terminal is too small for the time grid", 36),
         ["Terminal is too small for the time", "grid"]
@@ -77,11 +77,43 @@ fn words_wrap_at_spaces_and_long_words_truncate() {
         super::wrap_words("Resize to at least 80×24", 36),
         ["Resize to at least 80×24"]
     );
+    // A long word fills the rest of the line and goes on in the next line.
+    assert_eq!(
+        super::wrap_words("MT / Physiotherapie", 12),
+        ["MT / Physio-", "therapie"]
+    );
+    // A word that fits a line moves to the next line whole.
+    assert_eq!(
+        super::wrap_words("MT / Physiotherapie", 16),
+        ["MT /", "Physiotherapie"]
+    );
+    // The rule knows no compounds, so the first break of this word is odd.
     assert_eq!(
         super::wrap_words("Kalenderübersicht ok", 8),
-        ["Kalende…", "ok"]
+        ["Kalende-", "rüber-", "sicht ok"]
     );
+    // A dash or a slash of the word breaks without an added `-`.
+    assert_eq!(
+        super::wrap_words("Stand-up/Retro", 9),
+        ["Stand-up/", "Retro"]
+    );
+    // A word without a break point breaks at the edge.
+    assert_eq!(super::wrap_words("1234567890", 4), ["123-", "456-", "7890"]);
+    assert_eq!(super::wrap_words("Abc", 1), ["A", "b", "c"]);
     assert!(super::wrap_words("   ", 10).is_empty());
+    assert!(super::wrap_words("Termin", 0).is_empty());
+}
+
+#[test]
+fn a_cut_label_joins_the_parts_of_a_broken_word_before_the_ellipsis() {
+    assert_eq!(
+        super::fit_label_lines("MT / Physiotherapie im Zentrum", 12, 3),
+        ["MT / Physio-", "therapie im", "Zentrum"]
+    );
+    assert_eq!(
+        super::fit_label_lines("Physiotherapie im Zentrum", 7, 2),
+        ["Physio-", "therap…"]
+    );
 }
 
 #[test]

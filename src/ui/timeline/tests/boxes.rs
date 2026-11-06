@@ -74,6 +74,8 @@ async fn two_long_events_app() -> App {
     }
     app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
     app.zoom = Zoom::Days(1);
+    // Without a selection, the two boxes share the width.
+    app.selected_event = usize::MAX;
     app
 }
 
@@ -116,7 +118,7 @@ async fn a_long_event_answers_in_its_whole_box_and_not_below_it() {
 }
 
 #[tokio::test]
-async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_identity() {
+async fn selected_timeline_events_take_the_partner_color_and_use_the_hit_test_identity() {
     let mut app = august_27_mixed_event_app().await;
     app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
@@ -146,6 +148,17 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
         .position(|event| event.id == event_id)
         .unwrap();
     let nas_color = calendar_color_of(&app.snapshot.calendars, &nas.1);
+    // The selected box takes the full width of the day, so the hit test gives its new place.
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+    let nas_region = geometry
+        .event_regions
+        .iter()
+        .rev()
+        .find(|region| region.event_id == nas.0)
+        .unwrap();
+    assert_eq!(nas_region.rect.width, geometry.day_columns[0].rect.width);
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -154,10 +167,14 @@ async fn selected_timeline_events_keep_calendar_color_and_use_the_hit_test_ident
         contents.contains("▶ NAS Backup Disk Check Run 1"),
         "{contents:?}"
     );
-    assert!(contents.contains("▌Dev Stand-up"), "{contents:?}");
+    assert!(contents.contains("▏Dev Stand-up"), "{contents:?}");
     let cell = &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
     assert_eq!(cell.symbol(), "▶");
-    assert_eq!(cell.fg, nas_color, "selection must retain calendar color");
+    assert_eq!(
+        cell.fg,
+        crate::ui::theme::selected_color(nas_color),
+        "the selection takes the partner of the calendar color"
+    );
     assert!(cell.modifier.contains(Modifier::REVERSED));
 
     for (title, marker) in [
@@ -196,7 +213,8 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
     app.active_date = day;
     app.zoom = Zoom::Days(7);
     app.timeline_start_minute = 8 * 60;
-    app.selected_event = 1;
+    // Without a selection, every box shows its times and keeps its own width.
+    app.selected_event = usize::MAX;
 
     // 27 grid rows of 30 minutes: the view ends at 21:30, before the long event does.
     let area = Rect::new(0, 0, 120, 30);
@@ -247,10 +265,10 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
         fill.modifier.contains(Modifier::REVERSED),
         "the box is filled to its last row"
     );
-    assert_eq!(buffer[(first.rect.x, first.rect.y)].symbol(), "▌");
+    assert_eq!(buffer[(first.rect.x, first.rect.y)].symbol(), "▏");
     assert_eq!(
         buffer[(first.rect.x + first.rect.width - 1, first.rect.y)].symbol(),
-        "▐"
+        "▕"
     );
     assert!(
         rendered(&terminal).contains('↓'),
@@ -259,9 +277,10 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
 }
 
 #[tokio::test]
-async fn a_selected_box_brightens_its_edges() {
+async fn a_selected_box_gets_wide_edges_and_a_lighter_shade() {
     let mut app = dense_day_app(2, false).await;
     app.zoom = Zoom::Days(1);
+    app.selected_event = usize::MAX;
     let area = Rect::new(0, 0, 120, 40);
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("day geometry must be available");
@@ -277,21 +296,20 @@ async fn a_selected_box_brightens_its_edges() {
         terminal.draw(|frame| draw(frame, app)).unwrap();
         terminal.backend().buffer()[(region.x, region.y)].clone()
     };
-    app.selected_event = 1;
     let plain = edge(&app);
     app.selected_event = 0;
     let selected = edge(&app);
-    assert_eq!(plain.symbol(), "▌");
+    assert_eq!(plain.symbol(), "▏");
+    assert_eq!(selected.symbol(), "▌");
+    // Both edges show the terminal background on the color of their box.
     assert!(plain.modifier.contains(Modifier::REVERSED));
-    assert_eq!(
-        selected.bg, plain.fg,
-        "the selected edge keeps the calendar color"
+    assert!(
+        selected
+            .modifier
+            .contains(Modifier::REVERSED | Modifier::BOLD)
     );
-    assert_ne!(
-        plain.fg, selected.fg,
-        "the selected edge uses the full text color"
-    );
-    assert!(selected.modifier.contains(Modifier::BOLD));
+    assert_eq!(selected.fg, crate::ui::theme::selected_color(plain.fg));
+    assert_ne!(selected.fg, plain.fg);
 }
 
 #[tokio::test]
@@ -355,4 +373,50 @@ async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
         contents.contains('↑'),
         "a clipped Day rail needs a continuous-run start marker: {contents:?}"
     );
+}
+
+#[tokio::test]
+async fn the_selected_box_covers_the_full_column_and_the_others_show_only_their_title() {
+    let mut app = two_long_events_app().await;
+    let mut third = app.snapshot.events[0].clone();
+    third.id = "evening".into();
+    third.title = "Evening".into();
+    third.start = fixture_local_utc("2026-08-27 18:00");
+    third.end = fixture_local_utc("2026-08-27 19:00");
+    app.snapshot.events.push(third);
+    app.selected_event = 0;
+    let area = Rect::new(0, 0, 120, 60);
+    let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("day geometry must be available");
+    };
+    let column = geometry.day_columns[0].rect;
+    let selected_id = app.visible_events()[0].id.clone();
+    let selected = geometry
+        .event_regions
+        .last()
+        .expect("the selected box comes last");
+    assert_eq!(selected.event_id, selected_id);
+    assert_eq!(
+        (selected.rect.x, selected.rect.width),
+        (column.x, column.width)
+    );
+    // A click on the right half reaches the selected event, not the one under it.
+    let x = column.x + column.width - 1;
+    assert!(matches!(
+        geometry.hit_test(x, selected.rect.y + 1),
+        CalendarHitTarget::ExistingEvent { event_id } if event_id == selected_id
+    ));
+    let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    let selected_title = app.visible_events()[0].title.clone();
+    let covered_title = app.visible_events()[1].title.clone();
+    assert!(
+        contents.contains(&format!("▶ {selected_title} 08:00–16:00")),
+        "{contents}"
+    );
+    assert!(!contents.contains(&covered_title), "{contents}");
+    // The evening box shows its title, but not its times.
+    assert!(contents.contains("Evening"), "{contents}");
+    assert!(!contents.contains("18:00–19:00"), "{contents}");
 }

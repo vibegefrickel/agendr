@@ -137,3 +137,80 @@ async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(calendar_hit_geometry(&app, Rect::new(0, 0, 160, 48)).is_some());
 }
+
+#[tokio::test]
+async fn a_time_grid_without_room_for_its_columns_says_so() {
+    let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+    app.zoom = Zoom::Days(11);
+    let mut terminal = Terminal::new(TestBackend::new(60, 30)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let contents = rendered(&terminal);
+    assert!(
+        contents.contains("The time grid needs more space"),
+        "{contents}"
+    );
+}
+
+#[tokio::test]
+async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
+    use crate::ui::test_support::{
+        FIXTURE_DAY, find_in_buffer, fixed_berlin_app, press, render_buffer,
+    };
+    use chrono::TimeZone as _;
+    let midnight = |date: NaiveDate| {
+        chrono_tz::Europe::Berlin
+            .from_local_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
+            .single()
+            .unwrap()
+            .to_utc()
+    };
+    let mut app = fixed_berlin_app(|events| {
+        events
+            .retain(|event| event.title == "Team stand-up" || event.title == "Architecture review");
+        // Three birthdays with one start: their IDs sort in another order than the list.
+        for id in ["c", "a", "b"] {
+            let mut birthday = events[0].clone();
+            birthday.id = id.into();
+            birthday.title = format!("Birthday {}", id.to_uppercase());
+            birthday.all_day = true;
+            birthday.all_day_start_date = Some(FIXTURE_DAY);
+            birthday.all_day_end_date_exclusive = FIXTURE_DAY.succ_opt();
+            birthday.start = midnight(FIXTURE_DAY);
+            birthday.end = midnight(FIXTURE_DAY.succ_opt().unwrap());
+            events.push(birthday);
+        }
+    })
+    .await;
+    app.zoom = Zoom::Days(1);
+    app.selected_event = usize::MAX;
+    let buffer = render_buffer(&mut app, 120, 40);
+    let titles = [
+        "Birthday A",
+        "Birthday B",
+        "Birthday C",
+        "Team stand-up",
+        "Architecture review",
+    ];
+    let mut drawn = titles
+        .iter()
+        .map(|title| {
+            let (_, y) =
+                find_in_buffer(&buffer, title).unwrap_or_else(|| panic!("{title} is drawn"));
+            (y, *title)
+        })
+        .collect::<Vec<_>>();
+    drawn.sort_unstable();
+    let selected = (0..titles.len())
+        .map(|_| {
+            press(&mut app, KeyCode::Char('j'));
+            app.selected_event_ref().unwrap().title.clone()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        selected,
+        drawn
+            .iter()
+            .map(|(_, title)| (*title).to_owned())
+            .collect::<Vec<_>>()
+    );
+}

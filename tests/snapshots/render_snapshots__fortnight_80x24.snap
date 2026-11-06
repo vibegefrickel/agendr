@@ -6,11 +6,11 @@ expression: screen
  all-day          ▶ Confere…▶ Confere…▶ Conferen…                               
                                                                                 
  08:00  ─         ─         ─         ─          ─         ─         ─          
- 09:00  ─         ─         ▌Team st…▐─          ─         ─         ─          
- 10:00  ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈━━ NOW ━━━▌Project …▐┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 09:00  ─         ─         ▏Team st…▕─          ─         ─         ─          
+ 10:00  ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈━━ NOW ━━━▏Project …▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─         ─         ─         ─          ─         ─         ─          
  12:00  ─         ─         ─         ─          ─         ─         ─          
- 13:00  ─         ─         ▌Archite…▐─          ─         ─         ─          
+ 13:00  ─         ─         ▏Archite…▕─          ─         ─         ─          
  14:00  ─         ─         ─         ─          ─         ─         ─          
  ────────────────────────────────────────────────────────────────────────────── 
  W04      Mon 19    Tue 20    Wed 21    Thu 22     Fri 23    Sat 24    Sun 25   
@@ -24,4 +24,4 @@ expression: screen
  13:00  ─         ─         ─         ─          ─         ─         ─          
  14:00  ─         ─         ─         ─          ─         ─         ─          
                                                                                 
- NORMAL  NEXT: 13:00 Architecture review  TWOWEEK · Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review           FORTNIGHT · Wed 14 Jan 10:30

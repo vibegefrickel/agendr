@@ -75,7 +75,7 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
-    // From the 7-day start, two steps reach Days(11), then the TwoWeek and the Month.
+    // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
     // The right edge of the status bar names the zoom level. The left side names the selected
     // day when it is not today.
     let selected = if next_month.year() == today.year() {

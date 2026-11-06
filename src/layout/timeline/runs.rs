@@ -74,3 +74,36 @@ pub(crate) fn timeline_runs(segments: &[TimelineSegment]) -> Vec<TimelineRun> {
     runs.sort_by_key(|run| (!run.is_long, run.rect.y, run.rect.x, run.event_index));
     runs
 }
+
+/// Puts the selected event on top of its day cell: its runs become one run over the full width
+/// of the cell, and that run comes last. It covers the events that overlap it, and the hit test
+/// finds it first. The drawing and the hit test take the runs from here.
+pub(crate) fn raise_selected(
+    runs: Vec<TimelineRun>,
+    selected: usize,
+    cell: Rect,
+) -> Vec<TimelineRun> {
+    let (selected_runs, mut runs): (Vec<_>, Vec<_>) = runs
+        .into_iter()
+        .partition(|run| run.event_index == selected);
+    let first = selected_runs.iter().min_by_key(|run| run.rect.y);
+    let last = selected_runs.iter().max_by_key(|run| run.rect.bottom());
+    if let (Some(first), Some(last)) = (first, last) {
+        runs.push(TimelineRun {
+            event_index: selected,
+            rect: Rect::new(
+                cell.x,
+                first.rect.y,
+                cell.width,
+                last.rect.bottom().saturating_sub(first.rect.y),
+            ),
+            is_long: first.is_long,
+            clipped: RunClip {
+                top: first.clipped.top,
+                bottom: last.clipped.bottom,
+            },
+            labeled: true,
+        });
+    }
+    runs
+}

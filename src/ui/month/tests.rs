@@ -218,7 +218,10 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let selected_cell = &terminal.backend().buffer()[(selected.rect.x, selected.rect.y)];
     assert_eq!(selected_cell.symbol(), "▶");
-    assert_eq!(selected_cell.fg, selected_color);
+    assert_eq!(
+        selected_cell.fg,
+        crate::ui::theme::selected_color(selected_color)
+    );
 
     let mut today_app = App::new(Config::default(), Snapshot::default());
     today_app.zoom = Zoom::Month;
@@ -340,7 +343,10 @@ async fn weekend_cells_get_the_shade_under_their_glyphs() {
         let cell = layout
             .cells
             .iter()
-            .find(|cell| cell.date.weekday() == weekday)
+            // Today has its own shade, so the test takes another day of that weekday.
+            .find(|cell| {
+                cell.in_month && cell.date.weekday() == weekday && cell.date != app.clock.today()
+            })
             .unwrap();
         // The last content row of a cell holds no glyph, so it shows the plain shade.
         let row = cell.content.y + cell.content.height - 1;
@@ -404,7 +410,7 @@ async fn a_timed_month_drag_paints_the_ghost_on_the_target_cell() {
     let cell = layout
         .cells
         .iter()
-        .find(|cell| cell.date != start && cell.content.height >= 2)
+        .find(|cell| cell.in_month && cell.date != start && cell.content.height >= 2)
         .unwrap();
     let row = cell.event_row(0);
     assert!(app.start_drag_session(
@@ -476,36 +482,67 @@ async fn the_month_mutes_other_months() {
 async fn only_the_month_has_a_day_grid() {
     let mut app = dense_day_app(0, false).await;
     let content = FrameLayout::new(Rect::new(0, 0, 120, 40), false).content;
-    app.zoom = Zoom::TwoWeek;
+    app.zoom = Zoom::Fortnight;
     assert!(day_grid_layout(&app, content).is_none());
     app.zoom = Zoom::Month;
     assert!(day_grid_layout(&app, content).is_some());
 }
 
-#[test]
-fn the_month_name_shows_on_the_first_day_and_in_the_first_cell() {
-    let start = NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
-    let day = |day| NaiveDate::from_ymd_opt(2026, 1, day).unwrap();
-    assert_eq!(date_text(start, start), "12 Jan");
-    assert_eq!(date_text(day(13), start), "13");
-    assert_eq!(
-        date_text(NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(), start),
-        "1 Feb"
+#[tokio::test]
+async fn the_month_shows_its_name_as_a_block_and_only_its_own_days() {
+    let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+    app.zoom = Zoom::Month;
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let (x, y) = crate::ui::test_support::find_in_buffer(&buffer, " JANUARY 2026 ")
+        .expect("the month name shows on top");
+    assert_eq!(y, 0);
+    assert_eq!(buffer[(x, y)].fg, title_block_style().fg.unwrap());
+    assert!(buffer[(x, y)].modifier.contains(Modifier::REVERSED));
+    let Some(CalendarHitGeometry::Month(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
+    else {
+        panic!("month geometry must be available");
+    };
+    // January 2026 has five week rows from Monday, 29 December. Only its 31 days get a cell.
+    assert_eq!(geometry.cells.len(), 31);
+    assert!(geometry.cells.iter().all(|cell| cell.date.month() == 1));
+    let rows = crate::ui::test_support::buffer_rows(&buffer);
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("29 Dec") || row.contains("1 Feb"))
+    );
+    // The first row of the grid shows no date before the first of January. The day columns
+    // start after the padding column and the week number column, at column 5.
+    let first = geometry
+        .cells
+        .iter()
+        .find(|cell| cell.date.day() == 1)
+        .unwrap()
+        .rect;
+    let before = rows[usize::from(first.y) + 1]
+        .chars()
+        .take(usize::from(first.x))
+        .skip(5)
+        .collect::<String>();
+    assert!(
+        !before.chars().any(|glyph| glyph.is_ascii_digit()),
+        "{before:?}"
     );
 }
 
-/// Gives the position of the first match of `needle` in the drawn buffer.
-fn find_text(terminal: &Terminal<TestBackend>, needle: &str) -> Option<(u16, u16)> {
-    let buffer = terminal.backend().buffer();
-    (0..buffer.area.height).find_map(|y| {
-        let symbols = (0..buffer.area.width)
-            .map(|x| buffer[(x, y)].symbol().to_owned())
-            .collect::<Vec<_>>();
-        let needle_length = needle.chars().count();
-        (0..symbols.len().saturating_sub(needle_length - 1))
-            .find(|&x| symbols[x..x + needle_length].concat() == needle)
-            .map(|x| (u16::try_from(x).unwrap_or(0), y))
-    })
+#[tokio::test]
+async fn enter_in_an_overview_opens_the_seven_days_of_the_selected_day() {
+    for zoom in [Zoom::Fortnight, Zoom::Month, Zoom::Year] {
+        let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+        app.zoom = zoom;
+        let date = app.active_date + Duration::days(3);
+        app.active_date = date;
+        crate::ui::test_support::press(&mut app, KeyCode::Enter);
+        assert_eq!(app.zoom, Zoom::Days(7), "{zoom:?}");
+        assert_eq!(app.active_date, date, "{zoom:?}");
+        assert!(app.modal().is_none(), "{zoom:?}");
+    }
 }
 
 #[tokio::test]
@@ -525,14 +562,17 @@ async fn the_drawn_overflow_row_follows_the_real_cell_height() {
         assert!(hidden > 0, "{width}x{height}");
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let position = find_text(&terminal, &format!("+{hidden} more"));
+        let position = crate::ui::test_support::find_in_buffer(
+            terminal.backend().buffer(),
+            &format!("+{hidden} more"),
+        );
         let expected = cell.event_row(shown);
         assert_eq!(position, Some((expected.x, expected.y)), "{width}x{height}");
     }
 }
 
 #[tokio::test]
-async fn the_date_of_another_month_is_muted() {
+async fn a_day_of_another_month_stays_empty() {
     let mut app = dense_day_app(0, false).await;
     app.config.week_start = "monday".into();
     // Sunday, November 1 ends a week that starts on Monday, October 26.
@@ -549,9 +589,13 @@ async fn the_date_of_another_month_is_muted() {
             .unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        // The header is a marker, a space and the day number.
-        let style = terminal.backend().buffer()[(cell.content.x + 2, cell.content.y)].style();
-        assert_eq!(style.fg, Some(palette().muted));
+        // The cell has no date header, no shade and no events.
+        let buffer = terminal.backend().buffer();
+        let header = (cell.content.x..cell.content.right())
+            .map(|x| buffer[(x, cell.content.y)].symbol())
+            .collect::<String>();
+        assert!(header.trim().is_empty(), "{header:?}");
+        assert!(!cell.in_month);
     }
 }
 
@@ -560,13 +604,10 @@ async fn the_month_grid_has_junctions_and_a_today_shade() {
     let mut app = crate::ui::test_support::fixed_berlin_app(Vec::clear).await;
     app.zoom = Zoom::Month;
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let Some(CalendarHitGeometry::Month(geometry)) =
-        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
-    else {
-        panic!("month geometry must be available");
-    };
-    let cells = &geometry.cells;
-    let (first, last) = (cells[0].rect, cells[41].rect);
+    let content = FrameLayout::new(Rect::new(0, 0, 120, 40), app.sidebar_visible).content;
+    let layout = day_grid_layout(&app, content).unwrap();
+    let cells = &layout.cells;
+    let (first, last) = (cells[0].rect, cells[cells.len() - 1].rect);
     let (right, bottom) = (last.x + last.width, last.y + last.height);
     let symbol = |x: u16, y: u16| buffer[(x, y)].symbol().to_owned();
     // The four corners, a junction on each edge and one inside.
@@ -592,4 +633,63 @@ async fn the_month_grid_has_junctions_and_a_today_shade() {
     assert_eq!(buffer[(today.x + 1, today.y)].fg, palette().border_muted);
     // The content of today gets the today shade.
     assert_eq!(buffer[(today.x + 2, today.y + 2)].bg, palette().today_shade);
+}
+
+/// Draws the Month of the fixture day into a `width` x `height` terminal without a zoom fit.
+async fn small_month(width: u16, height: u16) -> (App, ratatui::buffer::Buffer) {
+    let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+    app.zoom = Zoom::Month;
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    (app, buffer)
+}
+
+#[tokio::test]
+async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
+    // Twelve rows leave one row for each week: the grid line of the cell.
+    let (app, buffer) = small_month(120, 12).await;
+    let Some(CalendarHitGeometry::Month(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 12))
+    else {
+        panic!("month geometry must be available");
+    };
+    let cell_text = |date: NaiveDate| {
+        let rect = geometry
+            .cells
+            .iter()
+            .find(|cell| cell.date == date)
+            .unwrap()
+            .rect;
+        assert_eq!(rect.height, 1);
+        let text = (rect.x..rect.x + rect.width)
+            .map(|x| buffer[(x, rect.y)].symbol())
+            .collect::<String>();
+        (
+            text,
+            buffer[(rect.x, rect.y)].clone(),
+            buffer[(rect.x + rect.width - 1, rect.y)].clone(),
+        )
+    };
+    let today = app.clock.today();
+    let (text, first, last) = cell_text(today);
+    assert!(text.starts_with("▶14 +"), "{text:?}");
+    assert_eq!(first.fg, palette().today);
+    assert!(first.modifier.contains(Modifier::REVERSED));
+    // The rest of the row keeps the grid line in its muted color.
+    assert_eq!((last.symbol(), last.fg), ("─", palette().border_muted));
+    let (text, first, _) = cell_text(today + Duration::days(7));
+    assert!(text.starts_with(" 21"), "{text:?}");
+    assert_eq!(first.fg, palette().text);
+}
+
+#[tokio::test]
+async fn a_month_without_room_for_the_grid_says_so() {
+    let (_, buffer) = small_month(120, 9).await;
+    let text = buffer
+        .content
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+    assert!(text.contains("The day grid needs more space"), "{text}");
 }

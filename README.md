@@ -41,10 +41,16 @@ helper, the calendar permission and the number of calendars. It never shows even
 ## Features
 
 - One timeline with a zoom (`+` and `-`): the agenda of the selected day, 3 to 11 day columns in steps of two
-  with a time grid, a TwoWeek grid, a month grid with week numbers, and a year as a day selector.
+  with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
   A level is reachable only when the terminal can show it.
-- All-day events, overlapping events and a current-time line in the day columns. Event colors
-  follow the terminal theme: each calendar maps to the nearest of the twelve theme colors.
+- All-day events, overlapping events and a `NOW` line for the current time in the time grids.
+  Event colors follow the terminal theme: each calendar gets its own theme color, near its color
+  in macOS Calendar. Red and green come last, because red marks today and green marks the
+  enabled calendars.
+- Today shows in red in every level: a red header, a dark red shade and a `TODAY` block in the
+  Agenda.
+- The selected event box covers the full width of its day and shows its times, its location
+  and its notes. The other boxes show only their titles.
 - An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.
@@ -130,7 +136,11 @@ day_end = "21:00"
 
 An unknown key or a wrong value stops agendr with an error that names the field.
 
-agendr uses the ANSI colors of your terminal theme. Event colors come from the calendars.
+agendr uses the ANSI colors of your terminal theme. Event colors come from the calendars. Two
+background shades are fixed colors: `#1c1c1c` for the weekend and the dark red `#2c1715` for
+today. The today shade needs a terminal with true color. A selected event box uses the partner
+of its theme color: the bright variant of a normal color, or the normal variant of a bright
+color.
 
 These environment variables override paths, for tests and packaging: `AGENDR_CONFIG`,
 `AGENDR_DATA_DIR` and `AGENDR_SERVICE` (the path of the helper).

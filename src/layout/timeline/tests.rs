@@ -109,12 +109,12 @@ fn stacked_grid_areas_get_the_same_height_and_a_gap_row() {
 }
 
 #[tokio::test]
-async fn the_two_week_stacks_the_week_of_the_active_date_above_the_next_week() {
+async fn the_fortnight_stacks_the_week_of_the_active_date_above_the_next_week() {
     let mut app = crate::ui::test_support::dense_day_app(0, false).await;
     app.config.week_start = "monday".into();
     // Thursday, November 5, 2026 is in the week that starts on Monday, November 2.
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
-    app.zoom = Zoom::TwoWeek;
+    app.zoom = Zoom::Fortnight;
     let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
     let monday = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
     let week = |start: NaiveDate| {
@@ -144,9 +144,9 @@ async fn the_two_week_stacks_the_week_of_the_active_date_above_the_next_week() {
 }
 
 #[tokio::test]
-async fn the_two_week_grids_share_the_all_day_lanes_and_the_viewport() {
+async fn the_fortnight_grids_share_the_all_day_lanes_and_the_viewport() {
     let mut app = crate::ui::test_support::dense_day_app(1, true).await;
-    app.zoom = Zoom::TwoWeek;
+    app.zoom = Zoom::Fortnight;
     app.timeline_start_minute = 9 * 60;
     let events = app.visible_events();
     let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &events).unwrap();
@@ -179,10 +179,10 @@ async fn the_two_week_grids_share_the_all_day_lanes_and_the_viewport() {
 }
 
 #[tokio::test]
-async fn the_two_week_fit_numbers_give_two_grids_with_six_timed_rows() {
+async fn the_fortnight_fit_numbers_give_two_grids_with_six_timed_rows() {
     let mut app = crate::ui::test_support::dense_day_app(0, false).await;
-    app.zoom = Zoom::TwoWeek;
-    let (columns, rows) = Zoom::TwoWeek.minimum_size();
+    app.zoom = Zoom::Fortnight;
+    let (columns, rows) = Zoom::Fortnight.minimum_size();
     // The content block adds one padding column on each side.
     let grids_at = |width: u16, height: u16| {
         TimelineLayout::grids(&app, Rect::new(0, 0, width + 2, height), &[]).unwrap()

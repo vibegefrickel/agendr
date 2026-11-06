@@ -368,14 +368,7 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
         .draw(|frame| draw_agenda(frame, &app, frame.area()))
         .unwrap();
     let output = rendered(&terminal);
-    let buffer = terminal.backend().buffer();
-    let lines = (0..buffer.area.height)
-        .map(|y| {
-            (0..buffer.area.width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>();
+    let lines = crate::ui::test_support::buffer_rows(terminal.backend().buffer());
     let label = date.format("%A, %B %-d").to_string();
     let header = lines.iter().position(|line| line.contains(&label)).unwrap();
     // The drawn label can start with the TODAY block, so the test reads it from the row. The
@@ -457,13 +450,7 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
 async fn the_header_of_today_starts_with_the_today_block() {
     let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let lines = (0..buffer.area.height)
-        .map(|y| {
-            (0..buffer.area.width)
-                .map(|x| buffer[(x, y)].symbol())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>();
+    let lines = crate::ui::test_support::buffer_rows(&buffer);
     let y = lines
         .iter()
         .position(|line| line.contains(" TODAY  Wednesday, January 14 "))

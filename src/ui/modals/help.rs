@@ -79,8 +79,8 @@ fn help_entries() -> Vec<HelpEntry> {
     vec![
         Heading("Navigation"),
         Text("Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day".into()),
-        Text("TwoWeek, month and year: h/l or ←/→ day · j/k or ↑/↓ week".into()),
-        Text("Year: Enter shows 7 days from the selected day".into()),
+        Text("Fortnight, month and year: h/l or ←/→ day · j/k or ↑/↓ week".into()),
+        Text("Fortnight, month and year: Enter shows 7 days from the selected day".into()),
         command(PaletteCommand::Today, "Today"),
         key(&zoom, "Zoom out / zoom in"),
         key("H/L", "Previous / next period of the zoom level"),
@@ -113,7 +113,7 @@ fn help_entries() -> Vec<HelpEntry> {
         key(PALETTE_KEY, "Command palette"),
         key(
             "PgUp/PgDn",
-            "Scroll the time grid of the day levels and the TwoWeek",
+            "Scroll the time grid of the day levels and the Fortnight",
         ),
         command(PaletteCommand::ToggleSidebar, "Calendar sidebar"),
         key("Space", "Show or hide the selected calendar in the sidebar"),

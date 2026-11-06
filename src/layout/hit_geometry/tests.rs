@@ -141,13 +141,13 @@ async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
 }
 
 #[tokio::test]
-async fn the_two_week_gives_one_time_grid_geometry_for_each_week() {
+async fn the_fortnight_gives_one_time_grid_geometry_for_each_week() {
     let mut app = dense_day_app(1, false).await;
-    app.zoom = Zoom::TwoWeek;
-    let Some(CalendarHitGeometry::TwoWeek(grids)) =
+    app.zoom = Zoom::Fortnight;
+    let Some(CalendarHitGeometry::Fortnight(grids)) =
         calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
     else {
-        panic!("the TwoWeek gives two time grids");
+        panic!("the Fortnight gives two time grids");
     };
     let upper = &grids[0];
     let lower = &grids[1];
@@ -161,7 +161,7 @@ async fn the_two_week_gives_one_time_grid_geometry_for_each_week() {
     let column = lower.day_columns[2];
     let point = (column.rect.x + 1, lower.timed_area.y + 3);
     let minute = lower.viewport.start_minute + 3 * lower.viewport.minutes_per_row;
-    let geometry = CalendarHitGeometry::TwoWeek(grids.clone());
+    let geometry = CalendarHitGeometry::Fortnight(grids.clone());
     assert_eq!(
         geometry.hit_test(point.0, point.1),
         CalendarHitTarget::TimedSlot {

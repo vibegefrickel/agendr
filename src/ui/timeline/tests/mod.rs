@@ -24,10 +24,10 @@ mod august_27;
 mod boxes;
 mod details;
 mod drag;
+mod fortnight;
 mod grid;
 mod labels;
 mod today;
-mod two_week;
 
 /// Reads the symbols of the first row of `rect` from the buffer.
 fn row_text(buffer: &ratatui::buffer::Buffer, rect: Rect) -> String {

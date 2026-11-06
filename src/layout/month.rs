@@ -1,12 +1,12 @@
-//! The day grid of the Month level: the week number column, the day columns, the cells and the
-//! row budget of a cell.
+//! The day grid of the Month level: the month title, the week number column, the day columns,
+//! the cells and the row budget of a cell. The grid shows the weeks of one month only.
 
 use super::content_inner;
 use crate::{
     app::{App, Zoom},
     model::Event,
 };
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, Duration, Months, NaiveDate};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// One cell of the month grid.
@@ -18,6 +18,8 @@ pub(crate) struct MonthCellLayout {
     pub(crate) rect: Rect,
     /// The cell without its grid edges: the date header row, then the event rows.
     pub(crate) content: Rect,
+    /// Tells whether the date belongs to the shown month. The other cells stay empty.
+    pub(crate) in_month: bool,
 }
 
 impl MonthCellLayout {
@@ -37,8 +39,10 @@ impl MonthCellLayout {
 #[derive(Debug)]
 pub(crate) struct DayGridLayout {
     pub(crate) start: NaiveDate,
-    /// The inner area of the view block.
-    pub(crate) inner: Rect,
+    /// The first row: the name of the shown month.
+    pub(crate) title: Rect,
+    /// The row of the weekday names, under the title.
+    pub(crate) weekday_y: u16,
     /// The week number column, if the config shows week numbers.
     pub(crate) week_number_column: Rect,
     /// The seven day columns, from the first weekday to the last.
@@ -61,23 +65,34 @@ impl DayGridLayout {
     ) -> Vec<Rect> {
         self.cells
             .iter()
-            .filter(|cell| (start_date..end_date_exclusive).contains(&cell.date))
+            .filter(|cell| cell.in_month && (start_date..end_date_exclusive).contains(&cell.date))
             .filter(|cell| cell.content.height >= 2)
             .map(|cell| cell.event_row(0))
             .collect()
     }
 }
 
-/// Lays out the day grid of the Month level: a date header and a bounded list of event rows in
-/// each cell, 6 rows from the week start of its first day. The grid shares event IDs with the
+/// Gives the number of week rows that the month of `first` takes in a grid from `start`.
+fn month_rows(start: NaiveDate, first: NaiveDate) -> u16 {
+    let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
+    let days = (next - start).num_days();
+    u16::try_from((days + 6) / 7).unwrap_or(6)
+}
+
+/// Lays out the day grid of the Month level: the month title, the weekday names, and a date
+/// header and a bounded list of event rows in each cell. The grid has the 4 to 6 week rows of
+/// the active month, from the week start of its first day. The grid shares event IDs with the
 /// timeline, but no geometry.
 pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     if app.zoom != Zoom::Month {
         return None;
     }
-    let (start, rows) = (app.month_grid_start(), 6);
+    let start = app.month_grid_start();
+    let first = app.active_date - Duration::days(app.active_date.day0().into());
+    let rows = month_rows(start, first);
     let inner = content_inner(area);
-    if inner.width < 28 || inner.height < rows + 2 {
+    // The title, the weekday names and the bottom grid edge take three rows.
+    if inner.width < 28 || inner.height < rows + 3 {
         return None;
     }
     let mut constraints = vec![Constraint::Length(4)];
@@ -85,20 +100,22 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     // The last column and the last row of the area hold the right and the bottom grid edge.
     let grid = Rect::new(inner.x, inner.y, inner.width - 1, inner.height);
     let columns = Layout::horizontal(constraints).split(grid);
-    let row_height = ((inner.height - 2) / rows).max(1);
+    let row_height = ((inner.height - 3) / rows).max(1);
     let cells = (0..rows * 7)
         .map(|cell_index| {
             let column = usize::from(cell_index % 7);
             let row = cell_index / 7;
             let rect = Rect::new(
                 columns[column + 1].x,
-                inner.y + 1 + row * row_height,
+                inner.y + 2 + row * row_height,
                 columns[column + 1].width,
                 row_height,
             );
+            let date = start + Duration::days(cell_index.into());
             MonthCellLayout {
-                date: start + Duration::days(cell_index.into()),
+                date,
                 rect,
+                in_month: date.month() == first.month() && date.year() == first.year(),
                 // The renderer paints the grid lines on the top and the left edge of each cell.
                 // The content rows and the hit rows come from this same area.
                 content: Rect::new(
@@ -112,7 +129,8 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
         .collect();
     Some(DayGridLayout {
         start,
-        inner,
+        title: Rect::new(grid.x, inner.y, grid.width, 1),
+        weekday_y: inner.y + 1,
         week_number_column: columns[0],
         day_columns: columns[1..].to_vec(),
         cells,
@@ -151,10 +169,12 @@ mod tests {
             date: date + Duration::days(offset.into()),
             rect: Rect::new(10 + offset * 12, 5, 12, height + 1),
             content: Rect::new(11 + offset * 12, 6, 11, height),
+            in_month: true,
         };
         let layout = DayGridLayout {
             start: date,
-            inner: Rect::default(),
+            title: Rect::default(),
+            weekday_y: 0,
             week_number_column: Rect::default(),
             day_columns: Vec::new(),
             cells: vec![cell(0, 5), cell(1, 5), cell(2, 1), cell(3, 5)],
@@ -173,8 +193,20 @@ mod tests {
             date: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
             rect: Rect::new(10, 5, 12, 6),
             content: Rect::new(11, 6, 11, 5),
+            in_month: true,
         };
         assert_eq!(cell.event_row(0), Rect::new(11, 7, 11, 1));
         assert_eq!(cell.event_row(2), Rect::new(11, 9, 11, 1));
+    }
+
+    #[test]
+    fn the_grid_has_the_week_rows_of_its_month_only() {
+        let day = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).unwrap();
+        // February 2027 starts on a Monday and fills four weeks from that Monday.
+        assert_eq!(month_rows(day(2027, 2, 1), day(2027, 2, 1)), 4);
+        // January 2026 starts on a Thursday: five rows from Monday, 29 December.
+        assert_eq!(month_rows(day(2025, 12, 29), day(2026, 1, 1)), 5);
+        // August 2026 starts on a Saturday: six rows from Monday, 27 July.
+        assert_eq!(month_rows(day(2026, 7, 27), day(2026, 8, 1)), 6);
     }
 }

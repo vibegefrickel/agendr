@@ -13,13 +13,13 @@ expression: "render(&mut app, 80, 24)"
  10:00  ━━━│ Time          09:00–09:30                             │━━━━━━━━━━━ 
  11:00  ─  │ Location      Video call                              │            
  12:00  ─  │ Reminders     15 minute(s) before                     │            
- 13:00  ▌Ar│ Repeat        Repeats every week on Wednesday         │          ▐ 
+ 13:00  ▏Ar│ Repeat        Repeats every week on Wednesday         │          ▕ 
  14:00  ─  │ Availability  busy                                    │            
  15:00  ─  │                                                       │            
  16:00  ─  │                                                       │            
  17:00  ─  │                                                       │            
- 18:00  ▌Gy│                                                       │          ▐ 
- 19:00  ▌  │                                                       │          ▐ 
+ 18:00  ▏Gy│                                                       │          ▕ 
+ 19:00  ▏  │                                                       │          ▕ 
  20:00  ─  │                                                       │            
  21:00  ─  │                                                       │            
  22:00  ─  └──── o open URL/location · j/k scroll · Esc close ─────┘            

@@ -109,7 +109,8 @@ async fn the_today_now_line_stays_on_top_of_an_event() {
         assert_eq!(buffer[(x, y)].fg, palette().today);
         assert!(!buffer[(x, y)].modifier.contains(Modifier::REVERSED));
     }
-    // The event box goes on above and below the line.
+    // The event box goes on above and below the line. The stand-up is selected, so its edges
+    // are wide.
     assert_eq!(buffer[(row.x, y - 1)].symbol(), "▌");
     assert_eq!(buffer[(row.x, y + 1)].symbol(), "▌");
 }

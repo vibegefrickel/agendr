@@ -12,7 +12,7 @@ pub enum Zoom {
     Days(u8),
     /// Two stacked time grids of seven days: the week of the active date from the configured
     /// week start, then the next week.
-    TwoWeek,
+    Fortnight,
     /// Six rows of seven day cells from the aligned week start.
     Month,
     /// The twelve months of the year of the active date.
@@ -32,9 +32,9 @@ impl Zoom {
                 DAY_STEPS
                     .into_iter()
                     .find(|step| *step > count)
-                    .map_or(Self::TwoWeek, Self::Days),
+                    .map_or(Self::Fortnight, Self::Days),
             ),
-            Self::TwoWeek => Some(Self::Month),
+            Self::Fortnight => Some(Self::Month),
             Self::Month => Some(Self::Year),
             Self::Year => None,
         }
@@ -51,8 +51,8 @@ impl Zoom {
                     .find(|step| *step < count)
                     .map_or(Self::Agenda, Self::Days),
             ),
-            Self::TwoWeek => Some(Self::Days(DAY_STEPS[DAY_STEPS.len() - 1])),
-            Self::Month => Some(Self::TwoWeek),
+            Self::Fortnight => Some(Self::Days(DAY_STEPS[DAY_STEPS.len() - 1])),
+            Self::Month => Some(Self::Fortnight),
             Self::Year => Some(Self::Month),
         }
     }
@@ -63,7 +63,7 @@ impl Zoom {
         match self {
             Self::Agenda => Some(1),
             Self::Days(count) => Some(u32::from(count)),
-            Self::TwoWeek => Some(14),
+            Self::Fortnight => Some(14),
             Self::Month | Self::Year => None,
         }
     }
@@ -78,7 +78,7 @@ impl Zoom {
 
     /// Gives the smallest content area of the level as columns and rows. A level needs at
     /// least the area of the closer levels, so that a zoom in always fits. The day levels are
-    /// a run that a zoom key skips when the content is too narrow, so the TwoWeek compares
+    /// a run that a zoom key skips when the content is too narrow, so the Fortnight compares
     /// with the start of that run only.
     pub fn minimum_size(self) -> (u16, u16) {
         let own = match self {
@@ -92,7 +92,7 @@ impl Zoom {
             ),
             // Two time grids of seven day columns. Each grid has a header and 6 timed rows, and
             // one blank row keeps the grids apart. The same rule as `TimelineLayout::grids`.
-            Self::TwoWeek => (
+            Self::Fortnight => (
                 MIN_DAY_COLUMNS
                     .saturating_mul(7)
                     .saturating_add(TIME_LABEL_COLUMNS),
@@ -103,7 +103,7 @@ impl Zoom {
             Self::Year => (3 * 24, 4 * 8 + 1),
         };
         let closer = match self {
-            Self::TwoWeek => Some(Self::Days(DAY_STEPS[0])),
+            Self::Fortnight => Some(Self::Days(DAY_STEPS[0])),
             _ => self.zoom_in(),
         };
         closer.map_or(own, |closer| {
@@ -115,7 +115,7 @@ impl Zoom {
     /// Tells whether the level draws the time grid, so that the scroll keys and the wheel move
     /// its rows.
     pub fn has_time_grid(self) -> bool {
-        matches!(self, Self::Days(_) | Self::TwoWeek)
+        matches!(self, Self::Days(_) | Self::Fortnight)
     }
 
     /// Gives the name of the level for the status line and the footer.
@@ -135,7 +135,7 @@ impl Zoom {
             Self::Days(11) => "11-day",
             Self::Days(12) => "12-day",
             Self::Days(_) => "13-day",
-            Self::TwoWeek => "TwoWeek",
+            Self::Fortnight => "Fortnight",
             Self::Month => "Month",
             Self::Year => "Year",
         }
@@ -162,7 +162,7 @@ mod tests {
                 Zoom::Days(7),
                 Zoom::Days(9),
                 Zoom::Days(11),
-                Zoom::TwoWeek,
+                Zoom::Fortnight,
                 Zoom::Month,
                 Zoom::Year,
             ]
@@ -190,7 +190,7 @@ mod tests {
         }
         // A level out of range steps back into the range.
         assert_eq!(Zoom::Days(15).zoom_in(), Some(Zoom::Days(11)));
-        assert_eq!(Zoom::Days(15).zoom_out(), Some(Zoom::TwoWeek));
+        assert_eq!(Zoom::Days(15).zoom_out(), Some(Zoom::Fortnight));
         assert_eq!(Zoom::Days(0).zoom_out(), Some(Zoom::Days(3)));
     }
 
@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(Zoom::Agenda.window_days(), Some(1));
         assert_eq!(Zoom::Days(1).window_days(), Some(1));
         assert_eq!(Zoom::Days(5).window_days(), Some(5));
-        assert_eq!(Zoom::TwoWeek.window_days(), Some(14));
+        assert_eq!(Zoom::Fortnight.window_days(), Some(14));
         assert_eq!(Zoom::Month.window_days(), None);
         assert_eq!(Zoom::Year.window_days(), None);
     }
@@ -214,7 +214,7 @@ mod tests {
             (Zoom::Days(7), 49, 10),
             (Zoom::Days(9), 61, 10),
             (Zoom::Days(11), 73, 10),
-            (Zoom::TwoWeek, 49, 15),
+            (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
             (Zoom::Year, 72, 33),
         ];
@@ -255,10 +255,10 @@ mod tests {
     }
 
     #[test]
-    fn the_day_levels_and_the_two_week_draw_the_time_grid() {
+    fn the_day_levels_and_the_fortnight_draw_the_time_grid() {
         assert!(Zoom::Days(1).has_time_grid());
         assert!(Zoom::Days(13).has_time_grid());
-        assert!(Zoom::TwoWeek.has_time_grid());
+        assert!(Zoom::Fortnight.has_time_grid());
         assert!(!Zoom::Agenda.has_time_grid());
         assert!(!Zoom::Month.has_time_grid());
         assert!(!Zoom::Year.has_time_grid());
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(Zoom::Days(3).name(), "3-day");
         assert_eq!(Zoom::Days(7).name(), "7-day");
         assert_eq!(Zoom::Days(13).name(), "13-day");
-        assert_eq!(Zoom::TwoWeek.name(), "TwoWeek");
+        assert_eq!(Zoom::Fortnight.name(), "Fortnight");
         assert_eq!(Zoom::Year.name(), "Year");
     }
 }

@@ -245,9 +245,9 @@ src/app/tests/         App tests by topic. The editors and the worker keep their
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the help and the manager share
-src/ui/theme.rs        the fixed ANSI palette, the shared styles, event_color
-src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors; CalendarColors holds the map of one draw
-src/ui/timeline/       the time grids of the day levels and the TwoWeek: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
+src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles, event_color
+src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors (red and green last), and CalendarColors, the map of one draw
+src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
 src/ui/month.rs        the day grid of the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
@@ -255,7 +255,7 @@ src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       the sidebar; chrome/status_bar.rs holds the status bar and the message line
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
 src/ui/modals/         one file per popup: insert_line, date_jump, details, query_lists, form, confirm, help
-src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), popup.rs (popup rects and blocks),
+src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks), popup.rs (popup rects and blocks),
                        widgets.rs (content block, form rows, empty state), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)

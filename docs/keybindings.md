@@ -4,28 +4,55 @@
 
 agendr has one timeline and a zoom. A selected day is always set, and every key moves that day,
 moves the selected event of that day, or changes the zoom. The levels are the Agenda of the
-selected day, 3 to 11 day columns in steps of two, the TwoWeek, the Month and the Year.
+selected day, 3 to 11 day columns in steps of two, the Fortnight, the Month and the Year.
 
 | Key | Action |
 | --- | --- |
-| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, TwoWeek, Month, Year |
+| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year |
 | `-` | Zoom in |
 | `h` / `l`, `←` / `→` | Previous / next day |
-| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. TwoWeek, Month and Year: one week back / forward |
+| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day, in the order of the screen: the all-day lanes from top to bottom, then the timed events. Fortnight, Month and Year: one week back / forward |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year) |
-| `H` / `L` | Previous / next window: n days, two weeks, a month or a year |
+| `H` / `L` | Previous / next window: n days, a fortnight, a month or a year |
 | `gg` / `t` | Jump to today |
-| `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the TwoWeek |
-| `Enter` | Open the details of the selected event. In the Year: show seven days from the selected day |
+| `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the Fortnight |
+| `Enter` | Open the details of the selected event. In the Fortnight, the Month and the Year: show seven days from the selected day |
 
 A level is reachable only when the terminal can show it. `+` skips the levels that do not fit.
 When no larger level fits, the status line says so. After a resize, agendr zooms in until the
 level fits again.
 
-The day levels start at the selected day. The TwoWeek shows two stacked seven-day time grids with a stable start. The grids move only
-when the selected day leaves them. The Month aligns to the configured week start. The Year shows no events and
-selects a day. In the Agenda, `t` returns to today, and the first rows belong to today until
-the next move.
+The day levels start at the selected day. The Fortnight shows two stacked seven-day time grids
+with a stable start. When the selected day leaves the two weeks, the grids move.
+
+The Month shows only the weeks of the selected month, from the configured week start, with the
+month name in a block on top. The days of other months stay empty. A move out of the month shows
+the next or the previous month.
+
+The Year shows no events and selects a day. In the Agenda, `t` returns to today, and the first
+rows belong to today until the next move.
+
+Today shows in red in every level:
+
+- The time grids give the column of today a dark red shade. Its header shows `▶ WED 14 ◀`.
+- A fat red line with `NOW` in the middle crosses the column of today at the current time. It
+  stays above the events. A thin red line marks the same row in the other days.
+- The Month gives the cell of today the dark red shade and a red date row.
+- The Year shows today as a red block.
+- The Agenda header of today starts with a red `TODAY` block.
+
+An event box in a time grid shows the title in bold, then the start and the end time. If the
+times fit on the last row of the title, they stay there. The lines of the location and the lines
+of the notes follow in the rows that are free. If an overlap splits a box into parts, the text
+goes on in the next part. A word that is wider than its row breaks between two syllables with
+a `-`. The Details popup shows all other fields. The Month shows only the time and the title of
+an event.
+
+The selected event box has wide edges and the partner of its color: the bright variant of a
+normal color, or the normal variant of a bright color. It takes the full width of its day and
+covers the events under it. While an event is selected, the other boxes show only their titles.
+A click on the selected box reaches the selected event. To reach an event under it, use `Tab`
+or `j` and `k`.
 
 ## Events
 
@@ -107,7 +134,7 @@ The status bar has a ground across the width. It shows, from left to right:
   `CALENDARS` or `CONFIRM`, one letter below 60 columns,
 - `sel Fri 6 Nov` when the selected day is not today, with the year when it differs,
 - `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
-- at the right edge the zoom level (`TWOWEEK`), the date with the time, then the sync state.
+- at the right edge the zoom level (`FORTNIGHT`), the date with the time, then the sync state.
   A range or backend state replaces the sync state.
 
 When the bar is short, the sync state goes first, then the last middle groups, then the time.

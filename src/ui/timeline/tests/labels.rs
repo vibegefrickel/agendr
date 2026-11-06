@@ -10,11 +10,13 @@ async fn one_row_timeline_events_keep_an_identifying_label() {
     app.snapshot.events[1].end = fixture_local_utc("2026-08-27 10:00");
     app.active_date = day;
     app.zoom = Zoom::Days(1);
+    // A selected box covers the boxes under it. Without a selection, both boxes show.
+    app.selected_event = usize::MAX;
 
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        rendered(&terminal).contains("▌Dense event 1"),
+        rendered(&terminal).contains("▏Dense event 1"),
         "{}",
         rendered(&terminal)
     );
@@ -129,7 +131,10 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
         let selected_cell =
             &terminal.backend().buffer()[(nas_region.rect.x + 1, nas_region.rect.y)];
         assert_eq!(selected_cell.symbol(), "▶");
-        assert_eq!(selected_cell.fg, selected_color);
+        assert_eq!(
+            selected_cell.fg,
+            crate::ui::theme::selected_color(selected_color)
+        );
         assert!(
             !contents.contains("│1") && !contents.contains("│2"),
             "Week must not expose internal long-event lane numbers: {contents:?}"

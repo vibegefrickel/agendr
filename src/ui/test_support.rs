@@ -140,6 +140,32 @@ pub(crate) async fn august_27_mixed_event_app() -> App {
     app
 }
 
+/// Gives the symbols of each row of the buffer, from top to bottom.
+pub(crate) fn buffer_rows(buffer: &Buffer) -> Vec<String> {
+    (0..buffer.area.height)
+        .map(|y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect()
+        })
+        .collect()
+}
+
+/// Gives the top left cell of the first match of `needle` in the buffer. The column counts
+/// cells, so that a wide glyph before the match does not move it.
+pub(crate) fn find_in_buffer(buffer: &Buffer, needle: &str) -> Option<(u16, u16)> {
+    let length = needle.chars().count();
+    (0..buffer.area.height).find_map(|y| {
+        let symbols = (0..buffer.area.width)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<Vec<_>>();
+        (0..symbols.len().saturating_sub(length.saturating_sub(1)))
+            .find(|&x| symbols[x..x + length].concat() == needle)
+            .and_then(|x| u16::try_from(x).ok())
+            .map(|x| (x, y))
+    })
+}
+
 /// Joins the symbols of every cell of the test terminal into one text.
 pub(crate) fn rendered(terminal: &Terminal<TestBackend>) -> String {
     terminal

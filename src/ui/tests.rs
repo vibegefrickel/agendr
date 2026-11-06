@@ -142,14 +142,14 @@ async fn the_frame_sync_zooms_in_when_the_level_no_longer_fits() {
     else {
         panic!("a resize zoom must ask for the new range");
     };
-    assert_eq!(app.zoom, Zoom::TwoWeek);
+    assert_eq!(app.zoom, Zoom::Fortnight);
     assert_eq!(request.start, app.view_range().0);
     assert_eq!(request.end, app.view_range().1);
     // A sync without a change asks for nothing.
     assert!(sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24)).is_none());
     // The zoom key reads the size of the last frame.
     app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
-    assert_eq!(app.zoom, Zoom::TwoWeek);
+    assert_eq!(app.zoom, Zoom::Fortnight);
 }
 
 #[tokio::test]
@@ -159,7 +159,7 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
     for (zoom, text) in [
         (Zoom::Agenda, " AGENDA · "),
         (Zoom::Days(3), " 3-DAY · "),
-        (Zoom::TwoWeek, " TWOWEEK · "),
+        (Zoom::Fortnight, " FORTNIGHT · "),
         (Zoom::Month, " MONTH · "),
         (Zoom::Year, " YEAR · "),
     ] {

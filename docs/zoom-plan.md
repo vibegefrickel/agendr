@@ -1,6 +1,6 @@
 # Zoom plan: one timeline, sixteen zoom levels
 
-Status: every phase is merged as of 2026-11-05. The TwoWeek shows two stacked time grids, not
+Status: every phase is merged as of 2026-11-05. The Fortnight shows two stacked time grids, not
 mini agenda cells (decision 6). The status bar follows the vim status line of the schnattr
 project. `docs/todo.md` lists the follow-ups.
 
@@ -25,7 +25,7 @@ levels.
 | 0 | `Agenda` | The events of the selected day as a centered list | 1 day | The selected day |
 | 1 | `Days(3)` | Three day columns with the time grid | 3 days | Starts at the selected day |
 | 2 to 5 | `Days(5)`, `Days(7)`, `Days(9)`, `Days(11)` | Two more day columns per step, as far as the width allows | 5 to 11 days | Starts at the selected day |
-| 13 | `TwoWeek` | Two stacked time grids of seven days, with a muted rule between them | 14 days | A stable start at a week start. The grids move only when the selected day leaves them |
+| 13 | `Fortnight` | Two stacked time grids of seven days, with a muted rule between them | 14 days | A stable start at a week start. The grids move only when the selected day leaves them |
 | 14 | `Month` | Six week rows, each cell is a mini agenda of its day | 6 weeks | The configured week start |
 | 15 | `Year` | Twelve small months, no events | 1 year | January to December |
 
@@ -45,7 +45,7 @@ The minimum sizes:
 | --- | --- | --- |
 | `Agenda` | 40 | 12 |
 | `Days(n)` | 7 + 6n (the time label plus n columns of 6) | 12 |
-| `TwoWeek` | 49 (7 + 7 × 6) | 2 × 7 + 1 |
+| `Fortnight` | 49 (7 + 7 × 6) | 2 × 7 + 1 |
 | `Month` | 7 × 10 | 6 × 4 + 3 |
 | `Year` | 3 × 23 (three months per row) | 4 × 9 + 3 |
 
@@ -66,7 +66,7 @@ tests measure a single wide day column. No key reaches it.
 
 ### Keys of the NORMAL mode
 
-| Key | Agenda | Days(n) | TwoWeek, Month | Year |
+| Key | Agenda | Days(n) | Fortnight, Month | Year |
 | --- | --- | --- | --- | --- |
 | `h` / `l`, `←` / `→` | day -1 / +1 | day -1 / +1 | day -1 / +1 | day -1 / +1 |
 | `j` / `k`, `↓` / `↑` | event next / previous | event next / previous | day +7 / -7 | day +7 / -7 |
@@ -77,7 +77,7 @@ tests measure a single wide day column. No key reaches it.
 | `Enter` | details | details | details | zoom to `Days(7)` |
 | `i`, `a` | insert line | insert line | insert line | insert line |
 | `n` | full editor | full editor | full editor | full editor |
-| `PgUp` / `PgDn` | no action | scroll the time grid | TwoWeek: scroll both grids. Month: no action | no action |
+| `PgUp` / `PgDn` | no action | scroll the time grid | Fortnight: scroll both grids. Month: no action | no action |
 
 "Event next / previous" moves the selected event among the events of the selected day. The
 events of a day are the all-day events first, then the timed events by start. The other keys
@@ -119,15 +119,15 @@ The full editor keeps the recurrence and the alarms.
 
 ## 2. Architecture decisions
 
-- `src/app/zoom.rs` holds `Zoom` with the variants `Agenda`, `Days(u8)`, `TwoWeek`, `Month`
+- `src/app/zoom.rs` holds `Zoom` with the variants `Agenda`, `Days(u8)`, `Fortnight`, `Month`
   and `Year`, plus `zoom_in`, `zoom_out`, `window_days` and `level`. `App.view: View` becomes
   `App.zoom: Zoom`.
 - `view_date_range` and `navigate_period` match on `Zoom`. `RangeReason` keeps its variants and
   gets a mapping: Agenda and `Days(1)` give `VisibleDay`, `Days(n)` gives `VisibleWeek`,
-  TwoWeek and Month give `VisibleMonth`, Year gives `VisibleMonth` for the month of the
+  Fortnight and Month give `VisibleMonth`, Year gives `VisibleMonth` for the month of the
   selected day.
 - The month grid becomes a day grid with a start date and a row count (`DayGridLayout`). The
-  Month level uses 6 rows from the aligned week start. The TwoWeek level draws two
+  Month level uses 6 rows from the aligned week start. The Fortnight level draws two
   `TimelineLayout` grids with one shared viewport, and its hit geometry holds one time grid for
   each week. A press on a cell or an event selects its day without a shift of the grids.
 - `Zoom::fits` gates the zoom keys and the resize. The key handler and `sync_timeline_viewport`
@@ -163,7 +163,7 @@ Goal: agendr starts with the zoom instead of the views, and every level draws so
 - Keys, palette, footer hints, the date title, the help overlay and the key hints follow the
   tables above. `Zoom::fits` gates `+` and `-` and the resize.
 - The Agenda level draws the existing agenda with the 1-day range. The Days levels draw the
-  timeline with n columns. The TwoWeek level draws the day grid with 2 rows. The Month level
+  timeline with n columns. The Fortnight level draws the day grid with 2 rows. The Month level
   draws the day grid with 6 rows. The Year level draws a placeholder text from `src/ui/year.rs`.
   The Year hit geometry returns an empty cell list from `src/layout/year.rs`.
 - Add the seams for phase 2 with their final signatures:
@@ -173,7 +173,7 @@ Goal: agendr starts with the zoom instead of the views, and every level draws so
   - `src/ui/modals/insert_line.rs`: `draw_insert_line`.
   - `Modal::InsertLine(String)`, the `i` key and the palette command "Insert event" call them.
   - Quick Add stays on `a` until phase 3.
-- Snapshot fixtures render the levels Agenda, Days(3), Days(7), Days(11), TwoWeek, Month and Year. The
+- Snapshot fixtures render the levels Agenda, Days(3), Days(7), Days(11), Fortnight, Month and Year. The
   PTY tests use `+` and `-` instead of `g` + letter.
 - Done when `just check` passes and the report lists the doc notes for `docs/keybindings.md`,
   `README.md`, `AGENTS.md` and `CHANGELOG.md`.
@@ -184,7 +184,7 @@ Goal: agendr starts with the zoom instead of the views, and every level draws so
 | --- | --- | --- | --- |
 | `zoom-year` | normal | `src/layout/year.rs`, `src/ui/year.rs`, `src/ui/year/**`, `tests/snapshots/render_snapshots__year_*` | Twelve small months in 3 or 4 columns, today and the selected day marked, a click selects a day, the fit numbers of the level |
 | `zoom-agenda-day` | normal | `src/layout/agenda.rs`, `src/ui/agenda.rs`, `src/ui/agenda/**`, `tests/snapshots/render_snapshots__agenda_*` | The centered one-day list: date title, all-day rows, timed rows with time ranges, the selection, "No events" and a scroll when the list is taller than the screen |
-| `zoom-grid-cells` | normal | `src/layout/month.rs`, `src/ui/month.rs`, `src/ui/month/**`, `tests/snapshots/render_snapshots__two_week_*`, `tests/snapshots/render_snapshots__month_*` | One mini agenda cell for the TwoWeek and the Month level: all-day events first, then `HH:MM title` rows, one `+N more` rule, the fit numbers of both levels |
+| `zoom-grid-cells` | normal | `src/layout/month.rs`, `src/ui/month.rs`, `src/ui/month/**`, `tests/snapshots/render_snapshots__fortnight_*`, `tests/snapshots/render_snapshots__month_*` | One mini agenda cell for the Fortnight and the Month level: all-day events first, then `HH:MM title` rows, one `+N more` rule, the fit numbers of both levels |
 | `insert-line` | heavy | `src/insert_line.rs`, `src/app/insert_line.rs`, `src/ui/modals/insert_line.rs`, `tests/snapshots/render_snapshots__insert_line_*` | The parser with its tests, the preview, the save through `dispatch`, `Ctrl-E` into the full editor |
 
 Each worker is done when `just check` passes and the new behavior has tests that fail without it.
@@ -219,10 +219,10 @@ The maintainer decided these on 2026-11-05:
 The orchestrator decided these during phase 1:
 
 5. In the Days levels, `j` and `k` move among the events of the selected day only.
-6. The TwoWeek has a stable start at a week start. The grids move only when the selected day
+6. The Fortnight has a stable start at a week start. The grids move only when the selected day
    leaves the shown 14 days: by one week when the date is less than a week away, else to the
    week of the date. On 2026-11-05 the maintainer reverted the mini agenda cells of the
-   TwoWeek: it shows two stacked time grids, like two 7-day levels.
+   Fortnight: it shows two stacked time grids, like two 7-day levels.
 7. The fit numbers are monotonic in the step order. The Year needs 3 × 24 columns.
 8. A zoom to the Year level clears the selected event.
 9. The fit numbers of the phase 2 levels stay in `src/app/zoom.rs`. The workers report their

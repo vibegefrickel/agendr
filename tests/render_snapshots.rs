@@ -156,7 +156,7 @@ const LEVEL_ORDER: [Zoom; 9] = [
     Zoom::Days(7),
     Zoom::Days(9),
     Zoom::Days(11),
-    Zoom::TwoWeek,
+    Zoom::Fortnight,
     Zoom::Month,
     Zoom::Year,
 ];
@@ -225,7 +225,7 @@ const LEVELS: [(Zoom, &str); 7] = [
     (Zoom::Days(3), "days3"),
     (Zoom::Days(7), "days7"),
     (Zoom::Days(11), "days11"),
-    (Zoom::TwoWeek, "two_week"),
+    (Zoom::Fortnight, "fortnight"),
     (Zoom::Month, "month"),
     (Zoom::Year, "year"),
 ];

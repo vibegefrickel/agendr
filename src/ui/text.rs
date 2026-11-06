@@ -1,5 +1,6 @@
 //! The text helpers of the renderers: widths, popups, shared widgets and times.
 
+mod hyphen;
 mod popup;
 mod time;
 mod widgets;

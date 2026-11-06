@@ -60,7 +60,7 @@ impl App {
 
     /// Tells whether the zoom level draws one cell for each day instead of a list or a grid.
     pub(crate) fn zoom_has_day_cells(&self) -> bool {
-        matches!(self.zoom, Zoom::TwoWeek | Zoom::Month | Zoom::Year)
+        matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year)
     }
 
     /// Gives the event of the open Details by its identity, not by the selected row. A refresh
@@ -174,22 +174,11 @@ impl App {
         buckets
     }
 
-    /// Moves the selection through the events of the active date, in the order of a day cell.
+    /// Moves the selection through the events of the active date, in the order of the screen.
     /// With `wrap`, the move goes from the last event to the first one, as `Tab` does. Without
     /// it, the move stops at the first and the last event, as `j` and `k` do.
     pub(super) fn move_active_date_event_selection(&mut self, delta: isize, wrap: bool) {
-        let visible = self.visible_events();
-        // Tab walks the active date in display order. The selection stays an index into
-        // `visible_events()`, so Tab skips a cell event outside the visible range.
-        let indices = self
-            .month_cell_events(self.active_date)
-            .into_iter()
-            .filter_map(|event| {
-                visible
-                    .iter()
-                    .position(|candidate| std::ptr::eq(*candidate, event))
-            })
-            .collect::<Vec<_>>();
+        let indices = self.active_date_event_order();
         let Some(first) = indices.first().copied() else {
             self.clear_event_selection();
             self.set_notice("No events on the active date");
@@ -214,6 +203,32 @@ impl App {
             None => first,
         };
         self.selected_event = selected;
+    }
+
+    /// Gives the events of the active date in the order of the screen, as indices into
+    /// `visible_events()`. A time grid draws the all-day lanes and then the timed events in the
+    /// order of `visible_events()`. A day cell of the Month and the Fortnight has its own order.
+    fn active_date_event_order(&self) -> Vec<usize> {
+        let visible = self.visible_events();
+        if matches!(self.zoom, Zoom::Days(_)) {
+            let zone = self.clock.zone();
+            return visible
+                .iter()
+                .enumerate()
+                .filter(|(_, event)| event.occurs_on_in(&zone, self.active_date))
+                .map(|(index, _)| index)
+                .collect();
+        }
+        // The selection stays an index into `visible_events()`, so a cell event outside the
+        // visible range is skipped.
+        self.month_cell_events(self.active_date)
+            .into_iter()
+            .filter_map(|event| {
+                visible
+                    .iter()
+                    .position(|candidate| std::ptr::eq(*candidate, event))
+            })
+            .collect()
     }
 
     /// Clears a selection that points past the visible events.

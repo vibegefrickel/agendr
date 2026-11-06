@@ -193,7 +193,9 @@ impl App {
 
     /// Opens the week of the selected Year day, or the Details of the selected event.
     fn handle_normal_enter(&mut self) -> Option<AppCommand> {
-        if self.zoom == Zoom::Year {
+        // The Fortnight, the Month and the Year are overviews. Enter opens the seven days of the
+        // selected day.
+        if matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year) {
             self.set_zoom(Zoom::Days(7));
             return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
         }

@@ -25,7 +25,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 
-/// Draws the time grids of a day level or the TwoWeek. `TimelineLayout` picks the days from the
+/// Draws the time grids of a day level or the Fortnight. `TimelineLayout` picks the days from the
 /// zoom.
 pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let ghosts = draw_timeline(frame, app, area);
@@ -59,7 +59,7 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
 }
 
 /// Paints a muted rule in the gap row below each grid that has another grid under it, so that
-/// the weeks of the TwoWeek read as two blocks.
+/// the weeks of the Fortnight read as two blocks.
 fn draw_grid_rules(frame: &mut Frame<'_>, inner: Rect, layouts: &[TimelineLayout]) {
     for layout in layouts.iter().rev().skip(1) {
         frame.render_widget(
@@ -142,7 +142,7 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
 }
 
 /// Gives the ISO week for the corner. The time grid is a rolling window of days. It names the
-/// week of its middle day: the only day of one column, the fourth day of seven. Each TwoWeek
+/// week of its middle day: the only day of one column, the fourth day of seven. Each Fortnight
 /// grid names its own week.
 fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
     let index = layout.days.len() / 2;

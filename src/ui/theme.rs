@@ -1,4 +1,5 @@
-//! The fixed palette. It uses the ANSI colors, so that the terminal theme sets the look.
+//! The fixed palette. The color roles use the ANSI colors, so that the terminal theme sets the
+//! look. Only the weekend shade and the today shade are fixed colors.
 
 use super::calendar_colors::calendar_color_of;
 use crate::{app::App, model::Event};
@@ -97,6 +98,14 @@ pub(super) fn today_style() -> Style {
         .add_modifier(Modifier::REVERSED | Modifier::BOLD)
 }
 
+/// The style of a title block, such as the month name: the text color as the background, like
+/// the mode block of the status bar, but without a mode color.
+pub(super) fn title_block_style() -> Style {
+    Style::default()
+        .fg(palette().text)
+        .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+}
+
 /// The style of a section title: the accent color in bold.
 pub(super) fn heading_style() -> Style {
     Style::default()
@@ -122,30 +131,38 @@ pub(super) fn permission_color(allowed: bool) -> Color {
 
 /// The style of a timed event block: the calendar color as the background, the terminal
 /// background as the text. `REVERSED` does this for every theme, because the brightness of a
-/// theme color is not known.
+/// theme color is not known. A selected block takes the partner color in bold.
 pub(super) fn event_style(color: Color, selected: bool) -> Style {
     let style = Style::default()
-        .fg(color)
         .bg(Color::Reset)
         .add_modifier(Modifier::REVERSED);
     if selected {
-        style.add_modifier(Modifier::BOLD)
+        style.fg(selected_color(color)).add_modifier(Modifier::BOLD)
     } else {
-        style
+        style.fg(color)
     }
 }
 
-/// The style of the edges of an event box. A plain box shows the edge in the terminal
-/// background, a soft notch. A selected box shows the edge in the terminal text color in bold,
-/// so that the selection stands out.
-pub(super) fn event_edge_style(color: Color, selected: bool) -> Style {
-    if selected {
-        Style::default()
-            .fg(palette().text)
-            .bg(color)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        event_style(color, false)
+/// Gives the background of a selected event block: the partner of its theme color, the bright
+/// slot for a normal slot and the normal slot for a bright one. The partner keeps the family of
+/// the color and changes its brightness. A color without a partner stays.
+pub(super) fn selected_color(color: Color) -> Color {
+    match color {
+        Color::Red => Color::LightRed,
+        Color::LightRed => Color::Red,
+        Color::Green => Color::LightGreen,
+        Color::LightGreen => Color::Green,
+        Color::Yellow => Color::LightYellow,
+        Color::LightYellow => Color::Yellow,
+        Color::Blue => Color::LightBlue,
+        Color::LightBlue => Color::Blue,
+        Color::Magenta => Color::LightMagenta,
+        Color::LightMagenta => Color::Magenta,
+        Color::Cyan => Color::LightCyan,
+        Color::LightCyan => Color::Cyan,
+        Color::DarkGray => Color::Gray,
+        Color::Gray => Color::White,
+        other => other,
     }
 }
 
@@ -232,14 +249,29 @@ mod tests {
     }
 
     #[test]
-    fn event_edge_style_notches_a_plain_box_and_brightens_a_selected_one() {
-        let plain = event_edge_style(Color::Blue, false);
-        assert_eq!(plain, event_style(Color::Blue, false));
-        let selected = event_edge_style(Color::Blue, true);
-        assert_eq!(selected.fg, Some(palette().text));
-        assert_eq!(selected.bg, Some(Color::Blue));
-        assert!(selected.add_modifier.contains(Modifier::BOLD));
-        assert!(!selected.add_modifier.contains(Modifier::REVERSED));
+    fn a_selected_block_takes_the_partner_of_its_color() {
+        let pairs = [
+            (Color::Yellow, Color::LightYellow),
+            (Color::Cyan, Color::LightCyan),
+            (Color::Blue, Color::LightBlue),
+            (Color::Magenta, Color::LightMagenta),
+            (Color::Red, Color::LightRed),
+            (Color::Green, Color::LightGreen),
+        ];
+        for (normal, bright) in pairs {
+            assert_eq!(selected_color(normal), bright);
+            assert_eq!(selected_color(bright), normal);
+        }
+        assert_eq!(selected_color(Color::DarkGray), Color::Gray);
+        assert_eq!(selected_color(Color::Gray), Color::White);
+        assert_eq!(selected_color(Color::Reset), Color::Reset);
+        let selected = event_style(Color::Blue, true);
+        assert_eq!(selected.fg, Some(Color::LightBlue));
+        assert!(
+            selected
+                .add_modifier
+                .contains(Modifier::REVERSED | Modifier::BOLD)
+        );
     }
 
     #[test]

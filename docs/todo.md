@@ -7,12 +7,12 @@ under it.
 
 - [x] Phase 1: the zoom replaces the views. Merged on 2026-11-05.
 - [x] Phase 2: merged on 2026-11-05.
-  - [x] The mini agenda cells of the TwoWeek and the Month.
+  - [x] The mini agenda cells of the Fortnight and the Month.
   - [x] The Year level.
   - [x] The centered one-day Agenda.
   - [x] The insert line.
 - [x] Phase 3: Quick Add removal, `a` opens the insert line. Merged on 2026-11-05.
-- [x] The Year spread, the stacked TwoWeek grids and the status bar. Merged on 2026-11-05.
+- [x] The Year spread, the stacked Fortnight grids and the status bar. Merged on 2026-11-05.
 - [x] The tidy pass: seven workers, no behavior change, every snapshot unchanged. Merged on
       2026-11-05.
 
@@ -29,6 +29,18 @@ under it.
       disagree with the literal hints of the Details and the form popups. Decide the text.
 - [ ] The grab offset of a multi-day all-day drag in the time grids is 0 (`grab_offset_days`
       reads only `EmptyCalendarCell`). A drag by the last day of a three-day event lands wrong.
+
+## Follow-ups from the today marks
+
+The maintainer decided these items on 2026-11-06.
+
+- [x] When the cursor is on today, the header of today looks the same as without the cursor.
+      Decision: no change. The status bar shows no `sel` group on today.
+- [x] The time of an event box. Decision: the start and the end time always follow the
+      title, without a blank row.
+- [x] The details of an event box. Decision: only the lines of the location and the notes,
+      directly under the times. The Details popup shows all other fields.
+- [x] The today shade `#2c1715` is a true color. Decision: keep it.
 
 ## Known bugs
 

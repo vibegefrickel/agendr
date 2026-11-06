@@ -1,7 +1,9 @@
 //! Maps the calendar colors onto the colors of the terminal theme. The theme defines the
 //! sixteen ANSI colors, so an event looks like the rest of the screen. A calendar goes to the
-//! chromatic slot with the nearest hue and brightness. When two calendars want one slot, the
-//! second takes the nearest free slot, so that the calendars stay apart on the screen.
+//! free slot with the nearest hue and brightness, so that the calendars stay apart on the
+//! screen. Red and green come last: red marks today, and green marks the enabled calendars. A
+//! calendar takes them only when the other eight slots are taken. A selected box takes the
+//! partner slot of its color (`selected_color` in the theme).
 
 use super::theme::palette;
 use crate::model::{CalendarInfo, Event, parse_hex_color};
@@ -76,25 +78,33 @@ fn distance(tone: Tone, slot_hue: i32, slot_bright: bool) -> i32 {
         }
 }
 
-/// Gives the slots of a tone from the nearest to the farthest.
+/// The slots that carry a meaning on the screen: red for today, green for the enabled calendars.
+/// A calendar takes them last.
+const LAST_SLOTS: [Color; 4] = [Color::Red, Color::LightRed, Color::Green, Color::LightGreen];
+
+/// Gives the slots of a tone from the nearest to the farthest, the slots with a meaning last.
 fn ranked_slots(tone: Tone) -> Vec<Color> {
     let mut slots = SLOTS.to_vec();
-    slots.sort_by_key(|(_, hue, bright)| distance(tone, *hue, *bright));
+    slots.sort_by_key(|(color, hue, bright)| {
+        (LAST_SLOTS.contains(color), distance(tone, *hue, *bright))
+    });
     slots.into_iter().map(|(color, _, _)| color).collect()
 }
 
 /// Gives the terminal color of each calendar, by id. The calendars with the best match claim
 /// their slot first. A gray calendar gets a gray. A calendar without a valid color gets the
-/// accent. When every slot is taken, a calendar shares its nearest slot.
+/// accent. When every slot is taken, a calendar shares its nearest slot without a meaning.
 fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
     let mut candidates = calendars
         .iter()
         .map(|calendar| {
             let tone = parse_hex_color(&calendar.color)
                 .map(|(red, green, blue)| tone_of(red, green, blue));
+            // The order of the claims counts only the slots without a meaning.
             let best = tone.map_or(i32::MAX, |tone| {
                 SLOTS
                     .iter()
+                    .filter(|(color, _, _)| !LAST_SLOTS.contains(color))
                     .map(|(_, hue, bright)| distance(tone, *hue, *bright))
                     .min()
                     .unwrap_or(i32::MAX)
@@ -174,8 +184,23 @@ mod tests {
         }
     }
 
+    /// The slots that carry a meaning on the screen: red for today, green for the enabled
+    /// calendars.
+    const STATUS_SLOTS: [Color; 4] = [Color::Red, Color::LightRed, Color::Green, Color::LightGreen];
+
+    /// Counts the different colors of a map.
+    fn distinct(colors: &HashMap<String, Color>) -> usize {
+        let mut all = colors
+            .values()
+            .map(|color| format!("{color:?}"))
+            .collect::<Vec<_>>();
+        all.sort();
+        all.dedup();
+        all.len()
+    }
+
     #[test]
-    fn a_color_goes_to_the_slot_with_its_hue_and_brightness() {
+    fn a_color_goes_to_the_free_slot_with_its_hue_and_brightness() {
         let colors = calendar_colors(&[
             calendar("red", "#FF3B30"),
             calendar("green", "#35C759"),
@@ -184,12 +209,15 @@ mod tests {
             calendar("orange", "#FF9500"),
             calendar("teal", "#1C8C9C"),
         ]);
-        assert_eq!(colors["red"], Color::LightRed);
-        assert_eq!(colors["green"], Color::Green);
-        assert_eq!(colors["blue"], Color::LightBlue);
-        assert_eq!(colors["purple"], Color::LightMagenta);
-        assert_eq!(colors["orange"], Color::LightYellow);
         assert_eq!(colors["teal"], Color::Cyan);
+        assert_eq!(colors["purple"], Color::LightMagenta);
+        assert_eq!(colors["blue"], Color::LightBlue);
+        assert_eq!(colors["orange"], Color::LightYellow);
+        // Red and green come last, so these calendars take the nearest free other slot.
+        assert_eq!(colors["green"], Color::LightCyan);
+        assert_eq!(colors["red"], Color::Yellow);
+        assert_eq!(distinct(&colors), 6);
+        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
     }
 
     #[test]
@@ -200,36 +228,51 @@ mod tests {
             calendar("blue", "#007AFF"),
             calendar("sky", "#5AC8FA"),
         ]);
-        assert_eq!(colors["red"], Color::LightRed);
-        assert_eq!(colors["pink"], Color::Red);
-        assert_eq!(colors["blue"], Color::LightBlue);
+        assert_ne!(colors["red"], colors["pink"]);
         assert_ne!(colors["sky"], colors["blue"]);
-        let mut all = colors.values().collect::<Vec<_>>();
-        all.sort_by_key(|color| format!("{color:?}"));
-        all.dedup();
-        assert_eq!(all.len(), 4, "{colors:?}");
+        assert_eq!(distinct(&colors), 4, "{colors:?}");
+        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
     }
 
-    #[test]
-    fn the_thirteenth_chromatic_calendar_shares_its_nearest_slot() {
-        let hexes = [
-            "#FF0000", "#FF8000", "#FFFF00", "#80FF00", "#00FF00", "#00FF80", "#00FFFF", "#0080FF",
-            "#0000FF", "#8000FF", "#FF00FF", "#FF0080", "#FF1010",
-        ];
+    /// Gives the colors of calendars with these hex colors.
+    fn colors_of(hexes: &[&str]) -> HashMap<String, Color> {
         let calendars = hexes
             .iter()
             .enumerate()
             .map(|(index, hex)| calendar(&format!("c{index:02}"), hex))
             .collect::<Vec<_>>();
-        let colors = calendar_colors(&calendars);
-        assert_eq!(colors.len(), 13);
-        let mut distinct = colors
-            .values()
-            .map(|color| format!("{color:?}"))
-            .collect::<Vec<_>>();
-        distinct.sort();
-        distinct.dedup();
-        assert_eq!(distinct.len(), 12, "one pair shares a slot: {colors:?}");
+        calendar_colors(&calendars)
+    }
+
+    #[test]
+    fn red_and_green_come_last_and_the_thirteenth_calendar_shares_a_slot() {
+        let hexes = [
+            "#FF0000", "#FF8000", "#FFFF00", "#80FF00", "#00FF00", "#00FF80", "#00FFFF", "#0080FF",
+            "#0000FF", "#8000FF", "#FF00FF", "#FF0080", "#FF1010",
+        ];
+        // Eight calendars fill the eight slots without a meaning.
+        let colors = colors_of(&hexes[..8]);
+        assert_eq!(distinct(&colors), 8);
+        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
+        // The ninth calendar takes red or green.
+        let colors = colors_of(&hexes[..9]);
+        assert_eq!(distinct(&colors), 9);
+        assert_eq!(
+            colors
+                .values()
+                .filter(|color| STATUS_SLOTS.contains(color))
+                .count(),
+            1
+        );
+        // Thirteen calendars use all twelve slots, and one pair shares a slot without a meaning.
+        let colors = colors_of(&hexes);
+        assert_eq!(distinct(&colors), 12, "{colors:?}");
+        let shared = SLOTS
+            .iter()
+            .map(|(slot, _, _)| *slot)
+            .find(|slot| colors.values().filter(|color| *color == slot).count() == 2)
+            .expect("one slot holds two calendars");
+        assert!(!STATUS_SLOTS.contains(&shared), "{shared:?}");
     }
 
     #[test]

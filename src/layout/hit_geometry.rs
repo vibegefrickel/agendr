@@ -3,7 +3,7 @@
 use super::{
     FrameLayout, TimelineLayout,
     month::{day_grid_layout, month_row_budget},
-    timeline::{timed_items, timeline_runs, timeline_segments},
+    timeline::{raise_selected, timed_items, timeline_runs, timeline_segments},
     year::year_hit_geometry,
 };
 use crate::{
@@ -29,23 +29,23 @@ pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitG
             if !layout.fits_width() {
                 return None;
             }
-            let geometry = timeline_hit_geometry(&layout, &events);
+            let geometry = timeline_hit_geometry(&layout, &events, app.selected_event);
             Some(if columns == 1 {
                 CalendarHitGeometry::Day(geometry)
             } else {
                 CalendarHitGeometry::Week(geometry)
             })
         }
-        Zoom::TwoWeek => {
+        Zoom::Fortnight => {
             let events = app.visible_events();
             let layouts = TimelineLayout::grids(app, content, &events)?;
             if !layouts.iter().all(TimelineLayout::fits_width) {
                 return None;
             }
-            Some(CalendarHitGeometry::TwoWeek(
+            Some(CalendarHitGeometry::Fortnight(
                 layouts
                     .iter()
-                    .map(|layout| timeline_hit_geometry(layout, &events))
+                    .map(|layout| timeline_hit_geometry(layout, &events, app.selected_event))
                     .collect(),
             ))
         }
@@ -61,7 +61,11 @@ fn screen_rect(rect: Rect) -> ScreenRect {
 }
 
 /// Gives the event regions in paint order: the all-day lanes, then the timed segments by day.
-fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> TimelineHitGeometry {
+fn timeline_hit_geometry(
+    layout: &TimelineLayout,
+    events: &[&Event],
+    selected: usize,
+) -> TimelineHitGeometry {
     let inner = layout.inner;
     let day_columns = layout
         .days
@@ -95,8 +99,9 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
         let items = timed_items(layout.zone, events, *day);
         let cell = layout.day_cell(day_index);
         let segments = timeline_segments(events, &items, cell, layout.viewport);
-        // A run is the painted box of an event. No two runs share a cell.
-        for run in timeline_runs(&segments) {
+        // A run is the painted box of an event. Only the selected run covers other runs, and it
+        // comes last, so that the hit test finds it first.
+        for run in raise_selected(timeline_runs(&segments), selected, cell) {
             event_regions.push(CalendarEventRegion {
                 event_id: events[run.event_index].id.clone(),
                 rect: screen_rect(run.rect),
@@ -118,7 +123,13 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
     let mut cells = Vec::new();
     let mut event_regions = Vec::new();
     let cell_events = layout.cell_events(app);
-    for (cell, events) in layout.cells.iter().zip(cell_events) {
+    // A day of another month is empty and has no target.
+    for (cell, events) in layout
+        .cells
+        .iter()
+        .zip(cell_events)
+        .filter(|(cell, _)| cell.in_month)
+    {
         cells.push(CalendarMonthCell {
             date: cell.date,
             rect: screen_rect(cell.rect),

@@ -14,14 +14,14 @@ All notable user-facing changes are documented here. This project follows
   The Agenda header of today starts with a `TODAY` block, and the Month grid
   uses box-drawing junctions.
 - One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
-  and `-` step from the one-day Agenda over 2 to 13 day columns, the TwoWeek
+  and `-` step from the one-day Agenda over 2 to 13 day columns, the Fortnight
   and the Month to the Year. A level is reachable only when the terminal can
   show it. `j` and `k` move among the events of the selected day in the day
   levels. `i` opens the insert line for the selected day. The keys `gd`, `gw`,
   `gm` and `ga` and the config key `default_view` are removed.
-- The TwoWeek and the Month cells are mini agendas: the day number, the
+- The Fortnight and the Month cells are mini agendas: the day number, the
   all-day events, then `HH:MM Title` rows. A continued multi-day event shows
-  `› Title`. The TwoWeek shows the location of a timed event.
+  `› Title`. The Fortnight shows the location of a timed event.
 - The Year level shows twelve months as a day selector. Today and the selected
   day are marked. A click selects a day, and `Enter` shows seven days from it.
 - The Agenda level is a centered list of the selected day: all-day events
@@ -31,7 +31,7 @@ All notable user-facing changes are documented here. This project follows
 - The insert line (`i`) parses `[HH:MM[-HH:MM]] title [@ location] [/ notes]
   [IN calendar]` for the selected day and shows a preview. `Enter` saves the
   event, and `Ctrl-E` opens the full editor with the parsed values.
-- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the TwoWeek.
+- The day levels step by two: Agenda, 3, 5, 7, 9 and 11 days, then the Fortnight.
   One step is a visible change, and the day columns stay below twelve.
 - The Month render at 10000 events takes about 3 ms instead of 26 ms, the
   structured search 2 ms instead of 14 ms, and the renderers build the calendar
@@ -43,7 +43,7 @@ All notable user-facing changes are documented here. This project follows
   under it shows the typed query of the palette, the search and the date jump,
   or a notice or an error. The footer key hints are gone, and the Help lists
   every key.
-- The TwoWeek shows two stacked seven-day time grids with a shared viewport
+- The Fortnight shows two stacked seven-day time grids with a shared viewport
   and a stable start, instead of mini agenda cells. The grids move only when
   the selected day leaves them. The Month keeps the mini agenda cells.
 - The Year level spreads over a large terminal: the day cells grow to five
@@ -54,7 +54,7 @@ All notable user-facing changes are documented here. This project follows
   color is free. A gray calendar gets a gray. The event text is the terminal
   background color on the theme color.
 - Saturdays and Sundays get a dark gray background in the day columns, the
-  TwoWeek and Month cells and the Year. The Agenda header is centered with a
+  Fortnight and Month cells and the Year. The Agenda header is centered with a
   rule of its own length under it, and the places or the first line of the
   notes start in one column after the widest title.
 - Quick Add is removed. `a` opens the insert line, like `i`. The date words, the
@@ -114,6 +114,28 @@ All notable user-facing changes are documented here. This project follows
 
 ### Added
 
+- An event box in a time grid shows the title in bold, then the start and the
+  end time. The lines of the location and the lines of the notes follow in the
+  rows that are free. If an overlap splits a box into parts, the text goes on
+  in the next part.
+- The side edges of an event box are one eighth of a cell wide. Two boxes side
+  by side keep a gap of a quarter cell, not a full black column.
+- A selected event box has wide edges of half a cell and the partner of its
+  theme color: the bright variant of a normal color, or the normal variant of a
+  bright color.
+- The Month shows only the weeks of the selected month, with the month name in
+  a block on top. The days of other months stay empty, and a move out of the
+  month shows the whole next or previous month. `Enter` in the Fortnight and in
+  the Month opens the seven days of the selected day, as in the Year.
+- The selected event box takes the full width of its day and covers the events
+  under it. While an event is selected, the other boxes show only their titles.
+- The calendars take red and green last. Red marks today, and green marks the
+  enabled calendars. If the eight other theme colors are taken, the next
+  calendar gets red or green.
+- A word that is wider than its row breaks: after a `-` or a `/` of the word,
+  else between two syllables with an added `-`. A rule finds the syllables of
+  German and English words without a dictionary, so a compound word can get an
+  odd break. The Month shows no details.
 - The mouse wheel scrolls the Details and Help popups.
 - A timed event drops on a month cell. It keeps its start time and its duration,
   also across a DST change. A multi-day event keeps the day that you grabbed.
@@ -122,6 +144,13 @@ All notable user-facing changes are documented here. This project follows
 
 ### Fixed
 
+- `j`, `k` and `Tab` in the day levels walk the events of the selected day in
+  the order of the screen. Before, all-day events with one start, such as many
+  birthdays on 1 January, got a selection order by ID, and the focus jumped up
+  and down.
+- A location with a line break shows each line in its own row in the Details
+  popup. The Agenda row joins the lines with a comma.
+- An event box hides the grid and the line of the current time below it.
 - A keyboard day move of an event that crosses a DST change keeps its duration
   instead of failing.
 - The cache search matches the calendar title, also after a rename, like the

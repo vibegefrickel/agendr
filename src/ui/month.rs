@@ -1,10 +1,11 @@
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
-    TOO_SMALL_HINT, content_block, draw_empty, iso_week_of_row, time_text, truncate_display_width,
+    TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
+    truncate_display_width,
 };
 use super::theme::{
-    event_color, event_style, is_weekend, palette, selection_style, today_shade_style, today_style,
-    weekend_style,
+    event_color, event_style, is_weekend, palette, selection_style, title_block_style,
+    today_shade_style, today_style, weekend_style,
 };
 use crate::{
     app::{App, ClockZone, DragPreview},
@@ -107,22 +108,8 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         );
         return;
     };
+    draw_month_header(frame, app, &layout);
     let week_column = layout.week_number_column;
-    frame.render_widget(
-        Paragraph::new("Wk")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(palette().muted)),
-        Rect::new(week_column.x, layout.inner.y, week_column.width, 1),
-    );
-    for (index, column) in layout.day_columns.iter().enumerate() {
-        let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
-        frame.render_widget(
-            Paragraph::new(date.format("%a").to_string())
-                .alignment(Alignment::Center)
-                .style(Style::default().fg(palette().muted)),
-            Rect::new(column.x, layout.inner.y, column.width, 1),
-        );
-    }
     let selected_id = app
         .selected_event_ref()
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
@@ -138,7 +125,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        draw_month_cell(frame, app, cell, layout.start, events, selected_id);
+        draw_month_cell(frame, app, cell, events, selected_id);
     }
     let ghosts = draw_month_drag_ghost(frame, app, &layout);
     draw_drag_preview(frame, app, area, &ghosts);
@@ -202,6 +189,33 @@ fn grid_junction(vertical: (bool, bool), horizontal: (bool, bool)) -> &'static s
     }
 }
 
+/// Paints the name of the month as a block above the grid, then the week column label and the
+/// weekday names.
+fn draw_month_header(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) {
+    let title = format!(" {} ", app.active_date.format("%B %Y")).to_uppercase();
+    frame.render_widget(
+        Paragraph::new(Span::styled(title, title_block_style())).alignment(Alignment::Center),
+        layout.title,
+    );
+    let week_column = layout.week_number_column;
+    let muted = Style::default().fg(palette().muted);
+    frame.render_widget(
+        Paragraph::new("Wk")
+            .alignment(Alignment::Center)
+            .style(muted),
+        Rect::new(week_column.x, layout.weekday_y, week_column.width, 1),
+    );
+    for (index, column) in layout.day_columns.iter().enumerate() {
+        let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
+        frame.render_widget(
+            Paragraph::new(date.format("%a").to_string())
+                .alignment(Alignment::Center)
+                .style(muted),
+            Rect::new(column.x, layout.weekday_y, column.width, 1),
+        );
+    }
+}
+
 /// Paints the target cells of a drag. A timed drag covers the cells of its new local dates.
 fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) -> Vec<Rect> {
     let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
@@ -250,10 +264,13 @@ fn draw_month_cell(
     frame: &mut Frame<'_>,
     app: &App,
     cell: &MonthCellLayout,
-    grid_start: NaiveDate,
     events: &[&Event],
     selected_id: Option<&str>,
 ) {
+    // A day of another month stays empty: the grid shows one month only.
+    if !cell.in_month {
+        return;
+    }
     // The shade goes under the glyphs. The content excludes the grid lines of the cell. The
     // today shade wins over the weekend shade.
     let shade = if cell.date == app.clock.today() {
@@ -268,18 +285,18 @@ fn draw_month_cell(
         draw_collapsed_cell(frame, app, cell, events.len());
         return;
     }
-    draw_cell_date(frame, app, cell, grid_start, events.len());
+    draw_cell_date(frame, app, cell, events.len());
     draw_cell_events(frame, app, cell, events, selected_id);
 }
 
-/// Draws the day number and the event count of a cell that has no room for content rows.
+/// Draws the day number and the event count of a cell that has no room for content rows. The
+/// text sits on the grid line of the cell, and today keeps its today style.
 fn draw_collapsed_cell(
     frame: &mut Frame<'_>,
     app: &App,
     cell: &MonthCellLayout,
     event_count: usize,
 ) {
-    let in_month = cell_in_window(app, cell.date);
     let marker = if cell.date == app.active_date {
         "▶"
     } else {
@@ -290,36 +307,23 @@ fn draw_collapsed_cell(
     } else {
         format!(" +{event_count}")
     };
+    let style = if cell.date == app.clock.today() {
+        today_style()
+    } else if cell_in_window(app, cell.date) {
+        Style::default().fg(palette().text)
+    } else {
+        Style::default().fg(palette().muted)
+    };
+    let text = format!("{marker}{}{count}", cell.date.day());
+    let width = u16::try_from(display_width(&text)).unwrap_or(u16::MAX);
     frame.render_widget(
-        Paragraph::new(format!("{marker}{}{count}", cell.date.day())).style(Style::default().fg(
-            if in_month {
-                palette().text
-            } else {
-                palette().muted
-            },
-        )),
-        cell.rect,
+        Paragraph::new(text).style(style),
+        Rect::new(cell.rect.x, cell.rect.y, width.min(cell.rect.width), 1),
     );
 }
 
-/// Gives the day number. The first day of a month and the first cell of the grid add the month
-/// name, for example `1 Feb`.
-fn date_text(date: NaiveDate, grid_start: NaiveDate) -> String {
-    if date.day() == 1 || date == grid_start {
-        date.format("%-d %b").to_string()
-    } else {
-        date.day().to_string()
-    }
-}
-
 /// Draws the first row of a cell: the day number with a marker for the active day or today.
-fn draw_cell_date(
-    frame: &mut Frame<'_>,
-    app: &App,
-    cell: &MonthCellLayout,
-    grid_start: NaiveDate,
-    event_count: usize,
-) {
+fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, event_count: usize) {
     let in_month = cell_in_window(app, cell.date);
     let today = cell.date == app.clock.today();
     let active_date = cell.date == app.active_date;
@@ -336,7 +340,7 @@ fn draw_cell_date(
     } else {
         String::new()
     };
-    let header = format!("{marker} {}{count}", date_text(cell.date, grid_start));
+    let header = format!("{marker} {}{count}", cell.date.day());
     frame.render_widget(
         Paragraph::new(truncate_display_width(
             &header,

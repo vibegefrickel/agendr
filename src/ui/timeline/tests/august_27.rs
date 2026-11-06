@@ -4,6 +4,8 @@ use super::*;
 async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
     let mut app = august_27_mixed_event_app().await;
     app.zoom = Zoom::Days(1);
+    // Without a selection, every box keeps its place and shows its times.
+    app.selected_event = usize::MAX;
     crate::ui::test_support::pin_half_hour_rows(&mut app);
     let area = Rect::new(0, 0, 160, 60);
     let Some(CalendarHitGeometry::Day(geometry)) = calendar_hit_geometry(&app, area) else {
@@ -144,9 +146,9 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
     // The two long events share the background next to the time axis. Each box starts with its
     // left edge. The short events take the rest of the width.
     assert_eq!(maria_x, geometry.timed_area.x);
-    assert_eq!(buffer[(maria_x, maria_top)].symbol(), "▌");
-    assert_eq!(buffer[(maria_x, maria_top + 1)].symbol(), "▌");
-    assert_eq!(buffer[(lena_x, lena_top)].symbol(), "▌");
+    assert_eq!(buffer[(maria_x, maria_top)].symbol(), "▏");
+    assert_eq!(buffer[(maria_x, maria_top + 1)].symbol(), "▏");
+    assert_eq!(buffer[(lena_x, lena_top)].symbol(), "▏");
     assert!(nas_segment.rect.x >= geometry.timed_area.x + 2);
     assert_eq!(
         app.snapshot.events[0].calendar_id, app.snapshot.events[1].calendar_id,
@@ -206,13 +208,8 @@ fn assert_august_27_day_contents(contents: &str) {
         "long-event title must remain discoverable: {contents:?}"
     );
     assert!(
-        contents.contains("▌Lena Anne Berglund-Homeoffice"),
-        "a long event box starts with its edge and its title: {contents:?}"
-    );
-    // The first run of the box has two rows: no room for a blank row and the times.
-    assert!(
-        !contents.contains("08:00–17:00"),
-        "a box without room shows only its title: {contents:?}"
+        contents.contains("▏Lena Anne Berglund-Homeoffice 08:00–17:00"),
+        "a long event box starts with its edge, its title and its times: {contents:?}"
     );
     assert_eq!(contents.matches("Maria Fieldstone-Vacation").count(), 1);
     assert_eq!(contents.matches("Lena Anne Berglund-Homeoffice").count(), 1);
