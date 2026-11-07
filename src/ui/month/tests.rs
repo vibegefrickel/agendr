@@ -462,20 +462,9 @@ async fn a_timed_label_starts_with_the_time_and_an_all_day_label_with_a_bullet()
 async fn a_month_row_shows_no_location() {
     let app = located_app(Zoom::Month, "Room 4").await;
     let event = &app.snapshot.events[0];
-    let line = month_event_line(&app, event, app.active_date, false, 40);
+    let colors = CalendarColors::new(&app.snapshot.calendars);
+    let line = month_event_line(&app, event, app.active_date, false, 40, &colors);
     assert!(!line.to_string().contains("Room 4"), "{line}");
-}
-
-#[tokio::test]
-async fn the_month_mutes_other_months() {
-    let mut app = dense_day_app(0, false).await;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
-    app.zoom = Zoom::Month;
-    assert!(!cell_in_window(
-        &app,
-        NaiveDate::from_ymd_opt(2026, 10, 30).unwrap()
-    ));
-    assert!(cell_in_window(&app, app.active_date));
 }
 
 #[tokio::test]

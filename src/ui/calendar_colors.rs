@@ -184,10 +184,6 @@ mod tests {
         }
     }
 
-    /// The slots that carry a meaning on the screen: red for today, green for the enabled
-    /// calendars.
-    const STATUS_SLOTS: [Color; 4] = [Color::Red, Color::LightRed, Color::Green, Color::LightGreen];
-
     /// Counts the different colors of a map.
     fn distinct(colors: &HashMap<String, Color>) -> usize {
         let mut all = colors
@@ -217,7 +213,7 @@ mod tests {
         assert_eq!(colors["green"], Color::LightCyan);
         assert_eq!(colors["red"], Color::Yellow);
         assert_eq!(distinct(&colors), 6);
-        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
+        assert!(colors.values().all(|color| !LAST_SLOTS.contains(color)));
     }
 
     #[test]
@@ -231,7 +227,7 @@ mod tests {
         assert_ne!(colors["red"], colors["pink"]);
         assert_ne!(colors["sky"], colors["blue"]);
         assert_eq!(distinct(&colors), 4, "{colors:?}");
-        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
+        assert!(colors.values().all(|color| !LAST_SLOTS.contains(color)));
     }
 
     /// Gives the colors of calendars with these hex colors.
@@ -253,14 +249,14 @@ mod tests {
         // Eight calendars fill the eight slots without a meaning.
         let colors = colors_of(&hexes[..8]);
         assert_eq!(distinct(&colors), 8);
-        assert!(colors.values().all(|color| !STATUS_SLOTS.contains(color)));
+        assert!(colors.values().all(|color| !LAST_SLOTS.contains(color)));
         // The ninth calendar takes red or green.
         let colors = colors_of(&hexes[..9]);
         assert_eq!(distinct(&colors), 9);
         assert_eq!(
             colors
                 .values()
-                .filter(|color| STATUS_SLOTS.contains(color))
+                .filter(|color| LAST_SLOTS.contains(color))
                 .count(),
             1
         );
@@ -272,7 +268,7 @@ mod tests {
             .map(|(slot, _, _)| *slot)
             .find(|slot| colors.values().filter(|color| *color == slot).count() == 2)
             .expect("one slot holds two calendars");
-        assert!(!STATUS_SLOTS.contains(&shared), "{shared:?}");
+        assert!(!LAST_SLOTS.contains(&shared), "{shared:?}");
     }
 
     #[test]

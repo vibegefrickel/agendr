@@ -557,3 +557,26 @@ fn a_manual_scroll_stays_while_the_date_moves_inside_the_fortnight() {
     app.refresh_auto_timeline_viewport();
     assert_eq!(app.timeline_start_minute, day_start);
 }
+
+#[test]
+fn the_month_range_holds_the_week_rows_that_the_grid_draws() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.zoom = Zoom::Month;
+    // (active date, week rows): February 2027 starts on a Monday, January 2026 on a Thursday and
+    // August 2026 on a Saturday. The week starts on Monday.
+    let cases = [((2027, 2, 10), 4), ((2026, 1, 10), 5), ((2026, 8, 10), 6)];
+    for ((year, month, day), rows) in cases {
+        app.active_date = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+        let (start, end) = app.view_date_range();
+        assert_eq!((end - start).num_days(), rows * 7, "{month}");
+        let layout =
+            crate::layout::day_grid_layout(&app, ratatui::layout::Rect::new(0, 0, 120, 40))
+                .unwrap();
+        assert_eq!(
+            i64::try_from(layout.cells.len()).unwrap(),
+            rows * 7,
+            "{month}"
+        );
+        assert_eq!(layout.cells.last().unwrap().date, end - Duration::days(1));
+    }
+}

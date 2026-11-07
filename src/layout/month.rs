@@ -6,7 +6,7 @@ use crate::{
     app::{App, Zoom},
     model::Event,
 };
-use chrono::{Datelike, Duration, Months, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// One cell of the month grid.
@@ -72,13 +72,6 @@ impl DayGridLayout {
     }
 }
 
-/// Gives the number of week rows that the month of `first` takes in a grid from `start`.
-fn month_rows(start: NaiveDate, first: NaiveDate) -> u16 {
-    let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
-    let days = (next - start).num_days();
-    u16::try_from((days + 6) / 7).unwrap_or(6)
-}
-
 /// Lays out the day grid of the Month level: the month title, the weekday names, and a date
 /// header and a bounded list of event rows in each cell. The grid has the 4 to 6 week rows of
 /// the active month, from the week start of its first day. The grid shares event IDs with the
@@ -88,8 +81,8 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
         return None;
     }
     let start = app.month_grid_start();
-    let first = app.active_date - Duration::days(app.active_date.day0().into());
-    let rows = month_rows(start, first);
+    let first = app.active_month_start();
+    let rows = u16::try_from((app.month_grid_end() - start).num_days() / 7).unwrap_or(6);
     let inner = content_inner(area);
     // The title, the weekday names and the bottom grid edge take three rows.
     if inner.width < 28 || inner.height < rows + 3 {
@@ -197,16 +190,5 @@ mod tests {
         };
         assert_eq!(cell.event_row(0), Rect::new(11, 7, 11, 1));
         assert_eq!(cell.event_row(2), Rect::new(11, 9, 11, 1));
-    }
-
-    #[test]
-    fn the_grid_has_the_week_rows_of_its_month_only() {
-        let day = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).unwrap();
-        // February 2027 starts on a Monday and fills four weeks from that Monday.
-        assert_eq!(month_rows(day(2027, 2, 1), day(2027, 2, 1)), 4);
-        // January 2026 starts on a Thursday: five rows from Monday, 29 December.
-        assert_eq!(month_rows(day(2025, 12, 29), day(2026, 1, 1)), 5);
-        // August 2026 starts on a Saturday: six rows from Monday, 27 July.
-        assert_eq!(month_rows(day(2026, 7, 27), day(2026, 8, 1)), 6);
     }
 }

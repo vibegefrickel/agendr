@@ -255,19 +255,59 @@ fn enter_in_the_year_zooms_to_seven_days_from_the_active_date() {
 }
 
 /// Gives the IDs of the events of `day` in the order of the time grid: the all-day lanes, then
-/// the timed events, both in the order of `visible_events()`.
+/// the timed events, each group by start. It reads the snapshot, not `visible_events()`.
 fn drawn_day_events(app: &App, day: NaiveDate) -> Vec<String> {
     let zone = app.clock.zone();
-    app.visible_events()
+    let (mut all_day, mut timed): (Vec<&Event>, Vec<&Event>) = app
+        .snapshot
+        .events
         .iter()
         .filter(|event| event.occurs_on_in(&zone, day))
+        .partition(|event| event.all_day);
+    all_day.sort_by_key(|event| (event.start, event.end));
+    timed.sort_by_key(|event| (event.start, event.end));
+    all_day
+        .into_iter()
+        .chain(timed)
         .map(|event| event.id.clone())
         .collect()
+}
+
+/// Moves the start of the all-day events of the day to UTC midnight, as some providers store them,
+/// and adds a timed event at 00:30 local time. The timed event starts first, but the time grid
+/// draws it after the all-day lanes, so the order by start differs from the order of the grid.
+fn add_timed_event_before_all_day(app: &mut App) {
+    let zone = app.clock.zone();
+    let mut early = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| !event.all_day && event.occurs_on_in(&zone, FIXED_DAY))
+        .expect("the fixture needs a timed event on the day")
+        .clone();
+    early.id = "early-timed".into();
+    early.start = local_midnight_in(&zone, FIXED_DAY) + Duration::minutes(30);
+    early.end = early.start + Duration::minutes(15);
+    let mut all_day_count = 0;
+    for event in &mut app.snapshot.events {
+        if event.all_day && event.occurs_on_in(&zone, FIXED_DAY) {
+            let date = event
+                .all_day_start_date
+                .expect("an all-day event has a date");
+            event.start = date.and_time(chrono::NaiveTime::MIN).and_utc();
+            event.end = event.start + Duration::days(1);
+            assert!(early.start < event.start, "{event:?}");
+            all_day_count += 1;
+        }
+    }
+    assert!(all_day_count > 0, "the fixture needs an all-day event");
+    app.snapshot.events.push(early);
 }
 
 #[tokio::test]
 async fn tab_in_the_time_grid_cycles_the_events_of_the_active_date() {
     let mut app = app_on_fixed_day().await;
+    add_timed_event_before_all_day(&mut app);
     app.zoom = Zoom::Days(7);
     let zone = app.clock.zone();
     assert!(
@@ -301,6 +341,7 @@ async fn tab_in_the_time_grid_cycles_the_events_of_the_active_date() {
 #[tokio::test]
 async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_time_grid() {
     let mut app = app_on_fixed_day().await;
+    add_timed_event_before_all_day(&mut app);
     app.zoom = Zoom::Days(7);
     let day_events = drawn_day_events(&app, FIXED_DAY);
     app.clear_event_selection();

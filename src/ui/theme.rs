@@ -1,8 +1,6 @@
 //! The fixed palette. The color roles use the ANSI colors, so that the terminal theme sets the
 //! look. Only the weekend shade and the today shade are fixed colors.
 
-use super::calendar_colors::calendar_color_of;
-use crate::{app::App, model::Event};
 use chrono::{Datelike as _, NaiveDate, Weekday};
 use ratatui::style::{Color, Modifier, Style};
 
@@ -164,12 +162,6 @@ pub(super) fn selected_color(color: Color) -> Color {
         Color::Gray => Color::White,
         other => other,
     }
-}
-
-/// Gives the terminal color of the calendar that holds the event, for a single lookup. A
-/// renderer with many events uses `CalendarColors`.
-pub(super) fn event_color(app: &App, event: &Event) -> Color {
-    calendar_color_of(&app.snapshot.calendars, &event.calendar_id)
 }
 
 #[cfg(test)]

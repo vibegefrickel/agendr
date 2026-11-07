@@ -1,11 +1,12 @@
+use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
     TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
     truncate_display_width,
 };
 use super::theme::{
-    event_color, event_style, is_weekend, palette, selection_style, title_block_style,
-    today_shade_style, today_style, weekend_style,
+    event_style, is_weekend, palette, selection_style, title_block_style, today_shade_style,
+    today_style, weekend_style,
 };
 use crate::{
     app::{App, ClockZone, DragPreview},
@@ -30,11 +31,6 @@ fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: Clo
 
 /// The narrowest cell that has room for a title after the `›` of a continued event.
 const CONTINUED_TITLE_MIN_WIDTH: u16 = 12;
-
-/// Tells if the day belongs to the month of the active date. The grid mutes the other days.
-fn cell_in_window(app: &App, date: NaiveDate) -> bool {
-    date.month() == app.active_date.month()
-}
 
 /// Gives the text of an event row without the location, cut to the cell width.
 fn month_event_label(
@@ -84,9 +80,10 @@ fn month_event_line(
     date: NaiveDate,
     selected: bool,
     width: u16,
+    colors: &CalendarColors,
 ) -> Line<'static> {
     let label = month_event_label(app, event, date, selected, width);
-    let color = event_color(app, event);
+    let color = colors.of_event(event);
     let style = if selected {
         event_style(color, true)
     } else {
@@ -115,6 +112,7 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
     let cell_events = layout.cell_events(app);
+    let colors = CalendarColors::new(&app.snapshot.calendars);
     draw_grid_lines(frame, &layout);
     for (cell_index, (cell, events)) in layout.cells.iter().zip(&cell_events).enumerate() {
         if cell_index % 7 == 0 {
@@ -125,14 +123,14 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        draw_month_cell(frame, app, cell, events, selected_id);
+        draw_month_cell(frame, app, cell, events, selected_id, &colors);
     }
     let ghosts = draw_month_drag_ghost(frame, app, &layout);
     draw_drag_preview(frame, app, area, &ghosts);
 }
 
 /// Paints the grid lines of all cells in one pass, so that each crossing gets the box-drawing
-/// junction of the lines that meet there. The grid is closed on all four sides.
+/// junction of the lines that meet there. The grid has a line on all four sides.
 fn draw_grid_lines(frame: &mut Frame<'_>, layout: &DayGridLayout) {
     let (Some(first), Some(last)) = (layout.cells.first(), layout.cells.last()) else {
         return;
@@ -266,6 +264,7 @@ fn draw_month_cell(
     cell: &MonthCellLayout,
     events: &[&Event],
     selected_id: Option<&str>,
+    colors: &CalendarColors,
 ) {
     // A day of another month stays empty: the grid shows one month only.
     if !cell.in_month {
@@ -286,7 +285,7 @@ fn draw_month_cell(
         return;
     }
     draw_cell_date(frame, app, cell, events.len());
-    draw_cell_events(frame, app, cell, events, selected_id);
+    draw_cell_events(frame, app, cell, events, selected_id, colors);
 }
 
 /// Draws the day number and the event count of a cell that has no room for content rows. The
@@ -309,10 +308,8 @@ fn draw_collapsed_cell(
     };
     let style = if cell.date == app.clock.today() {
         today_style()
-    } else if cell_in_window(app, cell.date) {
-        Style::default().fg(palette().text)
     } else {
-        Style::default().fg(palette().muted)
+        Style::default().fg(palette().text)
     };
     let text = format!("{marker}{}{count}", cell.date.day());
     let width = u16::try_from(display_width(&text)).unwrap_or(u16::MAX);
@@ -324,7 +321,6 @@ fn draw_collapsed_cell(
 
 /// Draws the first row of a cell: the day number with a marker for the active day or today.
 fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, event_count: usize) {
-    let in_month = cell_in_window(app, cell.date);
     let today = cell.date == app.clock.today();
     let active_date = cell.date == app.active_date;
     let marker = if active_date {
@@ -350,10 +346,8 @@ fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, even
             today_style()
         } else if active_date {
             selection_style().add_modifier(Modifier::BOLD)
-        } else if in_month {
-            Style::default().fg(palette().text)
         } else {
-            Style::default().fg(palette().muted)
+            Style::default().fg(palette().text)
         }),
         Rect::new(cell.content.x, cell.content.y, cell.content.width, 1),
     );
@@ -366,6 +360,7 @@ fn draw_cell_events(
     cell: &MonthCellLayout,
     events: &[&Event],
     selected_id: Option<&str>,
+    colors: &CalendarColors,
 ) {
     let (shown_count, hidden_count) = month_row_budget(events.len(), cell.content.height);
     for (line, event) in events.iter().take(shown_count).enumerate() {
@@ -377,6 +372,7 @@ fn draw_cell_events(
                 cell.date,
                 selected,
                 cell.content.width,
+                colors,
             )),
             cell.event_row(line),
         );

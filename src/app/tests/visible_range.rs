@@ -55,13 +55,13 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
             start_date: NaiveDate::from_ymd_opt(2026, 8, 31).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 12).unwrap(),
+            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(),
         })
     );
 }
 
 #[test]
-fn month_visible_range_covers_the_rendered_six_week_grid() {
+fn month_visible_range_covers_the_rendered_week_rows() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.zoom = Zoom::Month;
     app.active_date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
@@ -72,7 +72,7 @@ fn month_visible_range_covers_the_rendered_six_week_grid() {
     );
     assert_eq!(
         end.with_timezone(&ClockZone::Machine).date_naive(),
-        NaiveDate::from_ymd_opt(2026, 10, 12).unwrap()
+        NaiveDate::from_ymd_opt(2026, 10, 5).unwrap()
     );
 }
 

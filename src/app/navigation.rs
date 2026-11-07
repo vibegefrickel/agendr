@@ -29,19 +29,17 @@ impl App {
 
     /// Gives the visible calendar dates of the zoom level, with an exclusive end. The Agenda
     /// and the day levels start at the active date, so that a step by one day moves the drawing
-    /// and the request together. The grid levels align to the configured week start.
+    /// and the request together. The grid levels align to the configured week start. The Month
+    /// holds the week rows that it draws.
     pub(super) fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
         match self.zoom {
             Zoom::Fortnight => {
                 let start = self.shown_fortnight_start();
                 (start, start + Duration::days(14))
             }
-            Zoom::Month => {
-                let start = self.month_grid_start();
-                (start, start + Duration::days(42))
-            }
+            Zoom::Month => (self.month_grid_start(), self.month_grid_end()),
             Zoom::Year => {
-                let first = self.active_date - Duration::days(self.active_date.day0().into());
+                let first = self.active_month_start();
                 let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
                 (first, next)
             }
@@ -55,10 +53,23 @@ impl App {
         }
     }
 
+    /// Gives the first day of the month of the active date.
+    pub(crate) fn active_month_start(&self) -> NaiveDate {
+        self.active_date - Duration::days(self.active_date.day0().into())
+    }
+
     /// Gives the first cell of the Month grid: the configured week start on or before the first
     /// day of the active month.
     pub(crate) fn month_grid_start(&self) -> NaiveDate {
-        self.week_start_of(self.active_date - Duration::days(self.active_date.day0().into()))
+        self.week_start_of(self.active_month_start())
+    }
+
+    /// Gives the end of the Month grid, exclusive: the configured week start after the last day
+    /// of the active month. The grid has 4 to 6 week rows.
+    pub(crate) fn month_grid_end(&self) -> NaiveDate {
+        let first = self.active_month_start();
+        let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
+        self.week_start_of(next - Duration::days(1)) + Duration::days(7)
     }
 
     /// Gives the first day of the shown Fortnight from the stored start and the active date. A
