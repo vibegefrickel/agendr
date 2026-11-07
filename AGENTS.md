@@ -216,7 +216,8 @@ src/log_file.rs        CappedLog: the capped agendr.log of the tracing subscribe
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
-src/app/frame.rs       FrameView: the visible events, the time grids and the drag preview of one frame
+src/app/frame.rs       FrameView: the visible events of the Agenda, the time grids and the Month, the
+                       time grid layouts and the drag preview of one frame
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
 src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
