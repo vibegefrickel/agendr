@@ -29,7 +29,7 @@ expression: "render(&mut app, 120, 40)"
  17:00  ─        │ Alt-h/l      Move selected event by one day                                        │─                
         ┄        │ Alt-j/k      Move selected timed event by the time step                            │┄                
  18:00  ▏Gym     │ J/K          Make selected timed event longer / shorter                            │─                
-        ▏        │                                                                                    │┄                
+        ▏18:00–19│                                                                                    │┄                
  19:00  ▏        │ Search, timeline & calendars                                                       │─                
         ┄        │ /            Search events                                                         │┄                
  20:00  ─        │ :            Command palette                                                       │─                

@@ -37,15 +37,25 @@ pub(super) fn draw_timeline_events(
     colors: &CalendarColors,
     layout: &TimelineLayout,
 ) {
-    for (day_index, day) in layout.days.iter().enumerate() {
+    let mut day_items = Vec::new();
+    for day in &layout.days {
+        day_items.push(timed_items(app.clock.zone(), events, *day));
+    }
+    // While a timed box of this grid is selected, only that box shows the times and the details.
+    // The flag reads the items, not the runs, so that a scroll does not change it.
+    let selection = day_items
+        .iter()
+        .flatten()
+        .any(|item| item.event_index == app.selected_event);
+    let day_runs = day_items.iter().enumerate().map(|(day_index, items)| {
         let cell = layout.day_cell(day_index);
-        let items = timed_items(app.clock.zone(), events, *day);
-        let segments = timeline_segments(events, &items, cell, layout.viewport);
-        // The runs of one event come from the top down, so each run goes on with the label. While
-        // an event is selected, only its box shows the times and the details.
-        let selection = events.get(app.selected_event).is_some();
+        let segments = timeline_segments(events, items, cell, layout.viewport);
+        raise_selected(timeline_runs(&segments), app.selected_event, cell)
+    });
+    for runs in day_runs {
+        // The runs of one event come from the top down, so each run goes on with the label.
         let mut flows = BTreeMap::new();
-        for run in raise_selected(timeline_runs(&segments), app.selected_event, cell) {
+        for run in runs {
             let event = events[run.event_index];
             let details = !selection || run.event_index == app.selected_event;
             let flow = flows

@@ -1,7 +1,9 @@
 use super::events::{LabelFlow, LabelRow};
 use super::*;
 use crate::layout::TimelineRun;
-use crate::ui::test_support::{find_in_buffer, fixed_berlin_app, render_buffer};
+use crate::ui::test_support::{
+    FIXTURE_DAY, buffer_rows, find_in_buffer, fixed_berlin_app, press, render_buffer,
+};
 
 /// Builds the app of the fixture day with only the stand-up, changed by `change`.
 async fn standup_app(change: impl FnOnce(&mut Event)) -> App {
@@ -185,4 +187,139 @@ async fn the_wide_part_of_an_overlapped_box_shows_the_details() {
         find_in_buffer(&buffer, "Leipzig").expect("the wide part shows the details");
     assert!(detail_y > title_y + 1, "the details sit in the wide part");
     assert!(detail_x <= title_x);
+}
+
+/// Builds a Day level with the stand-up, an all-day event and a second timed event.
+async fn day_with_all_day_event() -> App {
+    let mut app = fixed_berlin_app(|events| {
+        events.retain(|event| event.title == "Team stand-up");
+        let mut all_day = events[0].clone();
+        all_day.id = "all-day".into();
+        all_day.title = "Holiday".into();
+        all_day.all_day = true;
+        all_day.all_day_start_date = Some(FIXTURE_DAY);
+        all_day.all_day_end_date_exclusive = Some(FIXTURE_DAY + Duration::days(1));
+        let mut later = events[0].clone();
+        later.id = "later".into();
+        later.title = "Later".into();
+        later.start += Duration::hours(3);
+        later.end += Duration::hours(3);
+        events[0].location = "Augustusplatz 1".into();
+        events.extend([all_day, later]);
+    })
+    .await;
+    app.zoom = Zoom::Days(1);
+    app
+}
+
+/// Selects the event with `title` and gives its index in the visible events.
+fn select_title(app: &mut App, title: &str) {
+    app.selected_event = app
+        .visible_events()
+        .iter()
+        .position(|event| event.title == title)
+        .expect("the event is visible");
+}
+
+#[tokio::test]
+async fn a_selected_all_day_event_keeps_the_details_of_the_timed_boxes() {
+    let mut app = day_with_all_day_event().await;
+    for _ in 0..3 {
+        if app.selected_event_ref().is_some_and(|event| event.all_day) {
+            break;
+        }
+        press(&mut app, KeyCode::Tab);
+    }
+    assert_eq!(
+        app.selected_event_ref().map(|event| event.title.as_str()),
+        Some("Holiday")
+    );
+    let buffer = render_buffer(&mut app, 120, 40);
+    assert!(find_in_buffer(&buffer, "09:00–09:30").is_some());
+}
+
+#[tokio::test]
+async fn a_selected_timed_box_hides_the_details_of_the_other_boxes() {
+    let mut app = day_with_all_day_event().await;
+    select_title(&mut app, "Later");
+    let buffer = render_buffer(&mut app, 120, 40);
+    assert!(find_in_buffer(&buffer, "Later").is_some());
+    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
+    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
+    assert!(find_in_buffer(&buffer, "Augustusplatz 1").is_none());
+}
+
+#[tokio::test]
+async fn a_selected_timed_box_hides_the_details_of_the_boxes_of_other_days() {
+    let mut app = fixed_berlin_app(|events| {
+        events.retain(|event| event.title == "Team stand-up");
+        let mut next_day = events[0].clone();
+        next_day.id = "next-day".into();
+        next_day.title = "Next day".into();
+        next_day.start += Duration::days(1) + Duration::hours(5);
+        next_day.end += Duration::days(1) + Duration::hours(5);
+        events.push(next_day);
+    })
+    .await;
+    app.zoom = Zoom::Days(3);
+    select_title(&mut app, "Next day");
+    let buffer = render_buffer(&mut app, 120, 40);
+    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
+    assert!(find_in_buffer(&buffer, "14:00–14:30").is_some());
+    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
+}
+
+#[tokio::test]
+async fn a_selected_box_in_one_fortnight_grid_keeps_the_details_in_the_other_grid() {
+    // The stand-up sits in week 1, on a day after today, so that the now line does not cover its
+    // times. The selected event sits in week 2.
+    let mut app = fixed_berlin_app(|events| {
+        events.retain(|event| event.title == "Team stand-up");
+        events[0].end = events[0].start + Duration::hours(3);
+        let mut next_week = events[0].clone();
+        next_week.id = "next-week".into();
+        next_week.title = "Next week".into();
+        next_week.start += Duration::days(6);
+        next_week.end += Duration::days(6);
+        events[0].start += Duration::days(1);
+        events[0].end += Duration::days(1);
+        events.push(next_week);
+    })
+    .await;
+    app.zoom = Zoom::Fortnight;
+    select_title(&mut app, "Next week");
+    let buffer = render_buffer(&mut app, 120, 40);
+    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
+    assert_eq!(
+        buffer_rows(&buffer)
+            .iter()
+            .filter(|row| row.contains("09:00–12:00"))
+            .count(),
+        2,
+        "both grids show the times"
+    );
+}
+
+#[tokio::test]
+async fn a_selected_box_scrolled_out_of_view_still_hides_the_details_of_the_other_boxes() {
+    let mut app = fixed_berlin_app(|events| {
+        events.retain(|event| event.title == "Team stand-up");
+        let mut early = events[0].clone();
+        early.id = "early".into();
+        early.title = "Early".into();
+        early.start -= Duration::hours(7);
+        early.end -= Duration::hours(7);
+        events.push(early);
+    })
+    .await;
+    app.zoom = Zoom::Days(1);
+    select_title(&mut app, "Early");
+    app.scroll_timeline(24 * 60);
+    let buffer = render_buffer(&mut app, 120, 40);
+    assert!(
+        find_in_buffer(&buffer, "Early").is_none(),
+        "the box is out of view"
+    );
+    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
+    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
 }

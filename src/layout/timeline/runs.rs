@@ -107,3 +107,44 @@ pub(crate) fn raise_selected(
     }
     runs
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives a run of event 0 with a rect and the clip sides.
+    fn run(rect: Rect, top: bool, bottom: bool) -> TimelineRun {
+        TimelineRun {
+            event_index: 0,
+            rect,
+            is_long: false,
+            clipped: RunClip { top, bottom },
+            labeled: false,
+        }
+    }
+
+    #[test]
+    fn raise_selected_joins_the_runs_into_one_full_width_run() {
+        let cell = Rect::new(10, 0, 30, 20);
+        let first = run(Rect::new(10, 2, 10, 3), true, false);
+        let last = run(Rect::new(10, 8, 30, 4), false, true);
+        let other = TimelineRun {
+            event_index: 1,
+            ..run(Rect::new(20, 2, 20, 3), false, false)
+        };
+        let runs = raise_selected(vec![first, other, last], 0, cell);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].event_index, 1);
+        let raised = runs[1];
+        assert_eq!(raised.event_index, 0);
+        assert_eq!(raised.rect, Rect::new(10, 2, 30, 10));
+        assert_eq!(
+            raised.clipped,
+            RunClip {
+                top: true,
+                bottom: true
+            }
+        );
+        assert!(raised.labeled);
+    }
+}

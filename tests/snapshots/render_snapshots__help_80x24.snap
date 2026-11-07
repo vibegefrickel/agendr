@@ -19,7 +19,7 @@ expression: "render(&mut app, 80, 24)"
  16:00  ─  │ H/L          Previous / next period of the zoom level │ ─          
  17:00  ─  │ Tab          Next event of the selected day           │ ─          
  18:00  ▏Gy│                                                       │ ─          
- 19:00  ▏  │ Events                                                │ ─          
+ 19:00  ▏18│ Events                                                │ ─          
  20:00  ─  │ n            New event                                │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ──┘ ─          
