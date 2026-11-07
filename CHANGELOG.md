@@ -87,8 +87,9 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
   when it is not today, the next event within seven days (`NEXT:`), and at the
   right the zoom level, the date with the time and the sync state. The message line
   under it shows the typed query of the palette, the search and the date jump,
-  or a notice or an error. The footer key hints are gone, and the Help lists
-  every key.
+  or a notice or an error. The footer key hints and the key hints of the popups
+  and the Calendar Manager are gone. The Help lists every key, also inside the
+  Calendar Manager.
 - Week numbers always show. The Month keeps its week column, and the time grids
   show the ISO week in the corner above the time labels. The
   `show_week_numbers` key is removed. A configuration that still has it stops

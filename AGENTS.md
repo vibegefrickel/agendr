@@ -249,7 +249,6 @@ src/app/recurrence_editor.rs, recurrence_editor/  the recurrence editor: syntax.
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
-src/ui/key_hints.rs    the key text that the help and the manager share
 src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors (red and green last), and CalendarColors, the map of one draw
 src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
