@@ -133,6 +133,9 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 
 ### Fixed
 
+- A selected all-day event no longer hides the times, the location and the
+  notes of the timed boxes in the time grids. Only a selected timed box of the
+  grid hides the details of the other boxes.
 - `Tab` in the Fortnight walks the events of the selected day in the order of
   the screen: the all-day lanes first, then the timed events. Before, an
   overnight event came before an all-day event of its day.

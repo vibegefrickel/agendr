@@ -8,18 +8,6 @@ decisions are in `docs/zoom-plan.md`.
 
 - [ ] The grab offset of a multi-day all-day drag in the time grids is 0 (`grab_offset_days`
       reads only `EmptyCalendarCell`). A drag by the last day of a three-day event lands wrong.
-- [ ] A selected all-day event hides the details of every timed box
-      (`src/ui/timeline/events.rs`, `selection`). The flag is true for any selected event, also
-      for an all-day event or an event in the other Fortnight grid. Only a selected timed box
-      must hide the times, the location and the notes of the other boxes. Needs a test.
-
-## Follow-ups from the review of 2026-11-07
-
-Each item is a cleanup without a behavior change.
-
-- [ ] `raise_selected` (`src/layout/timeline/runs.rs`) has no unit test next to the code. Add
-      one with two runs of one event that asserts one full-width run with the top of the first
-      and the bottom of the last run.
 
 ## Follow-ups from the tidy pass (2026-11-05)
 
