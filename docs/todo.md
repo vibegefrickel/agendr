@@ -1,33 +1,19 @@
 # agendr todo
 
 This file lists the open work. Tick an item when it works. If an item fails, write the problem
-under it. The closed work is in `CHANGELOG.md` and in the git history. The zoom work and its
-decisions are in `docs/zoom-plan.md`.
-
-## Open bugs
-
-- [ ] The grab offset of a multi-day all-day drag in the time grids is 0 (`grab_offset_days`
-      reads only `EmptyCalendarCell`). A drag by the last day of a three-day event lands wrong.
+under it. The closed work is in `CHANGELOG.md` and in the git history.
 
 ## Follow-ups from the tidy pass (2026-11-05)
 
 Each item is a refactor or a small cleanup without a behavior change. Every snapshot stays
 unchanged.
 
+- [ ] The Agenda re-anchor in `sync_viewport` (`src/ui/mod.rs`) filters the visible events once
+      while the Calendar Manager is open over the Agenda, although no reader needs them. Check
+      `is_calendar_manager()` there, with a test case of the Manager over the Agenda.
 - [ ] The Agenda draw (`src/ui/agenda.rs`, `src/layout/agenda.rs`) and the Month draw (through
       `selected_event_ref()`) still compute `visible_events()` on their own. Let them read
       `FrameView::events` of the frame.
-
-## Decisions for the maintainer
-
-- [ ] The key hint constants `event_action_hint` and `FORM_HINT` in `src/ui/key_hints.rs`
-      disagree with the literal hints of the Details and the form popups. Decide the text.
-- [ ] `docs/keybindings.md` holds upstream prose about the internals (the action dispatch, the
-      drag session, the undo foundation, the hit testing). Decide: move it to `AGENTS.md` or
-      delete it, so that the file lists only the keys and the user-facing behavior.
-- [ ] `docs/zoom-plan.md` is complete. Its concept section still describes the Month as six
-      weeks of mini agenda cells. Decide: delete the file, or keep it as the design record with
-      a note that the Month and the event boxes changed after the plan.
 
 ## Release
 

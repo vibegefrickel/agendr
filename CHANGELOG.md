@@ -136,6 +136,8 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 
 ### Fixed
 
+- A drag of a multi-day all-day event by a later day in a time grid keeps the
+  grabbed day under the pointer on the drop, as in the Month.
 - A selected all-day event no longer hides the times, the location and the
   notes of the timed boxes in the time grids. Only a selected timed box of the
   grid hides the details of the other boxes.
