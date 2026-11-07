@@ -270,9 +270,12 @@ pub(crate) fn type_text(app: &mut App, text: &str) {
 
 /// Draws `app` into a `width` x `height` test terminal, as the event loop does.
 pub(crate) fn render_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
-    crate::ui::sync_timeline_viewport(app, ratatui::layout::Rect::new(0, 0, width, height));
+    let (_, view) =
+        crate::ui::sync_timeline_viewport(app, ratatui::layout::Rect::new(0, 0, width, height));
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| draw(frame, app)).unwrap();
+    terminal
+        .draw(|frame| crate::ui::draw_view(frame, app, &view))
+        .unwrap();
     terminal.backend().buffer().clone()
 }
 

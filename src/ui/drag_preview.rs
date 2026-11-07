@@ -18,8 +18,14 @@ const PREVIEW_ROWS: u16 = 7;
 
 /// Draws the drag state above a calendar grid. The drag session owns the data, so a draw changes
 /// no event. The box leaves the `ghosts` free, so that the target stays visible.
-pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect, ghosts: &[Rect]) {
-    let Some(preview) = app.drag_preview() else {
+pub(super) fn draw_drag_preview(
+    frame: &mut Frame<'_>,
+    app: &App,
+    preview: Option<&DragPreview>,
+    content: Rect,
+    ghosts: &[Rect],
+) {
+    let Some(preview) = preview else {
         return;
     };
     let Some(area) = preview_area(content, ghosts) else {
@@ -27,7 +33,7 @@ pub(super) fn draw_drag_preview(frame: &mut Frame<'_>, app: &App, content: Rect,
     };
     frame.render_widget(Clear, area);
     frame.render_widget(
-        Paragraph::new(preview_lines(app, &preview))
+        Paragraph::new(preview_lines(app, preview))
             .block(
                 Block::default()
                     .title(" Drag preview ")

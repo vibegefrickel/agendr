@@ -19,6 +19,14 @@ impl App {
     /// Gives the events of enabled calendars in the visible range, sorted by start and end.
     /// `selected_event` is an index into this list.
     pub fn visible_events(&self) -> Vec<&Event> {
+        self.events_at(&self.visible_event_indices())
+    }
+
+    /// Gives the `visible_events()` order as indices into the snapshot events, so that one
+    /// frame can keep the list in `FrameView` without a borrow of the app.
+    pub(crate) fn visible_event_indices(&self) -> Vec<usize> {
+        #[cfg(test)]
+        super::frame::count_work(super::frame::FrameWork::VisibleEvents);
         let (start, end) = self.view_range();
         let (visible_start_date, visible_end_date) = self.view_date_range();
         let enabled = self
@@ -32,7 +40,8 @@ impl App {
             .snapshot
             .events
             .iter()
-            .filter(|event| {
+            .enumerate()
+            .filter(|(_, event)| {
                 let intersects = if event.all_day_date_range().is_some() {
                     event.all_day_intersects_dates(visible_start_date, visible_end_date)
                 } else {
@@ -41,8 +50,16 @@ impl App {
                 intersects && enabled.contains(event.calendar_id.as_str())
             })
             .collect::<Vec<_>>();
-        events.sort_by_key(|event| (!event.all_day, event.start, event.end));
-        events
+        events.sort_by_key(|(_, event)| (!event.all_day, event.start, event.end));
+        events.into_iter().map(|(index, _)| index).collect()
+    }
+
+    /// Turns indices into the snapshot events back into the events, in the same order.
+    pub(crate) fn events_at(&self, indices: &[usize]) -> Vec<&Event> {
+        indices
+            .iter()
+            .filter_map(|index| self.snapshot.events.get(*index))
+            .collect()
     }
 
     /// Gives the event that the keys act on: the search result in the search, else the

@@ -8,6 +8,7 @@ mod clock;
 mod dispatch;
 mod drag;
 mod event_form;
+mod frame;
 mod history;
 mod insert_line;
 mod keys;
@@ -40,6 +41,9 @@ pub use drag::{DragPreview, DragSession, DragState, EventMoveTarget};
 pub use event_form::{
     DeleteFlow, EditorMode, EventForm, FormField, RecurrenceMutationAction, RecurringMutation,
 };
+pub use frame::FrameView;
+#[cfg(test)]
+pub(crate) use frame::{FrameWork, count_work, take_work_count};
 pub use history::{MutationState, ReversibleEventDraft, UndoRecord};
 pub use modal::{Modal, Mode, QueryList};
 pub use palette::{PaletteCommand, PaletteEntry};

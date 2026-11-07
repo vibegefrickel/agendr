@@ -22,7 +22,7 @@ mod year;
 pub(crate) use agenda::agenda_event_rows;
 pub(crate) use agenda::{AgendaRow, AgendaRows};
 pub(crate) use frame::{FrameLayout, content_inner};
-pub use hit_geometry::calendar_hit_geometry;
+pub use hit_geometry::{calendar_hit_geometry, calendar_hit_geometry_of};
 pub(crate) use month::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget};
 #[cfg(test)]
 pub(crate) use timeline::TimelineSegment;

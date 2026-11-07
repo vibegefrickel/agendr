@@ -13,12 +13,12 @@ mod theme;
 mod timeline;
 mod year;
 
-pub use crate::layout::calendar_hit_geometry;
+pub use crate::layout::{calendar_hit_geometry, calendar_hit_geometry_of};
 pub use theme::{Palette, palette};
 
 use crate::{
-    app::{AgendaAnchor, App, AppCommand, Modal, RecurrenceMutationAction, Zoom},
-    layout::{AgendaRows, FrameLayout, TimelineLayout, content_inner},
+    app::{AgendaAnchor, App, AppCommand, FrameView, Modal, RecurrenceMutationAction, Zoom},
+    layout::{AgendaRows, FrameLayout, content_inner},
 };
 use agenda::draw_agenda;
 use calendar_manager::{
@@ -35,9 +35,24 @@ use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
 use year::draw_year;
 
-/// Draws one frame from the state alone: the sidebar, the view of the zoom level, the footer and
-/// the top overlay.
+/// Draws one frame from the state alone. It computes its own `FrameView`, so the event loop uses
+/// `draw_view` with the view of the viewport sync instead.
 pub fn draw(frame: &mut Frame<'_>, app: &App) {
+    draw_view(frame, app, &FrameView::new(app, frame.area()));
+}
+
+/// Draws one frame from the state and the view of the viewport sync: the sidebar, the view of the
+/// zoom level, the footer and the top overlay.
+pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
+    // A resize between the sync and the draw changes the frame area. Then the stored layouts do
+    // not fit, and the draw computes a view for the new area.
+    let resized;
+    let view = if view.area() == frame.area() {
+        view
+    } else {
+        resized = FrameView::new(app, frame.area());
+        &resized
+    };
     let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
     if let Some(sidebar) = layout.sidebar {
         draw_sidebar(frame, app, sidebar);
@@ -47,8 +62,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     } else {
         match app.zoom {
             Zoom::Agenda => draw_agenda(frame, app, layout.content),
-            Zoom::Days(_) | Zoom::Fortnight => draw_timeline_view(frame, app, layout.content),
-            Zoom::Month => draw_month(frame, app, layout.content),
+            Zoom::Days(_) | Zoom::Fortnight => {
+                draw_timeline_view(frame, app, view, layout.content);
+            }
+            Zoom::Month => draw_month(frame, app, view.drag_preview(), layout.content),
             Zoom::Year => draw_year(frame, app, layout.content),
         }
     }
@@ -94,19 +111,20 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 /// bridge from the layout to the state. It zooms in when the level no longer fits, and then it
 /// gives the request of the new range for the worker. It clears the Agenda focus that blocks
 /// Today. It puts an automatic timeline at the day start. The timeline rectangles stay pure
-/// geometry.
-pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> Option<AppCommand> {
+/// geometry. It also gives the `FrameView` that the draw and the hit geometry of this frame use.
+pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> (Option<AppCommand>, FrameView) {
     let range_before = app.view_range();
     app.fit_zoom_to_frame(frame_area.width, frame_area.height);
     // A direct change of the active date, such as a search preview, moves no stored start. The
     // shown days do not change here, only the start of the next step.
     app.follow_fortnight();
-    sync_viewport(app, frame_area);
-    app.range_request_after_change(range_before)
+    let view = sync_viewport(app, frame_area);
+    (app.range_request_after_change(range_before), view)
 }
 
-/// Gives the popups their scroll limits and the time grid its start row for this frame.
-fn sync_viewport(app: &mut App, frame_area: Rect) {
+/// Gives the popups their scroll limits and the time grid its start row for this frame. The
+/// visible events and the layouts of this frame come out in the `FrameView`.
+fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
     if let Some(limit) = modals::details_scroll_limit(app, frame_area, layout.body) {
         app.limit_details_scroll(limit);
@@ -115,26 +133,30 @@ fn sync_viewport(app: &mut App, frame_area: Rect) {
         app.limit_help_scroll(limit);
     }
     if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today {
+        // The re-anchor changes only the selection, never the visible list.
+        let visible = app.visible_event_indices();
         let height = content_inner(layout.content).height;
-        let events = app.visible_events();
+        let events = app.events_at(&visible);
         let selected_row = AgendaRows::new(app, &events).first_row_of(app.selected_event);
         app.reanchor_agenda_selection(selected_row, height);
-        return;
+        return FrameView::with_visible(app, frame_area, Some(visible));
     }
-    if !app.zoom.has_time_grid() || app.mode().is_calendar_manager() {
-        return;
+    let syncs_timeline = app.zoom.has_time_grid() && !app.mode().is_calendar_manager();
+    if syncs_timeline {
+        app.refresh_auto_timeline_viewport();
     }
-    app.refresh_auto_timeline_viewport();
+    let view = FrameView::new(app, frame_area);
     // The layout moves the start up when midnight leaves spare rows. The state follows the
-    // view, so that the next scroll moves the view at once.
-    let effective_start = {
-        let events = app.visible_events();
-        TimelineLayout::new(app, layout.content, &events)
-            .map(|timeline| timeline.viewport.start_minute)
-    };
-    if let Some(start_minute) = effective_start {
+    // view, so that the next scroll moves the view at once. The layout stays valid, because it
+    // gives the same viewport for its own start.
+    if let Some(start_minute) = view
+        .timeline()
+        .and_then(<[_]>::first)
+        .map(|timeline| timeline.viewport.start_minute)
+    {
         app.timeline_start_minute = start_minute;
     }
+    view
 }
 
 #[cfg(test)]

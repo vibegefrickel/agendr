@@ -1,6 +1,8 @@
 use super::*;
 use crate::{
-    hit_test::CalendarHitGeometry,
+    app::{FrameWork, take_work_count},
+    hit_test::{CalendarHitGeometry, CalendarHitTarget},
+    layout::TimelineLayout,
     ui::test_support::{august_27_mixed_event_app, dense_day_app, rendered},
 };
 use ratatui::{Terminal, backend::TestBackend};
@@ -137,7 +139,7 @@ async fn the_frame_sync_zooms_in_when_the_level_no_longer_fits() {
     sync_timeline_viewport(&mut app, Rect::new(0, 0, 160, 50));
     assert_eq!(app.zoom, Zoom::Year);
     // The zoom moves in, and the sync gives the request of the new range for the worker.
-    let Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) =
+    let (Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))), _) =
         sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24))
     else {
         panic!("a resize zoom must ask for the new range");
@@ -146,7 +148,11 @@ async fn the_frame_sync_zooms_in_when_the_level_no_longer_fits() {
     assert_eq!(request.start, app.view_range().0);
     assert_eq!(request.end, app.view_range().1);
     // A sync without a change asks for nothing.
-    assert!(sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24)).is_none());
+    assert!(
+        sync_timeline_viewport(&mut app, Rect::new(0, 0, 80, 24))
+            .0
+            .is_none()
+    );
     // The zoom key reads the size of the last frame.
     app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
     assert_eq!(app.zoom, Zoom::Fortnight);
@@ -193,4 +199,96 @@ async fn the_zoom_rule_and_the_time_grid_agree_on_the_day_levels_that_fit() {
     // The widest day level at 80 columns, and the step above it.
     assert!(Zoom::Days(11).fits(78, 22) && !Zoom::Days(13).fits(78, 22));
     assert!(Zoom::Days(11).fits(118, 38));
+}
+
+/// Runs the three steps of one event loop frame and gives the hit geometry.
+fn run_frame(app: &mut App, area: Rect) -> Option<CalendarHitGeometry> {
+    let (_, view) = sync_timeline_viewport(app, area);
+    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+    terminal.draw(|frame| draw_view(frame, app, &view)).unwrap();
+    calendar_hit_geometry_of(app, &view)
+}
+
+#[tokio::test]
+async fn one_frame_computes_the_visible_events_the_time_grids_and_the_drag_preview_once() {
+    let mut app = dense_day_app(3, false).await;
+    let area = Rect::new(0, 0, 120, 40);
+    for zoom in [Zoom::Days(7), Zoom::Fortnight] {
+        app.zoom = zoom;
+        assert!(app.start_drag_session(
+            "dense-0".into(),
+            CalendarHitTarget::ExistingEvent {
+                event_id: "dense-0".into(),
+            },
+        ));
+        assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+            date: app.active_date,
+            minute: 14 * 60,
+        }));
+        take_work_count(FrameWork::VisibleEvents);
+        take_work_count(FrameWork::TimelineLayout);
+        take_work_count(FrameWork::DragPreview);
+
+        let geometry = run_frame(&mut app, area);
+
+        assert!(geometry.is_some(), "{zoom:?}");
+        assert_eq!(take_work_count(FrameWork::VisibleEvents), 1, "{zoom:?}");
+        assert_eq!(take_work_count(FrameWork::TimelineLayout), 1, "{zoom:?}");
+        assert_eq!(take_work_count(FrameWork::DragPreview), 1, "{zoom:?}");
+        app.cancel_drag_session();
+    }
+}
+
+#[tokio::test]
+async fn the_shared_frame_view_gives_the_hit_geometry_of_a_fresh_layout() {
+    let mut app = dense_day_app(3, true).await;
+    for zoom in [Zoom::Days(1), Zoom::Days(7), Zoom::Fortnight] {
+        app.zoom = zoom;
+        for area in [Rect::new(0, 0, 80, 24), Rect::new(0, 0, 160, 50)] {
+            let shared = run_frame(&mut app, area);
+            assert_eq!(
+                shared,
+                calendar_hit_geometry(&app, area),
+                "{zoom:?} at {area:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_resize_after_the_sync_draws_a_view_for_the_new_area() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Days(3);
+    let (_, view) = sync_timeline_viewport(&mut app, Rect::new(0, 0, 160, 50));
+    let mut shared = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    shared.draw(|frame| draw_view(frame, &app, &view)).unwrap();
+    let mut fresh = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    fresh.draw(|frame| draw(frame, &app)).unwrap();
+    assert_eq!(rendered(&shared), rendered(&fresh));
+}
+
+#[tokio::test]
+async fn a_frame_without_a_reader_of_the_visible_events_filters_no_events() {
+    let mut app = dense_day_app(3, false).await;
+    let area = Rect::new(0, 0, 160, 50);
+    app.zoom = Zoom::Year;
+    take_work_count(FrameWork::VisibleEvents);
+    run_frame(&mut app, area);
+    assert_eq!(take_work_count(FrameWork::VisibleEvents), 0, "Year");
+
+    app.zoom = Zoom::Days(7);
+    app.open_calendar_manager();
+    assert!(app.mode().is_calendar_manager());
+    take_work_count(FrameWork::VisibleEvents);
+    run_frame(&mut app, area);
+    assert_eq!(
+        take_work_count(FrameWork::VisibleEvents),
+        0,
+        "Calendar Manager"
+    );
+    assert_eq!(
+        take_work_count(FrameWork::TimelineLayout),
+        0,
+        "Calendar Manager"
+    );
 }

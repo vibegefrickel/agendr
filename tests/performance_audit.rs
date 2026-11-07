@@ -98,6 +98,49 @@ fn snapshot(events: Vec<Event>) -> Snapshot {
     }
 }
 
+/// The frame area of the full-frame measurements.
+const FRAME_AREA: Rect = Rect::new(0, 0, 160, 48);
+
+/// Runs the steps of one event loop frame: the viewport sync, the draw and the hit geometry.
+fn full_frame(app: &mut App, terminal: &mut Terminal<TestBackend>) {
+    let (_, view) = ui::sync_timeline_viewport(app, FRAME_AREA);
+    terminal
+        .draw(|frame| ui::draw_view(frame, app, &view))
+        .unwrap();
+    assert!(ui::calendar_hit_geometry_of(app, &view).is_some());
+}
+
+/// Runs one frame as before the shared `FrameView`: the draw and the hit geometry ignore the
+/// view of the sync and compute the visible events and the layouts again.
+fn recomputing_frame(app: &mut App, terminal: &mut Terminal<TestBackend>) {
+    ui::sync_timeline_viewport(app, FRAME_AREA);
+    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    assert!(ui::calendar_hit_geometry(app, FRAME_AREA).is_some());
+}
+
+/// Measures 100 frames of one kind and reports the time of all of them.
+fn measure_frames(
+    app: &mut App,
+    label: &str,
+    frame_step: fn(&mut App, &mut Terminal<TestBackend>),
+) {
+    let mut terminal =
+        Terminal::new(TestBackend::new(FRAME_AREA.width, FRAME_AREA.height)).unwrap();
+    frame_step(app, &mut terminal);
+    elapsed(&format!("{label}, 100 frames"), || {
+        for _ in 0..100 {
+            frame_step(app, &mut terminal);
+        }
+    });
+}
+
+/// Measures the shared path and the recomputing path of the same state, so that one run gives
+/// both numbers.
+fn measure_full_frames(app: &mut App, label: &str) {
+    measure_frames(app, &format!("{label} recomputing"), recomputing_frame);
+    measure_frames(app, &format!("{label} shared"), full_frame);
+}
+
 fn render(app: &App) {
     let backend = TestBackend::new(160, 48);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -130,7 +173,10 @@ fn measures_local_large_dataset_paths() {
             elapsed(&format!("{count} {view:?} render"), || render(&app));
         }
 
+        app.zoom = Zoom::Year;
+        measure_full_frames(&mut app, &format!("{count} year"));
         app.zoom = Zoom::Days(7);
+        measure_full_frames(&mut app, &format!("{count} week"));
         let geometry = ui::calendar_hit_geometry(&app, Rect::new(0, 0, 160, 48)).unwrap();
         elapsed(&format!("{count} 1,000 week hit tests"), || {
             for _ in 0..1_000 {
@@ -151,6 +197,7 @@ fn measures_local_large_dataset_paths() {
         elapsed(&format!("{count} week render with drag preview"), || {
             render(&app);
         });
+        measure_full_frames(&mut app, &format!("{count} week with drag preview"));
         app.cancel_drag_session();
 
         let query = "audit /location:berlin /recurring:true";

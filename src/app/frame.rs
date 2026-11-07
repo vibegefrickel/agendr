@@ -1,0 +1,122 @@
+//! The values that one frame computes once: the visible events, the time grids and the drag
+//! preview. The viewport sync, the draw and the hit geometry of one frame read the same values.
+
+use crate::{
+    app::{App, DragPreview, DragState},
+    layout::{FrameLayout, TimelineLayout},
+    model::Event,
+};
+use ratatui::layout::Rect;
+
+/// The shared values of one frame. The event loop keeps it only from the viewport sync to the
+/// hit geometry of the same frame, and the app does not change between these steps. Only the
+/// viewport sync makes a view, and a view has no `Clone`, so that no caller keeps it longer.
+#[derive(Debug)]
+pub struct FrameView {
+    /// The frame area that the layouts use.
+    area: Rect,
+    /// The `visible_events()` order as indices into the snapshot events. It is `None` when no
+    /// reader of this frame needs the list: the Month, the Year, the Agenda without a re-anchor
+    /// and the Calendar Manager, all without a drag preview.
+    visible: Option<Vec<usize>>,
+    /// The time grids of a day level or the Fortnight. Other levels and the Calendar Manager
+    /// have none.
+    timeline: Option<Vec<TimelineLayout>>,
+    /// The proposed target of an active drag.
+    drag_preview: Option<DragPreview>,
+}
+
+impl FrameView {
+    /// Computes the values of one frame from the current state.
+    pub(crate) fn new(app: &App, area: Rect) -> Self {
+        Self::with_visible(app, area, None)
+    }
+
+    /// Computes the time grids and the drag preview. The viewport sync gives the visible list
+    /// when it already has one, so that one frame filters the events only once. Without a list,
+    /// it filters the events only when a time grid or a drag preview needs them.
+    pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
+        let has_time_grid = app.zoom.has_time_grid() && !app.mode().is_calendar_manager();
+        let visible = visible.or_else(|| {
+            (has_time_grid || app.drag_session.state == DragState::Preview)
+                .then(|| app.visible_event_indices())
+        });
+        let events = visible
+            .as_deref()
+            .map(|indices| app.events_at(indices))
+            .unwrap_or_default();
+        let timeline = has_time_grid
+            .then(|| {
+                let content = FrameLayout::new(area, app.sidebar_visible).content;
+                TimelineLayout::grids(app, content, &events)
+            })
+            .flatten();
+        let drag_preview = app.drag_preview_among(&events);
+        Self {
+            area,
+            visible,
+            timeline,
+            drag_preview,
+        }
+    }
+
+    /// Gives the frame area.
+    pub(crate) fn area(&self) -> Rect {
+        self.area
+    }
+
+    /// Gives the visible events in `visible_events()` order. `selected_event` indexes this list.
+    /// A view without a list filters the events again, so that a new reader still gets the
+    /// right list.
+    pub(crate) fn events<'app>(&self, app: &'app App) -> Vec<&'app Event> {
+        self.visible
+            .as_deref()
+            .map_or_else(|| app.visible_events(), |indices| app.events_at(indices))
+    }
+
+    /// Gives the time grids from top to bottom, if the level has a usable grid.
+    pub(crate) fn timeline(&self) -> Option<&[TimelineLayout]> {
+        self.timeline.as_deref()
+    }
+
+    /// Gives the proposed target of an active drag.
+    pub(crate) fn drag_preview(&self) -> Option<&DragPreview> {
+        self.drag_preview.as_ref()
+    }
+}
+
+/// A computation that one frame must do only once.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum FrameWork {
+    VisibleEvents,
+    TimelineLayout,
+    DragPreview,
+}
+
+#[cfg(test)]
+thread_local! {
+    static FRAME_WORK: std::cell::Cell<[usize; 3]> = const { std::cell::Cell::new([0; 3]) };
+}
+
+/// Counts one run of a frame computation on this test thread.
+#[cfg(test)]
+pub(crate) fn count_work(work: FrameWork) {
+    FRAME_WORK.with(|counts| {
+        let mut values = counts.get();
+        values[work as usize] += 1;
+        counts.set(values);
+    });
+}
+
+/// Gives the runs of a frame computation on this test thread and sets the count back to zero.
+#[cfg(test)]
+pub(crate) fn take_work_count(work: FrameWork) -> usize {
+    FRAME_WORK.with(|counts| {
+        let mut values = counts.get();
+        let count = values[work as usize];
+        values[work as usize] = 0;
+        counts.set(values);
+        count
+    })
+}

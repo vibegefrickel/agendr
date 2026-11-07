@@ -184,7 +184,9 @@ pub(crate) struct TimelineLayout {
 }
 
 impl TimelineLayout {
-    /// Lays out the first time grid of the level, if the zoom has a usable grid height.
+    /// Lays out the first time grid of the level, if the zoom has a usable grid height. The app
+    /// reads its grids from `FrameView`. Only the tests lay out one grid alone.
+    #[cfg(test)]
     pub(crate) fn new(app: &App, content: Rect, events: &[&Event]) -> Option<Self> {
         Self::grids(app, content, events)?.into_iter().next()
     }
@@ -192,6 +194,8 @@ impl TimelineLayout {
     /// Lays out the time grids of the level from top to bottom. All grids share the all-day
     /// lanes and the viewport, so that one scroll moves the same rows in each grid.
     pub(crate) fn grids(app: &App, content: Rect, events: &[&Event]) -> Option<Vec<Self>> {
+        #[cfg(test)]
+        crate::app::count_work(crate::app::FrameWork::TimelineLayout);
         let grid_days = timeline_grid_days(app)?;
         let zone = app.clock.zone();
         let areas = grid_areas(content_inner(content), grid_days.len());

@@ -92,7 +92,13 @@ fn month_event_line(
     Line::from(Span::styled(label, style))
 }
 
-pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
+/// Draws the day grid of the Month level. The drag preview comes from the `FrameView`.
+pub(super) fn draw_month(
+    frame: &mut Frame<'_>,
+    app: &App,
+    preview: Option<&DragPreview>,
+    area: Rect,
+) {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -125,8 +131,8 @@ pub(super) fn draw_month(frame: &mut Frame<'_>, app: &App, area: Rect) {
         }
         draw_month_cell(frame, app, cell, events, selected_id, &colors);
     }
-    let ghosts = draw_month_drag_ghost(frame, app, &layout);
-    draw_drag_preview(frame, app, area, &ghosts);
+    let ghosts = draw_month_drag_ghost(frame, app, preview, &layout);
+    draw_drag_preview(frame, app, preview, area, &ghosts);
 }
 
 /// Paints the grid lines of all cells in one pass, so that each crossing gets the box-drawing
@@ -215,8 +221,13 @@ fn draw_month_header(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) {
 }
 
 /// Paints the target cells of a drag. A timed drag covers the cells of its new local dates.
-fn draw_month_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) -> Vec<Rect> {
-    let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
+fn draw_month_drag_ghost(
+    frame: &mut Frame<'_>,
+    app: &App,
+    preview: Option<&DragPreview>,
+    layout: &DayGridLayout,
+) -> Vec<Rect> {
+    let Some(preview) = preview.filter(|preview| preview.moves_event()) else {
         return Vec::new();
     };
     let (start_date, end_date_exclusive) = match &preview {

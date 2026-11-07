@@ -168,9 +168,11 @@ fn settle_range(app: &mut App) {
 
 /// Draws `app` into a `width` x `height` test terminal and returns the cell symbols, row by row.
 fn render(app: &mut App, width: u16, height: u16) -> String {
-    agendr::ui::sync_timeline_viewport(app, Rect::new(0, 0, width, height));
+    let (_, view) = agendr::ui::sync_timeline_viewport(app, Rect::new(0, 0, width, height));
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| agendr::ui::draw(frame, app)).unwrap();
+    terminal
+        .draw(|frame| agendr::ui::draw_view(frame, app, &view))
+        .unwrap();
     let buffer = terminal.backend().buffer();
     let mut output = String::new();
     for y in 0..buffer.area.height {
@@ -474,8 +476,9 @@ fn drag_preview() {
         date: TODAY + Duration::days(1),
         minute: 15 * 60,
     }));
-    assert!(app.drag_preview().is_some());
-    insta::assert_snapshot!("drag_preview_days7_120x40", render(&mut app, 120, 40));
+    let screen = render(&mut app, 120, 40);
+    assert!(screen.contains(" Drag preview "), "{screen}");
+    insta::assert_snapshot!("drag_preview_days7_120x40", screen);
 }
 
 #[test]

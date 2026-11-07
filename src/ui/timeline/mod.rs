@@ -12,7 +12,7 @@ use super::theme::{
     today_style, weekend_style,
 };
 use crate::{
-    app::{App, DragPreview},
+    app::{App, DragPreview, FrameView},
     layout::TimelineLayout,
     model::Event,
 };
@@ -26,20 +26,21 @@ use ratatui::{
 };
 
 /// Draws the time grids of a day level or the Fortnight. `TimelineLayout` picks the days from the
-/// zoom.
-pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let ghosts = draw_timeline(frame, app, area);
-    draw_drag_preview(frame, app, area, &ghosts);
+/// zoom. The visible events, the grids and the drag preview come from the `FrameView`.
+pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, view: &FrameView, area: Rect) {
+    let ghosts = draw_timeline(frame, app, view, area);
+    draw_drag_preview(frame, app, view.drag_preview(), area, &ghosts);
 }
 
 /// Paints the view block, then each grid from the layouts that the hit testing also uses. It
 /// gives the drag ghost rects, so that the preview box does not cover them.
-fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
+fn draw_timeline(frame: &mut Frame<'_>, app: &App, view: &FrameView, area: Rect) -> Vec<Rect> {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let events = app.visible_events();
-    let Some(layouts) = TimelineLayout::grids(app, area, &events)
+    let events = view.events(app);
+    let Some(layouts) = view
+        .timeline()
         .filter(|layouts| layouts.iter().all(TimelineLayout::fits_width))
     else {
         draw_empty(
@@ -50,11 +51,12 @@ fn draw_timeline(frame: &mut Frame<'_>, app: &App, area: Rect) -> Vec<Rect> {
         );
         return Vec::new();
     };
-    draw_grid_rules(frame, inner, &layouts);
+    draw_grid_rules(frame, inner, layouts);
+    let preview = view.drag_preview();
     let colors = CalendarColors::new(&app.snapshot.calendars);
     layouts
         .iter()
-        .flat_map(|layout| draw_timeline_grid(frame, app, &events, &colors, layout))
+        .flat_map(|layout| draw_timeline_grid(frame, app, &events, &colors, preview, layout))
         .collect()
 }
 
@@ -77,6 +79,7 @@ fn draw_timeline_grid(
     app: &App,
     events: &[&Event],
     colors: &CalendarColors,
+    preview: Option<&DragPreview>,
     layout: &TimelineLayout,
 ) -> Vec<Rect> {
     draw_day_shades(frame, app, layout);
@@ -88,7 +91,7 @@ fn draw_timeline_grid(
     draw_thin_now_lines(frame, app, layout);
     draw_timeline_events(frame, app, events, colors, layout);
     draw_today_now_line(frame, app, layout);
-    draw_drag_ghost(frame, app, layout)
+    draw_drag_ghost(frame, preview, layout)
 }
 
 /// Shades the column of today and the columns of the Saturdays and the Sundays before the
@@ -108,11 +111,15 @@ fn draw_day_shades(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
 }
 
 /// Paints the proposed slot or days of a drag over the grid, so that the target is visible.
-fn draw_drag_ghost(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) -> Vec<Rect> {
-    let Some(preview) = app.drag_preview().filter(DragPreview::moves_event) else {
+fn draw_drag_ghost(
+    frame: &mut Frame<'_>,
+    preview: Option<&DragPreview>,
+    layout: &TimelineLayout,
+) -> Vec<Rect> {
+    let Some(preview) = preview.filter(|preview| preview.moves_event()) else {
         return Vec::new();
     };
-    let rects = match &preview {
+    let rects = match preview {
         DragPreview::Timed {
             proposed_start,
             proposed_end,

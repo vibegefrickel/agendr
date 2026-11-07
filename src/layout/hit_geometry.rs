@@ -7,7 +7,7 @@ use super::{
     year::year_hit_geometry,
 };
 use crate::{
-    app::{App, Zoom},
+    app::{App, FrameView, Zoom},
     hit_test::{
         CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarMonthCell,
         MonthHitGeometry, ScreenRect, TimelineHitGeometry,
@@ -16,20 +16,27 @@ use crate::{
 };
 use ratatui::layout::Rect;
 
-/// Builds the hit geometry from the same layouts that the renderer draws. It changes no state.
+/// Builds the hit geometry from the state alone. It computes its own `FrameView`, so the event
+/// loop uses `calendar_hit_geometry_of` with the view of the viewport sync instead.
 pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitGeometry> {
+    calendar_hit_geometry_of(app, &FrameView::new(app, frame_area))
+}
+
+/// Builds the hit geometry from the same `FrameView` that the renderer draws. It changes no
+/// state.
+pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarHitGeometry> {
     if app.popup_is_open() {
         return None;
     }
-    let content = FrameLayout::new(frame_area, app.sidebar_visible).content;
+    let content = FrameLayout::new(view.area(), app.sidebar_visible).content;
     match app.zoom {
         Zoom::Days(columns) => {
-            let events = app.visible_events();
-            let layout = TimelineLayout::new(app, content, &events)?;
+            let events = view.events(app);
+            let layout = view.timeline()?.first()?;
             if !layout.fits_width() {
                 return None;
             }
-            let geometry = timeline_hit_geometry(&layout, &events, app.selected_event);
+            let geometry = timeline_hit_geometry(layout, &events, app.selected_event);
             Some(if columns == 1 {
                 CalendarHitGeometry::Day(geometry)
             } else {
@@ -37,8 +44,8 @@ pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitG
             })
         }
         Zoom::Fortnight => {
-            let events = app.visible_events();
-            let layouts = TimelineLayout::grids(app, content, &events)?;
+            let events = view.events(app);
+            let layouts = view.timeline()?;
             if !layouts.iter().all(TimelineLayout::fits_width) {
                 return None;
             }

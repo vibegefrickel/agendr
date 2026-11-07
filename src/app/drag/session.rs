@@ -51,14 +51,24 @@ impl App {
         self.drag_session.cancel();
     }
 
-    /// Gives the render data of the current valid preview. It changes no state.
+    /// Gives the render data of the current valid preview for the tests. The frame reads its
+    /// preview from `FrameView`, so that no draw computes it a second time.
+    #[cfg(test)]
     pub fn drag_preview(&self) -> Option<DragPreview> {
+        self.drag_preview_among(&self.visible_events())
+    }
+
+    /// Gives the drag preview from the visible events that the frame already has, so that one
+    /// frame filters the events only once.
+    pub(crate) fn drag_preview_among(&self, visible: &[&Event]) -> Option<DragPreview> {
+        #[cfg(test)]
+        crate::app::frame::count_work(crate::app::frame::FrameWork::DragPreview);
         if self.drag_session.state != DragState::Preview {
             return None;
         }
         let event_id = self.drag_session.event_id.as_ref()?;
         let current_target = self.drag_session.current_target.clone()?;
-        let event = self.movable_drag_event(event_id).ok()?;
+        let event = movable_event_among(self, visible, event_id).ok()?;
         let target = self.session_move_target(event, &current_target).ok()?;
         match target {
             EventMoveTarget::Timed { start, end } => Some(DragPreview::Timed {
@@ -153,20 +163,29 @@ impl App {
 
     /// Finds the dragged event among the visible events and checks that a drag can move it.
     fn movable_drag_event(&self, event_id: &str) -> Result<&Event, DragSessionError> {
-        let event = self
-            .visible_events()
-            .into_iter()
-            .find(|event| event.id == event_id)
-            .ok_or(DragSessionError::StaleEvent)?;
-        if !self
-            .calendar(&event.calendar_id)
-            .is_some_and(|calendar| calendar.is_writable)
-        {
-            return Err(DragSessionError::ReadOnlyCalendar);
-        }
-        if event.all_day && event.all_day_date_range().is_none() {
-            return Err(DragSessionError::LegacyAllDay);
-        }
-        Ok(event)
+        movable_event_among(self, &self.visible_events(), event_id)
     }
+}
+
+/// Finds the dragged event in a visible list and checks that a drag can move it.
+fn movable_event_among<'app>(
+    app: &App,
+    visible: &[&'app Event],
+    event_id: &str,
+) -> Result<&'app Event, DragSessionError> {
+    let event = visible
+        .iter()
+        .copied()
+        .find(|event| event.id == event_id)
+        .ok_or(DragSessionError::StaleEvent)?;
+    if !app
+        .calendar(&event.calendar_id)
+        .is_some_and(|calendar| calendar.is_writable)
+    {
+        return Err(DragSessionError::ReadOnlyCalendar);
+    }
+    if event.all_day && event.all_day_date_range().is_none() {
+        return Err(DragSessionError::LegacyAllDay);
+    }
+    Ok(event)
 }

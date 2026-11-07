@@ -31,11 +31,15 @@ pub(crate) async fn run(
         let size = terminal.terminal.size()?;
         let area = Rect::new(0, 0, size.width, size.height);
         // A resize can zoom in to a level that fits, and that level shows another range.
-        if let Some(command) = ui::sync_timeline_viewport(app, area) {
+        // The sync, the draw and the hit geometry of this frame share one `FrameView`.
+        let (command, view) = ui::sync_timeline_viewport(app, area);
+        if let Some(command) = command {
             commands.send_or_drop(app.dispatch(command));
         }
-        terminal.terminal.draw(|frame| ui::draw(frame, app))?;
-        let calendar_geometry = ui::calendar_hit_geometry(app, area);
+        terminal
+            .terminal
+            .draw(|frame| ui::draw_view(frame, app, &view))?;
+        let calendar_geometry = ui::calendar_hit_geometry_of(app, &view);
         tokio::select! {
             maybe_event = events.next() => {
                 let Some(event) = maybe_event else { break };
