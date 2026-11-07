@@ -52,6 +52,7 @@ impl App {
             return None;
         };
         let selected = search.selected;
+        let count = search.result_indices.len();
         match key.code {
             KeyCode::Esc => self.leave_modal(),
             KeyCode::Enter => {
@@ -59,13 +60,16 @@ impl App {
                 return self.open_search_result(selected, open_details);
             }
             KeyCode::Down | KeyCode::Tab => {
-                let count = self.search_results().len();
                 self.edit_query_list(|search| search.select_next(count));
             }
             KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Backspace => self.edit_query_list(QueryList::pop),
+            KeyCode::Backspace => {
+                self.edit_query_list(QueryList::pop);
+                self.refresh_search_results();
+            }
             KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.edit_query_list(|search| search.push(character));
+                self.refresh_search_results();
             }
             _ => {}
         }
@@ -87,6 +91,8 @@ impl App {
             self.clear_event_selection();
         }
         if open_details {
+            // The rank reads the active date, so the list under Details changes with it.
+            self.refresh_search_results();
             if let Some(event) = self
                 .visible_events()
                 .into_iter()

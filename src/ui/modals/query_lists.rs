@@ -30,7 +30,7 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
         ),
         rows[0],
     );
-    let results = app.search_results_for(&search.query);
+    let results = app.resolve_search_results(search);
     let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = results
         .iter()
@@ -164,4 +164,29 @@ fn palette_item(entry: &PaletteEntry) -> ListItem<'static> {
         ),
         Span::styled(suffix, Style::default().fg(palette().muted)),
     ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        app::{Modal, QueryList},
+        ui::draw,
+    };
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[tokio::test]
+    async fn the_search_draw_reads_the_stored_list_and_does_not_search() {
+        let mut app = crate::ui::test_support::dense_day_app(2, false).await;
+        app.enter_modal(Modal::Search(QueryList {
+            query: "dense event".into(),
+            ..QueryList::default()
+        }));
+        app.refresh_search_results();
+        // No refresh follows: a draw that filters again would show one result.
+        app.snapshot.events[0].title = "Zebra".into();
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("2 results"), "{contents}");
+    }
 }

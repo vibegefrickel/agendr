@@ -1,7 +1,7 @@
 //! The search query, the ranking of the search results and the date jump.
 
 use crate::{
-    app::{App, ClockZone, Modal},
+    app::{App, ClockZone, Modal, QueryList},
     model::Event,
 };
 use chrono::{Datelike, Duration, NaiveDate};
@@ -10,26 +10,62 @@ impl App {
     /// Gives the results for the query of the open search, or no results without a search.
     pub fn search_results(&self) -> Vec<&Event> {
         match self.modal() {
-            Some(Modal::Search(search)) => self.search_results_for(&search.query),
+            Some(Modal::Search(search)) => self.resolve_search_results(search),
             _ => vec![],
+        }
+    }
+
+    /// Resolves the stored result indices to events. An index without an event is skipped.
+    pub(crate) fn resolve_search_results(&self, search: &QueryList) -> Vec<&Event> {
+        search
+            .result_indices
+            .iter()
+            .filter_map(|index| self.snapshot.events.get(*index))
+            .collect()
+    }
+
+    /// Computes the result list of each search in the modal stack again. Call it after the
+    /// query, the events or the active date change, so that a draw never filters or sorts.
+    /// A search below another overlay refreshes too, because it shows its list again later.
+    pub(crate) fn refresh_search_results(&mut self) {
+        let refreshed = self
+            .modal_stack
+            .iter()
+            .map(|modal| match modal {
+                Modal::Search(search) => Some(self.search_result_indices_for(&search.query)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for (modal, indices) in self.modal_stack.iter_mut().zip(refreshed) {
+            if let (Modal::Search(search), Some(indices)) = (modal, indices) {
+                search.result_indices = indices;
+            }
         }
     }
 
     /// Gives the ranked events that match `query`, so that a test can search without a modal.
     pub fn search_results_for(&self, query: &str) -> Vec<&Event> {
+        self.search_result_indices_for(query)
+            .into_iter()
+            .map(|index| &self.snapshot.events[index])
+            .collect()
+    }
+
+    /// Filters and ranks the events for `query` and gives their indices in the snapshot.
+    fn search_result_indices_for(&self, query: &str) -> Vec<usize> {
         let query = SearchQuery::parse(query);
         if query.is_empty() {
             return vec![];
         }
         let zone = self.clock.zone();
-        let mut events = self
-            .snapshot
-            .events
-            .iter()
-            .filter(|event| self.matches_search_query(event, &query, zone))
+        let events = &self.snapshot.events;
+        let mut indices = (0..events.len())
+            .filter(|index| self.matches_search_query(&events[*index], &query, zone))
             .collect::<Vec<_>>();
-        events.sort_by_cached_key(|event| search_rank(event, &query, self.active_date, zone));
-        events
+        indices.sort_by_cached_key(|index| {
+            search_rank(&events[*index], &query, self.active_date, zone)
+        });
+        indices
     }
 
     /// Tells whether `event` passes every filter and holds every word of `query`.

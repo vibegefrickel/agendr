@@ -24,6 +24,7 @@ impl App {
         self.reconcile_sidebar_calendar(selected_calendar_id.as_deref());
         self.reconcile_selection(selected_id);
         self.reconcile_details(details_target_id);
+        self.refresh_search_results();
     }
 
     /// Gives the event of the open Details, also below another overlay.

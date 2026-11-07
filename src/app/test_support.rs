@@ -217,6 +217,7 @@ impl App {
 pub(super) fn open_search(app: &mut App, query: &str) {
     app.reset_modals_to(Modal::Search(QueryList {
         query: query.into(),
-        selected: 0,
+        ..QueryList::default()
     }));
+    app.refresh_search_results();
 }

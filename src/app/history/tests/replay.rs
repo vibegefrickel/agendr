@@ -170,7 +170,7 @@ async fn undo_controls_explain_unavailable_and_recurring_history_states() {
     assert_eq!(status_text(&app), Some("Nothing to undo"));
     app.enter_modal(Modal::Palette(QueryList {
         query: "undo".into(),
-        selected: 0,
+        ..QueryList::default()
     }));
     app.handle_palette(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(status_text(&app), Some("Nothing to undo"));

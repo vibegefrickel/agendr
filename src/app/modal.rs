@@ -56,6 +56,10 @@ impl Mode {
 pub struct QueryList {
     pub query: String,
     pub selected: usize,
+    /// The ranked matches of the search as indices into `Snapshot::events`. The search
+    /// refreshes it when the query or the snapshot changes. The palette leaves it empty.
+    /// A caller that sets `query` directly must call `App::refresh_search_results`.
+    pub(crate) result_indices: Vec<usize>,
 }
 
 impl QueryList {

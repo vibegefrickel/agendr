@@ -49,10 +49,10 @@ impl App {
     /// selected visible event.
     pub fn selected_event_ref(&self) -> Option<&Event> {
         match self.modal() {
-            Some(Modal::Search(search)) => self
-                .search_results_for(&search.query)
+            Some(Modal::Search(search)) => search
+                .result_indices
                 .get(search.selected)
-                .copied(),
+                .and_then(|index| self.snapshot.events.get(*index)),
             _ => self
                 .visible_events()
                 .get(self.selected_event)

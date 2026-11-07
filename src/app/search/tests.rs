@@ -285,3 +285,49 @@ async fn a_term_matches_the_current_calendar_title_after_a_rename() {
     assert_eq!(ids(&app, "work"), Vec::<String>::new());
     assert_eq!(ids(&app, "büro"), ["standup"]);
 }
+
+#[tokio::test]
+async fn a_new_snapshot_refreshes_the_results_of_the_open_search() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "a");
+    assert!(!app.search_results().is_empty());
+    app.apply_snapshot(Snapshot::default());
+    assert!(app.search_results().is_empty());
+}
+
+#[tokio::test]
+async fn typing_in_the_search_refreshes_the_results() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "");
+    app.handle_search(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
+    assert_eq!(
+        app.search_results().len(),
+        app.search_results_for("a").len()
+    );
+    assert!(!app.search_results().is_empty());
+}
+
+#[tokio::test]
+async fn a_search_below_details_refreshes_with_a_new_snapshot() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "a");
+    app.handle_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
+    assert!(matches!(app.modal(), Some(Modal::Details { .. })));
+    let mut snapshot = app.snapshot.clone();
+    snapshot.events.reverse();
+    snapshot.events.truncate(snapshot.events.len() - 1);
+    app.apply_snapshot(snapshot);
+    app.leave_modal();
+    let expected = app
+        .search_results_for("a")
+        .iter()
+        .map(|event| event.id.clone())
+        .collect::<Vec<_>>();
+    let shown = app
+        .search_results()
+        .iter()
+        .map(|event| event.id.clone())
+        .collect::<Vec<_>>();
+    assert!(!expected.is_empty());
+    assert_eq!(shown, expected);
+}

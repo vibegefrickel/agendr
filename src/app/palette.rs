@@ -246,7 +246,7 @@ mod tests {
 
         app.enter_modal(Modal::Palette(QueryList {
             query: "edit".into(),
-            selected: 0,
+            ..QueryList::default()
         }));
         app.handle_palette(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(app.mode(), Mode::Palette);
