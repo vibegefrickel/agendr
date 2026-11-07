@@ -131,6 +131,9 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 
 ### Fixed
 
+- `Tab` in the Fortnight walks the events of the selected day in the order of
+  the screen: the all-day lanes first, then the timed events. Before, an
+  overnight event came before an all-day event of its day.
 - The row and the column keys in the Year move on the screen, not on the
   calendar. `j` and `k` go to the cell below or above in the same column, also
   across a month border. `h` and `l` go to the cell left or right, and at the

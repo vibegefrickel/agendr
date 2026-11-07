@@ -12,11 +12,6 @@ decisions are in `docs/zoom-plan.md`.
       (`src/ui/timeline/events.rs`, `selection`). The flag is true for any selected event, also
       for an all-day event or an event in the other Fortnight grid. Only a selected timed box
       must hide the times, the location and the notes of the other boxes. Needs a test.
-- [ ] `j` and `k` in the Fortnight use the Month cell order, not the screen order
-      (`active_date_event_order` in `src/app/selection.rs`). The Fortnight is a time grid, so
-      the all-day lanes come first, then the timed events. A timed event from 22:00 to 02:00
-      comes before the all-day event of its day. Use the `Zoom::Days(_)` branch for the
-      Fortnight too. Needs a test, like the `Zoom::Days` test in `src/ui/timeline/tests/grid.rs`.
 
 ## Follow-ups from the review of 2026-11-07
 
@@ -39,8 +34,8 @@ Each item is a cleanup without a behavior change.
 - [ ] `drawn_day_events` in `src/app/tests/zoom.rs` repeats the formula of the implementation.
       Make sure that the fixture holds a pair of events whose cell order differs from the start
       order, or assert on the buffer positions.
-- [ ] Two comments are passive: `src/app/selection.rs` ("is skipped") and `src/ui/month.rs`
-      ("is closed on all four sides"). Rewrite them in the active voice.
+- [ ] The comment "is closed on all four sides" in `src/ui/month.rs` is passive. Rewrite it in
+      the active voice.
 
 ## Follow-ups from the tidy pass (2026-11-05)
 
@@ -53,7 +48,6 @@ unchanged.
       (`src/ui/modals/query_lists.rs`). A result list in the `Modal::Search` state that changes
       only with the query removes that work.
 - [ ] `drag_preview()` runs two times per frame during a drag. One call per frame is enough.
-- [ ] Move `SelectionContext` from `src/app/mod.rs` to `src/app/selection.rs`.
 
 ## Decisions for the maintainer
 
