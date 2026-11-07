@@ -17,25 +17,9 @@ decisions are in `docs/zoom-plan.md`.
 
 Each item is a cleanup without a behavior change.
 
-- [ ] `src/ui/month.rs`: `draw_month_cell` returns early for a day outside the month, so
-      `cell_in_window` is always true for a drawn cell. Remove it and the muted branches of
-      `draw_collapsed_cell` and `draw_cell_date`.
-- [ ] `src/ui/month.rs`: `month_event_line` calls `event_color` per event row. A renderer builds
-      one `CalendarColors` per draw. Pass the map of the draw in.
-- [ ] The first day of the active month is computed three times (`src/layout/month.rs`,
-      `src/app/navigation.rs` two times). One `App::active_month_start()` serves all.
-- [ ] `view_date_range` and `visible_events` still cover 42 days from the Month grid start, but
-      the grid draws 4 to 6 weeks. Limit the range to the drawn weeks.
-- [ ] `src/ui/calendar_colors.rs`: the test constant `STATUS_SLOTS` repeats `LAST_SLOTS`. Use
-      `super::LAST_SLOTS`.
 - [ ] `raise_selected` (`src/layout/timeline/runs.rs`) has no unit test next to the code. Add
       one with two runs of one event that asserts one full-width run with the top of the first
       and the bottom of the last run.
-- [ ] `drawn_day_events` in `src/app/tests/zoom.rs` repeats the formula of the implementation.
-      Make sure that the fixture holds a pair of events whose cell order differs from the start
-      order, or assert on the buffer positions.
-- [ ] The comment "is closed on all four sides" in `src/ui/month.rs` is passive. Rewrite it in
-      the active voice.
 
 ## Follow-ups from the tidy pass (2026-11-05)
 

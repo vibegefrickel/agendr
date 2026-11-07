@@ -154,8 +154,8 @@ that sets `AGENDR_SERVICE`.
   go only to `trace`, because a log write on the UI thread makes rendering wait.
 - **Channel sends use `SendOrDrop::send_or_drop`** (`src/channel.rs`). That module is the one
   place that says why a failed send needs no handling. Do not write `let _ = tx.send(..)`.
-- **A renderer builds one `CalendarColors` per draw** and reads it per event. `event_color` and
-  `calendar_color_of` are for single lookups outside a draw loop.
+- **A renderer builds one `CalendarColors` per draw** and reads it per event.
+  `calendar_color_of` is for single lookups outside a draw loop.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
 - **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
@@ -245,7 +245,7 @@ src/app/tests/         App tests by topic. The editors and the worker keep their
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/key_hints.rs    the key text that the help and the manager share
-src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles, event_color
+src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors (red and green last), and CalendarColors, the map of one draw
 src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
 src/ui/month.rs        the day grid of the Month level
