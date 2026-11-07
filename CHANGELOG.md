@@ -105,6 +105,9 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
   color map once per draw. The modules are split by topic. No behavior change.
 - The search computes its ranked results when the query, the events or the
   selected day change, not on every frame. The search list looks the same.
+- One frame computes the visible events, the time grid layout and the drag
+  preview only once. The viewport sync, the draw and the mouse targets share
+  them.
 - `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
 - Development and release tooling as in schnattr: `justfile` (replaces the

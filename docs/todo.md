@@ -14,9 +14,9 @@ decisions are in `docs/zoom-plan.md`.
 Each item is a refactor or a small cleanup without a behavior change. Every snapshot stays
 unchanged.
 
-- [ ] One `visible_events()` and one `TimelineLayout` per frame. `sync_timeline_viewport` and
-      `draw` both compute them. A frame cache in `App` removes the second computation.
-- [ ] `drag_preview()` runs two times per frame during a drag. One call per frame is enough.
+- [ ] The Agenda draw (`src/ui/agenda.rs`, `src/layout/agenda.rs`) and the Month draw (through
+      `selected_event_ref()`) still compute `visible_events()` on their own. Let them read
+      `FrameView::events` of the frame.
 
 ## Decisions for the maintainer
 

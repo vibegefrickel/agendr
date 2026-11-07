@@ -31,7 +31,8 @@ The dotfiles install clones it and runs `just install`.
 ```sh
 just                 # = just check: fmt --check, clippy -D warnings, swift-lint, nextest, rustdoc, cargo deny
 just fix             # clippy --fix + cargo fmt
-just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first
+just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first.
+                     # The filter matches test names: `just test --test pty_smoke` runs the PTY tests
 just coverage        # line coverage per file (cargo-llvm-cov)
 just coverage-html   # the same as an HTML report in target/llvm-cov/html
 just build           # release binary + release helper, staged in target/release/
@@ -119,8 +120,10 @@ that sets `AGENDR_SERVICE`.
   (`src/app/status.rs`). The message line reads `visible_message()`, the status bar reads
   `backend_status()`, and neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
-  (`src/layout/`) compute every rect once. `draw`, `calendar_hit_geometry` and
-  `sync_timeline_viewport` use them. Never compute a rect again in a draw function.
+  (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
+  of the frame (`src/app/frame.rs`): the visible events, the time grids and the drag preview.
+  `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
+  wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
   `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`) and pass the zone to the
   `_in` variants. They never read `Local` or `Utc::now()`.
@@ -213,6 +216,7 @@ src/log_file.rs        CappedLog: the capped agendr.log of the tracing subscribe
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
+src/app/frame.rs       FrameView: the visible events, the time grids and the drag preview of one frame
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
 src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
