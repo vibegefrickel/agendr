@@ -3,7 +3,6 @@ mod calendar_colors;
 mod calendar_manager;
 mod chrome;
 mod drag_preview;
-mod key_hints;
 mod modals;
 mod month;
 #[cfg(test)]

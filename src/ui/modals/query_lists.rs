@@ -116,10 +116,8 @@ pub(in crate::ui) fn draw_palette(
     frame.render_widget(Clear, area);
     let rows = Layout::vertical([Constraint::Length(3), Constraint::Min(2)]).split(area);
     frame.render_widget(
-        Paragraph::new(prompt_line("> ", &palette_state.query)).block(
-            popup_block(" Command Palette ", " Esc close ", rows[0])
-                .padding(popup_padding(rows[0].height, 1)),
-        ),
+        Paragraph::new(prompt_line("> ", &palette_state.query))
+            .block(popup_block(" Command Palette ").padding(popup_padding(rows[0].height, 1))),
         rows[0],
     );
     let commands = app.palette_entries_for(&palette_state.query);

@@ -52,17 +52,16 @@ pub(in crate::ui) fn draw_insert_line(frame: &mut Frame<'_>, app: &App, input: &
             .map(|warning| Line::from(Span::styled(warning, Style::default().fg(palette().error)))),
     );
     let title = format!(" New event on {} ", app.active_date.format("%A, %-d %B %Y"));
-    let block = |area| popup_block(&title, " Esc cancel ", area);
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: true });
     // The input and the warnings wrap. The measure keeps the last warning above the border.
     let needed = paragraph
         .clone()
-        .block(block(Rect::new(0, 0, width, 1)))
+        .block(popup_block(&title))
         .line_count(width);
     let height = u16::try_from(needed).unwrap_or(u16::MAX).max(MIN_HEIGHT);
     let area = centered_fixed(body, width, height);
     frame.render_widget(Clear, area);
-    frame.render_widget(paragraph.block(block(area)), area);
+    frame.render_widget(paragraph.block(popup_block(&title)), area);
 }
 
 /// Lists the parsed parts, so that the user sees what `Enter` saves.

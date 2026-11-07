@@ -286,3 +286,15 @@ async fn calendar_manager_without_calendars_opens_no_edit_and_no_delete() {
     }
     assert_eq!(status(&app), None);
 }
+
+#[tokio::test]
+async fn a_question_mark_opens_the_help_and_the_help_returns_to_the_calendar_manager() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::CalendarManager);
+    app.handle_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Help);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::CalendarManager);
+}

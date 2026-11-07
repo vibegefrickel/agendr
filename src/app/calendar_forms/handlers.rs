@@ -67,6 +67,7 @@ impl App {
             KeyCode::Char('e') => self.open_calendar_edit(CalendarAttribute::Title),
             KeyCode::Char('C') => self.open_calendar_edit(CalendarAttribute::Color),
             KeyCode::Char('d') => self.open_calendar_delete_confirm(),
+            KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
             _ => {}
         }
         None

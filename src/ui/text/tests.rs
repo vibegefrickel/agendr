@@ -117,29 +117,6 @@ fn a_cut_label_joins_the_parts_of_a_broken_word_before_the_ellipsis() {
 }
 
 #[test]
-fn a_blank_hint_leaves_the_bottom_border_closed() {
-    let area = Rect::new(0, 0, 20, 5);
-    let mut buffer = ratatui::buffer::Buffer::empty(area);
-    ratatui::widgets::Widget::render(super::popup_block(" Delete ", " ", area), area, &mut buffer);
-    let bottom = (0..20)
-        .map(|column| buffer[(column, 4)].symbol())
-        .collect::<String>();
-    assert_eq!(bottom, format!("└{}┘", "─".repeat(18)));
-}
-
-#[test]
-fn a_long_hint_drops_its_first_items_and_keeps_the_last() {
-    let hint = " e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ";
-    assert_eq!(super::fit_hint(hint, 80), hint);
-    assert_eq!(
-        super::fit_hint(hint, 55),
-        " o open URL/location · j/k scroll · Esc close "
-    );
-    assert_eq!(super::fit_hint(hint, 12), " Esc close ");
-    assert_eq!(super::fit_hint(hint, 6), " Esc …");
-}
-
-#[test]
 fn a_popup_that_crosses_the_edges_of_the_body_moves_into_the_body() {
     let body = Rect::new(0, 3, 80, 19);
     assert_eq!(
@@ -162,8 +139,7 @@ fn a_short_popup_drops_the_vertical_padding() {
     assert_eq!(super::popup_padding(5, 1), Padding::uniform(1));
     assert_eq!(super::popup_padding(19, 16), Padding::horizontal(1));
     assert_eq!(super::popup_padding(20, 16), Padding::uniform(1));
-    let block = super::popup_block(" Command Palette ", "", Rect::new(0, 0, 40, 3))
-        .padding(super::popup_padding(3, 1));
+    let block = super::popup_block(" Command Palette ").padding(super::popup_padding(3, 1));
     assert_eq!(block.inner(Rect::new(0, 0, 40, 3)).height, 1);
 }
 

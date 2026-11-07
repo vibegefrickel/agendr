@@ -351,3 +351,44 @@ async fn a_frame_without_a_reader_of_the_visible_events_filters_no_events() {
         );
     }
 }
+
+/// Gives the rows of the screen that hold a bottom border corner.
+fn bottom_border_rows(app: &App) -> Vec<String> {
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, app)).unwrap();
+    rendered(&terminal)
+        .lines()
+        .filter(|row| row.contains('└'))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[tokio::test]
+async fn the_details_popup_and_the_event_form_draw_no_bottom_title() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Agenda;
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.details_event_ref().is_some(), "Enter opens the Details");
+    let rows = bottom_border_rows(&app);
+    assert!(!rows.is_empty(), "the popup has a bottom border");
+    assert!(rows.iter().all(|row| !row.contains("Esc")), "{rows:?}");
+
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    let form = crate::app::EventForm::new(
+        0,
+        &app.snapshot.calendars,
+        app.active_date,
+        9 * 60,
+        60,
+        app.clock,
+    );
+    app.enter_modal(Modal::Form(Box::new(form)));
+    let rows = bottom_border_rows(&app);
+    assert!(!rows.is_empty(), "the form has a bottom border");
+    assert!(
+        rows.iter()
+            .all(|row| !row.contains("Esc") && !row.contains("Ctrl-S")),
+        "{rows:?}"
+    );
+}

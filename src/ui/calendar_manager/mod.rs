@@ -5,7 +5,6 @@ pub(super) use forms::{
 };
 
 use super::calendar_colors::{CalendarColors, calendar_color_of};
-use super::key_hints::SELECT_HINT;
 use super::text::{
     bordered_content_block, centered, detail_line, draw_empty, fit_into, popup_block,
 };
@@ -21,33 +20,6 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
-
-/// Gives the footer hint of the Calendar Manager. It lists only the actions that the selected
-/// calendar and the backend allow.
-pub(super) fn calendar_manager_help(app: &App) -> String {
-    let selected = app.snapshot.calendars.get(app.selected_calendar);
-    let can_modify_metadata =
-        selected.is_some_and(|calendar| calendar.permissions.can_modify_metadata);
-    let can_rename = app.calendar_capabilities.can_update && can_modify_metadata;
-    let can_color = app.calendar_capabilities.can_change_color && can_modify_metadata;
-    let can_delete = app.calendar_capabilities.can_delete
-        && selected.is_some_and(|calendar| calendar.permissions.can_delete);
-    let mut help = format!(" {SELECT_HINT}");
-    if app.calendar_capabilities.can_create {
-        help.push_str("  c create");
-    }
-    if can_rename {
-        help.push_str("  e rename");
-    }
-    if can_color {
-        help.push_str("  C color");
-    }
-    if can_delete {
-        help.push_str("  d delete");
-    }
-    help.push_str("  Enter details  Esc return ");
-    help
-}
 
 /// Draws the calendar list and the metadata of the selected calendar side by side.
 pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -188,11 +160,7 @@ pub(super) fn draw_calendar_manager_details(frame: &mut Frame<'_>, app: &App, bo
             app,
         ))
         .wrap(Wrap { trim: true })
-        .block(popup_block(
-            " Calendar Details ",
-            " Enter or Esc return ",
-            area,
-        )),
+        .block(popup_block(" Calendar Details ")),
         area,
     );
 }

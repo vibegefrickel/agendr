@@ -347,15 +347,6 @@ async fn the_status_moves_into_the_bar_while_the_message_line_shows_a_query() {
 }
 
 #[tokio::test]
-async fn the_message_line_lists_the_actions_of_the_calendar_manager() {
-    let mut app = app_with_events(&[]).await;
-    app.enter_modal(Modal::CalendarManager);
-    let line = message_line(&app, 120);
-    assert_eq!(line.to_string(), calendar_manager_help(&app).trim());
-    assert_eq!(line.spans[0].style.fg, Some(Color::Gray));
-}
-
-#[tokio::test]
 async fn the_footer_has_no_border_and_clears_an_old_message() {
     let mut app = dense_day_app(1, false).await;
     let form = EventForm::new(

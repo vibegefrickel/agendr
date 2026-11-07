@@ -13,8 +13,8 @@ pub(super) use widgets::{
     form_label, form_value,
 };
 pub(super) use width::{
-    display_width, fit_hint, fit_label_lines, fit_timeline_label, tail_display_width,
-    truncate_display_width, wrap_words,
+    display_width, fit_label_lines, fit_timeline_label, tail_display_width, truncate_display_width,
+    wrap_words,
 };
 
 #[cfg(test)]

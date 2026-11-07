@@ -3,8 +3,7 @@
 //! message line cannot show it) and at the right edge the zoom, the date with the time and the
 //! sync text. The message line under it shows the typed query or the status text.
 
-use super::super::calendar_manager::calendar_manager_help;
-use super::super::key_hints::PALETTE_KEY;
+use super::super::modals::PALETTE_KEY;
 use super::super::text::{display_width, tail_display_width, time_text, truncate_display_width};
 use super::super::theme::palette;
 use crate::app::{App, Modal, Mode, PaletteCommand, VisibleStatus};
@@ -327,7 +326,7 @@ fn query_echo(app: &App) -> Option<(&'static str, &str)> {
 }
 
 /// Builds the message line: the typed query after the prompt, else the notice or the error,
-/// else the actions of the Calendar Manager.
+/// else an empty line.
 fn message_line(app: &App, width: u16) -> Line<'static> {
     let columns = usize::from(width);
     let text_style = Style::default().fg(palette().text);
@@ -344,13 +343,6 @@ fn message_line(app: &App, width: u16) -> Line<'static> {
     if let Some(status) = app.visible_message() {
         let (text, style) = status_group(status, text_style);
         return Line::from(Span::styled(truncate_display_width(&text, columns), style));
-    }
-    if app.mode() == Mode::CalendarManager {
-        // The actions depend on the selected calendar and the backend, so they show here.
-        return Line::from(Span::styled(
-            truncate_display_width(calendar_manager_help(app).trim(), columns),
-            Style::default().fg(Color::Gray),
-        ));
     }
     Line::default()
 }

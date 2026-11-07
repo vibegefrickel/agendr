@@ -106,23 +106,6 @@ pub(in crate::ui) fn fit_label_lines(label: &str, width: u16, height: u16) -> Ve
     lines.into_iter().map(|line| line.text).collect()
 }
 
-/// Shortens a hint of " · " items to `width` columns. It drops the first items, because the
-/// last items (such as "Esc close") are the most important. One item that is too wide truncates.
-pub(in crate::ui) fn fit_hint(hint: &str, width: usize) -> String {
-    if display_width(hint) <= width {
-        return hint.to_owned();
-    }
-    let mut items = hint.trim().split(" · ").collect::<Vec<_>>();
-    while items.len() > 1 {
-        items.remove(0);
-        let text = format!(" {} ", items.join(" · "));
-        if display_width(&text) <= width {
-            return text;
-        }
-    }
-    truncate_display_width(&format!(" {} ", items.join(" · ")), width)
-}
-
 /// Breaks `text` at spaces into lines of at most `width` columns. A word wider than a line
 /// fills the rest of the current line and goes on in the next lines. It breaks after a `-` or a
 /// `/`, or between two syllables with an added `-`.

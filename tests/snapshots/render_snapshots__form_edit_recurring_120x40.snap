@@ -39,5 +39,5 @@ expression: "render(&mut app, 120, 40)"
  22:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  23:00  ─ │                                                                                                  │          
-        ┄ └─────────────────────── Tab field · ←/→ choices · Ctrl-S save · Esc cancel ───────────────────────┘          
+        ┄ └──────────────────────────────────────────────────────────────────────────────────────────────────┘          
  EDIT  NEXT: 13:00 Architecture review                                                DAY · Wed 14 Jan 10:30 · ✓ Cached

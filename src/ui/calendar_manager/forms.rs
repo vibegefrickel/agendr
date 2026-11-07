@@ -30,11 +30,7 @@ pub(in crate::ui) fn draw_calendar_create_form(
         body,
     );
     frame.render_widget(Clear, area);
-    let block = popup_block(
-        " Create Calendar ",
-        " Tab field · ←/→ source · Ctrl-S save · Esc cancel ",
-        area,
-    );
+    let block = popup_block(" Create Calendar ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
     draw_create_fields(frame, app, form, inner);
@@ -118,7 +114,7 @@ pub(in crate::ui) fn draw_calendar_edit_form(
         CalendarAttribute::Title => (" Rename Calendar ", "Title:"),
         CalendarAttribute::Color => (" Change Calendar Color ", "Color:"),
     };
-    let block = popup_block(title, " Ctrl-S save · Esc cancel ", area);
+    let block = popup_block(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let row = Rect::new(inner.x, inner.y, inner.width, 1);
@@ -181,7 +177,7 @@ pub(in crate::ui) fn draw_calendar_delete_confirm(
         Paragraph::new(body)
             .alignment(Alignment::Center)
             .wrap(Wrap { trim: true })
-            .block(popup_block(" Delete Calendar ", "", area)),
+            .block(popup_block(" Delete Calendar ")),
         area,
     );
 }

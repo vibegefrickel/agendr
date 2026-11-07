@@ -24,17 +24,14 @@ pub(in crate::ui) fn draw_details(frame: &mut Frame<'_>, app: &App, scroll: u16,
     let Some(event) = app.details_event_ref() else {
         return;
     };
-    frame.render_widget(
-        details_paragraph(app, event, area).scroll((scroll, 0)),
-        area,
-    );
+    frame.render_widget(details_paragraph(app, event).scroll((scroll, 0)), area);
 }
 
 /// Gives the largest Details scroll offset: the wrapped rows that do not fit into the popup.
 pub(in crate::ui) fn details_scroll_limit(app: &App, frame_area: Rect, body: Rect) -> Option<u16> {
     let event = app.details_event_ref()?;
     let area = details_area(frame_area, body);
-    let rows = details_paragraph(app, event, area).line_count(area.width);
+    let rows = details_paragraph(app, event).line_count(area.width);
     Some(
         u16::try_from(rows)
             .unwrap_or(u16::MAX)
@@ -48,7 +45,7 @@ fn details_area(frame_area: Rect, body: Rect) -> Rect {
 }
 
 /// Builds the Details text in its popup block, without the scroll offset.
-fn details_paragraph(app: &App, event: &Event, area: Rect) -> Paragraph<'static> {
+fn details_paragraph(app: &App, event: &Event) -> Paragraph<'static> {
     let mut lines = header_lines(app, event);
     if !event.attendees.is_empty() {
         lines.extend(section_heading("Attendees (read-only via EventKit)"));
@@ -62,11 +59,7 @@ fn details_paragraph(app: &App, event: &Event, area: Rect) -> Paragraph<'static>
     }
     Paragraph::new(lines)
         .wrap(Wrap { trim: false })
-        .block(popup_block(
-            " Event Details ",
-            " e edit · D duplicate · d delete · o open URL/location · j/k scroll · Esc close ",
-            area,
-        ))
+        .block(popup_block(" Event Details "))
 }
 
 /// Gives the title and the facts that every event has, then the location and the organizer.

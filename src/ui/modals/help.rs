@@ -1,7 +1,4 @@
 use crate::app::{App, Mode, PaletteCommand};
-use crate::ui::key_hints::{
-    FORM_HINT, HELP_KEY, PALETTE_KEY, RECURRING_SCOPE_HINT, event_action_hint,
-};
 use crate::ui::text::{centered, display_width, fit_into, popup_block, wrap_words};
 use crate::ui::theme::heading_style;
 use ratatui::{
@@ -14,11 +11,7 @@ use ratatui::{
 /// Gives the popup block and the text area of the Help, so that the draw and the limit agree.
 fn help_frame(frame_area: Rect, body: Rect) -> (Rect, Block<'static>, Rect) {
     let area = fit_into(centered(frame_area, 72, 82), body);
-    let block = popup_block(
-        " Keyboard Shortcuts ",
-        " j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ",
-        area,
-    );
+    let block = popup_block(" Keyboard Shortcuts ");
     let inner = block.inner(area);
     (area, block, inner)
 }
@@ -61,6 +54,25 @@ enum HelpEntry {
     Text(String),
     /// An empty line between the sections.
     Blank,
+}
+
+/// The key that opens the command palette. The message line also uses it as the query prefix.
+pub(in crate::ui) const PALETTE_KEY: &str = ":";
+/// The key that opens the help overlay.
+const HELP_KEY: &str = "?";
+/// The keys of the event form.
+const FORM_KEYS: &str = "Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel";
+/// The answers of the recurring scope question.
+const RECURRING_SCOPE_ANSWERS: &str = "1 this occurrence · 2 this and future · Esc cancel";
+
+/// Gives the event action keys of the details overlay.
+fn event_action_keys() -> String {
+    format!(
+        "{} edit · {} duplicate · {} delete",
+        PaletteCommand::EditEvent.key_hint(),
+        PaletteCommand::DuplicateEvent.key_hint(),
+        PaletteCommand::DeleteEvent.key_hint(),
+    )
 }
 
 /// The columns between the longest key and the descriptions.
@@ -128,15 +140,21 @@ fn help_entries() -> Vec<HelpEntry> {
         Blank,
         Heading("Details, editor & mouse"),
         Text(format!(
-            "Details: {} · o open URL/location",
-            event_action_hint()
+            "Details: {} · o open URL/location · j/k scroll",
+            event_action_keys()
         )),
-        Text(format!("Editor: {FORM_HINT}")),
-        Text(format!("Recurring: {RECURRING_SCOPE_HINT}")),
+        Text(format!("Editor: {FORM_KEYS}")),
+        Text(format!("Recurring: {RECURRING_SCOPE_ANSWERS}")),
         Text("Insert line: Enter save · Ctrl-E details · Esc cancel".into()),
         Text("Search: ↑↓ result · Enter activate · Shift-Enter details · Esc close".into()),
         Text("Palette: ↑↓ command · Enter run · Esc close".into()),
         Text("Sidebar focus: j/k calendar · Space visibility · Esc return".into()),
+        Text("Help: j/k scroll · PgUp/PgDn · Home/End · ? / Esc close".into()),
+        Text(
+            "Calendar Manager: j/k select · c create · e rename · C color · d delete · Enter details · Esc return"
+                .into(),
+        ),
+        Text("Calendar forms: Tab field · ←/→ source · Ctrl-S save · Esc cancel".into()),
         Text("Mouse: click selects; drag moves through the same safe event workflow".into()),
         Blank,
         key(HELP_KEY, "This help"),

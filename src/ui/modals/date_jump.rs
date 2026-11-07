@@ -31,11 +31,7 @@ pub(in crate::ui) fn draw_date_jump(frame: &mut Frame<'_>, input: &str, body: Re
         )),
     ];
     frame.render_widget(
-        Paragraph::new(text).block(popup_block(
-            " Go to Date ",
-            " Enter apply · Esc cancel ",
-            area,
-        )),
+        Paragraph::new(text).block(popup_block(" Go to Date ")),
         area,
     );
 }

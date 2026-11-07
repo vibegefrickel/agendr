@@ -22,6 +22,6 @@ expression: "render(&mut app, 80, 24)"
  19:00  ▏18│ Events                                                │ ─          
  20:00  ─  │ n            New event                                │ ─          
  21:00  ─  │                                                       │ ─          
- 22:00  ─  └── j/k scroll · PgUp/PgDn · Home/End · ? / Esc close ──┘ ─          
+ 22:00  ─  └───────────────────────────────────────────────────────┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
  HELP  NEXT: 13:00 Architecture review      7-DAY · Wed 14 Jan 10:30 · ✓ Cached

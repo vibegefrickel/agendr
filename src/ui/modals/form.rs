@@ -22,12 +22,8 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
     let visible_fields = form.visible_fields();
     let field_rows = u16::try_from(visible_fields.len()).unwrap_or(u16::MAX);
     // The content rows are the fields and the repeat summary below them.
-    let inner_block = popup_block(
-        title,
-        " Tab field · ←/→ choices · Ctrl-S save · Esc cancel ",
-        area,
-    )
-    .padding(popup_padding(area.height, field_rows.saturating_add(1)));
+    let inner_block =
+        popup_block(title).padding(popup_padding(area.height, field_rows.saturating_add(1)));
     let inner = inner_block.inner(area);
     frame.render_widget(inner_block, area);
     let available = inner.height.min(field_rows);

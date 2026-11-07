@@ -31,7 +31,7 @@ pub(in crate::ui) fn draw_discard_confirm(frame: &mut Frame<'_>, body: Rect) {
                 Style::default().fg(palette().muted),
             )),
         ])
-        .block(popup_block(" Unsaved Changes ", "", area)),
+        .block(popup_block(" Unsaved Changes ")),
         area,
     );
 }
@@ -51,7 +51,7 @@ pub(in crate::ui) fn draw_recurring_scope(frame: &mut Frame<'_>, title: &str, bo
             )),
         ])
         .alignment(Alignment::Center)
-        .block(popup_block(&format!(" {title} "), "", area)),
+        .block(popup_block(&format!(" {title} "))),
         area,
     );
 }
@@ -84,7 +84,7 @@ pub(in crate::ui) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &Delete
     frame.render_widget(
         Paragraph::new(text)
             .alignment(Alignment::Center)
-            .block(popup_block(" Confirm Delete ", "", area)),
+            .block(popup_block(" Confirm Delete ")),
         area,
     );
 }

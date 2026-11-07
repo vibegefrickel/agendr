@@ -1,11 +1,9 @@
 //! The frame and the position of a popup.
 
-use super::fit_hint;
 use crate::ui::theme::palette;
 use ratatui::{
-    layout::{Alignment, Rect},
+    layout::Rect,
     style::Style,
-    text::Line,
     widgets::{Block, Borders, Padding},
 };
 
@@ -21,20 +19,14 @@ pub(in crate::ui) fn popup_padding(area_height: u16, content_rows: u16) -> Paddi
     }
 }
 
-/// Gives the frame of a popup in `area`. The bottom hint shortens to the width of the popup.
-pub(in crate::ui) fn popup_block(title: &str, bottom: &str, area: Rect) -> Block<'static> {
-    let mut block = Block::default()
+/// Gives the frame of a popup. A popup shows no key hint, because the Help lists the keys.
+pub(in crate::ui) fn popup_block(title: &str) -> Block<'static> {
+    Block::default()
         .title(title.to_owned())
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette().accent))
         .style(Style::default().fg(palette().text))
-        .padding(Padding::uniform(1));
-    // A blank hint draws no title gap in the bottom border.
-    if !bottom.trim().is_empty() {
-        let hint = fit_hint(bottom, usize::from(area.width.saturating_sub(2)));
-        block = block.title_bottom(Line::from(hint).alignment(Alignment::Center));
-    }
-    block
+        .padding(Padding::uniform(1))
 }
 
 /// Moves a popup that overlaps the edges of the body into `bounds`, and shortens it to fit.
