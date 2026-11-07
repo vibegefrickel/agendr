@@ -42,10 +42,9 @@ struct AgendaColumns {
 
 /// Draws the agenda list of the selected day in the middle of the content area. The log lines use
 /// `trace`, because they hold event titles and come with each frame.
-pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
+pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, events: &[&Event], area: Rect) {
     let inner = content_block().inner(area);
-    let events = app.visible_events();
-    let agenda = AgendaRows::new(app, &events);
+    let agenda = AgendaRows::new(app, events);
     let today = app.clock.today();
     if events.is_empty() {
         draw_no_events(frame, inner, app.active_date, today);
@@ -53,7 +52,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, area: Rect) {
     }
     let list_area = agenda_list_area(inner, agenda.rows.len() + HEADER_ROWS - 1);
     let zone = app.clock.zone();
-    let columns = agenda_columns(app, &events, &agenda.rows, list_area.width);
+    let columns = agenda_columns(app, events, &agenda.rows, list_area.width);
     let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = agenda
         .rows

@@ -65,13 +65,24 @@ impl App {
     /// Gives the event that the keys act on: the search result in the search, else the
     /// selected visible event.
     pub fn selected_event_ref(&self) -> Option<&Event> {
+        if matches!(self.modal(), Some(Modal::Search(_))) {
+            return self.selected_event_in(&[]);
+        }
+        self.selected_event_in(&self.visible_events())
+    }
+
+    /// Gives the event that the keys act on, with the visible events of the caller. A frame
+    /// passes its own list, so that the draw does not filter the events again.
+    pub(crate) fn selected_event_in<'app>(
+        &'app self,
+        visible: &[&'app Event],
+    ) -> Option<&'app Event> {
         match self.modal() {
             Some(Modal::Search(search)) => search
                 .result_indices
                 .get(search.selected)
                 .and_then(|index| self.snapshot.events.get(*index)),
-            _ => self
-                .visible_events()
+            _ => visible
                 .get(self.selected_event)
                 .copied()
                 // A grid action targets an event of the active date, never a selection from

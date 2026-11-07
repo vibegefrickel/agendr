@@ -40,7 +40,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         });
         let mut terminal = Terminal::new(TestBackend::new(120, 20)).unwrap();
         terminal
-            .draw(|frame| draw_agenda(frame, &app, area))
+            .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
         assert!(!rendered(&terminal).contains("October appointment 0"));
         app.go_to_today_at(today);
@@ -48,7 +48,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         assert_eq!(app.active_date, today);
         assert!(app.selected_event_ref().is_none());
         terminal
-            .draw(|frame| draw_agenda(frame, &app, area))
+            .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
         let text = rendered(&terminal);
         assert!(text.contains("October appointment 0"), "{text}");
@@ -196,7 +196,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     app.selected_event = usize::MAX;
     let mut terminal = Terminal::new(TestBackend::new(140, 35)).unwrap();
     terminal
-        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
     let output = rendered(&terminal);
     assert_eq!(output.matches("Colleague Homeoffice").count(), 1);
@@ -302,7 +302,7 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     app.selected_event = 1;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal
-        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
     let output = rendered(&terminal);
     let holiday = output.find("Holiday").unwrap();
@@ -365,7 +365,7 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
     app.selected_event = usize::MAX;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal
-        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
     let output = rendered(&terminal);
     let lines = crate::ui::test_support::buffer_rows(terminal.backend().buffer());
@@ -421,7 +421,7 @@ async fn a_day_without_events_shows_no_events_and_its_date() {
     app.active_date = NaiveDate::from_ymd_opt(2030, 1, 2).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal
-        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
     let output = rendered(&terminal);
     assert!(output.contains("No events"), "{output}");
@@ -440,7 +440,7 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
     app.selected_event = usize::MAX;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal
-        .draw(|frame| draw_agenda(frame, &app, frame.area()))
+        .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
     let output = rendered(&terminal);
     assert!(output.contains("12:00 PM–11:30 PM  ● Long day"), "{output}");

@@ -96,6 +96,7 @@ fn month_event_line(
 pub(super) fn draw_month(
     frame: &mut Frame<'_>,
     app: &App,
+    events: &[&Event],
     preview: Option<&DragPreview>,
     area: Rect,
 ) {
@@ -114,7 +115,7 @@ pub(super) fn draw_month(
     draw_month_header(frame, app, &layout);
     let week_column = layout.week_number_column;
     let selected_id = app
-        .selected_event_ref()
+        .selected_event_in(events)
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
     let cell_events = layout.cell_events(app);

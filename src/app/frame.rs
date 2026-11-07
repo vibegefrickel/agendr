@@ -2,7 +2,7 @@
 //! preview. The viewport sync, the draw and the hit geometry of one frame read the same values.
 
 use crate::{
-    app::{App, DragPreview, DragState},
+    app::{App, DragPreview, DragState, Zoom},
     layout::{FrameLayout, TimelineLayout},
     model::Event,
 };
@@ -16,8 +16,8 @@ pub struct FrameView {
     /// The frame area that the layouts use.
     area: Rect,
     /// The `visible_events()` order as indices into the snapshot events. It is `None` when no
-    /// reader of this frame needs the list: the Month, the Year, the Agenda without a re-anchor
-    /// and the Calendar Manager, all without a drag preview.
+    /// reader of this frame needs the list: the Year and the Calendar Manager, both without a
+    /// drag preview.
     visible: Option<Vec<usize>>,
     /// The time grids of a day level or the Fortnight. Other levels and the Calendar Manager
     /// have none.
@@ -36,9 +36,11 @@ impl FrameView {
     /// when it already has one, so that one frame filters the events only once. Without a list,
     /// it filters the events only when a time grid or a drag preview needs them.
     pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
-        let has_time_grid = app.zoom.has_time_grid() && !app.mode().is_calendar_manager();
+        let in_manager = app.mode().is_calendar_manager();
+        let has_time_grid = app.zoom.has_time_grid() && !in_manager;
+        let lists_events = matches!(app.zoom, Zoom::Agenda | Zoom::Month) && !in_manager;
         let visible = visible.or_else(|| {
-            (has_time_grid || app.drag_session.state == DragState::Preview)
+            (has_time_grid || lists_events || app.drag_session.state == DragState::Preview)
                 .then(|| app.visible_event_indices())
         });
         let events = visible

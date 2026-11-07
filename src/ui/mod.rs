@@ -61,11 +61,17 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
         draw_calendar_manager(frame, app, layout.content);
     } else {
         match app.zoom {
-            Zoom::Agenda => draw_agenda(frame, app, layout.content),
+            Zoom::Agenda => draw_agenda(frame, app, &view.events(app), layout.content),
             Zoom::Days(_) | Zoom::Fortnight => {
                 draw_timeline_view(frame, app, view, layout.content);
             }
-            Zoom::Month => draw_month(frame, app, view.drag_preview(), layout.content),
+            Zoom::Month => draw_month(
+                frame,
+                app,
+                &view.events(app),
+                view.drag_preview(),
+                layout.content,
+            ),
             Zoom::Year => draw_year(frame, app, layout.content),
         }
     }
@@ -132,7 +138,8 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
         app.limit_help_scroll(limit);
     }
-    if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today {
+    let in_manager = app.mode().is_calendar_manager();
+    if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today && !in_manager {
         // The re-anchor changes only the selection, never the visible list.
         let visible = app.visible_event_indices();
         let height = content_inner(layout.content).height;
@@ -141,7 +148,7 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
         app.reanchor_agenda_selection(selected_row, height);
         return FrameView::with_visible(app, frame_area, Some(visible));
     }
-    let syncs_timeline = app.zoom.has_time_grid() && !app.mode().is_calendar_manager();
+    let syncs_timeline = app.zoom.has_time_grid() && !in_manager;
     if syncs_timeline {
         app.refresh_auto_timeline_viewport();
     }

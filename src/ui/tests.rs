@@ -240,6 +240,49 @@ async fn one_frame_computes_the_visible_events_the_time_grids_and_the_drag_previ
 }
 
 #[tokio::test]
+async fn one_agenda_or_month_frame_computes_the_visible_events_once() {
+    let mut app = dense_day_app(3, false).await;
+    let area = Rect::new(0, 0, 120, 40);
+    for zoom in [Zoom::Agenda, Zoom::Month] {
+        app.zoom = zoom;
+        for anchor in [AgendaAnchor::Today, AgendaAnchor::Selection] {
+            app.agenda_anchor = anchor;
+            take_work_count(FrameWork::VisibleEvents);
+
+            run_frame(&mut app, area);
+
+            assert_eq!(
+                take_work_count(FrameWork::VisibleEvents),
+                1,
+                "{zoom:?} {anchor:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_month_frame_with_a_drag_preview_computes_the_visible_events_once() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Month;
+    assert!(app.start_drag_session(
+        "dense-0".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "dense-0".into(),
+        },
+    ));
+    assert!(
+        app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
+            date: app.active_date,
+        })
+    );
+    take_work_count(FrameWork::VisibleEvents);
+
+    run_frame(&mut app, Rect::new(0, 0, 120, 40));
+
+    assert_eq!(take_work_count(FrameWork::VisibleEvents), 1);
+}
+
+#[tokio::test]
 async fn the_shared_frame_view_gives_the_hit_geometry_of_a_fresh_layout() {
     let mut app = dense_day_app(3, true).await;
     for zoom in [Zoom::Days(1), Zoom::Days(7), Zoom::Fortnight] {
@@ -291,4 +334,20 @@ async fn a_frame_without_a_reader_of_the_visible_events_filters_no_events() {
         0,
         "Calendar Manager"
     );
+
+    for (zoom, anchor) in [
+        (Zoom::Agenda, AgendaAnchor::Today),
+        (Zoom::Agenda, AgendaAnchor::Selection),
+        (Zoom::Month, AgendaAnchor::Selection),
+    ] {
+        app.zoom = zoom;
+        app.agenda_anchor = anchor;
+        take_work_count(FrameWork::VisibleEvents);
+        run_frame(&mut app, area);
+        assert_eq!(
+            take_work_count(FrameWork::VisibleEvents),
+            0,
+            "Calendar Manager over {zoom:?} {anchor:?}"
+        );
+    }
 }
