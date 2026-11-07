@@ -44,9 +44,6 @@ unchanged.
 
 - [ ] One `visible_events()` and one `TimelineLayout` per frame. `sync_timeline_viewport` and
       `draw` both compute them. A frame cache in `App` removes the second computation.
-- [ ] The search list filters and sorts on every frame while the search is open
-      (`src/ui/modals/query_lists.rs`). A result list in the `Modal::Search` state that changes
-      only with the query removes that work.
 - [ ] `drag_preview()` runs two times per frame during a drag. One call per frame is enough.
 
 ## Decisions for the maintainer

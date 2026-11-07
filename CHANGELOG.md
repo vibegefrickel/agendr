@@ -103,6 +103,8 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 - The Month render at 10000 events takes about 3 ms instead of 26 ms, the
   structured search 2 ms instead of 14 ms, and the renderers build the calendar
   color map once per draw. The modules are split by topic. No behavior change.
+- The search computes its ranked results when the query, the events or the
+  selected day change, not on every frame. The search list looks the same.
 - `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
 - Development and release tooling as in schnattr: `justfile` (replaces the
