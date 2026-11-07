@@ -303,3 +303,113 @@ async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
     assert_eq!(month_app.grab_offset_days("mock-review", &second_day), 1);
     assert_eq!(month_app.grab_offset_days("ghost", &second_day), 0);
 }
+
+#[tokio::test]
+async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
+    let (mut app, _) = timed_month_app("mock-review").await;
+    app.zoom = Zoom::Days(7);
+    let first_day = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.all_day = true;
+    event.all_day_start_date = Some(first_day);
+    event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
+    // Four columns of 20 cells for 21 to 24 Oct. The event fills the lane of 21 to 23 Oct.
+    let columns = (0..4u16)
+        .map(|index| crate::hit_test::CalendarDayColumn {
+            date: first_day + Duration::days(i64::from(index)),
+            rect: crate::hit_test::ScreenRect::new(10 + index * 20, 10, 20, 10),
+        })
+        .collect();
+    let geometry = CalendarHitGeometry::Week(crate::hit_test::TimelineHitGeometry {
+        day_columns: columns,
+        all_day_area: Some(crate::hit_test::ScreenRect::new(10, 10, 80, 1)),
+        timed_area: crate::hit_test::ScreenRect::new(10, 11, 80, 9),
+        viewport: crate::layout::TimelineViewport {
+            start_minute: 8 * 60,
+            minutes_per_row: 60,
+            rows: 9,
+        },
+        event_regions: vec![crate::hit_test::CalendarEventRegion {
+            event_id: "mock-review".into(),
+            rect: crate::hit_test::ScreenRect::new(10, 10, 60, 1),
+        }],
+    });
+    // Press on 23 Oct, the last day. Release on 24 Oct, one day to the right.
+    let _ =
+        app.handle_pointer_with_hit_test(primary(52, 10, PointerAction::Press), Some(&geometry));
+    let _ = app.handle_pointer_with_hit_test(primary(72, 10, PointerAction::Move), Some(&geometry));
+    let action =
+        app.handle_pointer_with_hit_test(primary(72, 10, PointerAction::Release), Some(&geometry));
+    assert_eq!(
+        action,
+        Some(UserAction::MoveEvent {
+            event_id: "mock-review".into(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+            },
+        })
+    );
+}
+
+/// One week grid of the Fortnight: four columns from `first_day`, the all-day lane on row `top`.
+fn fortnight_grid(
+    first_day: NaiveDate,
+    top: u16,
+    event_id: Option<&str>,
+) -> crate::hit_test::TimelineHitGeometry {
+    crate::hit_test::TimelineHitGeometry {
+        day_columns: (0..4u16)
+            .map(|index| crate::hit_test::CalendarDayColumn {
+                date: first_day + Duration::days(i64::from(index)),
+                rect: crate::hit_test::ScreenRect::new(10 + index * 20, top, 20, 5),
+            })
+            .collect(),
+        all_day_area: Some(crate::hit_test::ScreenRect::new(10, top, 80, 1)),
+        timed_area: crate::hit_test::ScreenRect::new(10, top + 1, 80, 4),
+        viewport: crate::layout::TimelineViewport {
+            start_minute: 8 * 60,
+            minutes_per_row: 60,
+            rows: 4,
+        },
+        event_regions: event_id
+            .map(|id| crate::hit_test::CalendarEventRegion {
+                event_id: id.into(),
+                rect: crate::hit_test::ScreenRect::new(10, top, 60, 1),
+            })
+            .into_iter()
+            .collect(),
+    }
+}
+
+#[tokio::test]
+async fn a_fortnight_lane_drop_in_the_lower_grid_keeps_the_grabbed_day() {
+    let (mut app, _) = timed_month_app("mock-review").await;
+    app.zoom = Zoom::Fortnight;
+    let first_day = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.all_day = true;
+    event.all_day_start_date = Some(first_day);
+    event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
+    // The upper grid shows 14 to 17 Oct. The lower grid shows 21 to 24 Oct.
+    let geometry = CalendarHitGeometry::Fortnight(vec![
+        fortnight_grid(first_day - Duration::days(7), 10, None),
+        fortnight_grid(first_day, 20, Some("mock-review")),
+    ]);
+    // Press on 23 Oct in the lower lane. Release on 24 Oct.
+    let _ =
+        app.handle_pointer_with_hit_test(primary(52, 20, PointerAction::Press), Some(&geometry));
+    let _ = app.handle_pointer_with_hit_test(primary(72, 20, PointerAction::Move), Some(&geometry));
+    let action =
+        app.handle_pointer_with_hit_test(primary(72, 20, PointerAction::Release), Some(&geometry));
+    assert_eq!(
+        action,
+        Some(UserAction::MoveEvent {
+            event_id: "mock-review".into(),
+            target: EventMoveTarget::AllDay {
+                start_date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
+                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+            },
+        })
+    );
+}

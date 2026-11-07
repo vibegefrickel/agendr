@@ -13,7 +13,8 @@ use chrono::{Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 
 impl App {
     /// Gives the move target under the pointer. A timed drop on a slot keeps the grabbed offset.
-    /// A drop on a Month cell keeps the grabbed day, and a timed one keeps the local start time.
+    /// A drop on a Month cell or an all-day lane keeps the grabbed day. A timed Month drop keeps the
+    /// local start time.
     pub(super) fn drag_move_target(
         zone: ClockZone,
         event: &Event,

@@ -175,9 +175,12 @@ impl App {
         grabbed.clamp(0, last_minute.max(0))
     }
 
-    /// Measures on which day a Month press grabbed a multi-day event, so that a drop keeps it.
+    /// Measures on which day a Month cell or an all-day lane press grabbed a multi-day event, so
+    /// that a drop keeps it.
     pub(super) fn grab_offset_days(&self, event_id: &str, press: &CalendarHitTarget) -> i64 {
-        let CalendarHitTarget::EmptyCalendarCell { date } = press else {
+        let (CalendarHitTarget::EmptyCalendarCell { date } | CalendarHitTarget::AllDayRow { date }) =
+            press
+        else {
             return 0;
         };
         let zone = self.clock.zone();
