@@ -144,7 +144,7 @@ today. The today shade needs a terminal with true color. A selected event box us
 of its theme color: the bright variant of a normal color, or the normal variant of a bright
 color.
 
-These environment variables override paths, for tests and packaging: `AGENDR_CONFIG`,
+These environment variables override paths, for tests and other install paths: `AGENDR_CONFIG`,
 `AGENDR_DATA_DIR` and `AGENDR_SERVICE` (the path of the helper).
 
 ## Cache

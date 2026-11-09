@@ -13,7 +13,7 @@ fn explicit_helper_path_wins_when_present() {
 }
 
 #[test]
-fn homebrew_style_runtime_layout_resolves_to_the_sibling_libexec_helper() {
+fn installed_prefix_layout_resolves_to_the_sibling_libexec_helper() {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("bin/agendr");
     let helper = root.path().join("libexec/agendr/agendr-service");

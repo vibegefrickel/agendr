@@ -4,7 +4,7 @@ version = "1.0.5"
 edition = "2024"
 rust-version = "1.99"
 
-# Not on crates.io: releases are universal macOS binaries on Codeberg (`just release`).
+# Not on crates.io and no release: users clone the repository and run `just install`.
 publish = false
 description = "A keyboard-first macOS Calendar client for the terminal"
 license = "MIT"
@@ -147,12 +147,3 @@ tempfile = "3.21"
 
 [profile.release]
 debug = 1
-
-# Published binaries (`just dist`): release without debug info, stripped, thin LTO. Day-to-day
-# release builds keep line tables for readable backtraces.
-[profile.dist]
-inherits = "release"
-debug = false
-strip = "symbols"
-lto = "thin"
-codegen-units = 1

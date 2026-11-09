@@ -1,6 +1,5 @@
 /target/
 /macos-calendar-service/.build/
-/dist/
 .DS_Store
 .tmp-doctor-config.toml
 *.db-shm

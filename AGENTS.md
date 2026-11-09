@@ -19,12 +19,10 @@ One process tree has two parts:
 The binary never links EventKit. All calendar access goes through the helper.
 
 The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite) and
-chrono. Releases are universal macOS archives on Codeberg with a Homebrew tap (`just release`,
-no CI).
+chrono. There is no CI.
 
-agendr is not published. The maintainer tests agendr until the end of 2026. The first release
-comes in Q1 2027 at the earliest. Until then, the Codeberg repository holds only the source.
-The dotfiles install clones it and runs `just install`.
+agendr has no release. The earliest date for a release is Q1 2027. Users clone the repository
+and build agendr with `just install`.
 
 ## Build, test, run
 
@@ -41,9 +39,6 @@ just doctor          # build, then `agendr doctor`
 just install         # into PREFIX (default ~/.local): bin/agendr, libexec/agendr/agendr-service
 just hooks           # install the pre-commit hook (fmt + clippy); `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
-just dist            # universal archive in dist/ (both targets, lipo, ad-hoc codesign, sha256)
-just render          # dist + the filled formula and install.sh in dist/, publishes nothing
-just release         # check + tag + Codeberg release + tap (maintainer only, see below)
 ```
 
 Plain cargo works too. Homebrew's rustup is keg-only, so run
@@ -52,7 +47,7 @@ Plain cargo works too. Homebrew's rustup is keg-only, so run
 The repository pins the toolchain, the formatter and the lints:
 
 - `rust-toolchain.toml`: stable, with rustfmt, clippy, rust-analyzer and llvm-tools. Edition
-  2024, both Mac targets.
+  2024.
 - `rustfmt.toml`: 2024 style, stable options only.
 - `Cargo.toml`, the `[lints]` tables: clippy `pedantic` plus some restriction lints. In
   `just check`, every warning is an error.
@@ -71,35 +66,12 @@ Files at run time:
 - Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v3).
 - Log: `agendr.log` in the data directory. At 10 MB, it moves to `agendr.log.1`. The files are
   owner-only (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
-- Overrides for tests and packaging: `AGENDR_CONFIG`, `AGENDR_DATA_DIR`, `AGENDR_SERVICE`, `AGENDR_LOG`.
+- Overrides for tests and other install paths: `AGENDR_CONFIG`, `AGENDR_DATA_DIR`, `AGENDR_SERVICE`, `AGENDR_LOG`.
 
-### Release (maintainer only)
+### Install layout
 
-CAUTION: Do not run `just release` or `just publish` unless the maintainer asks for it. They
-publish to Codeberg.
-
-The release is postponed to Q1 2027 at the earliest. Until then, there is no Codeberg release,
-no Homebrew tap and no `install.sh`. Do not prepare or change release steps unless the
-maintainer asks for it. Keep the recipes and the templates in `packaging/` as they are.
-
-There is no CI. The maintainer builds and publishes each release from their own machine.
-
-One-time setup:
-
-1. Create the Codeberg repository `webgefrickel/agendr`.
-2. Export `CODEBERG_TOKEN`.
-3. Clone `homebrew-tap` next to this repository (`../homebrew-tap`).
-
-For each release:
-
-1. Change `version` in `Cargo.toml`, add the `CHANGELOG.md` section and commit.
-2. Run `just release`. It runs `just check`, the universal build, the tag, the Codeberg release
-   with the archive and `install.sh`, and the formula in the tap.
-
-The archive is a prefix: `bin/agendr` and `libexec/agendr/agendr-service`. The binary finds the helper
-at `../libexec/agendr/agendr-service` relative to itself. The Homebrew formula
-(`packaging/agendr.rb.in`) installs both into `libexec/agendr/` and writes a `bin/agendr` wrapper
-that sets `AGENDR_SERVICE`.
+`just install` writes a prefix: `bin/agendr` and `libexec/agendr/agendr-service`. The binary finds
+the helper at `../libexec/agendr/agendr-service` relative to itself.
 
 ## Rules
 
@@ -292,7 +264,6 @@ macos-calendar-service/  the Swift helper (SwiftPM, one executable, embedded Inf
   Sources/CalendarService/  main.swift (dispatch, stdin loop), EventCodec, RecurrenceCodec,
                        CalendarCodec, AllDayDates, EventFields, EventRequests, CalendarManagement,
                        CalendarAccess, Failures, SelfTest, UpdateRules (fields that an update writes)
-packaging/             Homebrew formula and install.sh templates (`just render`)
 docs/ipc.md            the IPC protocol
 docs/keybindings.md    all key bindings
 docs/todo.md           the open work

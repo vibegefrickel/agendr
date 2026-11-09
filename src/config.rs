@@ -145,7 +145,7 @@ impl Config {
             .join("agendr")
     }
 
-    /// The active config file. `AGENDR_CONFIG` overrides it for tests and packaging.
+    /// The active config file. `AGENDR_CONFIG` overrides it for tests and other install paths.
     pub fn path() -> PathBuf {
         std::env::var_os("AGENDR_CONFIG")
             .map_or_else(|| Self::directory().join("config.toml"), PathBuf::from)

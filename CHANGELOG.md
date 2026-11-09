@@ -117,11 +117,12 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
   them.
 - `agendr debug-events` reports one rendered rectangle per event, with the full
   height of the event, instead of one per 15-minute segment.
-- Development and release tooling as in schnattr: `justfile` (replaces the
-  `Makefile`), pinned toolchain, rustfmt, clippy and rust-analyzer settings,
-  `cargo deny`, nextest, `cargo llvm-cov` coverage, a pre-commit hook, and a
-  Codeberg release flow with a Homebrew formula and `install.sh`. The GitHub
-  release workflow and the upstream release documents are removed.
+- Development tooling as in schnattr: `justfile` (replaces the `Makefile`),
+  pinned toolchain, rustfmt, clippy and rust-analyzer settings, `cargo deny`,
+  nextest, `cargo llvm-cov` coverage and a pre-commit hook. The GitHub release
+  workflow, the upstream release documents and the Homebrew distribution are
+  removed. agendr has no release. Users clone the repository and run
+  `just install`.
 - Dependencies: ratatui 0.30, rusqlite 0.41 (bundled SQLite 3.54.1), tokio 1.54,
   uuid 1.29, toml 1, dirs 7.
 - Diagnostics go to `agendr.log` in the data directory (capped at 10 MB, with
