@@ -99,7 +99,7 @@ fn help_entries() -> Vec<HelpEntry> {
         command(PaletteCommand::Today, "Today"),
         key(&zoom, "Zoom out / zoom in"),
         key("H/L", "Previous / next period of the zoom level"),
-        key("Tab", "Next event of the selected day"),
+        key("Tab", "Next event of the selected day, not in the Year and the Years"),
         Blank,
         Heading("Events"),
         command(PaletteCommand::NewEvent, "New event"),

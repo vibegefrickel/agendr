@@ -18,7 +18,7 @@ expression: "render(&mut app, 120, 40)"
         ┄        │ gg / t       Today                                                                 │┄                
  12:00  ─        │ + = / -      Zoom out / zoom in                                                    │─                
         ┄        │ H/L          Previous / next period of the zoom level                              │┄                
- 13:00  ▏Architec│ Tab          Next event of the selected day                                        │─                
+ 13:00  ▏Architec│ Tab          Next event of the selected day, not in the Year and the Years         │─                
         ▏review  │                                                                                    │┄                
  14:00  ─        │ Events                                                                             │─                
         ┄        │ n            New event                                                             │┄                

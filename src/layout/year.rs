@@ -1,10 +1,13 @@
 //! The Year level: twelve small months as a day selector. The layout is the only source of the
 //! rects. The painter and the hit test read it.
 
-use super::content_inner;
+use super::{
+    frame::{spread, title_and_grid},
+    hit_geometry::screen_rect,
+};
 use crate::{
     app::App,
-    hit_test::{CalendarHitGeometry, CalendarMonthCell, ScreenRect, YearHitGeometry},
+    hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
 };
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use ratatui::layout::Rect;
@@ -37,6 +40,8 @@ pub(crate) struct YearDayCell {
     pub(crate) date: NaiveDate,
     /// The cell, one row high. Its width follows the scale of the layout.
     pub(crate) rect: Rect,
+    /// The two columns of the day number, one column before the end of the cell.
+    pub(crate) text: Rect,
 }
 
 /// One small month with its rows. The title starts at the column of the first weekday label.
@@ -178,14 +183,6 @@ fn year_scale(pitch_width: u16, pitch_height: u16) -> YearScale {
     }
 }
 
-/// Gives the start of block `index` of `count` blocks of `size` in `length`. The gaps between
-/// the blocks and to the two edges are equal, apart from a rounding of one.
-pub(super) fn spread(start: u16, length: u16, count: u16, size: u16, index: u16) -> u16 {
-    let free = u32::from(length.saturating_sub(count * size));
-    let offset = free * u32::from(index + 1) / u32::from(count + 1);
-    start + u16::try_from(offset).unwrap_or(0) + index * size
-}
-
 /// Gives the number of block columns. Wide terminals use four columns and three rows, all others
 /// use three columns and four rows.
 fn block_columns(inner: Rect) -> u16 {
@@ -239,14 +236,16 @@ fn month_block(
             let slot = u16::try_from(first_column)
                 .ok()?
                 .checked_add(u16::try_from(offset).ok()?)?;
+            let rect = Rect::new(
+                x + slot % 7 * scale.cell_width,
+                y + 2 + slot / 7 * (1 + scale.row_gap),
+                scale.cell_width,
+                1,
+            );
             Some(YearDayCell {
                 date: first_day + Duration::days(offset),
-                rect: Rect::new(
-                    x + slot % 7 * scale.cell_width,
-                    y + 2 + slot / 7 * (1 + scale.row_gap),
-                    scale.cell_width,
-                    1,
-                ),
+                rect,
+                text: Rect::new(rect.right() - TEXT_WIDTH, rect.y, TEXT_WIDTH - 1, 1),
             })
         })
         .collect();
@@ -273,14 +272,7 @@ pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
 /// row, as the month name does in the Month. A block that does not fit the rows below has no
 /// place, so the layout is `None` when the area is too small for the grid.
 pub(crate) fn year_layout_for(app: &App, year: i32, area: Rect) -> Option<YearLayout> {
-    let inner = content_inner(area);
-    let title = Rect::new(inner.x, inner.y, inner.width, 1);
-    let grid = Rect::new(
-        inner.x,
-        inner.y.saturating_add(1),
-        inner.width,
-        inner.height.saturating_sub(1),
-    );
+    let (title, grid) = title_and_grid(area);
     let columns = block_columns(grid);
     let rows = 12 / columns;
     let pitch_width = grid.width / columns;
@@ -323,7 +315,7 @@ pub(crate) fn year_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeom
         .cells()
         .map(|cell| CalendarMonthCell {
             date: cell.date,
-            rect: ScreenRect::new(cell.rect.x, cell.rect.y, cell.rect.width, cell.rect.height),
+            rect: screen_rect(cell.rect),
         })
         .collect();
     Some(CalendarHitGeometry::Year(YearHitGeometry { cells }))
@@ -332,7 +324,9 @@ pub(crate) fn year_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeom
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{config::Config, hit_test::CalendarHitTarget, model::Snapshot};
+    use crate::{
+        config::Config, hit_test::CalendarHitTarget, layout::content_inner, model::Snapshot,
+    };
 
     fn app_in(year: i32, week_start: &str) -> App {
         let config = Config {
@@ -576,6 +570,18 @@ mod tests {
                 let first_cell = block.days.iter().map(|cell| cell.rect.x).min().unwrap();
                 assert_eq!(block.title.x, block.weekdays.x + scale.cell_width - 3);
                 assert_eq!(block.title.x, first_cell + scale.cell_width - 3);
+            }
+        }
+    }
+
+    #[test]
+    fn the_day_number_ends_one_column_before_the_cell_end_at_every_scale() {
+        for (width, height) in [(120, 40), (200, 50)] {
+            let layout = year_layout(&app_in(2026, "monday"), area(width, height)).unwrap();
+            for cell in layout.cells() {
+                assert_eq!(cell.text.width, 2, "{}", cell.date);
+                assert_eq!(cell.text.y, cell.rect.y, "{}", cell.date);
+                assert_eq!(cell.text.right() + 1, cell.rect.right(), "{}", cell.date);
             }
         }
     }

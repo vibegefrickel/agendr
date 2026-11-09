@@ -20,9 +20,6 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-/// The columns of a day number and the space after it. The number ends this far from the cell end.
-const DAY_TEXT_SLOT: u16 = 3;
-
 /// Draws the twelve months of the year of the active date.
 pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let block = content_block();
@@ -98,15 +95,7 @@ fn draw_month(
     for cell in &month.days {
         let style = day_style(cell.date, today, app.active_date);
         let text = format!("{:>2}", cell.date.day());
-        frame.render_widget(
-            Paragraph::new(Span::styled(text, style)),
-            Rect::new(
-                cell.rect.x + cell.rect.width - DAY_TEXT_SLOT,
-                cell.rect.y,
-                2,
-                1,
-            ),
-        );
+        frame.render_widget(Paragraph::new(Span::styled(text, style)), cell.text);
     }
 }
 

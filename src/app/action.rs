@@ -2,10 +2,7 @@
 //! an event workflow.
 
 use crate::{
-    app::{
-        AgendaAnchor, App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget,
-        worker::WorkerCommand,
-    },
+    app::{App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget, worker::WorkerCommand},
     model::Event,
 };
 use chrono::NaiveDate;
@@ -115,12 +112,10 @@ impl App {
                 self.enter_modal(Modal::DateJump(String::new()));
             }
             UserAction::GoToDate(date) => {
-                self.agenda_anchor = AgendaAnchor::Selection;
-                self.active_date = date;
-                self.clear_event_selection();
-                self.reset_timeline_viewport_if_needed();
+                self.select_date(date);
+                self.keep_date_in_years_grid();
                 self.close_all_modals();
-                self.set_notice(format!("Loading {}…", date.format("%B %Y")));
+                self.set_notice(format!("Loading {}…", self.active_date.format("%B %Y")));
                 return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
             }
             UserAction::Today => {

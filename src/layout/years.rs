@@ -1,24 +1,29 @@
 //! The Years level: a grid of years from 1970 as a year selector, one decade in each row. The
 //! layout is the only source of the rects. The painter and the hit test read it.
 
-use super::{content_inner, year::spread};
+use super::{
+    frame::{spread, title_and_grid},
+    hit_geometry::screen_rect,
+};
 use crate::{
     app::App,
-    hit_test::{CalendarHitGeometry, CalendarMonthCell, ScreenRect, YearHitGeometry},
+    hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
 };
 use chrono::{Datelike, NaiveDate};
 use ratatui::layout::Rect;
 
 /// The first year of the grid.
 pub(crate) const FIRST_YEAR: i32 = 1970;
+/// The last year of the grid: the end of the tenth decade.
+pub(crate) const LAST_YEAR: i32 = FIRST_YEAR + 99;
 /// The years in one row of the grid: one decade.
 const YEARS_PER_ROW: u16 = 10;
 /// The rows of the grid: ten decades.
 const DECADE_ROWS: u16 = 10;
-/// The last year of the grid: the end of the tenth decade.
-pub(crate) const LAST_YEAR: i32 = 2069;
 /// The width of one year cell: four digits with one space on each side.
-pub(crate) const YEAR_CELL_WIDTH: u16 = 6;
+const YEAR_CELL_WIDTH: u16 = 6;
+/// The columns and the rows of the year grid, without the title row.
+pub(crate) const YEARS_GRID_SIZE: (u16, u16) = (YEARS_PER_ROW * YEAR_CELL_WIDTH, DECADE_ROWS);
 
 /// One year of the grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,15 +62,8 @@ pub(crate) fn date_in_year(date: NaiveDate, year: i32) -> Option<NaiveDate> {
 /// between the cells and to the edges are equal. The layout is `None` when the area is too
 /// small for the grid.
 pub(crate) fn years_layout(area: Rect) -> Option<YearsLayout> {
-    let inner = content_inner(area);
-    let title = Rect::new(inner.x, inner.y, inner.width, 1);
-    let grid = Rect::new(
-        inner.x,
-        inner.y.saturating_add(1),
-        inner.width,
-        inner.height.saturating_sub(1),
-    );
-    if grid.width < YEARS_PER_ROW * YEAR_CELL_WIDTH || grid.height < DECADE_ROWS {
+    let (title, grid) = title_and_grid(area);
+    if grid.width < YEARS_GRID_SIZE.0 || grid.height < YEARS_GRID_SIZE.1 {
         return None;
     }
     let cells = (0..YEARS_PER_ROW * DECADE_ROWS)
@@ -95,7 +93,7 @@ pub(crate) fn years_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeo
         .filter_map(|cell| {
             Some(CalendarMonthCell {
                 date: date_in_year(app.active_date, cell.year)?,
-                rect: ScreenRect::new(cell.rect.x, cell.rect.y, cell.rect.width, cell.rect.height),
+                rect: screen_rect(cell.rect),
             })
         })
         .collect();
@@ -105,7 +103,9 @@ pub(crate) fn years_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{config::Config, hit_test::CalendarHitTarget, model::Snapshot};
+    use crate::{
+        config::Config, hit_test::CalendarHitTarget, layout::content_inner, model::Snapshot,
+    };
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).unwrap()

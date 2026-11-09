@@ -249,6 +249,18 @@ impl App {
         }
     }
 
+    /// Moves a year outside the grid of the Years level to the nearest year of the grid, so that
+    /// the grid always marks the active date.
+    pub(super) fn keep_date_in_years_grid(&mut self) {
+        if self.zoom != Zoom::Years {
+            return;
+        }
+        let year = self.active_date.year().clamp(FIRST_YEAR, LAST_YEAR);
+        if let Some(date) = date_in_year(self.active_date, year) {
+            self.active_date = date;
+        }
+    }
+
     /// Opens the Year level on `date`, so that a year picked on the Years screen shows its
     /// months.
     pub(super) fn open_year(&mut self, date: NaiveDate) {
@@ -278,7 +290,10 @@ impl App {
         let months = match self.zoom {
             Zoom::Month => Some(1),
             Zoom::Year => Some(12),
-            Zoom::Years => Some(120),
+            Zoom::Years => {
+                self.navigate_years(10 * direction);
+                return;
+            }
             Zoom::Agenda | Zoom::Days(_) | Zoom::Fortnight => None,
         };
         self.active_date = match months {
@@ -308,6 +323,7 @@ impl App {
         let context = self.selection_context();
         self.zoom = zoom;
         self.restore_selection_context(context);
+        self.keep_date_in_years_grid();
         self.follow_fortnight();
         // The Year and the Years level draw no events, so no event key acts there.
         if !zoom.shows_events() {

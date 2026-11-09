@@ -246,6 +246,7 @@ src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs
                        confirmations.rs (delete and recurring-scope questions)
 src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the alarm text syntax)
 src/app/recurrence_editor.rs, recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
+src/app/test_support.rs, src/ui/test_support.rs  the helpers that the unit tests of several modules share
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
@@ -264,7 +265,8 @@ src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.
                        widgets.rs (content block, form rows, empty state), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
-src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, long_events.rs
+src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, runs.rs
+                       (the painted box runs of the timed events)
 src/layout/month.rs    the day grid of the Month level
 src/layout/agenda.rs   the agenda rows of the selected day
 src/layout/year.rs     YearLayout: the month blocks and one mouse cell per day

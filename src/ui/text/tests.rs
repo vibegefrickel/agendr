@@ -221,3 +221,63 @@ fn the_shared_styles_keep_their_colors_and_modifiers() {
         Some(palette().text)
     );
 }
+
+#[test]
+fn an_alarm_text_names_its_lead_time_or_its_absolute_time_in_the_zone() {
+    use super::format_alarm;
+    use crate::{app::ClockZone, model::Alarm};
+    use chrono::{TimeZone as _, Utc};
+    let zone = ClockZone::Named(chrono_tz::Europe::Berlin);
+    let relative = |seconds| Alarm {
+        relative_seconds: Some(seconds),
+        absolute_date: None,
+        is_editable: true,
+    };
+    assert_eq!(
+        format_alarm(&relative(-2 * 86_400), zone),
+        "2 day(s) before"
+    );
+    assert_eq!(format_alarm(&relative(-7_200), zone), "2 hour(s) before");
+    assert_eq!(format_alarm(&relative(-900), zone), "15 minute(s) before");
+    let absolute = Alarm {
+        relative_seconds: None,
+        absolute_date: Some(Utc.with_ymd_and_hms(2026, 11, 9, 8, 30, 0).unwrap()),
+        is_editable: true,
+    };
+    assert_eq!(format_alarm(&absolute, zone), "2026-11-09 09:30");
+    let empty = Alarm {
+        absolute_date: None,
+        ..absolute
+    };
+    assert_eq!(format_alarm(&empty, zone), "");
+}
+
+#[test]
+fn the_12h_format_names_noon_and_midnight_with_12() {
+    use super::{hour_text, time_text};
+    use crate::{app::App, config::Config, model::Snapshot};
+    use chrono::TimeZone as _;
+    let config = Config {
+        time_format: "12h".into(),
+        ..Config::default()
+    };
+    let date = NaiveDate::from_ymd_opt(2026, 11, 9).unwrap();
+    let app = App::new_for_test(config, Snapshot::default(), date);
+    assert_eq!(hour_text(&app, 0), "12 AM");
+    assert_eq!(hour_text(&app, 12), "12 PM");
+    assert_eq!(hour_text(&app, 13), " 1 PM");
+    let zone = app.clock.zone();
+    let time = zone.with_ymd_and_hms(2026, 11, 9, 14, 5, 0).unwrap();
+    assert_eq!(time_text(&app, &time), "2:05 PM");
+    let app = App::new_for_test(Config::default(), Snapshot::default(), date);
+    assert_eq!(hour_text(&app, 13), "13:00");
+    assert_eq!(time_text(&app, &time), "14:05");
+}
+
+#[test]
+fn a_week_row_from_sunday_takes_the_iso_week_of_its_monday() {
+    use super::iso_week_of_row;
+    let sunday = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+    assert_eq!(iso_week_of_row(sunday), 46);
+    assert_eq!(iso_week_of_row(sunday.pred_opt().unwrap()), 45);
+}

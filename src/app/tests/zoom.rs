@@ -519,6 +519,85 @@ fn the_years_keys_stop_at_1970_and_2069_and_keep_a_leap_day_in_range() {
 }
 
 #[test]
+fn a_zoom_out_to_the_years_moves_a_year_outside_the_grid_to_the_nearest_edge() {
+    for (year, clamped) in [(2070, 2069), (2100, 2069), (1960, 1970)] {
+        let mut app = zoom_app();
+        app.fit_zoom_to_frame(160, 50);
+        app.zoom = Zoom::Year;
+        app.active_date = NaiveDate::from_ymd_opt(year, 3, 5).unwrap();
+        let Some((start, _)) = press_range(&mut app, '+') else {
+            panic!("+ loads the range of the Years");
+        };
+        assert_eq!(app.zoom, Zoom::Years);
+        let date = NaiveDate::from_ymd_opt(clamped, 3, 5).unwrap();
+        assert_eq!(app.active_date, date, "{year}");
+        assert_eq!(start, NaiveDate::from_ymd_opt(clamped, 3, 1).unwrap());
+    }
+}
+
+#[test]
+fn a_date_jump_in_the_years_stays_in_the_grid() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    let jumped = NaiveDate::from_ymd_opt(2100, 2, 28).unwrap();
+    assert!(app.execute_action(UserAction::GoToDate(jumped)).is_some());
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2069, 2, 28).unwrap()
+    );
+    // Outside the Years, the date jump keeps every year.
+    app.zoom = Zoom::Year;
+    app.execute_action(UserAction::GoToDate(jumped));
+    assert_eq!(app.active_date, jumped);
+}
+
+#[test]
+fn the_period_move_of_the_years_moves_a_decade_and_stops_at_the_grid_edge() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    app.active_date = NaiveDate::from_ymd_opt(2065, 6, 1).unwrap();
+    app.navigate_period(-1);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2055, 6, 1).unwrap()
+    );
+    app.navigate_period(1);
+    app.navigate_period(1);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2069, 6, 1).unwrap()
+    );
+}
+
+#[test]
+fn a_click_on_a_years_cell_with_the_sidebar_hits_the_drawn_cell() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    app.sidebar_visible = true;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+    let area = ratatui::layout::Rect::new(0, 0, 120, 40);
+    let content = crate::layout::FrameLayout::new(area, true).content;
+    let cell = crate::layout::years_layout(content)
+        .unwrap()
+        .cells
+        .into_iter()
+        .find(|cell| cell.year == 1981)
+        .unwrap()
+        .rect;
+    let geometry = crate::layout::calendar_hit_geometry(&app, area).unwrap();
+    let action = app.handle_pointer_with_hit_test(
+        pointer_at(cell.x, cell.y, PointerAction::Press),
+        Some(&geometry),
+    );
+    assert_eq!(action, None);
+    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(1981, 11, 8).unwrap()
+    );
+}
+
+#[test]
 fn enter_in_the_years_opens_the_year_of_the_selected_year_on_the_same_day() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;

@@ -1,6 +1,6 @@
 //! The zoom: one timeline with levels from the one-day agenda to the year grid.
 
-use crate::layout::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
+use crate::layout::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS, YEARS_GRID_SIZE};
 
 /// The zoom level of the timeline. The levels go from the closest to the widest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,8 +106,8 @@ impl Zoom {
             // Three small months in a row, four rows of months with 8 rows each, and the year
             // title row on top.
             Self::Year => (3 * 24, 4 * 8 + 2),
-            // Ten year cells of six columns in a row, ten decade rows and the title row on top.
-            Self::Years => (10 * 6, 10 + 1),
+            // The year grid of `years_layout` and the title row on top.
+            Self::Years => (YEARS_GRID_SIZE.0, YEARS_GRID_SIZE.1 + 1),
         };
         let closer = match self {
             Self::Fortnight => Some(Self::Days(DAY_STEPS[0])),

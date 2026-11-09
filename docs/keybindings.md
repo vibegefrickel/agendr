@@ -11,8 +11,8 @@ Years.
 | --- | --- |
 | `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year, Years |
 | `-` | Zoom in |
-| `h` / `l`, `←` / `→` | Previous / next day. Year: the cell left / right on the screen, at the end of a row the next row, also across a month border. Years: the previous / next year |
-| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day, in the order of the screen: the all-day lanes from top to bottom, then the timed events. Fortnight and Month: one week back / forward. Year: the cell above / below on the screen, in the same column, also across a month border. Years: ten years back / forward |
+| `h` / `l`, `←` / `→` | Previous / next day. Year: the cell left / right on the screen, at the end of a row the next row, also across a month border. The order follows the screen, so `l` on 31 December can go to a November cell in the same row. Years: the previous / next year |
+| `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day, in the order of the screen: the all-day lanes from top to bottom, then the timed events. Fortnight and Month: one week back / forward. Year: the cell above / below on the screen, in the same column, also across a month border. Years: ten years back / forward. In the first or the last decade row, the move stops at 1970 or 2069 |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day (not in the Year and the Years) |
 | `H` / `L` | Previous / next window: n days, a fortnight, a month, a year or ten years |
 | `gg` / `t` | Jump to today |
@@ -36,7 +36,8 @@ the next move.
 
 The Years shows the years from 1970 to 2069, one decade in each row. It shows no events and
 selects a year. `Enter` or a click on a year opens the Year of that year. The selected day keeps
-its month and its day. A 29 February becomes 28 February in a common year.
+its month and its day. A 29 February becomes 28 February in a common year. A year before 1970
+or after 2069 moves to the nearest year of the grid, also after a date jump.
 
 Today shows in red in every level:
 

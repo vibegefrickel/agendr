@@ -19,8 +19,8 @@ expression: "render(&mut app, 80, 24)"
  16:00  ─  │ gg / t       Today                                    │ ─          
  17:00  ─  │ + = / -      Zoom out / zoom in                       │ ─          
  18:00  ▏Gy│ H/L          Previous / next period of the zoom level │ ─          
- 19:00  ▏18│ Tab          Next event of the selected day           │ ─          
- 20:00  ─  │                                                       │ ─          
+ 19:00  ▏18│ Tab          Next event of the selected day, not in   │ ─          
+ 20:00  ─  │              the Year and the Years                   │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └───────────────────────────────────────────────────────┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          

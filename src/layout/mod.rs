@@ -4,7 +4,8 @@
 //! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
 //! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
 //!
-//! - `frame` splits the screen into the content, the sidebar and the footer.
+//! - `frame` splits the screen into the content, the sidebar and the footer. It also holds the
+//!   title row and the even block spread that the Year and the Years share.
 //! - `timeline` lays out the time grid of the day levels and its event segments.
 //! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
 //! - `year` lays out the twelve months of the Year level and gives its mouse targets.
@@ -33,7 +34,7 @@ pub(crate) use timeline::{
     TimelineLayout, TimelineRun, raise_selected, timed_items, timeline_runs, timeline_segments,
 };
 pub(crate) use year::{YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for};
-pub(crate) use years::{FIRST_YEAR, LAST_YEAR, date_in_year, years_layout};
+pub(crate) use years::{FIRST_YEAR, LAST_YEAR, YEARS_GRID_SIZE, date_in_year, years_layout};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 

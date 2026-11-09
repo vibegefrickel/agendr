@@ -16,12 +16,18 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
   directories by hand.
 - One timeline with a zoom replaces the Day, Week, Month and Agenda views. `+`
   and `-` step from the one-day Agenda over 3, 5, 7, 9 and 11 day columns, the
-  Fortnight and the Month to the Year. One step is a visible change, and the
-  day columns stay below twelve. A level is reachable only when the terminal
-  can show it. `j`, `k` and `Tab` move among the events of the selected day in
-  the day levels, in the order of the screen. `Enter` in the Fortnight, the
-  Month and the Year opens the seven days of the selected day. The keys `gd`,
-  `gw`, `gm` and `ga` and the config key `default_view` are removed.
+  Fortnight, the Month and the Year to the Years. One step is a visible change,
+  and the day columns stay below twelve. A level is reachable only when the
+  terminal can show it. `j`, `k` and `Tab` move among the events of the
+  selected day in the day levels, in the order of the screen. `Enter` in the
+  Fortnight, the Month and the Year opens the seven days of the selected day.
+  The keys `gd`, `gw`, `gm` and `ga` and the config key `default_view` are
+  removed.
+- The Years level shows the years from 1970 to 2069, one decade in each row. It
+  shows no events. The current year is red. `Enter` or a click on a year opens
+  the Year of that year. The selected day keeps its month and its day, and a
+  29 February becomes 28 February in a common year. A year outside the grid
+  moves to 1970 or 2069.
 - The Fortnight shows two stacked seven-day time grids with a shared viewport
   and a stable start. The grids move only when the selected day leaves them.
 - The Month shows only the weeks of the selected month, with the month name in

@@ -62,6 +62,28 @@ pub(crate) fn content_inner(area: Rect) -> Rect {
     Block::new().padding(Padding::horizontal(1)).inner(area)
 }
 
+/// Splits the inner area of a view block into the title row and the grid below it, as the Year
+/// and the Years level show them.
+pub(super) fn title_and_grid(area: Rect) -> (Rect, Rect) {
+    let inner = content_inner(area);
+    let title = Rect::new(inner.x, inner.y, inner.width, 1);
+    let grid = Rect::new(
+        inner.x,
+        inner.y.saturating_add(1),
+        inner.width,
+        inner.height.saturating_sub(1),
+    );
+    (title, grid)
+}
+
+/// Gives the start of block `index` of `count` blocks of `size` in `length`. The gaps between
+/// the blocks and to the two edges are equal, apart from a rounding of one.
+pub(super) fn spread(start: u16, length: u16, count: u16, size: u16, index: u16) -> u16 {
+    let free = u32::from(length.saturating_sub(count * size));
+    let offset = free * u32::from(index + 1) / u32::from(count + 1);
+    start + u16::try_from(offset).unwrap_or(0) + index * size
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
