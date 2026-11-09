@@ -87,9 +87,11 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     session
         .press(b"L", &format!(" NORMAL  sel {selected} "))
         .await;
-    // One more step reaches the Year, and the zoom stops there.
-    session.press(b"++", "Mo Tu We Th Fr Sa Su").await;
-    // `-` steps back to the Month, and `=` zooms out like `+`.
+    // The next steps reach the Year and the Years, and the zoom stops there.
+    session.press(b"+", "Mo Tu We Th Fr Sa Su").await;
+    session.press(b"++", " YEARS · ").await;
+    // `-` steps back to the Year and the Month, and `=` zooms out like `+`.
+    session.press(b"-", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"-", " MONTH · ").await;
     session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"gc", "Calendar Manager").await;

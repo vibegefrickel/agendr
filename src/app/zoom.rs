@@ -1,4 +1,4 @@
-//! The zoom: one timeline with levels from the one-day agenda to the year.
+//! The zoom: one timeline with levels from the one-day agenda to the year grid.
 
 use crate::layout::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 
@@ -17,6 +17,8 @@ pub enum Zoom {
     Month,
     /// The twelve months of the year of the active date.
     Year,
+    /// The years from 1970 to 2069, one decade in each row.
+    Years,
 }
 
 /// The day columns that a zoom key reaches, from the closest to the widest. The steps grow by
@@ -36,7 +38,8 @@ impl Zoom {
             ),
             Self::Fortnight => Some(Self::Month),
             Self::Month => Some(Self::Year),
-            Self::Year => None,
+            Self::Year => Some(Self::Years),
+            Self::Years => None,
         }
     }
 
@@ -54,17 +57,18 @@ impl Zoom {
             Self::Fortnight => Some(Self::Days(DAY_STEPS[DAY_STEPS.len() - 1])),
             Self::Month => Some(Self::Fortnight),
             Self::Year => Some(Self::Month),
+            Self::Years => Some(Self::Year),
         }
     }
 
-    /// Gives the days of the window of the level. The Month and the Year level have no fixed
-    /// count of days.
+    /// Gives the days of the window of the level. The Month, the Year and the Years level have
+    /// no fixed count of days.
     pub fn window_days(self) -> Option<u32> {
         match self {
             Self::Agenda => Some(1),
             Self::Days(count) => Some(u32::from(count)),
             Self::Fortnight => Some(14),
-            Self::Month | Self::Year => None,
+            Self::Month | Self::Year | Self::Years => None,
         }
     }
 
@@ -102,6 +106,8 @@ impl Zoom {
             // Three small months in a row, four rows of months with 8 rows each, and the year
             // title row on top.
             Self::Year => (3 * 24, 4 * 8 + 2),
+            // Ten year cells of six columns in a row, ten decade rows and the title row on top.
+            Self::Years => (10 * 6, 10 + 1),
         };
         let closer = match self {
             Self::Fortnight => Some(Self::Days(DAY_STEPS[0])),
@@ -117,6 +123,12 @@ impl Zoom {
     /// its rows.
     pub fn has_time_grid(self) -> bool {
         matches!(self, Self::Days(_) | Self::Fortnight)
+    }
+
+    /// Tells whether the level draws events, so that the event keys, Tab and the wheel select
+    /// one. The Year and the Years level only select a date.
+    pub fn shows_events(self) -> bool {
+        !matches!(self, Self::Year | Self::Years)
     }
 
     /// Gives the name of the level for the status line and the footer.
@@ -139,6 +151,7 @@ impl Zoom {
             Self::Fortnight => "Fortnight",
             Self::Month => "Month",
             Self::Year => "Year",
+            Self::Years => "Years",
         }
     }
 }
@@ -153,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn zoom_out_steps_from_the_agenda_to_the_year_and_stops() {
+    fn zoom_out_steps_from_the_agenda_to_the_years_and_stops() {
         assert_eq!(
             walk(Zoom::Agenda, Zoom::zoom_out),
             [
@@ -166,14 +179,15 @@ mod tests {
                 Zoom::Fortnight,
                 Zoom::Month,
                 Zoom::Year,
+                Zoom::Years,
             ]
         );
-        assert_eq!(Zoom::Year.zoom_out(), None);
+        assert_eq!(Zoom::Years.zoom_out(), None);
     }
 
     #[test]
     fn zoom_in_steps_back_to_the_agenda_and_stops() {
-        let mut levels = walk(Zoom::Year, Zoom::zoom_in);
+        let mut levels = walk(Zoom::Years, Zoom::zoom_in);
         levels.reverse();
         assert_eq!(levels, walk(Zoom::Agenda, Zoom::zoom_out));
         assert_eq!(Zoom::Agenda.zoom_in(), None);
@@ -203,6 +217,7 @@ mod tests {
         assert_eq!(Zoom::Fortnight.window_days(), Some(14));
         assert_eq!(Zoom::Month.window_days(), None);
         assert_eq!(Zoom::Year.window_days(), None);
+        assert_eq!(Zoom::Years.window_days(), None);
     }
 
     #[test]
@@ -218,6 +233,8 @@ mod tests {
             (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
             (Zoom::Year, 72, 34),
+            // The year grid needs less room than the Year, so it takes the room of the Year.
+            (Zoom::Years, 72, 34),
         ];
         for (zoom, width, height) in minimums {
             assert_eq!(zoom.minimum_size(), (width, height), "{zoom:?}");
@@ -263,6 +280,15 @@ mod tests {
         assert!(!Zoom::Agenda.has_time_grid());
         assert!(!Zoom::Month.has_time_grid());
         assert!(!Zoom::Year.has_time_grid());
+        assert!(!Zoom::Years.has_time_grid());
+    }
+
+    #[test]
+    fn only_the_year_and_the_years_level_show_no_events() {
+        for level in walk(Zoom::Agenda, Zoom::zoom_out) {
+            let shows_events = !matches!(level, Zoom::Year | Zoom::Years);
+            assert_eq!(level.shows_events(), shows_events, "{level:?}");
+        }
     }
 
     #[test]
@@ -274,5 +300,6 @@ mod tests {
         assert_eq!(Zoom::Days(13).name(), "13-day");
         assert_eq!(Zoom::Fortnight.name(), "Fortnight");
         assert_eq!(Zoom::Year.name(), "Year");
+        assert_eq!(Zoom::Years.name(), "Years");
     }
 }

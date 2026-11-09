@@ -84,7 +84,9 @@ pub struct MonthHitGeometry {
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
-/// The stable geometry emitted by a year renderer: one cell for each day, no events.
+/// The stable geometry emitted by a year renderer: one cell for each day, no events. The Years
+/// level uses it with one cell for each year, and the date of a year cell is the active date in
+/// that year.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YearHitGeometry {
     pub cells: Vec<CalendarMonthCell>,
@@ -92,7 +94,8 @@ pub struct YearHitGeometry {
 
 /// Calendar-view geometry that converts screen positions to logical targets. `Day` is the time
 /// grid with one column, `Week` the time grid with more columns, `Fortnight` the two stacked
-/// week grids from top to bottom, `Month` the day grid of the Month level.
+/// week grids from top to bottom, `Month` the day grid of the Month level, `Year` the day cells
+/// of the Year level, `Years` the year cells of the Years level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
     Day(TimelineHitGeometry),
@@ -100,6 +103,7 @@ pub enum CalendarHitGeometry {
     Fortnight(Vec<TimelineHitGeometry>),
     Month(MonthHitGeometry),
     Year(YearHitGeometry),
+    Years(YearHitGeometry),
 }
 
 impl CalendarHitGeometry {
@@ -109,7 +113,7 @@ impl CalendarHitGeometry {
             Self::Day(geometry) | Self::Week(geometry) => geometry.hit_test(x, y),
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.hit_test(x, y)),
             Self::Month(geometry) => geometry.hit_test(x, y),
-            Self::Year(geometry) => geometry.hit_test(x, y),
+            Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
         }
     }
 
@@ -120,7 +124,7 @@ impl CalendarHitGeometry {
             Self::Day(geometry) | Self::Week(geometry) => geometry.slot_hit_test(x, y),
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.slot_hit_test(x, y)),
             Self::Month(geometry) => geometry.cell_hit_test(x, y),
-            Self::Year(geometry) => geometry.hit_test(x, y),
+            Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
         }
     }
 

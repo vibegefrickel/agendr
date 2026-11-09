@@ -5,6 +5,7 @@ use super::{
     month::{day_grid_layout, month_row_budget},
     timeline::{raise_selected, timed_items, timeline_runs, timeline_segments},
     year::year_hit_geometry,
+    years::years_hit_geometry,
 };
 use crate::{
     app::{App, FrameView, Zoom},
@@ -58,6 +59,7 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
         }
         Zoom::Month => month_hit_geometry(app, content),
         Zoom::Year => year_hit_geometry(app, content),
+        Zoom::Years => years_hit_geometry(app, content),
         Zoom::Agenda => None,
     }
 }

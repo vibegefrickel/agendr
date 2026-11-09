@@ -8,6 +8,7 @@
 //! - `timeline` lays out the time grid of the day levels and its event segments.
 //! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
 //! - `year` lays out the twelve months of the Year level and gives its mouse targets.
+//! - `years` lays out the year grid of the Years level and gives its mouse targets.
 //! - `agenda` gives the rows of the agenda list.
 //! - `hit_geometry` builds the mouse targets from these layouts.
 
@@ -17,6 +18,7 @@ mod hit_geometry;
 mod month;
 mod timeline;
 mod year;
+mod years;
 
 #[cfg(test)]
 pub(crate) use agenda::agenda_event_rows;
@@ -31,6 +33,7 @@ pub(crate) use timeline::{
     TimelineLayout, TimelineRun, raise_selected, timed_items, timeline_runs, timeline_segments,
 };
 pub(crate) use year::{YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for};
+pub(crate) use years::{FIRST_YEAR, LAST_YEAR, date_in_year, years_layout};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 

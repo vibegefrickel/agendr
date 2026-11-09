@@ -149,7 +149,7 @@ fn zoom_to(app: &mut App, zoom: Zoom) {
 }
 
 /// Every level that a zoom key reaches, from the closest to the widest.
-const LEVEL_ORDER: [Zoom; 9] = [
+const LEVEL_ORDER: [Zoom; 10] = [
     Zoom::Agenda,
     Zoom::Days(3),
     Zoom::Days(5),
@@ -159,6 +159,7 @@ const LEVEL_ORDER: [Zoom; 9] = [
     Zoom::Fortnight,
     Zoom::Month,
     Zoom::Year,
+    Zoom::Years,
 ];
 
 /// Marks the visible range as loaded, as the worker does after a fetch.
@@ -222,7 +223,7 @@ fn focus_field(app: &mut App, field: FormField) {
 }
 
 /// The levels of the snapshots with their names.
-const LEVELS: [(Zoom, &str); 7] = [
+const LEVELS: [(Zoom, &str); 8] = [
     (Zoom::Agenda, "agenda"),
     (Zoom::Days(3), "days3"),
     (Zoom::Days(7), "days7"),
@@ -230,6 +231,7 @@ const LEVELS: [(Zoom, &str); 7] = [
     (Zoom::Fortnight, "fortnight"),
     (Zoom::Month, "month"),
     (Zoom::Year, "year"),
+    (Zoom::Years, "years"),
 ];
 
 #[test]

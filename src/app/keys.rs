@@ -149,10 +149,10 @@ impl App {
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let day_columns = matches!(self.zoom, Zoom::Days(_));
         match key.code {
-            KeyCode::Tab if self.zoom != Zoom::Year => {
+            KeyCode::Tab if self.zoom.shows_events() => {
                 self.move_active_date_event_selection(1, true);
             }
-            KeyCode::BackTab if self.zoom != Zoom::Year => {
+            KeyCode::BackTab if self.zoom.shows_events() => {
                 self.move_active_date_event_selection(-1, true);
             }
             // The day levels move among the events of the active date and keep the date.
@@ -173,8 +173,12 @@ impl App {
 
     /// Gives the date move of a key in the normal mode. The Year moves the active date to the
     /// neighbor cell on the screen. The Fortnight and the Month move it by a week on the row
-    /// keys. The other levels use the row keys to select an event.
+    /// keys. The Years level moves it by a year or a decade. The other levels use the row keys
+    /// to select an event.
     fn date_move(&self, key: KeyEvent) -> Option<(DateMove, i32)> {
+        if self.zoom == Zoom::Years {
+            return Self::years_move(key);
+        }
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let year = self.zoom == Zoom::Year;
         let day_rows = self.zoom_has_day_cells();
@@ -203,8 +207,29 @@ impl App {
         }
     }
 
-    /// Opens the week of the selected Year day, or the Details of the selected event.
+    /// Gives the move of a key on the Years screen: one year along a row, one decade across the
+    /// rows. `H` and `L` move by a decade, as they move by the period of the other levels.
+    fn years_move(key: KeyEvent) -> Option<(DateMove, i32)> {
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            return None;
+        }
+        let delta = match key.code {
+            KeyCode::Char('h') | KeyCode::Left => -1,
+            KeyCode::Char('l') | KeyCode::Right => 1,
+            KeyCode::Char('k' | 'H') | KeyCode::Up => -10,
+            KeyCode::Char('j' | 'L') | KeyCode::Down => 10,
+            _ => return None,
+        };
+        Some((Self::navigate_years, delta))
+    }
+
+    /// Opens the Year of the selected year, the week of the selected day, or the Details of the
+    /// selected event.
     fn handle_normal_enter(&mut self) -> Option<AppCommand> {
+        if self.zoom == Zoom::Years {
+            self.open_year(self.active_date);
+            return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
+        }
         // The Fortnight, the Month and the Year are overviews. Enter opens the seven days of the
         // selected day.
         if matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year) {

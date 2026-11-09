@@ -119,7 +119,7 @@ fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
     let (start, grids, count) = match app.zoom {
         Zoom::Days(count) => (app.active_date, 1, i64::from(count.max(1))),
         Zoom::Fortnight => (app.shown_fortnight_start(), 2, 7),
-        Zoom::Agenda | Zoom::Month | Zoom::Year => return None,
+        Zoom::Agenda | Zoom::Month | Zoom::Year | Zoom::Years => return None,
     };
     Some(
         (0..grids)

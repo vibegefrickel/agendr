@@ -255,6 +255,7 @@ src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.r
 src/ui/month.rs        the day grid of the Month level
 src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
+src/ui/years.rs        the Years level: the years from 1970 to 2069 as a year selector
 src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       the sidebar; chrome/status_bar.rs holds the status bar and the message line
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
@@ -267,6 +268,7 @@ src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), s
 src/layout/month.rs    the day grid of the Month level
 src/layout/agenda.rs   the agenda rows of the selected day
 src/layout/year.rs     YearLayout: the month blocks and one mouse cell per day
+src/layout/years.rs    YearsLayout: one decade per row and one mouse cell per year
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types

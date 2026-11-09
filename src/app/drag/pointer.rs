@@ -90,12 +90,18 @@ impl App {
     /// Selects the event under a press and starts a drag session on it.
     fn press_event(&mut self, position: PointerPosition, geometry: &CalendarHitGeometry) {
         let target = geometry.hit_test(position.x, position.y);
-        // A Year cell holds no events. A click on it selects its date.
-        if let (CalendarHitGeometry::Year(_), CalendarHitTarget::EmptyCalendarCell { date }) =
-            (geometry, &target)
-        {
-            self.select_date(*date);
-            return;
+        // A Year cell holds no events. A click on it selects its date. A click on a Years cell
+        // opens the Year level on the date of the cell.
+        match (geometry, &target) {
+            (CalendarHitGeometry::Year(_), CalendarHitTarget::EmptyCalendarCell { date }) => {
+                self.select_date(*date);
+                return;
+            }
+            (CalendarHitGeometry::Years(_), CalendarHitTarget::EmptyCalendarCell { date }) => {
+                self.open_year(*date);
+                return;
+            }
+            _ => {}
         }
         let CalendarHitTarget::ExistingEvent { event_id } = target else {
             return;

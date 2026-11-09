@@ -7,8 +7,8 @@ use crate::{
         worker::WorkerCommand,
     },
     layout::{
-        FrameLayout, YearDayCell, YearLayout, content_inner, local_midnight_in, year_layout,
-        year_layout_for,
+        FIRST_YEAR, FrameLayout, LAST_YEAR, YearDayCell, YearLayout, content_inner, date_in_year,
+        local_midnight_in, year_layout, year_layout_for,
     },
     model::CalendarDateRange,
     range::{RangePriority, RangeReason, RangeRequest},
@@ -30,7 +30,8 @@ impl App {
     /// Gives the visible calendar dates of the zoom level, with an exclusive end. The Agenda
     /// and the day levels start at the active date, so that a step by one day moves the drawing
     /// and the request together. The grid levels align to the configured week start. The Month
-    /// holds the week rows that it draws.
+    /// holds the week rows that it draws. The Year and the Years level ask for the month of the
+    /// active date only, because they draw no events.
     pub(super) fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
         match self.zoom {
             Zoom::Fortnight => {
@@ -38,7 +39,7 @@ impl App {
                 (start, start + Duration::days(14))
             }
             Zoom::Month => (self.month_grid_start(), self.month_grid_end()),
-            Zoom::Year => {
+            Zoom::Year | Zoom::Years => {
                 let first = self.active_month_start();
                 let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
                 (first, next)
@@ -131,7 +132,9 @@ impl App {
             reason: match self.zoom {
                 Zoom::Agenda | Zoom::Days(1) => RangeReason::VisibleDay,
                 Zoom::Days(_) => RangeReason::VisibleWeek,
-                Zoom::Fortnight | Zoom::Month | Zoom::Year => RangeReason::VisibleMonth,
+                Zoom::Fortnight | Zoom::Month | Zoom::Year | Zoom::Years => {
+                    RangeReason::VisibleMonth
+                }
             },
             priority: RangePriority::Interactive,
         };
@@ -233,6 +236,26 @@ impl App {
         edge(&year_layout_for(self, year, content)?, cell)
     }
 
+    /// Moves the active date by `delta` years on the Years screen and keeps the day of the year.
+    /// The move stops at the first and the last year of the grid.
+    pub(super) fn navigate_years(&mut self, delta: i32) {
+        let year = self
+            .active_date
+            .year()
+            .saturating_add(delta)
+            .clamp(FIRST_YEAR, LAST_YEAR);
+        if let Some(date) = date_in_year(self.active_date, year) {
+            self.select_date(date);
+        }
+    }
+
+    /// Opens the Year level on `date`, so that a year picked on the Years screen shows its
+    /// months.
+    pub(super) fn open_year(&mut self, date: NaiveDate) {
+        self.select_date(date);
+        self.set_zoom(Zoom::Year);
+    }
+
     /// Makes `date` the active date and drops the selection, as a click on a day cell does.
     pub(super) fn select_date(&mut self, date: NaiveDate) {
         self.agenda_anchor = AgendaAnchor::Selection;
@@ -242,7 +265,7 @@ impl App {
     }
 
     /// Moves the active date by one period of the zoom level: the window of a rolling level, a
-    /// month or a year.
+    /// month, a year or a decade.
     pub(super) fn navigate_period(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
         // `H` and `L` move the Fortnight by its 14 days, so that the date keeps its grid.
@@ -255,6 +278,7 @@ impl App {
         let months = match self.zoom {
             Zoom::Month => Some(1),
             Zoom::Year => Some(12),
+            Zoom::Years => Some(120),
             Zoom::Agenda | Zoom::Days(_) | Zoom::Fortnight => None,
         };
         self.active_date = match months {
@@ -285,8 +309,8 @@ impl App {
         self.zoom = zoom;
         self.restore_selection_context(context);
         self.follow_fortnight();
-        // The Year level draws no events, so no event key acts there.
-        if zoom == Zoom::Year {
+        // The Year and the Years level draw no events, so no event key acts there.
+        if !zoom.shows_events() {
             self.clear_event_selection();
         }
     }

@@ -32,7 +32,7 @@ impl App {
         let days_changed = match self.zoom {
             Zoom::Days(_) => true,
             Zoom::Fortnight => fortnight_moved,
-            Zoom::Agenda | Zoom::Month | Zoom::Year => false,
+            Zoom::Agenda | Zoom::Month | Zoom::Year | Zoom::Years => false,
         };
         if days_changed {
             self.reset_timeline_viewport();

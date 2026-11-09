@@ -12,15 +12,15 @@ expression: "render(&mut app, 80, 24)"
  09:00  ▏Te│ Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week │ ─          
  10:00  ━━ │ Year: h/l or ←/→ the cell left / right · j/k or ↑/↓   │┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ─  │ the cell below / above                                │ ─          
- 12:00  ─  │ Fortnight, month and year: Enter shows 7 days from    │ ─          
- 13:00  ▏Ar│ the selected day                                      │ ─          
- 14:00  ─  │ gg / t       Today                                    │ ─          
- 15:00  ─  │ + = / -      Zoom out / zoom in                       │ ─          
- 16:00  ─  │ H/L          Previous / next period of the zoom level │ ─          
- 17:00  ─  │ Tab          Next event of the selected day           │ ─          
- 18:00  ▏Gy│                                                       │ ─          
- 19:00  ▏18│ Events                                                │ ─          
- 20:00  ─  │ n            New event                                │ ─          
+ 12:00  ─  │ Years: h/l or ←/→ year · j/k or ↑/↓ ten years         │ ─          
+ 13:00  ▏Ar│ Fortnight, month and year: Enter shows 7 days from    │ ─          
+ 14:00  ─  │ the selected day                                      │ ─          
+ 15:00  ─  │ Years: Enter shows the Year of the selected year      │ ─          
+ 16:00  ─  │ gg / t       Today                                    │ ─          
+ 17:00  ─  │ + = / -      Zoom out / zoom in                       │ ─          
+ 18:00  ▏Gy│ H/L          Previous / next period of the zoom level │ ─          
+ 19:00  ▏18│ Tab          Next event of the selected day           │ ─          
+ 20:00  ─  │                                                       │ ─          
  21:00  ─  │                                                       │ ─          
  22:00  ─  └───────────────────────────────────────────────────────┘ ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          

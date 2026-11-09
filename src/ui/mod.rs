@@ -11,6 +11,7 @@ mod text;
 mod theme;
 mod timeline;
 mod year;
+mod years;
 
 pub use crate::layout::{calendar_hit_geometry, calendar_hit_geometry_of};
 pub use theme::{Palette, palette};
@@ -33,6 +34,7 @@ use month::draw_month;
 use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
 use year::draw_year;
+use years::draw_years;
 
 /// Draws one frame from the state alone. It computes its own `FrameView`, so the event loop uses
 /// `draw_view` with the view of the viewport sync instead.
@@ -72,6 +74,7 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
                 layout.content,
             ),
             Zoom::Year => draw_year(frame, app, layout.content),
+            Zoom::Years => draw_years(frame, app, layout.content),
         }
     }
     draw_footer(frame, app, layout.footer);

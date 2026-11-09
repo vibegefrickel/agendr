@@ -168,6 +168,7 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
         (Zoom::Fortnight, " FORTNIGHT · "),
         (Zoom::Month, " MONTH · "),
         (Zoom::Year, " YEAR · "),
+        (Zoom::Years, " YEARS · "),
     ] {
         app.zoom = zoom;
         sync_timeline_viewport(&mut app, area);
@@ -314,10 +315,12 @@ async fn a_resize_after_the_sync_draws_a_view_for_the_new_area() {
 async fn a_frame_without_a_reader_of_the_visible_events_filters_no_events() {
     let mut app = dense_day_app(3, false).await;
     let area = Rect::new(0, 0, 160, 50);
-    app.zoom = Zoom::Year;
-    take_work_count(FrameWork::VisibleEvents);
-    run_frame(&mut app, area);
-    assert_eq!(take_work_count(FrameWork::VisibleEvents), 0, "Year");
+    for zoom in [Zoom::Year, Zoom::Years] {
+        app.zoom = zoom;
+        take_work_count(FrameWork::VisibleEvents);
+        run_frame(&mut app, area);
+        assert_eq!(take_work_count(FrameWork::VisibleEvents), 0, "{zoom:?}");
+    }
 
     app.zoom = Zoom::Days(7);
     app.open_calendar_manager();

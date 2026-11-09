@@ -47,18 +47,18 @@ fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
 }
 
 #[test]
-fn plus_reaches_the_year_on_a_large_terminal_and_stops_there() {
+fn plus_reaches_the_years_on_a_large_terminal_and_stops_there() {
     let mut app = zoom_app();
     app.fit_zoom_to_frame(160, 50);
     let mut presses = 0;
-    while app.zoom != Zoom::Year {
+    while app.zoom != Zoom::Years {
         assert!(press_range(&mut app, '+').is_some(), "{:?}", app.zoom);
         presses += 1;
     }
-    // Days(9) and Days(11), then the Fortnight, the Month and the Year.
-    assert_eq!(presses, 5);
+    // Days(9) and Days(11), then the Fortnight, the Month, the Year and the Years.
+    assert_eq!(presses, 6);
     assert!(app.handle_key(key('+')).is_none());
-    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(app.zoom, Zoom::Years);
     assert_eq!(app.status(), None);
 }
 
@@ -361,7 +361,7 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
     assert_eq!(app.active_date, FIXED_DAY);
 
     let page_down = KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE);
-    for zoom in [Zoom::Agenda, Zoom::Month, Zoom::Year] {
+    for zoom in [Zoom::Agenda, Zoom::Month, Zoom::Year, Zoom::Years] {
         app.zoom = zoom;
         let start = app.timeline_start_minute;
         app.handle_key(page_down);
@@ -375,11 +375,13 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
         assert_eq!(app.timeline_start_minute, start + 120, "{zoom:?}");
     }
 
-    // The Year has no events, so Tab selects nothing there.
-    app.zoom = Zoom::Year;
-    app.clear_event_selection();
-    app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-    assert_eq!(app.selected_event_ref(), None);
+    // The Year and the Years have no events, so Tab selects nothing there.
+    for zoom in [Zoom::Year, Zoom::Years] {
+        app.zoom = zoom;
+        app.clear_event_selection();
+        app.handle_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(app.selected_event_ref(), None, "{zoom:?}");
+    }
 }
 
 #[test]
@@ -470,6 +472,101 @@ fn j_in_the_year_moves_by_a_week_before_the_first_frame() {
         app.active_date,
         NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
     );
+}
+
+#[test]
+fn the_years_keys_move_by_a_year_along_a_row_and_by_a_decade_across_the_rows() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    let date = |year| NaiveDate::from_ymd_opt(year, 11, 8).unwrap();
+    app.active_date = date(1985);
+    let steps = [
+        (key('l'), 1986),
+        (KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), 1987),
+        (key('h'), 1986),
+        (KeyEvent::new(KeyCode::Left, KeyModifiers::NONE), 1985),
+        (key('j'), 1995),
+        (KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), 2005),
+        (key('k'), 1995),
+        (KeyEvent::new(KeyCode::Up, KeyModifiers::NONE), 1985),
+        (key('L'), 1995),
+        (key('H'), 1985),
+    ];
+    for (pressed, year) in steps {
+        assert!(app.handle_key(pressed).is_some(), "{pressed:?}");
+        assert_eq!(app.active_date, date(year), "{pressed:?}");
+        assert_eq!(app.zoom, Zoom::Years);
+    }
+}
+
+#[test]
+fn the_years_keys_stop_at_1970_and_2069_and_keep_a_leap_day_in_range() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    app.active_date = NaiveDate::from_ymd_opt(1975, 6, 1).unwrap();
+    app.handle_key(key('k'));
+    assert_eq!(app.active_date.year(), 1970);
+    app.handle_key(key('h'));
+    assert_eq!(app.active_date.year(), 1970);
+    app.active_date = NaiveDate::from_ymd_opt(2064, 2, 29).unwrap();
+    app.handle_key(key('j'));
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(2069, 2, 28).unwrap()
+    );
+    app.handle_key(key('l'));
+    assert_eq!(app.active_date.year(), 2069);
+}
+
+#[test]
+fn enter_in_the_years_opens_the_year_of_the_selected_year_on_the_same_day() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    app.active_date = NaiveDate::from_ymd_opt(1981, 9, 10).unwrap();
+    let Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) =
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+    else {
+        panic!("Enter loads the range of the Year");
+    };
+    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(
+        app.active_date,
+        NaiveDate::from_ymd_opt(1981, 9, 10).unwrap()
+    );
+    assert_eq!(
+        request.all_day_range.map(|range| range.start_date),
+        NaiveDate::from_ymd_opt(1981, 9, 1)
+    );
+    // `-` also steps back to the Year.
+    app.zoom = Zoom::Years;
+    assert!(app.handle_key(key('-')).is_some());
+    assert_eq!(app.zoom, Zoom::Year);
+}
+
+#[test]
+fn a_click_on_a_years_cell_opens_the_year_of_its_date() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Years;
+    let target = NaiveDate::from_ymd_opt(1981, 9, 10).unwrap();
+    let geometry = CalendarHitGeometry::Years(YearHitGeometry {
+        cells: vec![CalendarMonthCell {
+            date: target,
+            rect: ScreenRect::new(10, 10, 6, 1),
+        }],
+    });
+    let range_before = app.view_range();
+    let action = app.handle_pointer_with_hit_test(
+        PointerEvent {
+            position: Some(PointerPosition { x: 12, y: 10 }),
+            button: Some(PointerButton::Primary),
+            action: PointerAction::Press,
+        },
+        Some(&geometry),
+    );
+    assert_eq!(action, None);
+    assert_eq!(app.zoom, Zoom::Year);
+    assert_eq!(app.active_date, target);
+    assert!(app.range_request_after_change(range_before).is_some());
 }
 
 #[test]
@@ -665,6 +762,33 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
         None,
     );
     assert_eq!(app.selected_event_ref(), None);
+}
+
+#[tokio::test]
+async fn the_years_level_selects_no_event_for_the_keys_or_the_wheel() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Month;
+    app.selected_event = 0;
+    assert!(app.selected_event_ref().is_some());
+    app.set_zoom(Zoom::Years);
+    assert_eq!(app.selected_event_ref(), None);
+    for key_character in ['e', 'd', 'D'] {
+        assert!(app.handle_key(key(key_character)).is_none());
+        assert_eq!(app.mode(), Mode::Normal, "{key_character}");
+    }
+    app.selected_event = 0;
+    app.handle_pointer_with_hit_test(
+        PointerEvent {
+            position: Some(PointerPosition { x: 1, y: 1 }),
+            button: None,
+            action: PointerAction::Scroll {
+                delta_x: 0,
+                delta_y: 1,
+            },
+        },
+        None,
+    );
+    assert_eq!(app.selected_event, 0);
 }
 
 #[tokio::test]

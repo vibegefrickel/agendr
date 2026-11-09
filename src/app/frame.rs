@@ -16,8 +16,8 @@ pub struct FrameView {
     /// The frame area that the layouts use.
     area: Rect,
     /// The `visible_events()` order as indices into the snapshot events. It is `None` when no
-    /// reader of this frame needs the list: the Year and the Calendar Manager, both without a
-    /// drag preview.
+    /// reader of this frame needs the list: the Year, the Years and the Calendar Manager, all
+    /// without a drag preview.
     visible: Option<Vec<usize>>,
     /// The time grids of a day level or the Fortnight. Other levels and the Calendar Manager
     /// have none.

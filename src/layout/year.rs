@@ -180,7 +180,7 @@ fn year_scale(pitch_width: u16, pitch_height: u16) -> YearScale {
 
 /// Gives the start of block `index` of `count` blocks of `size` in `length`. The gaps between
 /// the blocks and to the two edges are equal, apart from a rounding of one.
-fn spread(start: u16, length: u16, count: u16, size: u16, index: u16) -> u16 {
+pub(super) fn spread(start: u16, length: u16, count: u16, size: u16, index: u16) -> u16 {
     let free = u32::from(length.saturating_sub(count * size));
     let offset = free * u32::from(index + 1) / u32::from(count + 1);
     start + u16::try_from(offset).unwrap_or(0) + index * size

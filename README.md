@@ -5,7 +5,7 @@ already set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and
 calendars. agendr never sees your account passwords and has no sync of its own. Apple's EventKit
 does all the calendar work.
 
-It feels like Neovim with Apple Calendar: one timeline with a zoom from one day to one year,
+It feels like Neovim with Apple Calendar: one timeline with a zoom from one day to one hundred years,
 Vim-style keys, a command palette, full event editing, recurring events, alarms, search and an
 offline cache.
 
@@ -42,7 +42,8 @@ helper, the calendar permission and the number of calendars. It never shows even
 ## Features
 
 - One timeline with a zoom (`+` and `-`): the agenda of the selected day, 3 to 11 day columns in steps of two
-  with a time grid, a fortnight, a month grid with week numbers, and a year as a day selector.
+  with a time grid, a fortnight, a month grid with week numbers, a year as a day selector, and the years from 1970 as a
+  year selector.
   A level is reachable only when the terminal can show it.
 - All-day events, overlapping events and a `NOW` line for the current time in the time grids.
   Event colors follow the terminal theme: each calendar gets its own theme color, near its color

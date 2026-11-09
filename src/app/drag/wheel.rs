@@ -1,7 +1,7 @@
 //! The wheel on the grid and on the popups.
 
 use crate::{
-    app::{App, Zoom},
+    app::App,
     input::{PointerAction, PointerEvent},
 };
 
@@ -16,8 +16,8 @@ impl App {
             PointerAction::Scroll { delta_y, .. } if delta_y < 0 && self.zoom.has_time_grid() => {
                 self.scroll_timeline(-60);
             }
-            // The Year level draws no events, so the wheel selects none there.
-            PointerAction::Scroll { .. } if self.zoom == Zoom::Year => {}
+            // The Year and the Years level draw no events, so the wheel selects none there.
+            PointerAction::Scroll { .. } if !self.zoom.shows_events() => {}
             PointerAction::Scroll { delta_y, .. } if delta_y > 0 => self.move_selection(1),
             PointerAction::Scroll { delta_y, .. } if delta_y < 0 => self.move_selection(-1),
             _ => {}
