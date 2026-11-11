@@ -67,7 +67,7 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 - The selected event box has wide edges of half a cell and the partner of its
   theme color: the bright variant of a normal color, or the normal variant of a
   bright color. It takes the full width of its day and covers the events under
-  it. While an event is selected, the other boxes show only their titles.
+  it. While a timed event is selected, the other boxes show only their titles.
 - Today stands out in red in every level. The time grids and the Month give
   today a dark red shade, and the time grid header shows `▶ WED 14 ◀`. The
   line of the current time crosses the today column above the events, with
@@ -144,6 +144,12 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 
 ### Fixed
 
+- One frame computes the Month cell buckets and the painted event boxes of each
+  time grid day once. The draw and the mouse targets read the same values.
+- The search keeps a valid selected row when a snapshot or a shorter query
+  shrinks the result list. Before, `Enter` on a stale row opened nothing.
+- The Year level is reachable when the terminal shows its layout. The fit rule
+  asked for one row and four columns more than the layout draws.
 - A drag of a multi-day all-day event by a later day in a time grid keeps the
   grabbed day under the pointer on the drop, as in the Month.
 - A selected all-day event no longer hides the times, the location and the

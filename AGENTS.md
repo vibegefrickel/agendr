@@ -93,7 +93,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `backend_status()`, and neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
-  of the frame (`src/app/frame.rs`): the visible events, the time grids and the drag preview.
+  of the frame (`src/app/frame.rs`): the visible events, the time grids with the painted runs
+  of each day, the Month day grid with its cell buckets, and the drag preview.
   `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
   wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
@@ -189,7 +190,8 @@ src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
 src/app/frame.rs       FrameView: the visible events of the Agenda, the time grids and the Month, the
-                       time grid layouts and the drag preview of one frame
+                       time grid layouts with their painted runs, the Month grid with its cell
+                       buckets, and the drag preview of one frame
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
 src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
@@ -239,7 +241,7 @@ src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, runs.rs
                        (the painted box runs of the timed events)
-src/layout/month.rs    the day grid of the Month level
+src/layout/month.rs    the day grid of the Month level; MonthGrid holds it with the cell buckets of one frame
 src/layout/agenda.rs   the agenda rows of the selected day
 src/layout/year.rs     YearLayout: the month blocks and one mouse cell per day
 src/layout/years.rs    YearsLayout: one decade per row and one mouse cell per year

@@ -57,7 +57,8 @@ an event.
 
 The selected event box has wide edges and the partner of its color: the bright variant of a
 normal color, or the normal variant of a bright color. It takes the full width of its day and
-covers the events under it. While an event is selected, the other boxes show only their titles.
+covers the events under it. While a timed event is selected, the other boxes of its grid show
+only their titles. A selected all-day event hides nothing.
 A click on the selected box reaches the selected event. To reach an event under it, use `Tab`
 or `j` and `k`.
 
@@ -76,7 +77,7 @@ or `j` and `k`.
 | `Alt-j` / `Alt-k` | Move the selected timed event later / earlier by the configured step. A recurring event asks for the scope |
 | `J` / `K` | Extend / shorten selected non-recurring event by configured step |
 | `Enter` | Open event details |
-| `o` | Open the event URL or location in macOS |
+| `o` | Open the event URL or location in macOS (Details) |
 | `Tab` / `Shift-Tab` | Next / previous field in the event editor |
 | `Ctrl-S` | Save the event editor |
 
@@ -172,9 +173,9 @@ No feature needs the mouse.
 The wheel scrolls the Details and Help popups by one line, like `j` and `k`.
 The Details scroll stops at the same limit as the keys. Other popups ignore the wheel.
 
-A drag moves an event. In the Month grid, a drop on another cell moves the event by the
-days that the pointer moved, also when you grab a multi-day event on a later day. A timed
-event keeps its start time and its duration.
+A drag moves an event. In the Month grid and in the all-day lanes of the time grids, a drop
+on another day moves the event by the days that the pointer moved, also when you grab a
+multi-day event on a later day. A timed event keeps its start time and its duration.
 
 ## Insert line (INSERT mode)
 

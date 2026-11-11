@@ -1,6 +1,6 @@
 [package]
 name = "agendr"
-version = "1.0.5"
+version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.99"
 
@@ -130,7 +130,7 @@ dirs = "7"
 futures-util = "0.3"
 iana-time-zone = "0.1"
 ratatui = { version = "0.30", features = ["unstable-rendered-line-info"] }
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"

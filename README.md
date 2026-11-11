@@ -52,7 +52,7 @@ helper, the calendar permission and the number of calendars. It never shows even
 - Today shows in red in every level: a red header, a dark red shade and a `TODAY` block in the
   Agenda.
 - The selected event box covers the full width of its day and shows its times, its location
-  and its notes. The other boxes show only their titles.
+  and its notes. While a timed event is selected, the other boxes show only their titles.
 - An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.
