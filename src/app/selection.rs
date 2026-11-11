@@ -168,26 +168,16 @@ impl App {
 
     /// Gives the events of one day cell in the order of the cell: multi-day, all-day, then timed.
     pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
-        self.month_cell_events_by_day(date, 1)
+        self.month_cell_indices_by_day(date, 1)
             .pop()
+            .map(|indices| self.events_at(&indices))
             .unwrap_or_default()
     }
 
     /// Buckets the events of enabled calendars for `days` consecutive days from `first` in one
-    /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`.
-    pub(crate) fn month_cell_events_by_day(
-        &self,
-        first: NaiveDate,
-        days: usize,
-    ) -> Vec<Vec<&Event>> {
-        self.month_cell_indices_by_day(first, days)
-            .iter()
-            .map(|indices| self.events_at(indices))
-            .collect()
-    }
-
-    /// Gives the buckets of `month_cell_events_by_day` as indices into the snapshot events, so
-    /// that one frame can keep them in `FrameView` without a borrow of the app.
+    /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`. The buckets
+    /// hold indices into the snapshot events, so that one frame can keep them in `FrameView`
+    /// without a borrow of the app.
     pub(crate) fn month_cell_indices_by_day(
         &self,
         first: NaiveDate,
@@ -448,11 +438,14 @@ mod tests {
     async fn day_buckets_hold_each_event_on_each_of_its_days_only() {
         let app = app_with_events().await;
         let first = NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
-        let buckets = app.month_cell_events_by_day(first, 5);
+        let buckets = app.month_cell_indices_by_day(first, 5);
         let counts = buckets.iter().map(Vec::len).collect::<Vec<_>>();
         assert_eq!(counts, [0, 2, 6, 1, 0]);
-        assert_eq!(ids(&buckets[1]), ["multi-all-day", "multi-timed"]);
-        assert_eq!(ids(&buckets[3]), ["multi-all-day"]);
+        assert_eq!(
+            ids(&app.events_at(&buckets[1])),
+            ["multi-all-day", "multi-timed"]
+        );
+        assert_eq!(ids(&app.events_at(&buckets[3])), ["multi-all-day"]);
     }
 
     #[test]

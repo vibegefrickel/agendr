@@ -195,6 +195,27 @@ async fn the_fortnight_fit_numbers_give_two_grids_with_six_timed_rows() {
 }
 
 #[tokio::test]
+async fn a_grid_that_does_not_fit_paints_no_runs() {
+    let mut app = crate::ui::test_support::dense_day_app(3, false).await;
+    app.zoom = Zoom::Fortnight;
+    let (columns, rows) = Zoom::Fortnight.minimum_size();
+    let events = app.visible_events();
+    let area = |width: u16| Rect::new(0, 0, width + 2, rows);
+    let narrow = TimelineLayout::grids(&app, area(columns - 1), &events).unwrap();
+    assert!(narrow.iter().all(|grid| !grid.fits_width()));
+    let fitting = TimelineLayout::grids(&app, area(columns), &events).unwrap();
+    let run_count = |grids: &[TimelineLayout]| {
+        grids
+            .iter()
+            .map(|grid| grid.day_runs.iter().flatten().count())
+            .sum::<usize>()
+    };
+    assert_eq!(run_count(&narrow), 0);
+    assert!(narrow.iter().all(|grid| grid.day_runs.is_empty()));
+    assert!(run_count(&fitting) > 0);
+}
+
+#[tokio::test]
 async fn the_levels_without_a_time_grid_give_no_layout() {
     let mut app = crate::ui::test_support::dense_day_app(0, false).await;
     for zoom in [Zoom::Agenda, Zoom::Month, Zoom::Year, Zoom::Years] {

@@ -259,7 +259,14 @@ impl TimelineLayout {
                     day_runs: Vec::new(),
                     shows_timed_selection: false,
                 })
-                .map(|layout| layout.with_runs(events, app.selected_event))
+                // A grid that does not fit shows the empty state and has no hit geometry.
+                .map(|layout| {
+                    if layout.fits_width() {
+                        layout.with_runs(events, app.selected_event)
+                    } else {
+                        layout
+                    }
+                })
                 .collect(),
         )
     }
