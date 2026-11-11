@@ -85,6 +85,32 @@ pub(super) mod tests {
         }
     }
 
+    /// Writes a helper script that answers each request with the number 7 as its result. The
+    /// connect succeeds, and each call fails, because no reply type decodes from a number.
+    #[cfg(unix)]
+    pub(in crate::cli) fn answering_helper_script(
+        directory: &std::path::Path,
+    ) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        const SCRIPT: &str = r#"#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -E 's/.*"id":([0-9]+).*/\1/')
+  printf '%s\n' "{\"protocol\":VERSION,\"id\":$id,\"result\":7}"
+done
+"#;
+        let helper = directory.join("agendr-service");
+        std::fs::write(
+            &helper,
+            SCRIPT.replace(
+                "VERSION",
+                &agendr::backend::IPC_PROTOCOL_VERSION.to_string(),
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        helper
+    }
+
     /// Writes one line through `CommandOutput` into a writer that fails with `kind`.
     fn write_report(kind: io::ErrorKind) -> anyhow::Result<()> {
         let mut out = CommandOutput(FailingWriter(kind));

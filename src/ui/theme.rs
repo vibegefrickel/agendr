@@ -207,6 +207,14 @@ mod tests {
     }
 
     #[test]
+    fn black_has_no_luminance_and_white_has_the_full_luminance() {
+        assert!(luminance(0, 0, 0).abs() < f64::EPSILON);
+        assert!((luminance(255, 255, 255) - 1.0).abs() < 1e-9);
+        // The dark channels take the linear part of the curve.
+        assert!((luminance(10, 10, 10) - 10.0 / 255.0 / 12.92).abs() < 1e-9);
+    }
+
+    #[test]
     fn the_today_shade_is_a_red_with_the_luminance_of_the_weekend_shade() {
         let Color::Rgb(red, green, blue) = palette().today_shade else {
             panic!("the today shade is a true color");

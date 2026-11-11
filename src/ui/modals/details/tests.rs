@@ -300,3 +300,15 @@ fn attendee_lines_mark_each_status_and_skip_unknown_roles() {
         assert_eq!(attendee_line(&input), expected, "{input:?}");
     }
 }
+
+#[tokio::test]
+async fn details_of_an_event_that_a_refresh_removed_draw_no_popup() {
+    let mut app = app_with_gym(|_| {}).await;
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.mode(), crate::app::Mode::Details));
+    app.snapshot.events.clear();
+    assert!(app.details_event_ref().is_none());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 40)).unwrap();
+    terminal.draw(|frame| crate::ui::draw(frame, &app)).unwrap();
+    assert!(!crate::ui::test_support::rendered(&terminal).contains(TITLE));
+}

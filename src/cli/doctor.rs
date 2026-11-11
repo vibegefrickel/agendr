@@ -220,6 +220,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_write_of_the_report_of_an_unreachable_helper_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+        let helper_path = dir.path().join("agendr-service");
+        std::fs::write(&helper_path, "not a helper").unwrap();
+        let config = Config {
+            service_path: Some(helper_path),
+            ..Config::default()
+        };
+        let mut out = crate::cli::output::tests::FailingWriter(io::ErrorKind::PermissionDenied);
+        let error = run_doctor(&config, &cache, false, &mut out)
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "permission denied");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_helper_whose_answers_do_not_decode_connects_and_fails_each_probe() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+        let config = Config {
+            service_path: Some(crate::cli::output::tests::answering_helper_script(
+                dir.path(),
+            )),
+            ..Config::default()
+        };
+        let text = doctor_report(&config, &cache, false).await;
+        assert!(text.contains("EventKit backend       OK"), "{text}");
+        assert!(text.contains("Calendar permission    FAILED: "), "{text}");
+        assert!(
+            text.contains("Calendars              unavailable ("),
+            "{text}"
+        );
+        assert!(
+            text.contains("Calendar create        unsupported"),
+            "{text}"
+        );
+        assert!(text.contains("Status: needs attention"), "{text}");
+    }
+
+    #[tokio::test]
     async fn run_doctor_completes_when_the_cache_is_corrupt() {
         let dir = tempfile::tempdir().unwrap();
         let cache_path = dir.path().join("cache.sqlite3");

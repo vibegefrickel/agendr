@@ -9,7 +9,7 @@ use crate::{
     model::Snapshot,
     ui::{
         calendar_hit_geometry, draw,
-        test_support::{dense_day_app, fixture_local_time, rendered},
+        test_support::{dense_day_app, fixture_local_time, fixture_local_utc, rendered},
     },
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -681,4 +681,42 @@ async fn a_month_without_room_for_the_grid_says_so() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
     assert!(text.contains("The day grid needs more space"), "{text}");
+}
+
+#[test]
+fn a_timed_interval_that_ends_at_midnight_stays_on_its_day() {
+    let jan_14 = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let start = fixture_local_utc("2026-01-14 22:00");
+    let midnight = fixture_local_utc("2026-01-15 00:00");
+    assert_eq!(
+        timed_date_range(ClockZone::Machine, start, midnight),
+        (jan_14, jan_14 + Duration::days(1))
+    );
+    // One minute after midnight reaches the next day.
+    assert_eq!(
+        timed_date_range(ClockZone::Machine, start, midnight + Duration::minutes(1)),
+        (jan_14, jan_14 + Duration::days(2))
+    );
+    // An empty interval at midnight stays on the day of its start.
+    assert_eq!(
+        timed_date_range(ClockZone::Machine, midnight, midnight),
+        (jan_14 + Duration::days(1), jan_14 + Duration::days(2))
+    );
+}
+
+#[test]
+fn a_grid_without_cells_paints_no_lines() {
+    let layout = DayGridLayout {
+        start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        title: Rect::default(),
+        weekday_y: 0,
+        week_number_column: Rect::default(),
+        day_columns: Vec::new(),
+        cells: Vec::new(),
+    };
+    let mut terminal = Terminal::new(TestBackend::new(20, 5)).unwrap();
+    terminal
+        .draw(|frame| draw_grid_lines(frame, &layout))
+        .unwrap();
+    assert_eq!(rendered(&terminal).trim(), "");
 }

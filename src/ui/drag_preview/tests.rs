@@ -217,3 +217,46 @@ async fn a_month_target_names_the_new_start_and_not_the_grabbed_cell() {
         )
     );
 }
+
+#[tokio::test]
+async fn a_target_outside_the_calendar_names_the_outside() {
+    let app = crate::ui::test_support::dense_day_app(1, false).await;
+    assert_eq!(
+        super::drag_target_label(&app, &CalendarHitTarget::OutsideCalendar),
+        "Target  outside calendar"
+    );
+}
+
+#[tokio::test]
+async fn an_area_below_32_columns_shows_no_preview_box() {
+    let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+    app.zoom = Zoom::Days(1);
+    assert!(app.start_drag_session(
+        "dense-0".into(),
+        CalendarHitTarget::ExistingEvent {
+            event_id: "dense-0".into(),
+        },
+    ));
+    assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
+        date: app.active_date,
+        minute: 15 * 60,
+    }));
+    let preview = app.drag_preview().expect("a moved drag gives a preview");
+    let draw_at = |width: u16| {
+        let mut terminal = Terminal::new(TestBackend::new(width, 10)).unwrap();
+        terminal
+            .draw(|frame| {
+                super::draw_drag_preview(
+                    frame,
+                    &app,
+                    Some(&preview),
+                    ratatui::layout::Rect::new(0, 0, width, 10),
+                    &[],
+                );
+            })
+            .unwrap();
+        crate::ui::test_support::rendered(&terminal)
+    };
+    assert!(!draw_at(31).contains("Drag preview"));
+    assert!(draw_at(32).contains("Drag preview"));
+}

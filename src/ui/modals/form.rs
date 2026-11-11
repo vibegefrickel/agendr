@@ -120,6 +120,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_duplicate_form_has_its_own_title() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.zoom = Zoom::Days(1);
+        let event = app.snapshot.events[0].clone();
+        let form =
+            crate::app::EventForm::duplicate_from(&event, &app.snapshot.calendars, app.clock);
+        app.enter_modal(crate::app::Modal::Form(Box::new(form)));
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains(" Duplicate Event "), "{contents}");
+        assert!(!contents.contains(" Edit Event "), "{contents}");
+    }
+
+    #[tokio::test]
     async fn a_choice_field_keeps_the_start_of_its_text() {
         let mut app = crate::ui::test_support::dense_day_app(1, false).await;
         app.zoom = Zoom::Days(1);

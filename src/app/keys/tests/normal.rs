@@ -287,3 +287,14 @@ async fn toggle_sidebar_action_shows_and_hides_sidebar() {
     assert!(!app.sidebar_visible);
     assert_eq!(app.mode(), Mode::Normal);
 }
+
+#[tokio::test]
+async fn an_alt_key_in_the_years_moves_no_year() {
+    let mut app = app_on_fixed_day().await;
+    app.zoom = Zoom::Years;
+    for code in [KeyCode::Char('h'), KeyCode::Char('j'), KeyCode::Left] {
+        app.handle_key(KeyEvent::new(code, KeyModifiers::ALT));
+        assert_eq!(app.active_date, FIXED_DAY, "{code:?}");
+        assert_eq!(app.zoom, Zoom::Years, "{code:?}");
+    }
+}

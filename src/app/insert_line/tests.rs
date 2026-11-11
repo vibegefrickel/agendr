@@ -293,3 +293,22 @@ async fn control_e_without_a_calendar_that_takes_events_shows_the_warning() {
     assert_eq!(app.status().unwrap().text, "No calendar takes new events");
     assert_eq!(input_of(&app), Some("Lunch"));
 }
+
+#[tokio::test]
+async fn the_preview_without_an_open_insert_line_parses_an_empty_line() {
+    let app = app_on_fixed_day().await;
+    assert_eq!(app.mode(), Mode::Normal);
+    let preview = app.insert_line_preview();
+    assert_eq!(preview.status, InsertLineStatus::Incomplete);
+    let draft = preview
+        .draft
+        .expect("an empty line still gives an all-day draft");
+    assert_eq!(draft.title, "");
+    assert_eq!(
+        draft.time,
+        EventTimeInput::AllDay {
+            start_date: FIXED_DAY,
+            end_date_exclusive: FIXED_DAY.succ_opt().unwrap(),
+        }
+    );
+}

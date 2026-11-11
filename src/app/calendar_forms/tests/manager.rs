@@ -298,3 +298,29 @@ async fn a_question_mark_opens_the_help_and_the_help_returns_to_the_calendar_man
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
 }
+
+#[tokio::test]
+async fn the_calendar_list_without_calendars_sends_no_toggle() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(modes(&app), [Mode::Calendars]);
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    assert!(press(&mut app, KeyCode::Char(' ')).is_none());
+    assert_eq!(modes(&app), [Mode::Calendars]);
+    assert_eq!(status(&app), None);
+}
+
+#[tokio::test]
+async fn the_calendar_form_handlers_ignore_keys_without_their_form() {
+    let mut app = app_with_calendar_data().await;
+    let save = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    assert!(app.handle_calendar_create(save).is_none());
+    assert!(app.handle_calendar_edit(save).is_none());
+    assert!(
+        app.handle_calendar_delete_confirm(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE))
+            .is_none()
+    );
+    assert_eq!(modes(&app), []);
+    assert_eq!(app.mutation_state, MutationState::Idle);
+    assert_eq!(status(&app), None);
+}

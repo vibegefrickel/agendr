@@ -252,4 +252,19 @@ mod tests {
         app.clock = app_at(9).clock;
         assert_eq!(app.visible_message(), None);
     }
+
+    #[test]
+    fn each_backend_failure_state_names_itself_in_the_status_bar() {
+        let mut app = app_at(0);
+        let cases = [
+            (BackendState::ProtocolMismatch, "BACKEND PROTOCOL MISMATCH"),
+            (BackendState::PermissionDenied, "CALENDAR PERMISSION DENIED"),
+            (BackendState::Failed, "BACKEND FAILED"),
+            (BackendState::Disconnected, "BACKEND DISCONNECTED"),
+        ];
+        for (state, text) in cases {
+            app.backend.state = state;
+            assert_eq!(app.backend_status(), Some((text, true)));
+        }
+    }
 }

@@ -254,3 +254,13 @@ fn example_config_reports_a_parent_that_is_a_file() {
             .is_err()
     );
 }
+
+#[test]
+fn the_data_directory_is_an_agendr_folder() {
+    let directory = Config::data_directory();
+    assert_eq!(
+        directory.file_name().and_then(|name| name.to_str()),
+        Some("agendr")
+    );
+    assert!(directory.is_absolute(), "{}", directory.display());
+}

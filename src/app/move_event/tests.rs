@@ -3,8 +3,8 @@ use crate::{
     app::{
         Clock, Mode, Zoom,
         test_support::{
-            app_on_fixed_day, app_with_mock_events, key, snapshot_event, snapshot_event_mut,
-            status_text,
+            FIXED_DAY, app_on_fixed_day, app_with_mock_events, key, snapshot_event,
+            snapshot_event_mut, status_text,
         },
     },
     backend::CalendarBackend,
@@ -363,5 +363,93 @@ async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
     assert_eq!(
         draft.time.as_timed_range(),
         Some((second, second + Duration::minutes(75)))
+    );
+}
+
+#[tokio::test]
+async fn a_day_move_into_a_dst_gap_falls_back_to_twenty_four_hours() {
+    use chrono::TimeZone as _;
+    let app = app_on_fixed_day().await;
+    // 02:30 on 28 March 2026 exists. 02:30 on 29 March 2026 is in the spring-forward gap.
+    let instant = chrono_tz::Europe::Berlin
+        .with_ymd_and_hms(2026, 3, 28, 2, 30, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    assert_eq!(
+        shift_local_days(app.clock.zone(), instant, 1),
+        instant + Duration::days(1)
+    );
+}
+
+#[tokio::test]
+async fn a_keyboard_move_reports_a_missing_selection_and_an_all_day_event_without_a_target() {
+    let mut app = app_on_fixed_day().await;
+    app.clear_event_selection();
+    assert!(app.move_selected_event(1, 0).is_none());
+    assert_eq!(status_text(&app), Some("Select an event first"));
+
+    assert!(app.select_visible_event_id("mock-all-day-one"));
+    // 100 million days pass the last date that `NaiveDate` holds.
+    assert!(app.move_selected_event(100_000_000, 0).is_none());
+    assert_eq!(status_text(&app), Some("All-day move is out of range"));
+
+    app.active_date = FIXED_DAY + Duration::days(5);
+    assert!(app.select_visible_event_id("mock-all-day-legacy"));
+    assert!(app.move_selected_event(1, 0).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Legacy all-day events must be refreshed before moving")
+    );
+}
+
+#[tokio::test]
+async fn a_move_target_of_the_wrong_kind_or_another_span_is_rejected() {
+    let mut app = app_on_fixed_day().await;
+    let all_day = snapshot_event(&app, "mock-all-day-one");
+    let (start_date, end_date_exclusive) = all_day.all_day_date_range().unwrap();
+    assert!(
+        app.execute_action(UserAction::MoveEvent {
+            event_id: all_day.id.clone(),
+            target: EventMoveTarget::Timed {
+                start: all_day.start,
+                end: all_day.end,
+            },
+        })
+        .is_none()
+    );
+    assert_eq!(
+        status_text(&app),
+        Some("All-day events require a calendar-date move target")
+    );
+
+    assert!(
+        app.execute_action(UserAction::MoveEvent {
+            event_id: all_day.id,
+            target: EventMoveTarget::AllDay {
+                start_date: start_date + Duration::days(1),
+                end_date_exclusive: end_date_exclusive + Duration::days(2),
+            },
+        })
+        .is_none()
+    );
+    assert_eq!(
+        status_text(&app),
+        Some("All-day moves must preserve the calendar-date span")
+    );
+
+    let timed = snapshot_event(&app, "mock-review");
+    assert!(
+        app.execute_action(UserAction::MoveEvent {
+            event_id: timed.id,
+            target: EventMoveTarget::Timed {
+                start: timed.start + Duration::hours(1),
+                end: timed.end + Duration::hours(2),
+            },
+        })
+        .is_none()
+    );
+    assert_eq!(
+        status_text(&app),
+        Some("Timed moves must preserve event duration")
     );
 }

@@ -260,3 +260,34 @@ async fn unreadable_helper_output_ends_the_connection_as_unavailable() {
         "{result:?}"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restart_that_cannot_start_the_helper_reports_disconnected_and_tries_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let helper = directory.path().join("helper");
+    fs::write(&helper, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+    let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
+    let mut states = backend.subscribe_backend_state();
+    // The helper exits at once, so the reader asks for a restart. Without the file, the
+    // restart cannot start a helper.
+    fs::remove_file(&helper).unwrap();
+
+    let mut observed = Vec::new();
+    tokio::time::timeout(FIRST_EXEC_LIMIT, async {
+        loop {
+            observed.push(states.recv().await.unwrap());
+            if observed
+                .windows(2)
+                .any(|pair| pair == [BackendState::Restarting, BackendState::Disconnected])
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("the failed restart never reported Disconnected");
+    assert!(!observed.contains(&BackendState::Connected), "{observed:?}");
+    assert_eq!(backend.pending_request_count().await, 0);
+}

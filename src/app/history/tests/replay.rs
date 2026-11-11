@@ -241,3 +241,109 @@ async fn undo_of_an_event_without_provider_identity_explains_and_keeps_the_recor
         Some(AppCommand::Event(EventMutation::Update { .. }))
     ));
 }
+
+#[tokio::test]
+async fn the_redo_of_an_undone_delete_targets_the_restored_event() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let session = dispatch_session(
+        &mut app,
+        EventMutation::Delete {
+            event_id: event.id.clone(),
+            span: EventSpan::ThisEvent,
+            recurrence_scope: None,
+        },
+    );
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Deleted {
+            event_id: event.id.clone(),
+            interval: (event.start, event.end),
+            recurrence_scope: None,
+        },
+    });
+    app.snapshot
+        .events
+        .retain(|candidate| candidate.id != event.id);
+    assert!(matches!(
+        app.undo_stack.last(),
+        Some(UndoRecord::Deleted {
+            restored_event_id: None,
+            ..
+        })
+    ));
+
+    let Some(AppCommand::Event(create @ EventMutation::Create { .. })) =
+        app.execute_action(UserAction::Undo)
+    else {
+        panic!("the undo of a delete must create the event again");
+    };
+    let session = dispatch_session(&mut app, create);
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Created {
+            event_id: "mock-review-restored".into(),
+            interval: (event.start, event.end),
+        },
+    });
+    // The record takes the identity of the restored event from the reply.
+    assert!(matches!(
+        app.redo_stack.last(),
+        Some(UndoRecord::Deleted {
+            restored_event_id: Some(id),
+            ..
+        }) if id == "mock-review-restored"
+    ));
+
+    // Before the refresh that brings the restored event, the redo has no target.
+    assert!(app.execute_action(UserAction::Redo).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Provider state changed; event no longer exists")
+    );
+
+    let mut restored = event.clone();
+    restored.id = "mock-review-restored".into();
+    app.snapshot.events.push(restored);
+    let Some(AppCommand::Event(EventMutation::Delete { event_id, .. })) =
+        app.execute_action(UserAction::Redo)
+    else {
+        panic!("the redo of a delete must delete the restored event");
+    };
+    assert_eq!(event_id, "mock-review-restored");
+}
+
+#[tokio::test]
+async fn a_second_undo_waits_for_the_reply_of_the_first() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let session = move_one_hour_later(&mut app, &event);
+    app.apply_update(moved_one_hour_later(session, &event));
+
+    let undo = app
+        .execute_action(UserAction::Undo)
+        .expect("a confirmed move must be reversible");
+    // The record is staged until the dispatch, and pending until the reply.
+    assert!(app.execute_action(UserAction::Undo).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("A calendar change is still in progress")
+    );
+    app.clear_status();
+    dispatch_session(&mut app, undo);
+    assert!(app.execute_action(UserAction::Redo).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("A calendar change is still in progress")
+    );
+    let redo_entry = app
+        .palette_entries()
+        .into_iter()
+        .find(|entry| entry.command == PaletteCommand::Redo)
+        .unwrap();
+    assert!(!redo_entry.enabled);
+    assert_eq!(
+        redo_entry.unavailable_reason(),
+        "A calendar change is still in progress"
+    );
+}

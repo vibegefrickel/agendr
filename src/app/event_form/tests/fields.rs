@@ -500,3 +500,51 @@ async fn an_alarm_editor_error_shows_in_the_status_line_and_keeps_the_form_clean
     );
     assert!(!open_form(&app).dirty);
 }
+
+#[tokio::test]
+async fn the_hidden_rows_still_give_a_text_for_the_renderer() {
+    let app = new_form_at(FormField::Title).await;
+    let calendars = app.snapshot.calendars.clone();
+    let mut form = open_form(&app).clone();
+    assert_eq!(FormField::Scope.label(), "Edit scope");
+    assert_eq!(
+        form.value_of(FormField::RecurrenceInterval, &calendars),
+        "—"
+    );
+    assert_eq!(form.value_of(FormField::RecurrenceEnds, &calendars), "");
+    assert_eq!(form.value_of(FormField::RecurrenceEndDate, &calendars), "");
+    assert_eq!(form.value_of(FormField::Scope, &calendars), "this event");
+
+    form.span = EventSpan::FutureEvents;
+    assert_eq!(
+        form.value_of(FormField::Scope, &calendars),
+        "this and future events"
+    );
+
+    form.recurrence = RecurrenceEditorState::Unsupported {
+        original_rules: vec![],
+        summary: "every 2nd Tuesday".into(),
+    };
+    assert_eq!(
+        form.value_of(FormField::RecurrenceInterval, &calendars),
+        "protected"
+    );
+}
+
+#[tokio::test]
+async fn an_existing_rule_with_two_end_conditions_shows_as_invalid() {
+    let mut app = daily_form_at(FormField::RecurrenceEnds).await;
+    let calendars = app.snapshot.calendars.clone();
+    let RecurrenceEditorState::Structured(data) = &mut open_form_mut(&mut app).recurrence else {
+        panic!("the repeat rule must be structured");
+    };
+    data.end_mode = RecurrenceEndMode::InvalidExisting;
+    assert_eq!(
+        open_form(&app).value_of(FormField::RecurrenceEnds, &calendars),
+        "Existing condition is invalid"
+    );
+    assert_eq!(
+        open_form(&app).value(&calendars),
+        "Existing condition is invalid"
+    );
+}

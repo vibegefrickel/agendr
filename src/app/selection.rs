@@ -454,4 +454,25 @@ mod tests {
         assert_eq!(ids(&buckets[1]), ["multi-all-day", "multi-timed"]);
         assert_eq!(ids(&buckets[3]), ["multi-all-day"]);
     }
+
+    #[test]
+    fn a_selection_move_without_visible_events_clears_the_selection() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.selected_event = 3;
+        app.move_selection(1);
+        assert_eq!(app.selected_event, usize::MAX);
+        assert_eq!(app.agenda_anchor, AgendaAnchor::Selection);
+    }
+
+    #[test]
+    fn a_tab_without_events_on_the_active_date_clears_the_selection_and_says_so() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.selected_event = 3;
+        app.move_active_date_event_selection(1, true);
+        assert_eq!(app.selected_event, usize::MAX);
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("No events on the active date")
+        );
+    }
 }

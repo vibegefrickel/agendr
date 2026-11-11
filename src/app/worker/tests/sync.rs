@@ -409,3 +409,20 @@ async fn calendar_metadata_refresh_errors_name_the_calendar_action() {
         "{errors:?}"
     );
 }
+
+#[tokio::test]
+async fn the_refresh_command_loads_the_cache_window_again() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker.synchronize(OutsideCoverage::Forget).await;
+    drain_updates(&mut receiver);
+    worker.handle_command(WorkerCommand::Refresh).await;
+    let updates = drain_updates(&mut receiver);
+    assert!(matches!(updates.first(), Some(WorkerUpdate::Syncing(true))));
+    assert!(
+        updates
+            .iter()
+            .any(|update| matches!(update, WorkerUpdate::Snapshot(_))),
+        "a refresh sends the window again"
+    );
+    assert!(matches!(updates.last(), Some(WorkerUpdate::Syncing(false))));
+}

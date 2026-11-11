@@ -407,3 +407,94 @@ async fn a_floating_event_saves_without_a_zone_until_the_user_picks_one() {
     let (draft, _, _) = explicit.to_draft(&calendars, Clock::System).unwrap();
     assert_eq!(draft.time_zone, "Europe/Berlin");
 }
+
+/// A change of the form and the error that the save gives for it.
+type DraftErrorCase = (&'static str, fn(&mut EventForm, usize), &'static str);
+
+#[tokio::test]
+async fn each_draft_error_names_the_field_that_blocks_the_save() {
+    let (calendars, event) = mock_standup().await;
+    let read_only = calendars
+        .iter()
+        .position(|calendar| !calendar.is_writable)
+        .unwrap();
+    let cases: [DraftErrorCase; 4] = [
+        (
+            "an edit without a provider identity",
+            |form, _| form.id = None,
+            "Event provider identity is unavailable; refresh before editing",
+        ),
+        (
+            "a read-only calendar",
+            |form, index| form.calendar_index = index,
+            "Selected calendar is read-only",
+        ),
+        (
+            "a URL without a scheme",
+            |form, _| form.url = "example.com/agenda".into(),
+            "URL must include a scheme, such as https://",
+        ),
+        (
+            "an end at the start",
+            |form, _| form.end = form.start.clone(),
+            "End must be after start",
+        ),
+    ];
+    for (case, change, error) in cases {
+        let mut form = EventForm::from_event(&event, &calendars, Clock::System);
+        change(&mut form, read_only);
+        assert_eq!(
+            form.to_draft(&calendars, Clock::System).unwrap_err(),
+            error,
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_all_day_event_with_trusted_dates_keeps_its_time_until_a_date_changes() {
+    let (mut app, backend) = app_with_mock_events().await;
+    let event = september_event(&backend, "mock-all-day-multi").await;
+    app.begin_edit_event(event);
+    let (_, _, unchanged) = saved_update(&mut app);
+    assert_eq!(unchanged, EventTimeMutation::Preserve);
+
+    // The form shows the inclusive end, so one more day moves the exclusive end by one.
+    app.mutation_state = MutationState::Idle;
+    open_form_mut(&mut app).end = "2026-09-13".into();
+    let (_, _, changed) = saved_update(&mut app);
+    assert_eq!(
+        changed,
+        EventTimeMutation::ReplaceAllDay {
+            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 14).unwrap(),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_legacy_all_day_event_keeps_its_time_on_save() {
+    let (mut app, backend) = app_with_mock_events().await;
+    let event = september_event(&backend, "mock-all-day-legacy").await;
+    app.begin_edit_event(event);
+    let (draft, _, time_mutation) = saved_update(&mut app);
+    assert_eq!(time_mutation, EventTimeMutation::Preserve);
+    assert!(matches!(
+        draft.time,
+        EventTimeInput::LegacyAllDayUnknown { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_new_form_at_a_local_time_that_does_not_exist_starts_at_nine() {
+    let (calendars, _) = mock_standup().await;
+    let zone = chrono_tz::Europe::Berlin;
+    let clock = Clock::Fixed(zone.with_ymd_and_hms(2026, 3, 20, 14, 5, 0).unwrap());
+    // The clocks skip 02:00 to 03:00 on 29 March and show 02:00 to 03:00 twice on 25 October.
+    for (month, day) in [(3, 29), (10, 25)] {
+        let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let form = EventForm::new(0, &calendars, date, 150, 45, clock);
+        assert_eq!(form.start, format!("2026-{month:02}-{day:02} 09:00"));
+        assert_eq!(form.end, format!("2026-{month:02}-{day:02} 09:45"));
+    }
+}

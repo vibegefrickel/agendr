@@ -193,3 +193,43 @@ async fn the_fortnight_fit_numbers_give_two_grids_with_six_timed_rows() {
     assert!(!grids_at(columns - 1, rows)[0].fits_width());
     assert!(grids_at(columns, rows - 1)[0].viewport.rows < 6);
 }
+
+#[tokio::test]
+async fn the_levels_without_a_time_grid_give_no_layout() {
+    let mut app = crate::ui::test_support::dense_day_app(0, false).await;
+    for zoom in [Zoom::Agenda, Zoom::Month, Zoom::Year, Zoom::Years] {
+        app.zoom = zoom;
+        assert!(
+            TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).is_none(),
+            "{zoom:?}"
+        );
+    }
+    app.zoom = Zoom::Fortnight;
+    assert!(TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &[]).is_some());
+}
+
+#[tokio::test]
+async fn a_grid_below_five_inner_rows_gives_no_layout() {
+    let mut app = crate::ui::test_support::dense_day_app(0, false).await;
+    app.zoom = Zoom::Days(1);
+    assert!(TimelineLayout::new(&app, Rect::new(0, 0, 120, 4), &[]).is_none());
+    assert!(TimelineLayout::new(&app, Rect::new(0, 0, 120, 5), &[]).is_some());
+}
+
+#[tokio::test]
+async fn a_grid_of_five_rows_shows_two_all_day_events_only_as_an_overflow_row() {
+    let mut app = crate::ui::test_support::dense_day_app(2, true).await;
+    app.zoom = Zoom::Days(1);
+    let events = app.visible_events();
+    let layout = TimelineLayout::new(&app, Rect::new(0, 0, 120, 5), &events).unwrap();
+    assert_eq!(layout.all_day_lanes, 0);
+    assert_eq!(layout.all_day_overflow, 2);
+    // The overflow row and the separator.
+    assert_eq!(layout.all_day_rows, 2);
+    assert_eq!(layout.grid_y, 3);
+    // One row more shows both lanes without an overflow row.
+    let layout = TimelineLayout::new(&app, Rect::new(0, 0, 120, 6), &events).unwrap();
+    assert_eq!(layout.all_day_lanes, 2);
+    assert_eq!(layout.all_day_overflow, 0);
+    assert_eq!(layout.all_day_rows, 3);
+}

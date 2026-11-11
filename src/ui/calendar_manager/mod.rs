@@ -228,7 +228,10 @@ mod tests {
         backend::CalendarBackend,
         config::Config,
         model::{AuthorizationStatus, Snapshot},
-        ui::draw,
+        ui::{
+            draw,
+            test_support::{find_in_buffer, rendered},
+        },
     };
     use ratatui::{Terminal, backend::TestBackend};
 
@@ -269,6 +272,83 @@ mod tests {
         assert!(rendered.contains("Shared Calendar"));
         assert!(rendered.contains("not allowed"));
         assert!(rendered.contains("Backend capabilities"));
+    }
+
+    #[test]
+    fn the_calendar_manager_without_calendars_shows_both_empty_states() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.open_calendar_manager();
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = rendered(&terminal);
+        assert!(contents.contains("No calendars"), "{contents}");
+        assert!(
+            contents.contains("Refresh calendar metadata to try again"),
+            "{contents}"
+        );
+        assert!(contents.contains("No calendar selected"), "{contents}");
+        assert!(
+            contents.contains("Calendar details will appear here"),
+            "{contents}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_narrow_terminal_stacks_the_calendar_list_above_the_metadata() {
+        let backend = crate::backend::MockBackend::seeded();
+        let calendars = backend.calendars().await.unwrap();
+        let mut app = App::new(
+            Config::default(),
+            Snapshot {
+                calendars,
+                events: vec![],
+                authorization: AuthorizationStatus::FullAccess,
+                updated_at: None,
+            },
+        );
+        app.open_calendar_manager();
+        let mut terminal = Terminal::new(TestBackend::new(70, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let list = find_in_buffer(buffer, " Calendar Manager ").unwrap();
+        let details = find_in_buffer(buffer, " Selected Calendar ").unwrap();
+        assert_eq!(list.0, details.0, "the panes start in the same column");
+        assert!(details.1 > list.1, "the details pane is below the list");
+
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let list = find_in_buffer(buffer, " Calendar Manager ").unwrap();
+        let details = find_in_buffer(buffer, " Selected Calendar ").unwrap();
+        assert_eq!(
+            list.1, details.1,
+            "a wide terminal shows the panes side by side"
+        );
+    }
+
+    #[test]
+    fn the_details_popup_names_a_calendar_that_a_refresh_removed() {
+        let app = App::new(Config::default(), Snapshot::default());
+        let lines = super::calendar_detail_lines(None, &app);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].to_string(), "Calendar was removed during refresh.");
+    }
+
+    #[tokio::test]
+    async fn the_source_is_the_provider_or_the_account_alone_when_the_other_is_empty() {
+        let backend = crate::backend::MockBackend::seeded();
+        let mut calendar = backend
+            .calendars()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|calendar| calendar.id == "work")
+            .unwrap();
+        calendar.account = String::new();
+        assert_eq!(super::calendar_source(&calendar), "CalDAV");
+        calendar.account = "Google Workspace".into();
+        calendar.provider = String::new();
+        assert_eq!(super::calendar_source(&calendar), "Google Workspace");
     }
 
     #[tokio::test]

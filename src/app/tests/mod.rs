@@ -19,5 +19,6 @@ mod navigation;
 mod selection;
 mod snapshot;
 mod today;
+mod updates;
 mod visible_range;
 mod zoom;

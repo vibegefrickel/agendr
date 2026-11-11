@@ -173,6 +173,24 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend};
 
     #[tokio::test]
+    async fn a_search_result_shows_the_start_in_the_configured_12_hour_format() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.config.time_format = "12h".into();
+        let start = crate::ui::test_support::fixture_local_time(app.active_date, "14:30");
+        app.snapshot.events[0].start = start;
+        app.snapshot.events[0].end = start + chrono::Duration::hours(1);
+        app.enter_modal(Modal::Search(QueryList {
+            query: "dense".into(),
+            ..QueryList::default()
+        }));
+        app.refresh_search_results();
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("02:30 PM  Dense event 0"), "{contents}");
+    }
+
+    #[tokio::test]
     async fn the_search_draw_reads_the_stored_list_and_does_not_search() {
         let mut app = crate::ui::test_support::dense_day_app(2, false).await;
         app.enter_modal(Modal::Search(QueryList {

@@ -301,4 +301,17 @@ mod tests {
         assert_eq!(Zoom::Year.name(), "Year");
         assert_eq!(Zoom::Years.name(), "Years");
     }
+
+    #[test]
+    fn each_level_names_itself_and_a_day_level_names_its_number_of_days() {
+        assert_eq!(Zoom::Agenda.name(), "Agenda");
+        assert_eq!(Zoom::Days(1).name(), "Day");
+        for days in 2..=13u8 {
+            assert_eq!(Zoom::Days(days).name(), format!("{days}-day"));
+        }
+        assert_eq!(Zoom::Fortnight.name(), "Fortnight");
+        assert_eq!(Zoom::Month.name(), "Month");
+        assert_eq!(Zoom::Year.name(), "Year");
+        assert_eq!(Zoom::Years.name(), "Years");
+    }
 }

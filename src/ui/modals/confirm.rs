@@ -106,5 +106,23 @@ mod tests {
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = crate::ui::test_support::rendered(&terminal);
         assert!(contents.contains("Delete “Dense event 1”?"), "{contents}");
+        assert!(contents.contains("Scope: This occurrence"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn the_delete_popup_names_the_future_scope_of_a_series() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.zoom = Zoom::Days(1);
+        app.enter_modal(crate::app::Modal::Delete(crate::app::DeleteFlow {
+            event_id: "dense-0".into(),
+            recurrence_scope: Some(crate::model::RecurrenceMutationScope::FutureEvents),
+        }));
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(
+            contents.contains("Scope: This and future events"),
+            "{contents}"
+        );
     }
 }

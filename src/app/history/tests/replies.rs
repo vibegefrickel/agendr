@@ -172,3 +172,43 @@ async fn a_save_reply_still_closes_the_editor_that_saved() {
     app.apply_update(moved_one_hour_later(session, &event));
     assert_eq!(app.mode(), crate::app::Mode::Normal);
 }
+
+#[tokio::test]
+async fn a_failed_undo_puts_its_record_back_on_the_undo_stack() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let session = move_one_hour_later(&mut app, &event);
+    app.apply_update(moved_one_hour_later(session, &event));
+    let record = app.undo_stack.last().cloned().unwrap();
+
+    let undo = app
+        .execute_action(UserAction::Undo)
+        .expect("a confirmed move must be reversible");
+    let session = dispatch_session(&mut app, undo);
+    assert!(app.undo_stack.is_empty());
+    app.apply_update(WorkerUpdate::MutationFailed {
+        session,
+        error: "provider rejected the undo".into(),
+    });
+    assert_eq!(app.undo_stack, vec![record]);
+    assert!(app.redo_stack.is_empty());
+    assert_eq!(app.mutation_state, MutationState::Failed);
+    assert_eq!(status_text(&app), Some("provider rejected the undo"));
+}
+
+#[tokio::test]
+async fn a_stale_failure_keeps_the_state_of_the_newer_change() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let first = move_one_hour_later(&mut app, &event);
+    let second = move_one_hour_later(&mut app, &event);
+    app.apply_update(WorkerUpdate::MutationFailed {
+        session: first,
+        error: "stale failure".into(),
+    });
+    assert_eq!(app.active_mutation_session, Some(second));
+    assert_eq!(app.mutation_state, MutationState::Idle);
+    assert_ne!(status_text(&app), Some("stale failure"));
+    // The pending record of the newer change waits for its own reply.
+    assert_eq!(app.pending_history.len(), 1);
+}

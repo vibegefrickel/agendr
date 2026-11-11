@@ -379,3 +379,20 @@ async fn the_footer_has_no_border_and_clears_an_old_message() {
     assert!(!contents.contains("deliberately long"), "{contents}");
     assert!(contents.contains(" EDIT "), "{contents}");
 }
+
+#[test]
+fn the_groups_stop_before_a_separator_that_has_no_room() {
+    let base = Style::default();
+    let groups: Vec<Group> = vec![("ab".into(), base), ("cd".into(), base)];
+    let text = |room: usize| {
+        group_spans(&groups, room, base)
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect::<String>()
+    };
+    // Six columns: the two spaces and "ab" leave two, less than the three of the separator.
+    assert_eq!(text(6), " ab ");
+    // Eight columns: the separator fits, and "cd" fills the last column with an ellipsis.
+    assert_eq!(text(8), " ab · … ");
+    assert_eq!(text(9), " ab · cd ");
+}

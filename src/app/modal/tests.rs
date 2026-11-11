@@ -5,6 +5,7 @@ use crate::app::{
     test_support::{app_with_mock_events, key},
     timeline::TimelineViewportOwner,
 };
+use crate::{config::Config, model::Snapshot};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[tokio::test]
@@ -184,4 +185,33 @@ async fn the_details_scroll_stops_at_the_limit_of_the_renderer() {
     // A smaller limit, for example after a resize, pulls the offset back at once.
     app.limit_details_scroll(1);
     assert_eq!(app.detail_scroll(), Some(1));
+}
+
+#[tokio::test]
+async fn the_form_accessors_skip_the_other_overlays() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert!(app.event_form().is_none());
+    assert!(app.event_form_mut().is_none());
+}
+
+#[test]
+fn a_replace_on_an_empty_stack_opens_the_overlay() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.replace_modal(Modal::Help { scroll: 0 });
+    assert_eq!(app.mode(), Mode::Help);
+    assert_eq!(app.modal_stack.len(), 1);
+}
+
+#[tokio::test]
+async fn closing_the_details_of_a_removed_event_clears_the_selection() {
+    let (mut app, _) = app_with_mock_events().await;
+    let id = app.selected_event_ref().unwrap().id.clone();
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Details);
+    app.snapshot.events.retain(|event| event.id != id);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(app.selected_event, usize::MAX);
+    assert!(app.interaction_context.is_none());
 }

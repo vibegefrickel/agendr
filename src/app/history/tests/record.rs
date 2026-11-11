@@ -393,3 +393,87 @@ async fn undo_restores_the_exact_editable_alarm_collection() {
     };
     assert_eq!(alarms, event.alarms);
 }
+
+#[tokio::test]
+async fn a_single_occurrence_change_of_a_series_has_no_record() {
+    let (mut app, _) = app_with_mock_events().await;
+    let recurring = snapshot_event(&app, "mock-standup");
+    let update = EventMutation::Update {
+        event: App::reversible_event_draft(&recurring, Some(recurring.id.clone()), false)
+            .unwrap()
+            .draft,
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+        alarms: AlarmMutation::Preserve,
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+    };
+    let session = dispatch_session(&mut app, update);
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Updated {
+            event_id: recurring.id.clone(),
+            before_interval: (recurring.start, recurring.end),
+            after_interval: (recurring.start, recurring.end),
+            recurrence_scope: None,
+        },
+    });
+    assert!(
+        app.undo_stack.is_empty(),
+        "an occurrence update of a series"
+    );
+
+    let session = dispatch_session(
+        &mut app,
+        EventMutation::Delete {
+            event_id: recurring.id.clone(),
+            span: EventSpan::ThisEvent,
+            recurrence_scope: None,
+        },
+    );
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Deleted {
+            event_id: recurring.id.clone(),
+            interval: (recurring.start, recurring.end),
+            recurrence_scope: None,
+        },
+    });
+    assert!(
+        app.undo_stack.is_empty(),
+        "an occurrence delete of a series"
+    );
+    assert!(app.pending_history.is_empty());
+}
+
+#[tokio::test]
+async fn an_update_of_an_event_without_a_valid_interval_has_no_record() {
+    let (mut app, _) = app_with_mock_events().await;
+    let broken = snapshot_event_mut(&mut app, "mock-review");
+    broken.end = broken.start;
+    let broken = broken.clone();
+    let update = EventMutation::Update {
+        event: EventDraft {
+            id: Some(broken.id.clone()),
+            ..EventDraft::new(broken.calendar_id.clone(), app.active_date)
+        },
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+        alarms: AlarmMutation::Preserve,
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+    };
+    let session = dispatch_session(&mut app, update);
+    assert!(
+        app.pending_history.is_empty(),
+        "the state before has no time"
+    );
+    app.apply_update(WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Updated {
+            event_id: broken.id,
+            before_interval: (broken.start, broken.end),
+            after_interval: (broken.start, broken.end),
+            recurrence_scope: None,
+        },
+    });
+    assert!(app.undo_stack.is_empty());
+}

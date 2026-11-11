@@ -1,9 +1,17 @@
 use super::{day_and_provider, diagnostic_cache, three_day_provider};
+use crate::cli::debug_events::local_layers::{
+    TimelineRectangle, print_local_layers, print_timeline_rectangles,
+};
 use crate::cli::debug_events::provider_layers::{
     print_provider_identities, print_provider_layers, refresh_provider_range,
 };
+use crate::cli::debug_events::{day_range_in, run_debug_events};
 use agendr::{
+    app::Clock,
     backend::{BackendError, BackendState, CalendarBackend, MockBackend, OfflineBackend},
+    cache::Cache,
+    config::Config,
+    hit_test::ScreenRect,
     model::{
         AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
         CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
@@ -246,4 +254,92 @@ async fn refresh_provider_range_reports_each_failed_write() {
         out,
         refresh_provider_range(out, Arc::clone(&backend), &cache, day, provider)
     );
+}
+
+#[tokio::test]
+async fn print_local_layers_reports_each_failed_write() {
+    let (_dir, cache, _events, _calendars, clock, date) = diagnostic_cache().await;
+    let (day, _) = day_and_provider(clock, date);
+    let config = Config::default();
+    assert_each_write_failure_is_reported!(
+        out,
+        std::future::ready(print_local_layers(out, &config, &cache, day))
+    );
+}
+
+#[tokio::test]
+async fn print_local_layers_reports_each_failed_write_of_a_missing_range() {
+    let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let (day, _) = day_and_provider(clock, date);
+    let config = Config::default();
+    assert_each_write_failure_is_reported!(
+        out,
+        std::future::ready(print_local_layers(out, &config, &cache, day))
+    );
+}
+
+#[tokio::test]
+async fn print_timeline_rectangles_reports_each_failed_write() {
+    let rectangles = [
+        TimelineRectangle {
+            title: "Meeting".into(),
+            lane: 0,
+            lanes: 1,
+            rect: Some(ScreenRect::new(10, 20, 30, 40)),
+            in_bounds: true,
+        },
+        TimelineRectangle {
+            title: "Clipped".into(),
+            lane: 1,
+            lanes: 2,
+            rect: None,
+            in_bounds: false,
+        },
+    ];
+    assert_each_write_failure_is_reported!(
+        out,
+        std::future::ready(print_timeline_rectangles(out, &rectangles))
+    );
+}
+
+/// A helper that connects and answers nothing that decodes ends the run after the provider
+/// layers. The refresh does not run, so the cache stays without a fetched range.
+#[cfg(unix)]
+#[tokio::test]
+async fn run_debug_events_skips_the_refresh_when_the_provider_layers_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let config = Config {
+        service_path: Some(crate::cli::output::tests::answering_helper_script(
+            dir.path(),
+        )),
+        ..Config::default()
+    };
+    let today = Clock::System.today();
+    let tomorrow = today.succ_opt().unwrap();
+    run_debug_events(&config, &cache, today, today, tomorrow, false, true)
+        .await
+        .unwrap();
+    assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
+}
+
+#[tokio::test]
+async fn run_debug_events_with_the_mock_refreshes_the_day_only_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
+    let today = Clock::System.today();
+    let tomorrow = today.succ_opt().unwrap();
+    let config = Config::default();
+    run_debug_events(&config, &cache, today, today, tomorrow, true, false)
+        .await
+        .unwrap();
+    assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
+    run_debug_events(&config, &cache, today, today, tomorrow, true, true)
+        .await
+        .unwrap();
+    let (start, end) = day_range_in(&Clock::System.zone(), today).unwrap();
+    assert!(cache.range_is_fetched(start, end).unwrap());
+    assert_eq!(cache.stats().unwrap().fetched_range_count, 1);
 }

@@ -183,3 +183,15 @@ async fn the_fortnight_gives_one_time_grid_geometry_for_each_week() {
         CalendarHitTarget::OutsideCalendar
     );
 }
+
+#[tokio::test]
+async fn a_fortnight_grid_that_is_too_narrow_has_no_mouse_targets() {
+    let mut app = dense_day_app(1, false).await;
+    app.zoom = Zoom::Fortnight;
+    // Seven day columns need 42 columns next to the 7 of the time labels.
+    assert!(calendar_hit_geometry(&app, Rect::new(0, 0, 48, 40)).is_none());
+    assert!(matches!(
+        calendar_hit_geometry(&app, Rect::new(0, 0, 160, 40)),
+        Some(CalendarHitGeometry::Fortnight(_))
+    ));
+}

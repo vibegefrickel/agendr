@@ -376,3 +376,103 @@ fn free_path_counts_up_until_the_name_is_free() {
     std::fs::write(dir.path().join("name.1"), "").unwrap();
     assert_eq!(free_path(dir.path(), "name"), dir.path().join("name.2"));
 }
+
+/// Removes the probe copies of the companion files, as a cleanup between the copy and the
+/// discard can do.
+fn remove_probe_copies(directory: &Path) {
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let probe = entry.unwrap().path();
+        if probe.to_string_lossy().contains("recovery-probe") {
+            std::fs::remove_file(&probe).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_probe_copy_that_vanished_before_the_discard_is_no_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "stand-in").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+
+    let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
+        remove_probe_copies(dir.path());
+        Ok(Cache {
+            path: opened.to_path_buf(),
+        })
+    })
+    .unwrap();
+
+    assert_eq!(recovery, None);
+    assert_eq!(
+        file_names(dir.path()),
+        ["cache.sqlite3", "cache.sqlite3-wal"]
+    );
+}
+
+#[test]
+fn a_database_that_sqlite_deleted_leaves_its_companions_to_the_quarantine() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
+    let calls = std::cell::Cell::new(0_u32);
+
+    let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            std::fs::remove_file(&path).unwrap();
+            Err(corruption_error())
+        } else {
+            Ok(Cache {
+                path: opened.to_path_buf(),
+            })
+        }
+    })
+    .unwrap();
+
+    let quarantined = recovery.unwrap().quarantined_paths;
+    assert_eq!(quarantined.len(), 1, "{quarantined:?}");
+    assert!(
+        quarantined[0]
+            .to_string_lossy()
+            .contains("cache.sqlite3-wal.corrupt."),
+        "{quarantined:?}"
+    );
+    assert_eq!(std::fs::read(&quarantined[0]).unwrap(), b"wal");
+    assert_eq!(file_names(dir.path()).len(), 1);
+}
+
+#[test]
+fn a_companion_whose_copy_also_vanished_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite3");
+    std::fs::write(&path, "not a sqlite database").unwrap();
+    let wal = dir.path().join("cache.sqlite3-wal");
+    std::fs::write(&wal, "wal").unwrap();
+    let calls = std::cell::Cell::new(0_u32);
+
+    let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            std::fs::remove_file(&wal).unwrap();
+            remove_probe_copies(dir.path());
+            Err(corruption_error())
+        } else {
+            Ok(Cache {
+                path: opened.to_path_buf(),
+            })
+        }
+    })
+    .unwrap();
+
+    let quarantined = recovery.unwrap().quarantined_paths;
+    assert_eq!(quarantined.len(), 1, "{quarantined:?}");
+    assert!(
+        quarantined[0]
+            .to_string_lossy()
+            .contains("cache.sqlite3.corrupt."),
+        "{quarantined:?}"
+    );
+    assert_eq!(file_names(dir.path()).len(), 1);
+}

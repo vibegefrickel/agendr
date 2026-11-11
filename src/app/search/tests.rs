@@ -446,3 +446,60 @@ async fn backspace_in_the_search_refreshes_the_results() {
     app.handle_search(key(KeyCode::Backspace));
     assert_eq!(app.search_results().len(), matches);
 }
+
+#[test]
+fn a_filter_value_other_than_true_or_false_gives_no_filter() {
+    assert_eq!(parse_search_bool("true"), Some(true));
+    assert_eq!(parse_search_bool("false"), Some(false));
+    assert_eq!(parse_search_bool("maybe"), None);
+}
+
+#[tokio::test]
+async fn the_search_results_are_empty_without_an_open_search() {
+    let (mut app, _) = crate::app::test_support::app_with_mock_events().await;
+    assert!(app.search_results().is_empty());
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert!(app.search_results().is_empty());
+}
+
+#[test]
+fn a_trusted_all_day_event_matches_an_open_ended_date_filter_by_its_date_coverage() {
+    // The trip covers 10, 11 and 12 September.
+    let event: Event = serde_json::from_value(serde_json::json!({
+        "id": "all-day-search",
+        "calendarId": "personal",
+        "title": "Trip",
+        "start": "2026-09-09T22:00:00Z",
+        "end": "2026-09-12T22:00:00Z",
+        "allDay": true,
+        "allDayStartDate": "2026-09-10",
+        "allDayEndDateExclusive": "2026-09-13",
+    }))
+    .unwrap();
+    let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
+    let legacy_start = event.display_start_date_in(&Utc);
+    assert!(event_matches_search_dates(
+        &event,
+        Some(date(12)),
+        None,
+        legacy_start
+    ));
+    assert!(!event_matches_search_dates(
+        &event,
+        Some(date(13)),
+        None,
+        legacy_start
+    ));
+    assert!(event_matches_search_dates(
+        &event,
+        None,
+        Some(date(10)),
+        legacy_start
+    ));
+    assert!(!event_matches_search_dates(
+        &event,
+        None,
+        Some(date(9)),
+        legacy_start
+    ));
+}

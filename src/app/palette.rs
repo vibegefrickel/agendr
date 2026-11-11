@@ -231,7 +231,7 @@ impl PaletteEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::{Mode, QueryList, test_support::app_with_mock_events};
+    use crate::app::{Mode, QueryList, WorkerCommand, test_support::app_with_mock_events};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     #[tokio::test]
@@ -317,5 +317,37 @@ mod tests {
         assert_eq!(PaletteCommand::ZoomOut.key_hint(), "+");
         assert_eq!(PaletteCommand::InsertEvent.key_hint(), "i / a");
         assert_eq!(PaletteCommand::RetryVisibleRange.key_hint(), "R");
+    }
+
+    #[tokio::test]
+    async fn the_palette_runs_the_navigation_and_the_refresh_commands_as_their_keys() {
+        let (mut app, _) = app_with_mock_events().await;
+        let today = app.clock.today();
+        app.active_date = today + chrono::Duration::days(30);
+        assert!(matches!(
+            app.execute_palette(PaletteCommand::Today),
+            Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+        ));
+        assert_eq!(app.active_date, today);
+
+        assert!(app.execute_palette(PaletteCommand::Redo).is_none());
+        assert_eq!(
+            app.status().map(|status| status.text.as_str()),
+            Some("Nothing to redo")
+        );
+
+        assert!(app.execute_palette(PaletteCommand::Search).is_none());
+        assert_eq!(app.mode(), Mode::Search);
+
+        assert!(matches!(
+            app.execute_palette(PaletteCommand::Refresh),
+            Some(AppCommand::Worker(WorkerCommand::Refresh))
+        ));
+        assert_eq!(app.mode(), Mode::Normal, "a refresh closes the overlays");
+
+        assert!(matches!(
+            app.execute_palette(PaletteCommand::RetryVisibleRange),
+            Some(AppCommand::Worker(WorkerCommand::RefreshRange(_)))
+        ));
     }
 }

@@ -228,3 +228,33 @@ async fn a_month_press_on_an_unknown_event_restores_the_active_date() {
     );
     assert_eq!(app.drag_session.grab_offset_days, 0);
 }
+
+#[tokio::test]
+async fn a_month_click_on_a_padding_cell_clears_the_selection_of_a_removed_event() {
+    let (mut app, _) = app_with_mock_events().await;
+    // October 31, 2026 is a padding cell in the November grid.
+    let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.start = crate::ui::test_support::fixture_local_time(date, "10:00");
+    event.end = crate::ui::test_support::fixture_local_time(date, "11:00");
+    let id = event.id.clone();
+    app.zoom = Zoom::Month;
+    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+    let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
+        cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
+        event_regions: vec![crate::hit_test::CalendarEventRegion {
+            event_id: id.clone(),
+            rect,
+        }],
+    });
+    let _ =
+        app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
+    // A refresh drops the event between the press and the release.
+    app.snapshot.events.retain(|event| event.id != id);
+    let _ =
+        app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Release), Some(&geometry));
+    assert_eq!(app.active_date, date);
+    assert_eq!(app.selected_event, usize::MAX);
+    assert_eq!(app.drag_session, DragSession::default());
+}

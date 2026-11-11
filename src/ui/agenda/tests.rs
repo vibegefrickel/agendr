@@ -479,3 +479,35 @@ async fn the_detail_joins_the_lines_of_an_address_with_a_comma() {
     event.location = " \n ".into();
     assert_eq!(event_detail(&event).as_deref(), Some("Bring the card"));
 }
+
+#[test]
+fn a_one_row_area_shows_no_empty_state() {
+    let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(30, 1)).unwrap();
+    terminal
+        .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 1), date, date))
+        .unwrap();
+    assert_eq!(rendered(&terminal).trim(), "");
+    let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
+    terminal
+        .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 2), date, date))
+        .unwrap();
+    assert!(rendered(&terminal).contains("No events"));
+}
+
+#[test]
+fn the_day_label_names_tomorrow_and_a_later_day_by_its_date() {
+    let today = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let text = |date: NaiveDate| {
+        day_label(date, today, Style::default())
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect::<String>()
+    };
+    assert_eq!(
+        text(today + Duration::days(1)),
+        "Tomorrow, Thursday, January 15"
+    );
+    assert_eq!(text(today + Duration::days(2)), "Friday, January 16");
+    assert_eq!(text(today - Duration::days(1)), "Tuesday, January 13");
+}

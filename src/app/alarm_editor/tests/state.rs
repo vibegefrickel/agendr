@@ -403,3 +403,61 @@ fn each_validation_error_names_the_rule_that_the_alarm_breaks() {
         ]
     );
 }
+
+#[test]
+fn an_empty_or_none_alarm_text_gives_no_alarms_and_a_negative_offset_is_an_error() {
+    assert_eq!(parse_alarms("   ").unwrap(), vec![]);
+    assert_eq!(parse_alarms("None").unwrap(), vec![]);
+    assert_eq!(
+        parse_alarms("-5m").unwrap_err(),
+        "Alert must be at or before the event: -5m"
+    );
+}
+
+#[test]
+fn a_relative_offset_shows_in_its_largest_whole_unit() {
+    assert_eq!(text::relative_duration_text(0), "0m");
+    assert_eq!(text::relative_duration_text(-172_800), "2d");
+    assert_eq!(text::relative_duration_text(-7_200), "2h");
+    assert_eq!(text::relative_duration_text(-5_400), "90m");
+}
+
+#[test]
+fn the_zone_offset_of_an_unknown_zone_is_the_utc_offset() {
+    let instant = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    assert_eq!(zone_offset(instant, "Mars/Olympus"), "+0000");
+    assert_eq!(zone_offset(instant, "Europe/Berlin"), "+0200");
+}
+
+#[test]
+fn a_replacement_alarm_needs_exactly_one_of_an_offset_and_an_instant() {
+    let instant = Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap();
+    let both = Alarm {
+        relative_seconds: Some(-300),
+        absolute_date: Some(instant),
+        is_editable: true,
+    };
+    let neither = Alarm {
+        relative_seconds: None,
+        absolute_date: None,
+        is_editable: true,
+    };
+    let absolute = Alarm {
+        relative_seconds: None,
+        absolute_date: Some(instant),
+        is_editable: true,
+    };
+    assert_eq!(
+        validate_replacement_alarms(&[relative_alarm(-300), both]),
+        Err("Invalid alarm payload".into())
+    );
+    assert_eq!(
+        validate_replacement_alarms(&[neither]),
+        Err("Invalid alarm payload".into())
+    );
+    assert_eq!(
+        validate_replacement_alarms(&[relative_alarm(-300), absolute]),
+        Ok(())
+    );
+    assert_eq!(validate_replacement_alarms(&[]), Ok(()));
+}

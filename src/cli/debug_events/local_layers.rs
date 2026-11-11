@@ -307,3 +307,52 @@ pub(super) fn print_timeline_rectangles(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::union;
+    use agendr::hit_test::ScreenRect;
+
+    /// Checks that the union spans both rectangles when the first one is not the outer one.
+    #[test]
+    fn the_union_of_two_rectangles_spans_both() {
+        let upper = ScreenRect {
+            x: 4,
+            y: 2,
+            width: 3,
+            height: 1,
+        };
+        let lower_left = ScreenRect {
+            x: 1,
+            y: 5,
+            width: 2,
+            height: 2,
+        };
+        let expected = ScreenRect {
+            x: 1,
+            y: 2,
+            width: 6,
+            height: 5,
+        };
+        assert_eq!(union(upper, lower_left), expected);
+        assert_eq!(union(lower_left, upper), expected);
+    }
+
+    /// Checks that a rectangle inside another one does not grow the union.
+    #[test]
+    fn the_union_with_an_inner_rectangle_is_the_outer_one() {
+        let outer = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 8,
+        };
+        let inner = ScreenRect {
+            x: 3,
+            y: 3,
+            width: 2,
+            height: 2,
+        };
+        assert_eq!(union(outer, inner), outer);
+    }
+}

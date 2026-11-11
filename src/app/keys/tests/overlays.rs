@@ -339,3 +339,16 @@ fn encode_url_component_percent_encodes_special_characters() {
     assert_eq!(encode_url_component("a/b?c&d"), "a%2Fb%3Fc%26d");
     assert_eq!(encode_url_component("über"), "%C3%BCber");
 }
+
+#[tokio::test]
+async fn an_overlay_handler_without_its_overlay_changes_nothing() {
+    let mut app = app_on_fixed_day().await;
+    let status_before = status_text(&app).map(str::to_owned);
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(app.handle_search(enter).is_none());
+    assert!(app.handle_palette(enter).is_none());
+    assert!(app.handle_date_jump(enter).is_none());
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(app.active_date, FIXED_DAY);
+    assert_eq!(status_text(&app), status_before.as_deref());
+}

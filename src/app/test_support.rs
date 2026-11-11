@@ -221,3 +221,39 @@ pub(super) fn open_search(app: &mut App, query: &str) {
     }));
     app.refresh_search_results();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_accessors_give_nothing_for_another_overlay() {
+        let (mut app, _) = app_with_mock_events().await;
+        app.enter_modal(Modal::Help { scroll: 0 });
+        assert!(app.recurring_mutation().is_none());
+        assert!(app.delete_flow().is_none());
+        assert!(app.query_list().is_none());
+        assert!(app.query_list_mut().is_none());
+        assert!(app.input_line().is_none());
+        assert!(app.calendar_form_mut().is_none());
+        assert!(app.calendar_text_form_mut().is_none());
+        assert!(app.calendar_delete_confirmation().is_none());
+        assert_eq!(app.help_scroll(), Some(0));
+        app.enter_modal(Modal::Details { scroll: 0 });
+        assert!(app.help_scroll().is_none());
+        assert_eq!(app.detail_scroll(), Some(0));
+    }
+
+    #[test]
+    fn a_worker_command_is_no_event_change() {
+        assert!(event_mutation(Some(WorkerCommand::Refresh.into())).is_none());
+        assert!(event_mutation(None).is_none());
+    }
+
+    #[tokio::test]
+    #[should_panic(expected = "the command must be an event change")]
+    async fn a_worker_command_gets_no_session() {
+        let (mut app, _) = app_with_mock_events().await;
+        dispatch_session(&mut app, WorkerCommand::Refresh);
+    }
+}

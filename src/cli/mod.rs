@@ -222,6 +222,43 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_write_of_the_prune_report_is_an_error() {
+        let mut out = FailingWriter(io::ErrorKind::PermissionDenied);
+        let error = write_prune_report(&mut out, 0, 4096, 4096, Ok(())).unwrap_err();
+        assert_eq!(error.to_string(), "permission denied");
+    }
+
+    /// A writer that accepts the first line and refuses each write after it.
+    struct FirstLineOnly {
+        lines: usize,
+    }
+
+    impl io::Write for FirstLineOnly {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.lines >= 1 {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            if buf.contains(&b'\n') {
+                self.lines += 1;
+            }
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_failed_write_of_the_vacuum_hint_is_an_error() {
+        let mut out = FirstLineOnly { lines: 0 };
+        let vacuum = Err(anyhow::anyhow!("database is locked"));
+        let error = write_prune_report(&mut out, 2, 4096, 4096, vacuum).unwrap_err();
+        assert_eq!(error.to_string(), "permission denied");
+        assert_eq!(out.lines, 1);
+    }
+
+    #[test]
     fn without_agendr_log_agendr_logs_warnings_and_errors_only() {
         for value in [None, Some(""), Some("  ")] {
             let (filter, invalid) = log_filter(value);

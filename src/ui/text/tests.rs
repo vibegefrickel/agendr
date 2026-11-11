@@ -281,3 +281,35 @@ fn a_week_row_from_sunday_takes_the_iso_week_of_its_monday() {
     assert_eq!(iso_week_of_row(sunday), 46);
     assert_eq!(iso_week_of_row(sunday.pred_opt().unwrap()), 45);
 }
+
+#[test]
+fn a_one_row_area_shows_no_empty_state() {
+    let mut terminal = Terminal::new(TestBackend::new(30, 1)).unwrap();
+    terminal
+        .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 1), "No events", "Add one"))
+        .unwrap();
+    assert_eq!(rendered(&terminal).trim(), "");
+    let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
+    terminal
+        .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 2), "No events", "Add one"))
+        .unwrap();
+    assert!(rendered(&terminal).contains("No events"));
+}
+
+#[test]
+fn an_edited_value_of_one_column_keeps_only_the_line_marker() {
+    assert_eq!(super::tail_display_width("first\nsecond", 1), "↵");
+    assert_eq!(super::tail_display_width("second", 0), "");
+    assert_eq!(super::tail_display_width("first\nsecond", 2), "↵…");
+}
+
+#[test]
+fn a_timeline_label_of_zero_width_is_empty() {
+    assert_eq!(super::fit_timeline_label("▶ Service Review", 0), "");
+    assert_eq!(super::fit_timeline_label("Service Review", 0), "");
+}
+
+#[test]
+fn a_word_that_starts_with_a_wide_glyph_breaks_after_that_glyph() {
+    assert_eq!(super::wrap_words("🙈abc", 2), ["🙈-", "a-", "bc"]);
+}
