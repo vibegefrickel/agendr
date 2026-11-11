@@ -216,7 +216,7 @@ SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)
 ```
 
 `AGENTS.md` has the code layout, the rules and the workflow for contributors. `CHANGELOG.md` lists
-the changes.
+the releases of upstream `tui-calendar`.
 
 ## AI assistance
 

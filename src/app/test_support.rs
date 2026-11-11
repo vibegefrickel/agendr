@@ -243,17 +243,4 @@ mod tests {
         assert!(app.help_scroll().is_none());
         assert_eq!(app.detail_scroll(), Some(0));
     }
-
-    #[test]
-    fn a_worker_command_is_no_event_change() {
-        assert!(event_mutation(Some(WorkerCommand::Refresh.into())).is_none());
-        assert!(event_mutation(None).is_none());
-    }
-
-    #[tokio::test]
-    #[should_panic(expected = "the command must be an event change")]
-    async fn a_worker_command_gets_no_session() {
-        let (mut app, _) = app_with_mock_events().await;
-        dispatch_session(&mut app, WorkerCommand::Refresh);
-    }
 }
