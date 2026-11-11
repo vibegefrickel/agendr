@@ -9,11 +9,9 @@ Do not add items from a new coverage or review pass without a stop rule.
 ## Code
 
 - [x] Clamp the selected row of the search after a refresh. Merged on 11 November 2026.
-- [ ] Keep the selected search result by event id across a refresh. The clamp keeps the row
-      index. If a snapshot removes a match above the row, the highlight moves to another event.
+- [x] Keep the selected search result by event id across a refresh. Merged on 11 November 2026.
 - [x] Fix the Year minimum height by one row. Merged on 11 November 2026. The width moved from
-      72 to 68 columns too, because the rule now reads the layout. No snapshot renders the Year
-      at the new minimum (a 70x35 terminal). Add one if the tight Year needs a pin.
+      72 to 68 columns too, because the rule now reads the layout. A snapshot at 70x35 pins it.
 - [x] Put the Month day grid and its cell buckets into `FrameView`. Merged on 11 November 2026.
 - [x] Hold the painted runs per day in `TimelineLayout`. Merged on 11 November 2026. The shared
       frame path is 2 times faster. The test wrappers `draw` and `calendar_hit_geometry` build

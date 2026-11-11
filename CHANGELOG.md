@@ -146,8 +146,9 @@ agendr is a fork of `tui-calendar` 1.0.5. This section lists every change since 
 
 - One frame computes the Month cell buckets and the painted event boxes of each
   time grid day once. The draw and the mouse targets read the same values.
-- The search keeps a valid selected row when a snapshot or a shorter query
-  shrinks the result list. Before, `Enter` on a stale row opened nothing.
+- The search keeps its selected event when a snapshot changes the result list,
+  and a valid row when a shorter query shrinks it. Before, `Enter` on a stale
+  row opened nothing, and a removed match above the row moved the highlight.
 - The Year level is reachable when the terminal shows its layout. The fit rule
   asked for one row and four columns more than the layout draws.
 - A drag of a multi-day all-day event by a later day in a time grid keeps the
