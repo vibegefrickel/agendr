@@ -94,7 +94,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
   of the frame (`src/app/frame.rs`): the visible events, the time grids with the painted runs
-  of each day, the Month day grid with its cell buckets, and the drag preview.
+  of each day, the Month day grid with its cell buckets, the Year and the Years layouts, and
+  the drag preview.
   `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
   wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
@@ -191,7 +192,7 @@ src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection, the calendars and the Details target across a snapshot
 src/app/frame.rs       FrameView: the visible events of the Agenda, the time grids and the Month, the
                        time grid layouts with their painted runs, the Month grid with its cell
-                       buckets, and the drag preview of one frame
+                       buckets, the Year and the Years layouts, and the drag preview of one frame
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
 src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
