@@ -355,6 +355,83 @@ async fn a_shorter_result_list_keeps_the_selected_row_valid() {
 }
 
 #[tokio::test]
+async fn a_removed_match_above_the_selected_row_keeps_the_selected_event() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "a");
+    assert!(app.search_results().len() >= 3);
+    for _ in 0..2 {
+        app.handle_search(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    let results = app.search_results();
+    let first = results[0].id.clone();
+    let selected = results[2].id.clone();
+    let mut snapshot = app.snapshot.clone();
+    snapshot.events.retain(|event| event.id != first);
+    app.apply_snapshot(snapshot);
+    let Some(Modal::Search(search)) = app.modal() else {
+        panic!("the search must stay open");
+    };
+    let shown = app.resolve_search_results(search)[search.selected]
+        .id
+        .clone();
+    assert_eq!(shown, selected);
+}
+
+#[tokio::test]
+async fn a_removed_selected_event_leaves_the_clamped_row() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "a");
+    for _ in 0..2 {
+        app.handle_search(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    let selected = app.search_results()[2].id.clone();
+    let mut snapshot = app.snapshot.clone();
+    snapshot.events.retain(|event| event.id != selected);
+    app.apply_snapshot(snapshot);
+    let Some(Modal::Search(search)) = app.modal() else {
+        panic!("the search must stay open");
+    };
+    let count = app.resolve_search_results(search).len();
+    assert!(count > 0);
+    assert_eq!(search.selected, 2.min(count - 1));
+}
+
+#[tokio::test]
+async fn a_query_edit_selects_the_first_row_of_the_new_ranking() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let event = |id: &str, title: &str, day: u32| -> Event {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "calendarId": "personal",
+            "title": title,
+            "start": format!("2026-09-{day:02}T10:00:00Z"),
+            "end": format!("2026-09-{day:02}T11:00:00Z"),
+        }))
+        .unwrap()
+    };
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events: vec![event("far", "Lunch", 15), event("near", "Lunch break", 10)],
+            ..Snapshot::default()
+        },
+    );
+    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    open_search(&mut app, "lu");
+    assert_eq!(app.search_results()[0].id, "near");
+    for character in "nch".chars() {
+        app.handle_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+    }
+    let Some(Modal::Search(search)) = app.modal() else {
+        panic!("the search must stay open");
+    };
+    assert_eq!(search.selected, 0);
+    assert_eq!(app.resolve_search_results(search)[0].id, "far");
+}
+
+#[tokio::test]
 async fn backspace_in_the_search_refreshes_the_results() {
     let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
     open_search(&mut app, "");

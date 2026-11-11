@@ -255,6 +255,18 @@ fn levels_at_all_sizes() {
 }
 
 #[test]
+fn year_at_its_smallest_terminal() {
+    // The Year fits a content of 68x33, which is a 70x35 terminal without the sidebar.
+    let mut app = fixture(Zoom::Year);
+    assert!(Zoom::Year.fits(68, 33));
+    assert!(!Zoom::Year.fits(67, 33));
+    assert!(!Zoom::Year.fits(68, 32));
+    let screen = render(&mut app, 70, 35);
+    assert_eq!(app.zoom, Zoom::Year);
+    insta::assert_snapshot!("year_70x35", screen);
+}
+
+#[test]
 fn levels_with_the_sidebar() {
     for (zoom, level_name) in LEVELS {
         let mut app = fixture(zoom);

@@ -92,7 +92,8 @@ impl App {
         }
         if open_details {
             // The rank reads the active date, so the list under Details changes with it.
-            self.refresh_search_results();
+            let selected_ids = self.selected_search_event_ids();
+            self.refresh_search_results_keeping(selected_ids);
             if let Some(event) = self
                 .visible_events()
                 .into_iter()

@@ -28,7 +28,30 @@ impl App {
     /// query, the events or the active date change, so that a draw never filters or sorts.
     /// A search below another overlay refreshes too, because it shows its list again later.
     /// The selected row stays inside the new list, so that `Enter` always finds a result.
+    /// A query edit uses this, because it selects the first row on purpose.
     pub(crate) fn refresh_search_results(&mut self) {
+        self.refresh_search_results_keeping(vec![]);
+    }
+
+    /// Gives the id of the selected result of each modal in the stack, `None` for other modals.
+    /// Call it before a snapshot swap, because the stored indices point into the old snapshot.
+    pub(crate) fn selected_search_event_ids(&self) -> Vec<Option<String>> {
+        self.modal_stack
+            .iter()
+            .map(|modal| match modal {
+                Modal::Search(search) => search
+                    .result_indices
+                    .get(search.selected)
+                    .and_then(|index| self.snapshot.events.get(*index))
+                    .map(|event| event.id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Refreshes the results and moves each selected row to the event in `selected_ids`. A missing
+    /// id or an id that is gone leaves the clamp.
+    pub(crate) fn refresh_search_results_keeping(&mut self, selected_ids: Vec<Option<String>>) {
         let refreshed = self
             .modal_stack
             .iter()
@@ -37,9 +60,18 @@ impl App {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        for (modal, indices) in self.modal_stack.iter_mut().zip(refreshed) {
+        let events = &self.snapshot.events;
+        for ((modal, indices), selected_id) in self
+            .modal_stack
+            .iter_mut()
+            .zip(refreshed)
+            .zip(selected_ids.into_iter().chain(std::iter::repeat(None)))
+        {
             if let (Modal::Search(search), Some(indices)) = (modal, indices) {
-                search.selected = search.selected.min(indices.len().saturating_sub(1));
+                let kept = selected_id
+                    .and_then(|id| indices.iter().position(|index| events[*index].id == id));
+                search.selected =
+                    kept.unwrap_or_else(|| search.selected.min(indices.len().saturating_sub(1)));
                 search.result_indices = indices;
             }
         }

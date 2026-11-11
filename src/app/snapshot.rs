@@ -19,12 +19,13 @@ impl App {
         let form_calendar_id = self
             .event_form()
             .and_then(|form| self.calendar_id_at(form.calendar_index));
+        let search_ids = self.selected_search_event_ids();
         self.snapshot = snapshot;
         self.reconcile_form_calendar(form_calendar_id);
         self.reconcile_sidebar_calendar(selected_calendar_id.as_deref());
         self.reconcile_selection(selected_id);
         self.reconcile_details(details_target_id);
-        self.refresh_search_results();
+        self.refresh_search_results_keeping(search_ids);
     }
 
     /// Gives the event of the open Details, also below another overlay.
