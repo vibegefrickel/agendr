@@ -70,6 +70,7 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
                 frame,
                 app,
                 &view.events(app),
+                view.month(),
                 view.drag_preview(),
                 layout.content,
             ),

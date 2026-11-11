@@ -51,11 +51,6 @@ pub(crate) struct DayGridLayout {
 }
 
 impl DayGridLayout {
-    /// Gives the events of each cell, in the order of `cells`. Drawing and hit geometry share it.
-    pub(crate) fn cell_events<'a>(&self, app: &'a App) -> Vec<Vec<&'a Event>> {
-        app.month_cell_events_by_day(self.start, self.cells.len())
-    }
-
     /// Gives the first event row of each cell in a date range, so that a drag ghost covers a row
     /// of the cell that answers the drop. A cell without an event row gets no ghost.
     pub(crate) fn range_rects(
@@ -69,6 +64,40 @@ impl DayGridLayout {
             .filter(|cell| cell.content.height >= 2)
             .map(|cell| cell.event_row(0))
             .collect()
+    }
+}
+
+/// The day grid of one frame with the events of each cell. The draw and the hit geometry read
+/// the same grid, so that one frame buckets the events only once.
+#[derive(Debug)]
+pub(crate) struct MonthGrid {
+    pub(crate) layout: DayGridLayout,
+    /// The events of each cell as indices into the snapshot events, in the order of `cells`.
+    cell_events: Vec<Vec<usize>>,
+}
+
+impl MonthGrid {
+    /// Lays out the day grid and buckets the events of its cells, if the level has a usable
+    /// grid.
+    pub(crate) fn new(app: &App, area: Rect) -> Option<Self> {
+        let layout = day_grid_layout(app, area)?;
+        let cell_events = app.month_cell_indices_by_day(layout.start, layout.cells.len());
+        Some(Self {
+            layout,
+            cell_events,
+        })
+    }
+
+    /// Gives each cell with its events, so that the draw and the hit geometry pair them alike.
+    pub(crate) fn cells<'a>(
+        &'a self,
+        app: &'a App,
+    ) -> impl Iterator<Item = (&'a MonthCellLayout, Vec<&'a Event>)> {
+        self.layout
+            .cells
+            .iter()
+            .zip(&self.cell_events)
+            .map(|(cell, indices)| (cell, app.events_at(indices)))
     }
 }
 

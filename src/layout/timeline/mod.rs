@@ -6,10 +6,11 @@ mod segments;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use runs::{TimelineRun, raise_selected, timeline_runs};
+pub(crate) use runs::TimelineRun;
 #[cfg(test)]
-pub(crate) use segments::TimelineSegment;
-pub(crate) use segments::timeline_segments;
+pub(crate) use runs::timeline_runs;
+#[cfg(test)]
+pub(crate) use segments::{TimelineSegment, timeline_segments};
 
 use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day_in};
 use crate::{
@@ -181,6 +182,10 @@ pub(crate) struct TimelineLayout {
     pub(crate) viewport: TimelineViewport,
     /// The zone of the app clock. It clips the timed events to the days.
     pub(crate) zone: ClockZone,
+    /// For each day, the painted runs of its timed events.
+    day_runs: Vec<Vec<TimelineRun>>,
+    /// Tells whether a timed event of this grid is the selected event.
+    shows_timed_selection: bool,
 }
 
 impl TimelineLayout {
@@ -251,7 +256,10 @@ impl TimelineLayout {
                     grid_y: inner.y + DAY_HEADER_ROWS + all_day_rows,
                     viewport,
                     zone,
+                    day_runs: Vec::new(),
+                    shows_timed_selection: false,
                 })
+                .map(|layout| layout.with_runs(events, app.selected_event))
                 .collect(),
         )
     }

@@ -162,7 +162,7 @@ impl App {
         } else if delta < 0 {
             self.selected_event = self.selected_event.saturating_sub(delta.unsigned_abs());
         } else {
-            self.selected_event = (self.selected_event + delta as usize).min(count - 1);
+            self.selected_event = (self.selected_event + delta.unsigned_abs()).min(count - 1);
         }
     }
 
@@ -180,6 +180,21 @@ impl App {
         first: NaiveDate,
         days: usize,
     ) -> Vec<Vec<&Event>> {
+        self.month_cell_indices_by_day(first, days)
+            .iter()
+            .map(|indices| self.events_at(indices))
+            .collect()
+    }
+
+    /// Gives the buckets of `month_cell_events_by_day` as indices into the snapshot events, so
+    /// that one frame can keep them in `FrameView` without a borrow of the app.
+    pub(crate) fn month_cell_indices_by_day(
+        &self,
+        first: NaiveDate,
+        days: usize,
+    ) -> Vec<Vec<usize>> {
+        #[cfg(test)]
+        super::frame::count_work(super::frame::FrameWork::MonthBuckets);
         let zone = self.clock.zone();
         let enabled = self
             .snapshot
@@ -189,7 +204,7 @@ impl App {
             .map(|calendar| calendar.id.as_str())
             .collect::<HashSet<_>>();
         let mut buckets = vec![Vec::new(); days];
-        for event in &self.snapshot.events {
+        for (index, event) in self.snapshot.events.iter().enumerate() {
             if !enabled.contains(event.calendar_id.as_str()) {
                 continue;
             }
@@ -198,16 +213,19 @@ impl App {
             let from = usize::try_from(offset(start).max(0)).unwrap_or(0);
             let to = usize::try_from(offset(end) + 1).unwrap_or(0).min(days);
             for bucket in buckets.iter_mut().take(to).skip(from) {
-                bucket.push(event);
+                bucket.push((index, event));
             }
         }
-        for events in &mut buckets {
-            events.sort_by_cached_key(|event| {
-                let event: &Event = event;
-                (cell_event_kind(event, zone), event.start, event.id.as_str())
-            });
-        }
         buckets
+            .into_iter()
+            .map(|mut events| {
+                events.sort_by_cached_key(|(_, event)| {
+                    let event: &Event = event;
+                    (cell_event_kind(event, zone), event.start, event.id.as_str())
+                });
+                events.into_iter().map(|(index, _)| index).collect()
+            })
+            .collect()
     }
 
     /// Moves the selection through the events of the active date, in the order of the screen.

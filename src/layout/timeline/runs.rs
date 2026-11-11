@@ -1,6 +1,11 @@
 //! The painted boxes of the timed events: one run for each stretch of rows with one rect.
 
-use super::segments::TimelineSegment;
+use super::{
+    TimelineLayout,
+    segments::{TimelineSegment, timeline_segments},
+    timed_items,
+};
+use crate::model::Event;
 use ratatui::layout::Rect;
 use std::collections::BTreeMap;
 
@@ -106,6 +111,47 @@ pub(crate) fn raise_selected(
         });
     }
     runs
+}
+
+impl TimelineLayout {
+    /// Paints the runs of each day once, so that the draw and the hit geometry of one frame read
+    /// the same runs.
+    pub(super) fn with_runs(mut self, events: &[&Event], selected: usize) -> Self {
+        let day_items = self
+            .days
+            .iter()
+            .map(|day| timed_items(self.zone, events, *day))
+            .collect::<Vec<_>>();
+        // The flag reads the items, not the runs, so that a scroll does not change it.
+        self.shows_timed_selection = day_items
+            .iter()
+            .flatten()
+            .any(|item| item.event_index == selected);
+        self.day_runs = day_items
+            .iter()
+            .enumerate()
+            .map(|(day_index, items)| {
+                #[cfg(test)]
+                crate::app::count_work(crate::app::FrameWork::TimelineRuns);
+                let cell = self.day_cell(day_index);
+                let segments = timeline_segments(events, items, cell, self.viewport);
+                raise_selected(timeline_runs(&segments), selected, cell)
+            })
+            .collect();
+        self
+    }
+
+    /// Gives the painted runs of each day, from left to right. In a day, the selected run comes
+    /// last, so that it covers the other runs and the hit test finds it first.
+    pub(crate) fn day_runs(&self) -> &[Vec<TimelineRun>] {
+        &self.day_runs
+    }
+
+    /// Tells whether a timed event of this grid is the selected event. Then only the selected
+    /// box shows the times and the details.
+    pub(crate) fn shows_timed_selection(&self) -> bool {
+        self.shows_timed_selection
+    }
 }
 
 #[cfg(test)]

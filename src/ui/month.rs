@@ -8,9 +8,11 @@ use super::theme::{
     event_style, is_weekend, palette, selection_style, title_block_style, today_shade_style,
     today_style, weekend_style,
 };
+#[cfg(test)]
+use crate::layout::day_grid_layout;
 use crate::{
     app::{App, ClockZone, DragPreview},
-    layout::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget},
+    layout::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget},
     model::Event,
 };
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
@@ -92,18 +94,20 @@ fn month_event_line(
     Line::from(Span::styled(label, style))
 }
 
-/// Draws the day grid of the Month level. The drag preview comes from the `FrameView`.
+/// Draws the day grid of the Month level. The grid, its cell events and the drag preview come
+/// from the `FrameView`.
 pub(super) fn draw_month(
     frame: &mut Frame<'_>,
     app: &App,
     events: &[&Event],
+    grid: Option<&MonthGrid>,
     preview: Option<&DragPreview>,
     area: Rect,
 ) {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let Some(layout) = day_grid_layout(app, area) else {
+    let Some(grid) = grid else {
         draw_empty(
             frame,
             inner,
@@ -112,16 +116,16 @@ pub(super) fn draw_month(
         );
         return;
     };
-    draw_month_header(frame, app, &layout);
+    let layout = &grid.layout;
+    draw_month_header(frame, app, layout);
     let week_column = layout.week_number_column;
     let selected_id = app
         .selected_event_in(events)
         .filter(|event| event.occurs_on_in(&app.clock.zone(), app.active_date))
         .map(|event| event.id.as_str());
-    let cell_events = layout.cell_events(app);
     let colors = CalendarColors::new(&app.snapshot.calendars);
-    draw_grid_lines(frame, &layout);
-    for (cell_index, (cell, events)) in layout.cells.iter().zip(&cell_events).enumerate() {
+    draw_grid_lines(frame, layout);
+    for (cell_index, (cell, events)) in grid.cells(app).enumerate() {
         if cell_index % 7 == 0 {
             frame.render_widget(
                 Paragraph::new(format!("{:02}", iso_week_of_row(cell.date)))
@@ -130,9 +134,9 @@ pub(super) fn draw_month(
                 Rect::new(week_column.x, cell.rect.y, week_column.width, 1),
             );
         }
-        draw_month_cell(frame, app, cell, events, selected_id, &colors);
+        draw_month_cell(frame, app, cell, &events, selected_id, &colors);
     }
-    let ghosts = draw_month_drag_ghost(frame, app, preview, &layout);
+    let ghosts = draw_month_drag_ghost(frame, app, preview, layout);
     draw_drag_preview(frame, app, preview, area, &ghosts);
 }
 

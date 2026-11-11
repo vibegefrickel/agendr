@@ -1,8 +1,6 @@
 use crate::{
     app::{App, ClockZone},
-    layout::{
-        TimelineLayout, TimelineRun, raise_selected, timed_items, timeline_runs, timeline_segments,
-    },
+    layout::{TimelineLayout, TimelineRun},
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
@@ -29,7 +27,8 @@ const RIGHT_EDGE: &str = "▕";
 const SELECTED_LEFT_EDGE: &str = "▌";
 const SELECTED_RIGHT_EDGE: &str = "▐";
 
-/// Paints the timed events per day, because each day column has its own segment layout.
+/// Paints the timed events per day from the runs of the layout, because each day column has its
+/// own segment layout.
 pub(super) fn draw_timeline_events(
     frame: &mut Frame<'_>,
     app: &App,
@@ -37,22 +36,9 @@ pub(super) fn draw_timeline_events(
     colors: &CalendarColors,
     layout: &TimelineLayout,
 ) {
-    let mut day_items = Vec::new();
-    for day in &layout.days {
-        day_items.push(timed_items(app.clock.zone(), events, *day));
-    }
     // While a timed box of this grid is selected, only that box shows the times and the details.
-    // The flag reads the items, not the runs, so that a scroll does not change it.
-    let selection = day_items
-        .iter()
-        .flatten()
-        .any(|item| item.event_index == app.selected_event);
-    let day_runs = day_items.iter().enumerate().map(|(day_index, items)| {
-        let cell = layout.day_cell(day_index);
-        let segments = timeline_segments(events, items, cell, layout.viewport);
-        raise_selected(timeline_runs(&segments), app.selected_event, cell)
-    });
-    for runs in day_runs {
+    let selection = layout.shows_timed_selection();
+    for runs in layout.day_runs() {
         // The runs of one event come from the top down, so each run goes on with the label.
         let mut flows = BTreeMap::new();
         for run in runs {
@@ -61,7 +47,7 @@ pub(super) fn draw_timeline_events(
             let flow = flows
                 .entry(run.event_index)
                 .or_insert_with(|| LabelFlow::new(app, event, details));
-            draw_run(frame, app, &run, colors.of_event(event), flow);
+            draw_run(frame, app, run, colors.of_event(event), flow);
         }
     }
 }

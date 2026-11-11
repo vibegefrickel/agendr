@@ -26,13 +26,13 @@ pub(crate) use agenda::agenda_event_rows;
 pub(crate) use agenda::{AgendaRow, AgendaRows};
 pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::{calendar_hit_geometry, calendar_hit_geometry_of};
-pub(crate) use month::{DayGridLayout, MonthCellLayout, day_grid_layout, month_row_budget};
 #[cfg(test)]
-pub(crate) use timeline::TimelineSegment;
+pub(crate) use month::day_grid_layout;
+pub(crate) use month::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget};
 pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
-pub(crate) use timeline::{
-    TimelineLayout, TimelineRun, raise_selected, timed_items, timeline_runs, timeline_segments,
-};
+pub(crate) use timeline::{TimelineLayout, TimelineRun};
+#[cfg(test)]
+pub(crate) use timeline::{TimelineSegment, timed_items, timeline_runs, timeline_segments};
 pub(crate) use year::{
     YEAR_GRID_SIZE, YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for,
 };

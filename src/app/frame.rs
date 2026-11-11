@@ -1,9 +1,10 @@
-//! The values that one frame computes once: the visible events, the time grids and the drag
-//! preview. The viewport sync, the draw and the hit geometry of one frame read the same values.
+//! The values that one frame computes once: the visible events, the time grids, the Month day
+//! grid and the drag preview. The viewport sync, the draw and the hit geometry of one frame read
+//! the same values.
 
 use crate::{
     app::{App, DragPreview, DragState, Zoom},
-    layout::{FrameLayout, TimelineLayout},
+    layout::{FrameLayout, MonthGrid, TimelineLayout},
     model::Event,
 };
 use ratatui::layout::Rect;
@@ -22,6 +23,9 @@ pub struct FrameView {
     /// The time grids of a day level or the Fortnight. Other levels and the Calendar Manager
     /// have none.
     timeline: Option<Vec<TimelineLayout>>,
+    /// The day grid of the Month level with the events of each cell. Other levels and the
+    /// Calendar Manager have none.
+    month: Option<MonthGrid>,
     /// The proposed target of an active drag.
     drag_preview: Option<DragPreview>,
 }
@@ -32,9 +36,9 @@ impl FrameView {
         Self::with_visible(app, area, None)
     }
 
-    /// Computes the time grids and the drag preview. The viewport sync gives the visible list
-    /// when it already has one, so that one frame filters the events only once. Without a list,
-    /// it filters the events only when a time grid or a drag preview needs them.
+    /// Computes the time grids, the day grid and the drag preview. The viewport sync gives the
+    /// visible list when it already has one, so that one frame filters the events only once.
+    /// Without a list, it filters the events only when a time grid or a drag preview needs them.
     pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
         let in_manager = app.mode().is_calendar_manager();
         let has_time_grid = app.zoom.has_time_grid() && !in_manager;
@@ -47,17 +51,19 @@ impl FrameView {
             .as_deref()
             .map(|indices| app.events_at(indices))
             .unwrap_or_default();
+        let content = FrameLayout::new(area, app.sidebar_visible).content;
         let timeline = has_time_grid
-            .then(|| {
-                let content = FrameLayout::new(area, app.sidebar_visible).content;
-                TimelineLayout::grids(app, content, &events)
-            })
+            .then(|| TimelineLayout::grids(app, content, &events))
+            .flatten();
+        let month = (app.zoom == Zoom::Month && !in_manager)
+            .then(|| MonthGrid::new(app, content))
             .flatten();
         let drag_preview = app.drag_preview_among(&events);
         Self {
             area,
             visible,
             timeline,
+            month,
             drag_preview,
         }
     }
@@ -81,6 +87,11 @@ impl FrameView {
         self.timeline.as_deref()
     }
 
+    /// Gives the day grid of the Month level, if the level has a usable grid.
+    pub(crate) fn month(&self) -> Option<&MonthGrid> {
+        self.month.as_ref()
+    }
+
     /// Gives the proposed target of an active drag.
     pub(crate) fn drag_preview(&self) -> Option<&DragPreview> {
         self.drag_preview.as_ref()
@@ -94,11 +105,15 @@ pub(crate) enum FrameWork {
     VisibleEvents,
     TimelineLayout,
     DragPreview,
+    /// The bucket pass of the Month cells.
+    MonthBuckets,
+    /// The painted runs of one day of a time grid.
+    TimelineRuns,
 }
 
 #[cfg(test)]
 thread_local! {
-    static FRAME_WORK: std::cell::Cell<[usize; 3]> = const { std::cell::Cell::new([0; 3]) };
+    static FRAME_WORK: std::cell::Cell<[usize; 5]> = const { std::cell::Cell::new([0; 5]) };
 }
 
 /// Counts one run of a frame computation on this test thread.

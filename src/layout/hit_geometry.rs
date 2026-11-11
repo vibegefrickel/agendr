@@ -2,8 +2,7 @@
 
 use super::{
     FrameLayout, TimelineLayout,
-    month::{day_grid_layout, month_row_budget},
-    timeline::{raise_selected, timed_items, timeline_runs, timeline_segments},
+    month::{MonthGrid, month_row_budget},
     year::year_hit_geometry,
     years::years_hit_geometry,
 };
@@ -37,7 +36,7 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
             if !layout.fits_width() {
                 return None;
             }
-            let geometry = timeline_hit_geometry(layout, &events, app.selected_event);
+            let geometry = timeline_hit_geometry(layout, &events);
             Some(if columns == 1 {
                 CalendarHitGeometry::Day(geometry)
             } else {
@@ -53,11 +52,11 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
             Some(CalendarHitGeometry::Fortnight(
                 layouts
                     .iter()
-                    .map(|layout| timeline_hit_geometry(layout, &events, app.selected_event))
+                    .map(|layout| timeline_hit_geometry(layout, &events))
                     .collect(),
             ))
         }
-        Zoom::Month => month_hit_geometry(app, content),
+        Zoom::Month => Some(month_hit_geometry(app, view.month()?)),
         Zoom::Year => year_hit_geometry(app, content),
         Zoom::Years => years_hit_geometry(app, content),
         Zoom::Agenda => None,
@@ -70,11 +69,7 @@ pub(super) fn screen_rect(rect: Rect) -> ScreenRect {
 }
 
 /// Gives the event regions in paint order: the all-day lanes, then the timed segments by day.
-fn timeline_hit_geometry(
-    layout: &TimelineLayout,
-    events: &[&Event],
-    selected: usize,
-) -> TimelineHitGeometry {
+fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> TimelineHitGeometry {
     let inner = layout.inner;
     let day_columns = layout
         .days
@@ -104,18 +99,13 @@ fn timeline_hit_geometry(
             }
         }
     }
-    for (day_index, day) in layout.days.iter().enumerate() {
-        let items = timed_items(layout.zone, events, *day);
-        let cell = layout.day_cell(day_index);
-        let segments = timeline_segments(events, &items, cell, layout.viewport);
-        // A run is the painted box of an event. Only the selected run covers other runs, and it
-        // comes last, so that the hit test finds it first.
-        for run in raise_selected(timeline_runs(&segments), selected, cell) {
-            event_regions.push(CalendarEventRegion {
-                event_id: events[run.event_index].id.clone(),
-                rect: screen_rect(run.rect),
-            });
-        }
+    // A run is the painted box of an event. Only the selected run covers other runs, and it
+    // comes last, so that the hit test finds it first.
+    for run in layout.day_runs().iter().flatten() {
+        event_regions.push(CalendarEventRegion {
+            event_id: events[run.event_index].id.clone(),
+            rect: screen_rect(run.rect),
+        });
     }
     TimelineHitGeometry {
         day_columns,
@@ -127,18 +117,11 @@ fn timeline_hit_geometry(
 }
 
 /// Gives each month cell and each shown event row a target. A hidden event gets none.
-fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
-    let layout = day_grid_layout(app, area)?;
+fn month_hit_geometry(app: &App, grid: &MonthGrid) -> CalendarHitGeometry {
     let mut cells = Vec::new();
     let mut event_regions = Vec::new();
-    let cell_events = layout.cell_events(app);
     // A day of another month is empty and has no target.
-    for (cell, events) in layout
-        .cells
-        .iter()
-        .zip(cell_events)
-        .filter(|(cell, _)| cell.in_month)
-    {
+    for (cell, events) in grid.cells(app).filter(|(cell, _)| cell.in_month) {
         cells.push(CalendarMonthCell {
             date: cell.date,
             rect: screen_rect(cell.rect),
@@ -151,10 +134,10 @@ fn month_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
             });
         }
     }
-    Some(CalendarHitGeometry::Month(MonthHitGeometry {
+    CalendarHitGeometry::Month(MonthHitGeometry {
         cells,
         event_regions,
-    }))
+    })
 }
 
 #[cfg(test)]

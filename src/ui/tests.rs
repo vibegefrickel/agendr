@@ -284,6 +284,39 @@ async fn a_month_frame_with_a_drag_preview_computes_the_visible_events_once() {
 }
 
 #[tokio::test]
+async fn one_month_frame_buckets_the_cell_events_once() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Month;
+    let area = Rect::new(0, 0, 120, 40);
+    take_work_count(FrameWork::MonthBuckets);
+
+    let geometry = run_frame(&mut app, area);
+
+    assert!(matches!(geometry, Some(CalendarHitGeometry::Month(_))));
+    assert_eq!(take_work_count(FrameWork::MonthBuckets), 1);
+    assert_eq!(geometry, calendar_hit_geometry(&app, area));
+}
+
+#[tokio::test]
+async fn one_time_grid_frame_paints_the_runs_of_each_day_once() {
+    let mut app = dense_day_app(3, false).await;
+    let area = Rect::new(0, 0, 120, 40);
+    for (zoom, days) in [
+        (Zoom::Days(1), 1),
+        (Zoom::Days(7), 7),
+        (Zoom::Fortnight, 14),
+    ] {
+        app.zoom = zoom;
+        take_work_count(FrameWork::TimelineRuns);
+
+        let geometry = run_frame(&mut app, area);
+
+        assert!(geometry.is_some(), "{zoom:?}");
+        assert_eq!(take_work_count(FrameWork::TimelineRuns), days, "{zoom:?}");
+    }
+}
+
+#[tokio::test]
 async fn the_shared_frame_view_gives_the_hit_geometry_of_a_fresh_layout() {
     let mut app = dense_day_app(3, true).await;
     for zoom in [Zoom::Days(1), Zoom::Days(7), Zoom::Fortnight] {
