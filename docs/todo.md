@@ -8,7 +8,7 @@ ticked. Do not add items from a new coverage or review pass without a stop rule.
 
 ## State at the review
 
-- `just check` passes: 1147 tests, clippy, rustfmt, swift-lint, rustdoc and cargo deny.
+- `just check` passes: 1145 tests, clippy, rustfmt, swift-lint, rustdoc and cargo deny.
 - Coverage: 98.1 % of the regions and 99.1 % of the lines. Every file is above 90 % of the lines.
   The rule stays: each change keeps the total at 97 % or more.
 - The performance audit with 10,000 cached events draws a seven-day frame in 6 ms.
@@ -17,15 +17,11 @@ ticked. Do not add items from a new coverage or review pass without a stop rule.
 
 ## Code
 
-- [x] Rewrite `docs/keybindings.md` in Simplified Technical English. Done on 11 November 2026.
-      The repeated rows are gone, the words follow the Help popup, and the Details, the event
-      editor, the sidebar focus and the calendar forms have their own key tables.
+No open item. The review of 11 November 2026 and its follow-up (the keyboard reference in
+Simplified Technical English) are in commit 8937ec5.
 
 ## Decisions of the maintainer
 
-- [ ] Commit the pending edits: `CHANGELOG.md` keeps only the upstream history, `README.md`
-      points to it, `docs/todo.md` is this list, and `src/app/test_support.rs` loses two tests
-      that tested only test helpers.
 - [ ] The rewrite of the overlays, the input fields and the modes has no plan document. Write a
       brief with the scope and the order, or ask for one. Until then, no worker polishes a popup
       or a form.
