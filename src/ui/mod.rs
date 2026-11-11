@@ -74,8 +74,8 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
                 view.drag_preview(),
                 layout.content,
             ),
-            Zoom::Year => draw_year(frame, app, layout.content),
-            Zoom::Years => draw_years(frame, app, layout.content),
+            Zoom::Year => draw_year(frame, app, view.year(), layout.content),
+            Zoom::Years => draw_years(frame, app, view.years(), layout.content),
         }
     }
     draw_footer(frame, app, layout.footer);

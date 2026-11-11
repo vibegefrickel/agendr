@@ -1,10 +1,12 @@
 //! The values that one frame computes once: the visible events, the time grids, the Month day
-//! grid and the drag preview. The viewport sync, the draw and the hit geometry of one frame read
-//! the same values.
+//! grid, the Year and Years layouts and the drag preview. The viewport sync, the draw and the
+//! hit geometry of one frame read the same values.
 
 use crate::{
     app::{App, DragPreview, DragState, Zoom},
-    layout::{FrameLayout, MonthGrid, TimelineLayout},
+    layout::{
+        FrameLayout, MonthGrid, TimelineLayout, YearLayout, YearsLayout, year_layout, years_layout,
+    },
     model::Event,
 };
 use ratatui::layout::Rect;
@@ -26,6 +28,12 @@ pub struct FrameView {
     /// The day grid of the Month level with the events of each cell. Other levels and the
     /// Calendar Manager have none.
     month: Option<MonthGrid>,
+    /// The month blocks of the Year level. Other levels, the Calendar Manager and an area that is
+    /// too small have none.
+    year: Option<YearLayout>,
+    /// The year cells of the Years level. Other levels, the Calendar Manager and an area that is
+    /// too small have none.
+    years: Option<YearsLayout>,
     /// The proposed target of an active drag.
     drag_preview: Option<DragPreview>,
 }
@@ -36,7 +44,8 @@ impl FrameView {
         Self::with_visible(app, area, None)
     }
 
-    /// Computes the time grids, the day grid and the drag preview. The viewport sync gives the
+    /// Computes the time grids, the day grid, the Year and Years layouts and the drag
+    /// preview. The viewport sync gives the
     /// visible list when it already has one, so that one frame filters the events only once.
     /// Without a list, it filters the events only when a time grid or a drag preview needs them.
     pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
@@ -58,12 +67,20 @@ impl FrameView {
         let month = (app.zoom == Zoom::Month && !in_manager)
             .then(|| MonthGrid::new(app, content))
             .flatten();
+        let year = (app.zoom == Zoom::Year && !in_manager)
+            .then(|| year_layout(app, content))
+            .flatten();
+        let years = (app.zoom == Zoom::Years && !in_manager)
+            .then(|| years_layout(content))
+            .flatten();
         let drag_preview = app.drag_preview_among(&events);
         Self {
             area,
             visible,
             timeline,
             month,
+            year,
+            years,
             drag_preview,
         }
     }
@@ -92,6 +109,16 @@ impl FrameView {
         self.month.as_ref()
     }
 
+    /// Gives the month blocks of the Year level, if the level has a usable layout.
+    pub(crate) fn year(&self) -> Option<&YearLayout> {
+        self.year.as_ref()
+    }
+
+    /// Gives the year cells of the Years level, if the level has a usable layout.
+    pub(crate) fn years(&self) -> Option<&YearsLayout> {
+        self.years.as_ref()
+    }
+
     /// Gives the proposed target of an active drag.
     pub(crate) fn drag_preview(&self) -> Option<&DragPreview> {
         self.drag_preview.as_ref()
@@ -109,11 +136,15 @@ pub(crate) enum FrameWork {
     MonthBuckets,
     /// The painted runs of one day of a time grid.
     TimelineRuns,
+    /// The month blocks of the Year level.
+    YearLayout,
+    /// The year cells of the Years level.
+    YearsLayout,
 }
 
 #[cfg(test)]
 thread_local! {
-    static FRAME_WORK: std::cell::Cell<[usize; 5]> = const { std::cell::Cell::new([0; 5]) };
+    static FRAME_WORK: std::cell::Cell<[usize; 7]> = const { std::cell::Cell::new([0; 7]) };
 }
 
 /// Counts one run of a frame computation on this test thread.

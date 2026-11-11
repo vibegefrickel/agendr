@@ -1,7 +1,7 @@
 //! The mouse targets of the calendar grid, built from the same layouts that the renderer draws.
 
 use super::{
-    FrameLayout, TimelineLayout,
+    TimelineLayout,
     month::{MonthGrid, month_row_budget},
     year::year_hit_geometry,
     years::years_hit_geometry,
@@ -28,7 +28,6 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
     if app.popup_is_open() {
         return None;
     }
-    let content = FrameLayout::new(view.area(), app.sidebar_visible).content;
     match app.zoom {
         Zoom::Days(columns) => {
             let events = view.events(app);
@@ -57,8 +56,8 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
             ))
         }
         Zoom::Month => Some(month_hit_geometry(app, view.month()?)),
-        Zoom::Year => year_hit_geometry(app, content),
-        Zoom::Years => years_hit_geometry(app, content),
+        Zoom::Year => Some(year_hit_geometry(view.year()?)),
+        Zoom::Years => Some(years_hit_geometry(app, view.years()?)),
         Zoom::Agenda => None,
     }
 }

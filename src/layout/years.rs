@@ -62,6 +62,8 @@ pub(crate) fn date_in_year(date: NaiveDate, year: i32) -> Option<NaiveDate> {
 /// between the cells and to the edges are equal. The layout is `None` when the area is too
 /// small for the grid.
 pub(crate) fn years_layout(area: Rect) -> Option<YearsLayout> {
+    #[cfg(test)]
+    crate::app::count_work(crate::app::FrameWork::YearsLayout);
     let (title, grid) = title_and_grid(area);
     if grid.width < YEARS_GRID_SIZE.0 || grid.height < YEARS_GRID_SIZE.1 {
         return None;
@@ -85,8 +87,7 @@ pub(crate) fn years_layout(area: Rect) -> Option<YearsLayout> {
 
 /// Gives the year cells of the Years level for the mouse. Each cell carries the active date in
 /// its year, so that a click opens the Year level on the same day of the year.
-pub(crate) fn years_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
-    let layout = years_layout(area)?;
+pub(crate) fn years_hit_geometry(app: &App, layout: &YearsLayout) -> CalendarHitGeometry {
     let cells = layout
         .cells
         .iter()
@@ -97,7 +98,7 @@ pub(crate) fn years_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeo
             })
         })
         .collect();
-    Some(CalendarHitGeometry::Years(YearHitGeometry { cells }))
+    CalendarHitGeometry::Years(YearHitGeometry { cells })
 }
 
 #[cfg(test)]
@@ -175,7 +176,7 @@ mod tests {
         let mut app = App::new(Config::default(), Snapshot::default());
         app.active_date = date(2026, 11, 8);
         let area = Rect::new(0, 0, 100, 34);
-        let geometry = years_hit_geometry(&app, area).unwrap();
+        let geometry = years_hit_geometry(&app, &years_layout(area).unwrap());
         let cell = years_layout(area).unwrap().cell_of(1981).unwrap().rect;
         assert_eq!(
             geometry.hit_test(cell.x + cell.width - 1, cell.y),

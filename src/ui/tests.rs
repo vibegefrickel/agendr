@@ -298,6 +298,30 @@ async fn one_month_frame_buckets_the_cell_events_once() {
 }
 
 #[tokio::test]
+async fn one_year_frame_builds_each_layout_once() {
+    let mut app = dense_day_app(3, false).await;
+    let area = Rect::new(0, 0, 120, 40);
+    for (zoom, work, other) in [
+        (Zoom::Year, FrameWork::YearLayout, FrameWork::YearsLayout),
+        (Zoom::Years, FrameWork::YearsLayout, FrameWork::YearLayout),
+    ] {
+        app.zoom = zoom;
+        take_work_count(work);
+        take_work_count(other);
+
+        let geometry = run_frame(&mut app, area);
+
+        assert!(match zoom {
+            Zoom::Year => matches!(geometry, Some(CalendarHitGeometry::Year(_))),
+            _ => matches!(geometry, Some(CalendarHitGeometry::Years(_))),
+        });
+        assert_eq!(take_work_count(work), 1);
+        assert_eq!(take_work_count(other), 0);
+        assert_eq!(geometry, calendar_hit_geometry(&app, area));
+    }
+}
+
+#[tokio::test]
 async fn one_time_grid_frame_paints_the_runs_of_each_day_once() {
     let mut app = dense_day_app(3, false).await;
     let area = Rect::new(0, 0, 120, 40);

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     app::App,
-    layout::{FIRST_YEAR, LAST_YEAR, years_layout},
+    layout::{FIRST_YEAR, LAST_YEAR, YearsLayout},
 };
 use chrono::Datelike;
 use ratatui::{
@@ -18,12 +18,17 @@ use ratatui::{
 };
 
 /// Draws the title block and one cell for each year of the grid.
-pub(super) fn draw_years(frame: &mut Frame<'_>, app: &App, area: Rect) {
+pub(super) fn draw_years(
+    frame: &mut Frame<'_>,
+    app: &App,
+    layout: Option<&YearsLayout>,
+    area: Rect,
+) {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let title = format!("{FIRST_YEAR} – {LAST_YEAR}");
-    let Some(layout) = years_layout(area) else {
+    let Some(layout) = layout else {
         draw_empty(
             frame,
             inner,
@@ -64,14 +69,17 @@ fn year_style(year: i32, this_year: i32, selected: i32) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{app::Clock, config::Config, model::Snapshot};
+    use crate::{app::Clock, config::Config, layout::years_layout, model::Snapshot};
     use chrono::{NaiveDate, TimeZone as _};
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
 
     fn drawn(app: &App, width: u16, height: u16) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
-            .draw(|frame| draw_years(frame, app, frame.area()))
+            .draw(|frame| {
+                let layout = years_layout(frame.area());
+                draw_years(frame, app, layout.as_ref(), frame.area());
+            })
             .unwrap();
         terminal.backend().buffer().clone()
     }

@@ -36,7 +36,9 @@ pub(crate) use timeline::{TimelineSegment, timed_items, timeline_runs, timeline_
 pub(crate) use year::{
     YEAR_GRID_SIZE, YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for,
 };
-pub(crate) use years::{FIRST_YEAR, LAST_YEAR, YEARS_GRID_SIZE, date_in_year, years_layout};
+pub(crate) use years::{
+    FIRST_YEAR, LAST_YEAR, YEARS_GRID_SIZE, YearsLayout, date_in_year, years_layout,
+};
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 

@@ -264,6 +264,8 @@ fn month_block(
 /// Lays out the twelve months of the year of the active date in `area`, the content area of the
 /// frame.
 pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
+    #[cfg(test)]
+    crate::app::count_work(crate::app::FrameWork::YearLayout);
     year_layout_for(app, app.active_date.year(), area)
 }
 
@@ -308,8 +310,7 @@ pub(crate) fn year_layout_for(app: &App, year: i32, area: Rect) -> Option<YearLa
 }
 
 /// Gives the day cells of the Year level for the mouse: one cell for each day of the year.
-pub(crate) fn year_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeometry> {
-    let layout = year_layout(app, area)?;
+pub(crate) fn year_hit_geometry(layout: &YearLayout) -> CalendarHitGeometry {
     let cells = layout
         .cells()
         .map(|cell| CalendarMonthCell {
@@ -317,7 +318,7 @@ pub(crate) fn year_hit_geometry(app: &App, area: Rect) -> Option<CalendarHitGeom
             rect: screen_rect(cell.rect),
         })
         .collect();
-    Some(CalendarHitGeometry::Year(YearHitGeometry { cells }))
+    CalendarHitGeometry::Year(YearHitGeometry { cells })
 }
 
 #[cfg(test)]
@@ -438,8 +439,8 @@ mod tests {
     #[test]
     fn a_click_on_a_day_gives_that_day() {
         let app = app_in(2026, "monday");
-        let Some(CalendarHitGeometry::Year(geometry)) = year_hit_geometry(&app, area(120, 40))
-        else {
+        let layout = year_layout(&app, area(120, 40)).unwrap();
+        let CalendarHitGeometry::Year(geometry) = year_hit_geometry(&layout) else {
             panic!("the Year level gives year geometry");
         };
         assert_eq!(geometry.cells.len(), 365);
@@ -546,7 +547,7 @@ mod tests {
         let app = app_in(2026, "monday");
         let bounds = area(200, 50);
         let layout = year_layout(&app, bounds).unwrap();
-        let Some(CalendarHitGeometry::Year(geometry)) = year_hit_geometry(&app, bounds) else {
+        let CalendarHitGeometry::Year(geometry) = year_hit_geometry(&layout) else {
             panic!("no year geometry");
         };
         for cell in layout.cells().filter(|cell| cell.rect.width == 5) {

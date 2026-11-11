@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     app::App,
-    layout::{YearLayout, YearMonthBlock, year_layout},
+    layout::{YearLayout, YearMonthBlock},
 };
 use chrono::{Datelike, NaiveDate, Weekday};
 use ratatui::{
@@ -21,11 +21,11 @@ use ratatui::{
 };
 
 /// Draws the twelve months of the year of the active date.
-pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
+pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, layout: Option<&YearLayout>, area: Rect) {
     let block = content_block();
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let Some(layout) = year_layout(app, area) else {
+    let Some(layout) = layout else {
         draw_empty(
             frame,
             inner,
@@ -40,7 +40,7 @@ pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, area: Rect) {
         Paragraph::new(Span::styled(title, title_block_style())).alignment(Alignment::Center),
         layout.title,
     );
-    let weekdays = weekday_row(&layout);
+    let weekdays = weekday_row(layout);
     let today = app.clock.today();
     for month in &layout.months {
         draw_month(frame, app, month, &weekdays, today);
@@ -116,14 +116,17 @@ fn day_style(date: NaiveDate, today: NaiveDate, selected: NaiveDate) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{app::Clock, config::Config, model::Snapshot};
+    use crate::{app::Clock, config::Config, layout::year_layout, model::Snapshot};
     use chrono::TimeZone as _;
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Color};
 
     fn drawn(app: &App, width: u16, height: u16) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
-            .draw(|frame| draw_year(frame, app, frame.area()))
+            .draw(|frame| {
+                let layout = year_layout(app, frame.area());
+                draw_year(frame, app, layout.as_ref(), frame.area());
+            })
             .unwrap();
         terminal.backend().buffer().clone()
     }
