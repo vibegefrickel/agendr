@@ -27,6 +27,7 @@ impl App {
     /// Computes the result list of each search in the modal stack again. Call it after the
     /// query, the events or the active date change, so that a draw never filters or sorts.
     /// A search below another overlay refreshes too, because it shows its list again later.
+    /// The selected row stays inside the new list, so that `Enter` always finds a result.
     pub(crate) fn refresh_search_results(&mut self) {
         let refreshed = self
             .modal_stack
@@ -38,6 +39,7 @@ impl App {
             .collect::<Vec<_>>();
         for (modal, indices) in self.modal_stack.iter_mut().zip(refreshed) {
             if let (Modal::Search(search), Some(indices)) = (modal, indices) {
+                search.selected = search.selected.min(indices.len().saturating_sub(1));
                 search.result_indices = indices;
             }
         }

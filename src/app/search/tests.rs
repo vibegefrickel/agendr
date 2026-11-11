@@ -331,3 +331,41 @@ async fn a_search_below_details_refreshes_with_a_new_snapshot() {
     assert!(!expected.is_empty());
     assert_eq!(shown, expected);
 }
+
+#[tokio::test]
+async fn a_shorter_result_list_keeps_the_selected_row_valid() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "a");
+    let count = app.search_results().len();
+    assert!(count > 1);
+    for _ in 0..count {
+        app.handle_search(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    let mut snapshot = app.snapshot.clone();
+    let kept = app.search_results()[0].id.clone();
+    snapshot.events.retain(|event| event.id == kept);
+    app.apply_snapshot(snapshot);
+    assert_eq!(app.search_results().len(), 1);
+    app.handle_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(!matches!(app.modal(), Some(Modal::Search(_))));
+    assert_eq!(
+        app.selected_event_ref().map(|event| event.id.as_str()),
+        Some(kept.as_str())
+    );
+}
+
+#[tokio::test]
+async fn backspace_in_the_search_refreshes_the_results() {
+    let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
+    open_search(&mut app, "");
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    for character in "gym".chars() {
+        app.handle_search(key(KeyCode::Char(character)));
+    }
+    let matches = app.search_results().len();
+    assert!(matches > 0);
+    app.handle_search(key(KeyCode::Char('q')));
+    assert!(app.search_results().is_empty());
+    app.handle_search(key(KeyCode::Backspace));
+    assert_eq!(app.search_results().len(), matches);
+}
