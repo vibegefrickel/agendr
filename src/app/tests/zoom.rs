@@ -890,3 +890,45 @@ async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
     assert_eq!(app.timeline_start_minute, start);
     assert_eq!(app.selected_event, selected);
 }
+
+/// Gives the content rect of a frame whose inner area has `columns` and `rows`. The frame rule
+/// makes the rect, so a change of the padding fails here and not in the layout checks.
+fn content_with_inner(columns: u16, rows: u16) -> ratatui::layout::Rect {
+    let content = ratatui::layout::Rect::new(0, 0, columns + 2, rows);
+    let inner = crate::layout::content_inner(content);
+    assert_eq!((inner.width, inner.height), (columns, rows));
+    content
+}
+
+#[test]
+fn the_month_minimum_size_gives_a_day_grid() {
+    let mut app = zoom_app();
+    app.zoom = Zoom::Month;
+    let (columns, rows) = Zoom::Month.minimum_size();
+    assert!(crate::layout::day_grid_layout(&app, content_with_inner(columns, rows)).is_some());
+}
+
+#[test]
+fn the_year_minimum_size_is_the_smallest_size_that_gives_a_year_layout() {
+    let app = zoom_app();
+    let (columns, rows) = Zoom::Year.minimum_size();
+    let layout = |columns, rows| {
+        crate::layout::year_layout_for(&app, FIXED_DAY.year(), content_with_inner(columns, rows))
+    };
+    assert!(layout(columns, rows).is_some());
+    assert!(layout(columns, rows - 1).is_none());
+    let (grid_columns, grid_rows) = crate::layout::YEAR_GRID_SIZE;
+    assert!(layout(grid_columns, grid_rows + 1).is_some());
+    assert!(layout(grid_columns - 1, grid_rows + 1).is_none());
+}
+
+#[test]
+fn the_years_minimum_size_is_the_smallest_size_that_gives_a_years_layout() {
+    let (columns, rows) = Zoom::Years.minimum_size();
+    let layout = |columns, rows| crate::layout::years_layout(content_with_inner(columns, rows));
+    assert!(layout(columns, rows).is_some());
+    let (grid_columns, grid_rows) = crate::layout::YEARS_GRID_SIZE;
+    assert!(layout(grid_columns, grid_rows + 1).is_some());
+    assert!(layout(grid_columns - 1, grid_rows + 1).is_none());
+    assert!(layout(grid_columns, grid_rows).is_none());
+}

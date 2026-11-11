@@ -9,7 +9,7 @@ use crate::{
     app::App,
     hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
 };
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use chrono::{Datelike, Duration, Months, NaiveDate, Weekday};
 use ratatui::layout::Rect;
 
 /// The width of one day cell at the smallest scale: two digits and one space.
@@ -27,6 +27,9 @@ const GROWN_PITCH_MARGIN: u16 = 12;
 const SPACED_BLOCK_HEIGHT: u16 = BLOCK_HEIGHT + 5;
 /// The rows of one month block: title, weekday row and six week rows.
 const BLOCK_HEIGHT: u16 = 8;
+/// The smallest year grid as columns and rows: three blocks in a row and four rows of blocks. The
+/// title row of the year is not part of it.
+pub(crate) const YEAR_GRID_SIZE: (u16, u16) = (3 * BLOCK_WIDTH, 4 * BLOCK_HEIGHT);
 /// The columns of a wide terminal.
 const WIDE_COLUMNS: u16 = 4;
 /// The narrow layout becomes the wide layout when one block is at least this many times wider
@@ -210,11 +213,7 @@ fn weekday_order(app: &App) -> [Weekday; 7] {
 
 /// Gives the first day of the month after `first_day`.
 fn next_month(first_day: NaiveDate) -> Option<NaiveDate> {
-    if first_day.month() == 12 {
-        NaiveDate::from_ymd_opt(first_day.year() + 1, 1, 1)
-    } else {
-        NaiveDate::from_ymd_opt(first_day.year(), first_day.month() + 1, 1)
-    }
+    first_day.checked_add_months(Months::new(1))
 }
 
 /// Builds one block at `origin`, so that the weekday columns follow the week start.
@@ -462,7 +461,7 @@ mod tests {
             let cell = block
                 .days
                 .iter()
-                .find(|c| c.date == first_of_november)
+                .find(|cell| cell.date == first_of_november)
                 .unwrap();
             (cell.rect.x - block.title.x) / DAY_CELL_WIDTH
         };
@@ -479,7 +478,7 @@ mod tests {
             layout
                 .months
                 .iter()
-                .filter(|b| b.title.y == first_row_y)
+                .filter(|block| block.title.y == first_row_y)
                 .count()
         };
         assert_eq!(columns(120, 40), 3);
@@ -524,7 +523,7 @@ mod tests {
             .filter(|block| block.title.y == first_row)
             .map(|block| block.weekdays.x)
             .collect();
-        let mut ys: Vec<u16> = layout.months.iter().map(|b| b.title.y).collect();
+        let mut ys: Vec<u16> = layout.months.iter().map(|block| block.title.y).collect();
         ys.dedup();
         let gaps = |positions: &[u16], size: u16, start: u16, end: u16| {
             let mut gaps = vec![positions[0] - start];

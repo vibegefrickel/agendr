@@ -1,6 +1,6 @@
 //! The zoom: one timeline with levels from the one-day agenda to the year grid.
 
-use crate::layout::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS, YEARS_GRID_SIZE};
+use crate::layout::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS, YEAR_GRID_SIZE, YEARS_GRID_SIZE};
 
 /// The zoom level of the timeline. The levels go from the closest to the widest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,9 +103,8 @@ impl Zoom {
                 2 * (1 + 6) + 1,
             ),
             Self::Month => (68, 6 * 4 + 1),
-            // Three small months in a row, four rows of months with 8 rows each, and the year
-            // title row on top.
-            Self::Year => (3 * 24, 4 * 8 + 2),
+            // The year grid of `year_layout_for` and the title row on top.
+            Self::Year => (YEAR_GRID_SIZE.0, YEAR_GRID_SIZE.1 + 1),
             // The year grid of `years_layout` and the title row on top.
             Self::Years => (YEARS_GRID_SIZE.0, YEARS_GRID_SIZE.1 + 1),
         };
@@ -232,9 +231,9 @@ mod tests {
             (Zoom::Days(11), 73, 10),
             (Zoom::Fortnight, 49, 15),
             (Zoom::Month, 68, 25),
-            (Zoom::Year, 72, 34),
+            (Zoom::Year, 68, 33),
             // The year grid needs less room than the Year, so it takes the room of the Year.
-            (Zoom::Years, 72, 34),
+            (Zoom::Years, 68, 33),
         ];
         for (zoom, width, height) in minimums {
             assert_eq!(zoom.minimum_size(), (width, height), "{zoom:?}");
