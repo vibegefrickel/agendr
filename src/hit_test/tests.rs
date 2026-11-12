@@ -126,7 +126,7 @@ fn timeline_hit_testing_prefers_the_visually_topmost_event_region() {
             minutes_per_row: 60,
             rows: 8,
         },
-        // Timeline geometry is stored in paint order: background first.
+        // The renderer stores the timeline geometry in paint order: background first.
         event_regions: vec![
             CalendarEventRegion {
                 event_id: "multiday-background".into(),

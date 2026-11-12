@@ -93,7 +93,7 @@ fn ranked_slots(tone: Tone) -> Vec<Color> {
 
 /// Gives the terminal color of each calendar, by id. The calendars with the best match claim
 /// their slot first. A gray calendar gets a gray. A calendar without a valid color gets the
-/// accent. When every slot is taken, a calendar shares its nearest slot without a meaning.
+/// accent. When no slot is free, a calendar shares its nearest slot without a meaning.
 fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
     let mut candidates = calendars
         .iter()

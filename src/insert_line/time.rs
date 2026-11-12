@@ -15,7 +15,7 @@ pub(super) fn time_range(word: &str) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// Reads the hours and the minutes of `H`, `HH`, `H:MM` or `HH:MM`. The values are not checked.
+/// Reads the hours and the minutes of `H`, `HH`, `H:MM` or `HH:MM`. The values can be out of range.
 fn clock_shape(text: &str) -> Option<(u32, u32)> {
     let digits = |part: &str, shortest: usize| {
         (shortest..=2).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())

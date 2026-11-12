@@ -13,7 +13,7 @@ const FOOTER_ROWS: u16 = 2;
 const SIDEBAR_COLUMNS: u16 = 28;
 /// The minimum columns of the view next to the sidebar.
 const MIN_VIEW_COLUMNS: u16 = 24;
-/// The content width below which the sidebar stays hidden.
+/// If the content is narrower than this, the sidebar stays hidden.
 const SIDEBAR_MIN_CONTENT_COLUMNS: u16 = 64;
 
 /// The screen regions that the drawing, the hit testing and the viewport sync share.
@@ -21,9 +21,10 @@ const SIDEBAR_MIN_CONTENT_COLUMNS: u16 = 64;
 pub(crate) struct FrameLayout {
     /// The rows above the footer, where the popups stay. They start at the top of the screen.
     pub(crate) body: Rect,
-    /// The area of the active view, right of the sidebar when the sidebar shows.
+    /// The area of the active view. If the sidebar shows, the area starts right of it.
     pub(crate) content: Rect,
-    /// The calendar sidebar, if it is visible and the terminal is wide enough.
+    /// The calendar sidebar. If the sidebar is hidden or the terminal is too narrow, this is
+    /// `None`.
     pub(crate) sidebar: Option<Rect>,
     /// The footer bar.
     pub(crate) footer: Rect,

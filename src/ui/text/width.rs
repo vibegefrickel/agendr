@@ -8,8 +8,9 @@ pub(in crate::ui) fn display_width(text: &str) -> usize {
     UnicodeWidthStr::width(text)
 }
 
-/// Gives the longest start of `text`, or its end if `from_end` is set, that is at most `limit`
-/// columns wide. Each candidate is measured as a string, so that an emoji sequence keeps its width.
+/// Gives the longest start of `text` that is at most `limit` columns wide. If `from_end` is set,
+/// it gives the longest end. It measures each candidate as a string, so that an emoji sequence
+/// keeps its width.
 fn fitting_part(text: &str, limit: usize, from_end: bool) -> &str {
     let part = |boundary: usize| {
         if from_end {
@@ -88,7 +89,7 @@ pub(in crate::ui) fn fit_timeline_label(label: &str, width: u16) -> String {
 }
 
 /// Wraps a label into the rows of its box. When the text needs more rows, the last row holds
-/// the rest with an ellipsis, so that no title is cut without a sign.
+/// the rest with an ellipsis, so that every cut title shows a sign.
 pub(in crate::ui) fn fit_label_lines(label: &str, width: u16, height: u16) -> Vec<String> {
     let width = usize::from(width);
     let height = usize::from(height);

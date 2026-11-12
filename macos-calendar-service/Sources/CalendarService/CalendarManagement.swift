@@ -17,7 +17,7 @@ extension CalendarService {
         return store.sources.map(sourceJSON)
     }
 
-    /// Prevents different title handling in calendar creation and renaming.
+    /// The create and the rename of a calendar use the same title rule.
     private func calendarTitle(_ input: [String: Any]) throws -> String {
         let title = (input["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let title, !title.isEmpty else {

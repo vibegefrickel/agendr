@@ -85,7 +85,7 @@ impl AgendaRows {
         Self { rows, first_rows }
     }
 
-    /// Gives the row of the first occurrence of an event, if the agenda lists it.
+    /// If the agenda lists an event, gives the row of its first occurrence.
     pub(crate) fn first_row_of(&self, event_index: usize) -> Option<usize> {
         self.first_rows.get(event_index).copied().flatten()
     }

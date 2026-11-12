@@ -79,7 +79,7 @@ impl CalendarForm {
             (self.selected + CalendarFormField::ALL.len() - 1) % CalendarFormField::ALL.len();
     }
 
-    /// Tells if the selected row is the source choice, which the arrow keys change.
+    /// Tells whether the selected row is the source choice. The arrow keys change that row.
     pub fn is_choice(&self) -> bool {
         self.field() == CalendarFormField::Source
     }
@@ -141,7 +141,7 @@ impl CalendarForm {
         });
     }
 
-    /// Validates the form and gives the create request.
+    /// Makes sure that the form is complete and gives the create request.
     pub fn to_request(&self, sources: &[CalendarSource]) -> Result<CreateCalendarRequest, String> {
         if self.title.trim().is_empty() {
             return Err("Calendar title is required".into());
@@ -182,7 +182,7 @@ impl CalendarAttribute {
         }
     }
 
-    /// Tells if the backend can change this attribute at all.
+    /// Tells whether the backend can change this attribute at all.
     fn is_supported(self, capabilities: &CalendarCapabilities) -> bool {
         match self {
             Self::Title => capabilities.can_update,
@@ -221,7 +221,7 @@ impl CalendarTextForm {
         }
     }
 
-    /// Validates the value and gives the worker command that changes the calendar.
+    /// Makes sure that the value is valid and gives the worker command that changes the calendar.
     pub fn to_command(&self) -> Result<WorkerCommand, String> {
         let calendar_id = self.calendar_id.clone();
         match self.attribute {

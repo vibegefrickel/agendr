@@ -106,7 +106,7 @@ pub enum WorkerUpdate {
 }
 
 /// What a confirmed event change did. The UI reads the selection, the status and the undo
-/// record from it, and the worker reads the ranges to refresh.
+/// record from it. The worker reads the ranges to refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MutationEffect {
     Created {
@@ -197,7 +197,7 @@ impl WorkerTask {
         let mut changes = self.backend.subscribe_changes();
         let mut backend_states = self.backend.subscribe_backend_state();
         // The first synchronize below refreshes the window. The periodic tick starts one period
-        // later, so that it does not repeat the startup work or race a store change in a test.
+        // later. It then does not repeat the startup work or race a store change in a test.
         let mut interval =
             tokio::time::interval_at(tokio::time::Instant::now() + refresh_period, refresh_period);
         let mut pending_change_refresh = None::<tokio::time::Instant>;

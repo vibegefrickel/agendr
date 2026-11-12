@@ -74,7 +74,7 @@ async fn run(arguments: Cli) -> Result<()> {
             let mut out = cli::CommandOutput::unlocked();
             cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock, &mut out).await)
         }
-        // `config path` returned above.
+        // `config path` returned above, so this arm starts the TUI.
         Some(Command::Config { .. }) | None => {
             let notices = StartupNotices {
                 log_problem,

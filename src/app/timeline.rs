@@ -24,8 +24,8 @@ impl App {
         self.timeline_viewport_owner = TimelineViewportOwner::Manual;
     }
 
-    /// Moves the shown Fortnight to the active date after a navigation. It gives the timeline
-    /// position back to the automatic position when the shown days change. A move inside the
+    /// Moves the shown Fortnight to the active date after a navigation. If the shown days
+    /// change, it gives the timeline position back to the automatic position. A move inside the
     /// shown Fortnight keeps a manual scroll.
     pub(super) fn reset_timeline_viewport_if_needed(&mut self) {
         let fortnight_moved = self.follow_fortnight();
@@ -55,8 +55,9 @@ impl App {
         }
     }
 
-    /// Gives the start minute of a new event: the start of the selected timed event on the
-    /// active date, else the rounded current time today, else the configured default start.
+    /// Gives the start minute of a new event. A selected timed event on the active date gives
+    /// its start. Else today gives the rounded current time. Else the configured default start
+    /// applies.
     pub fn suggested_start_minute(&self) -> u16 {
         let zone = self.clock.zone();
         self.selected_event_ref()

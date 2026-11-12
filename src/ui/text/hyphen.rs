@@ -1,4 +1,4 @@
-//! The places where a word can break when it is wider than its row. agendr has no dictionary.
+//! The break points of a word that is wider than its row. agendr has no dictionary.
 //! A rule for syllables finds breaks that work for German and English words: a break goes
 //! before the last consonant (or the consonant group) between two vowels. A compound word can
 //! get an odd break, for example `Kalende-rübersicht`.

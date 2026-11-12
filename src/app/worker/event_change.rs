@@ -298,8 +298,8 @@ fn refresh_intervals(
         ),
     };
     // A plain or a ThisEvent change refreshes its intervals with a margin. A FutureEvents
-    // change refreshes the fetched ranges after its start without a margin, because a margin in
-    // their gaps marks unloaded time as fetched. Without a fetched range after the start, it
+    // change refreshes the fetched ranges after its start without a margin. A margin in their
+    // gaps marks unloaded time as fetched. Without a fetched range after the start, it
     // refreshes its intervals with the margin.
     let Some(start) = future_start else {
         return Some((intervals, false));

@@ -81,7 +81,7 @@ async fn failed_request_write_drops_the_helper_and_restarts_it() {
 
     let result = backend.calendar_sources().await;
     // The supervisor restarts the helper one second after the drop, and that restart also
-    // kills an old helper. So the check must end before that second. Without the kill in the
+    // kills an old helper. So the test must end before that second. Without the kill in the
     // drop, the helper lives until the restart.
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(900);
 

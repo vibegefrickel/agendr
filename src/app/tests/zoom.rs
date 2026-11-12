@@ -13,7 +13,7 @@ fn zoom_app() -> App {
     app
 }
 
-/// Presses a key and gives the visible range of the request, if the key loads one.
+/// Presses a key. If the key loads a range, gives the visible range of the request.
 fn press_range(app: &mut App, character: char) -> Option<(NaiveDate, NaiveDate)> {
     match app.handle_key(key(character)) {
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) => request
@@ -85,8 +85,8 @@ fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
 fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
     let mut app = zoom_app();
     app.zoom = Zoom::Days(7);
-    // The content of a 72x30 frame is 70 columns wide: Days(9) fits, Days(11) needs 73, and
-    // the Fortnight and the Month fit again.
+    // The content of a 72x30 frame is 70 columns wide. Days(9) fits, and Days(11) needs 73.
+    // The Fortnight and the Month fit again.
     app.fit_zoom_to_frame(72, 30);
     assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
@@ -254,8 +254,9 @@ fn enter_in_the_year_zooms_to_seven_days_from_the_active_date() {
     assert_eq!(app.active_date, FIXED_DAY);
 }
 
-/// Gives the IDs of the events of `day` in the order of the time grid: the all-day lanes, then
-/// the timed events, each group by start. It reads the snapshot, not `visible_events()`.
+/// Gives the IDs of the events of `day` in the order of the time grid. The all-day lanes come
+/// first, then the timed events, each group by start. It reads the snapshot, not
+/// `visible_events()`.
 fn drawn_day_events(app: &App, day: NaiveDate) -> Vec<String> {
     let zone = app.clock.zone();
     let (mut all_day, mut timed): (Vec<&Event>, Vec<&Event>) = app
@@ -273,9 +274,10 @@ fn drawn_day_events(app: &App, day: NaiveDate) -> Vec<String> {
         .collect()
 }
 
-/// Moves the start of the all-day events of the day to UTC midnight, as some providers store them,
-/// and adds a timed event at 00:30 local time. The timed event starts first, but the time grid
-/// draws it after the all-day lanes, so the order by start differs from the order of the grid.
+/// Moves the start of the all-day events of the day to UTC midnight, as some providers store
+/// them. Adds a timed event at 00:30 local time. The timed event starts first, but the time
+/// grid draws it after the all-day lanes. The order by start then differs from the order of
+/// the grid.
 fn add_timed_event_before_all_day(app: &mut App) {
     let zone = app.clock.zone();
     let mut early = app
@@ -683,8 +685,8 @@ fn pointer_at(x: u16, y: u16, action: PointerAction) -> PointerEvent {
     }
 }
 
-/// Gives a Fortnight app with a timed event on the Wednesday of the lower grid, the drawn
-/// geometry and the top left point of the event.
+/// Gives a Fortnight app with a timed event on the Wednesday of the lower grid. The result
+/// also holds the drawn geometry and the top left point of the event.
 async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
     let mut app = app_on_fixed_day().await;
     let template = app.snapshot.events[0].clone();
@@ -892,7 +894,7 @@ async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
 }
 
 /// Gives the content rect of a frame whose inner area has `columns` and `rows`. The frame rule
-/// makes the rect, so a change of the padding fails here and not in the layout checks.
+/// makes the rect, so a change of the padding fails here and not in the layout tests.
 fn content_with_inner(columns: u16, rows: u16) -> ratatui::layout::Rect {
     let content = ratatui::layout::Rect::new(0, 0, columns + 2, rows);
     let inner = crate::layout::content_inner(content);

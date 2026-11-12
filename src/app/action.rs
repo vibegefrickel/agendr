@@ -73,7 +73,7 @@ impl App {
         event
     }
 
-    /// Runs one action and gives the command for the worker, if the action needs one.
+    /// Runs one action. If the action needs the worker, it gives the worker command.
     pub fn execute_action(&mut self, action: UserAction) -> Option<AppCommand> {
         self.execute_action_at(action, self.clock.today())
     }
@@ -105,7 +105,7 @@ impl App {
             }
             UserAction::Search => self.enter_modal(Modal::Search(QueryList::default())),
             UserAction::OpenDateJump => {
-                // The palette below shows all commands again when the date jump closes.
+                // When the date jump closes, the palette below shows all commands again.
                 if let Some(Modal::Palette(palette)) = self.modal_mut() {
                     palette.query.clear();
                 }

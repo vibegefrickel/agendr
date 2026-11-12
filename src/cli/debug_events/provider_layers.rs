@@ -36,7 +36,7 @@ pub(super) async fn connect_backend(
     }
 }
 
-/// Reports the `EventKit` layers and returns `false` when a provider call fails.
+/// Reports the `EventKit` layers. If a provider call fails, it returns `false`.
 pub(super) async fn print_provider_layers(
     out: &mut impl Write,
     backend: &dyn CalendarBackend,

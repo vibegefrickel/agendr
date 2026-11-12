@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::{fs, os::unix::fs::PermissionsExt};
 use tokio::sync::oneshot;
 
-/// Limit for each wait that covers the first start of a new helper script. macOS checks a new
+/// Limit for each wait that covers the first start of a new helper script. macOS examines a new
 /// executable file at its first start, and this can take about 6 s. The limit only stops a hang.
 #[cfg(unix)]
 const FIRST_EXEC_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);

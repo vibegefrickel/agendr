@@ -7,7 +7,7 @@ use crate::model::EventTimeInput;
 pub struct InsertLineDraft {
     pub title: String,
     pub time: EventTimeInput,
-    /// The ID is empty when the calendar does not resolve. The status is then not `Ready`.
+    /// If the calendar does not resolve, the ID is empty. The status is then not `Ready`.
     pub calendar_id: String,
     pub location: Option<String>,
     pub notes: Option<String>,
@@ -25,7 +25,7 @@ pub enum InsertLineStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InsertLineParseResult {
     pub status: InsertLineStatus,
-    /// The draft is present when the time resolves. An incomplete line and a line with an
+    /// If the time resolves, the draft is present. An incomplete line and a line with an
     /// unknown calendar also have a draft, so that the preview and the full editor can show it.
     pub draft: Option<InsertLineDraft>,
     /// The errors come first, then the parts that are missing.

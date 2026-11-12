@@ -17,7 +17,8 @@ pub(super) const TIMED_FORMAT: &str = "%Y-%m-%d %H:%M";
 pub(super) const DATE_FORMAT: &str = "%Y-%m-%d";
 
 impl EventForm {
-    /// Validates the form and gives the draft, the span and the alarm change of the save.
+    /// Makes sure that the form is valid and gives the draft, the span and the alarm change of
+    /// the save.
     pub fn to_draft(
         &self,
         calendars: &[CalendarInfo],

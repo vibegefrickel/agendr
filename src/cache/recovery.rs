@@ -26,7 +26,7 @@ impl Cache {
         open: impl Fn(&Path) -> Result<Self>,
     ) -> Result<(Self, Option<CacheRecovery>)> {
         let path = path.as_ref().to_path_buf();
-        // SQLite can delete an invalid WAL pair when it opens a corrupt database. The copies keep
+        // When SQLite opens a corrupt database, it can delete an invalid WAL pair. The copies keep
         // every file of the cache for the quarantine.
         let companion_backups = preserve_companion_files(&path)?;
         match open(&path) {
@@ -142,7 +142,7 @@ fn recovery_timestamp() -> String {
     Utc::now().format("%Y%m%dT%H%M%S%.9fZ").to_string()
 }
 
-/// Gives `parent/name`, or `parent/name.1`, `parent/name.2` and so on if the path exists.
+/// Gives `parent/name`. If that path exists, gives `parent/name.1`, `parent/name.2` and so on.
 pub(super) fn free_path(parent: &Path, name: &str) -> PathBuf {
     let mut candidate = parent.join(name);
     let mut duplicate = 1_u32;

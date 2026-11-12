@@ -54,7 +54,7 @@ pub struct CalendarEventRegion {
     pub rect: ScreenRect,
 }
 
-/// A provider-neutral calendar target derived from a terminal coordinate.
+/// The provider-neutral calendar target under a terminal coordinate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitTarget {
     OutsideCalendar,
@@ -64,7 +64,7 @@ pub enum CalendarHitTarget {
     TimedSlot { date: NaiveDate, minute: u16 },
 }
 
-/// The stable geometry emitted by a day or week timeline renderer.
+/// The geometry that a day or week timeline renderer emits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineHitGeometry {
     /// The column bounds that the renderer drew. They keep the rounding of Ratatui at narrow
@@ -77,25 +77,29 @@ pub struct TimelineHitGeometry {
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
-/// The stable geometry emitted by a month renderer.
+/// The geometry that a month renderer emits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MonthHitGeometry {
     pub cells: Vec<CalendarMonthCell>,
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
-/// The stable geometry emitted by a year renderer: one cell for each day, no events. The Years
-/// level uses it with one cell for each year, and the date of a year cell is the active date in
-/// that year.
+/// The geometry that a year renderer emits: one cell for each day, no events. The Years level
+/// uses it with one cell for each year, and the date of a year cell is the active date in that
+/// year.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YearHitGeometry {
     pub cells: Vec<CalendarMonthCell>,
 }
 
-/// Calendar-view geometry that converts screen positions to logical targets. `Day` is the time
-/// grid with one column, `Week` the time grid with more columns, `Fortnight` the two stacked
-/// week grids from top to bottom, `Month` the day grid of the Month level, `Year` the day cells
-/// of the Year level, `Years` the year cells of the Years level.
+/// Calendar-view geometry that converts screen positions to logical targets.
+///
+/// - `Day`: the time grid with one column.
+/// - `Week`: the time grid with more columns.
+/// - `Fortnight`: the two stacked week grids from top to bottom.
+/// - `Month`: the day grid of the Month level.
+/// - `Year`: the day cells of the Year level.
+/// - `Years`: the year cells of the Years level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
     Day(TimelineHitGeometry),
@@ -128,8 +132,8 @@ impl CalendarHitGeometry {
         }
     }
 
-    /// Gives the date of the day under a point on a level whose keys act on the active date
-    /// only: a Month cell or a Fortnight day column. The other levels give no date.
+    /// Gives the date of the day under a point: a Month cell or a Fortnight day column. On these
+    /// levels the keys act on the active date only. The other levels give no date.
     pub fn day_cell_date(&self, x: u16, y: u16) -> Option<NaiveDate> {
         match (self, self.drop_hit_test(x, y)) {
             (Self::Month(_), CalendarHitTarget::EmptyCalendarCell { date })

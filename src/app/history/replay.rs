@@ -62,8 +62,8 @@ impl App {
         })
     }
 
-    /// Builds the change that undoes or redoes `record`. `history_available_reason` checks the
-    /// target and its calendar before.
+    /// Builds the change that undoes or redoes `record`. `history_available_reason` first makes
+    /// sure that the target and its calendar take the change.
     fn history_command(&self, record: &UndoRecord, undo: bool) -> Option<EventMutation> {
         let target = self.history_target(record, undo)?;
         match (record, undo) {
@@ -128,8 +128,8 @@ impl App {
         Some(command)
     }
 
-    /// Tells why the top record cannot run: its event is gone, its event has no provider
-    /// identity yet, or its calendar is read-only.
+    /// Tells why the top record cannot run. Its event is gone, it has no provider identity yet,
+    /// or its calendar is read-only.
     fn history_unavailable_reason(&self, undo: bool) -> Option<&'static str> {
         let record = self.history_stack(undo).last()?;
         let Some(target) = self.history_target(record, undo) else {

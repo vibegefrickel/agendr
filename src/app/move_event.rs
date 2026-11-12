@@ -191,7 +191,7 @@ impl App {
         }
     }
 
-    /// Accepts a timed move only if it keeps the duration of the event.
+    /// Rejects a timed move that changes the duration of the event.
     fn timed_move(
         &mut self,
         event: &Event,
@@ -213,7 +213,7 @@ impl App {
         Some((time, EventTimeMutation::ReplaceLegacy))
     }
 
-    /// Accepts an all-day move only if it keeps the number of calendar days.
+    /// Rejects an all-day move that changes the number of calendar days.
     fn all_day_move(
         &mut self,
         event: &Event,

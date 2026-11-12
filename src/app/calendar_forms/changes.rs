@@ -78,8 +78,8 @@ impl CalendarChange {
 }
 
 impl App {
-    /// Closes the form of a confirmed calendar change and selects its calendar, if it has one.
-    /// Only the form that sent the change closes.
+    /// Closes the form of a confirmed calendar change. If the change has a calendar, it selects
+    /// that calendar. Only the form that sent the change closes.
     pub(in crate::app) fn apply_calendar_success(
         &mut self,
         change: CalendarChange,
@@ -111,7 +111,7 @@ impl App {
         self.set_error(change.error_message(error));
     }
 
-    /// Tells if the form that sent `change` is still on top. A calendar change has no session.
+    /// Tells whether the form that sent `change` is still on top. A calendar change has no session.
     /// Each form open resets the state to `Idle`, so a reopened form is not the sender.
     fn calendar_change_form_is_open(&self, change: CalendarChange) -> bool {
         self.mode() == change.form_mode()

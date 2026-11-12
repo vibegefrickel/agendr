@@ -150,7 +150,7 @@ impl EventForm {
         }
     }
 
-    /// Tells if the selected row changes its value with the arrow keys and Space.
+    /// Tells whether the selected row changes its value with the arrow keys and Space.
     pub fn is_toggle(&self) -> bool {
         matches!(
             self.field(),

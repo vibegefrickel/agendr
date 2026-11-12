@@ -4,8 +4,8 @@
 
 agendr has one timeline and a zoom. A selected day is always set, and every key moves that day,
 moves the selected event of that day, or changes the zoom. The levels are the Agenda of the
-selected day, 3 to 11 day columns in steps of two, the Fortnight, the Month, the Year and the
-Years.
+selected day and 3 to 11 day columns in steps of two. Then come the Fortnight, the Month, the
+Year and the Years.
 
 | Key | Action |
 | --- | --- |
@@ -60,8 +60,8 @@ goes on in the next part. A word that is wider than its row breaks between two s
 a `-`. The Details popup shows all other fields. The Month shows only the time and the title of
 an event.
 
-The selected event box has wide edges and the partner of its color: the bright variant of a
-normal color, or the normal variant of a bright color. It takes the full width of its day and
+The selected event box has wide edges and the partner of its color. The partner is the bright
+variant of a normal color, or the normal variant of a bright color. It takes the full width of its day and
 covers the events under it. While a timed event is selected, the other boxes of its grid show
 only their titles. A selected all-day event hides nothing. A click on the selected box reaches
 the selected event. To reach an event under it, use `Tab` or `j` and `k`.
@@ -83,8 +83,8 @@ the selected event. To reach an event under it, use `Tab` or `j` and `k`.
 
 The time step is `event.move_step_minutes` in the config. `J` and `K` need a timed event that
 does not repeat. For a recurring event, `e`, `d`, `Alt-h`, `Alt-l`, `Alt-j` and `Alt-k` first
-ask for the scope: `1` for this occurrence, `2` for this and all future occurrences, `Esc` to
-cancel. agendr cannot change a whole series at once.
+ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `Esc`
+cancels. agendr cannot change a whole series at once.
 
 ### Details
 
@@ -139,10 +139,18 @@ protected and keeps them unchanged on save.
 
 ## Command palette
 
-Press `:` to search and run an action: create or insert an event, edit, duplicate or delete
-the selected event, undo or redo, search, go to today or to a date, zoom in or out, refresh,
-or open the calendar sidebar. An event action opens the same editor, scope question and
-confirmation as its key. An entry that needs a selected writable event stays visible but
+Press `:` to search and run an action. The actions are:
+
+- create or insert an event,
+- edit, duplicate or delete the selected event,
+- undo or redo,
+- search,
+- go to today or to a date,
+- zoom in or out,
+- refresh,
+- open the calendar sidebar.
+
+An event action opens the same editor, scope question and confirmation as its key. An entry that needs a selected writable event stays visible but
 disabled, with a reason.
 
 If an action has a key, its palette row shows the key. A disabled row shows its reason and does
@@ -151,22 +159,22 @@ nothing on `Enter`.
 ## In-app Help and the bottom bar
 
 Press `?` in the normal mode or in the Calendar Manager to open the Help. Use `j` / `k` or the
-arrows to scroll, `PageUp` / `PageDown` to move a page, `Home` / `End` to jump, and `?`, `Esc`
-or `q` to return. The Help lists every key. The popups show no key hints.
+arrows to scroll, and `PageUp` / `PageDown` to move a page. `Home` / `End` jump to the start or
+the end. `?`, `Esc` or `q` return. The Help lists every key. The popups show no key hints.
 
 The bottom bar has two rows and no border, like the status line and the command line of vim.
 The status bar has a ground across the width. It shows, from left to right:
 
 - the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `DETAILS`, `EDIT`, `HELP`,
   `CALENDARS` or `CONFIRM`, one letter below 60 columns,
-- `sel Fri 6 Nov` if the selected day is not today. If the year differs, the year follows,
+- if the selected day is not today, `sel Fri 6 Nov`. If the year differs, the year follows,
 - `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
 - at the right edge the zoom level (`FORTNIGHT`), the date with the time, then the sync state.
   A range or backend state replaces the sync state.
 
 If the bar is short, the sync state goes first, then the last middle groups, then the time.
 The zoom level stays. The message line under the bar shows `❯ ` with the typed query of the
-palette, the search or the date jump, else a notice or an error. While a query shows, the notice
+palette, the search or the date jump. Without a query, it shows a notice or an error. While a query shows, the notice
 or the error moves into the bar as its own group.
 
 An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. The date
@@ -184,10 +192,10 @@ the change, a form opens.
 | --- | --- |
 | `j` / `k`, `↓` / `↑` | Select the previous / next calendar |
 | `Enter` | Show the details of the selected calendar |
-| `c` | Create a calendar, if the helper can create one |
-| `e` | Rename the selected calendar, if the calendar allows the change |
-| `C` | Change the color of the selected calendar, if the calendar allows the change |
-| `d` | Delete the selected calendar after a confirmation, if the calendar allows the change |
+| `c` | If the helper can create calendars, create a calendar |
+| `e` | If the calendar allows the change, rename the selected calendar |
+| `C` | If the calendar allows the change, change the color of the selected calendar |
+| `d` | If the calendar allows the change, delete the selected calendar after a confirmation |
 | `?` | Open the Help |
 | `Esc`, `q` | Return to the normal mode |
 
@@ -207,8 +215,8 @@ scrolls the time grid by one hour. In the Details and the Help, the wheel scroll
 `j` and `k`. Other popups ignore the wheel.
 
 A drag moves an event. In the Month grid and in the all-day lanes of the time grids, a drop
-on another day moves the event by the days that the pointer moved. This also holds if you grab
-a multi-day event on a later day. A timed event keeps its start time and its duration.
+on another day moves the event. The event moves by the days that the pointer moved. If you grab a multi-day event
+on a later day, the same rule holds. A timed event keeps its start time and its duration.
 
 ## Insert line (INSERT mode)
 

@@ -59,7 +59,7 @@ async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
 async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
     let mut app = august_27_mixed_event_app().await;
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    // Both windows hold mostly days of ISO week 45, which starts on Monday, November 2, 2026.
+    // Both windows hold mostly days of ISO week 45. That week starts on Monday, November 2, 2026.
     for (week_start, first_day) in [("monday", (2026, 10, 31)), ("sunday", (2026, 11, 1))] {
         app.config.week_start = week_start.into();
         app.zoom = Zoom::Days(7);
@@ -111,8 +111,8 @@ async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
         .into_iter()
         .find(|event| !event.all_day)
         .unwrap();
-    // More concurrent events than a week-cell can render side-by-side
-    // must be safely clipped rather than producing an out-of-frame rect.
+    // If more events overlap than a week cell can show side by side, the layout clips them. No
+    // rect leaves the frame.
     let events = (0..200)
         .map(|index| {
             let mut event = base.clone();

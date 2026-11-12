@@ -75,8 +75,9 @@ impl RangeLoader {
         self.load_gaps(gaps, request.all_day_range).await
     }
 
-    /// Fetches the full range again, also if the cache covers it. A refresh after an `EventKit`
-    /// change uses it. Navigation uses `ensure_range`, which asks `EventKit` only for the gaps.
+    /// Fetches the full range again, with or without coverage in the cache. A refresh after an
+    /// `EventKit` change uses it. Navigation uses `ensure_range`, which asks `EventKit` only for
+    /// the gaps.
     pub async fn refresh_range(&self, request: RangeRequest) -> Result<Snapshot, String> {
         self.load_gaps(
             vec![DateRange {
@@ -119,8 +120,8 @@ impl RangeLoader {
             .map_err(|error| error.to_string())
     }
 
-    /// Fetches one chunk and replaces its events in the cache. The diagnostics read the cache
-    /// before and after only if their log target is enabled.
+    /// Fetches one chunk and replaces its events in the cache. If their log target is enabled,
+    /// the diagnostics read the cache before and after.
     async fn load_gap(
         &self,
         gap: DateRange,

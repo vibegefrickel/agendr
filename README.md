@@ -1,13 +1,13 @@
 # agendr
 
-agendr is a keyboard-first calendar client for the macOS terminal. It uses the calendars that are
-already set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and birthday
-calendars. agendr never sees your account passwords and has no sync of its own. Apple's EventKit
-does all the calendar work.
+agendr is a keyboard-first calendar client for the macOS terminal. It uses the calendars that you
+set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and birthday calendars. agendr
+never sees your account passwords and has no sync of its own. Apple's EventKit does all the
+calendar work.
 
-It feels like Neovim with Apple Calendar: one timeline with a zoom from one day to one hundred years,
-Vim-style keys, a command palette, full event editing, recurring events, alarms, search and an
-offline cache.
+The keys follow Neovim, the data comes from Apple Calendar. agendr has one timeline with a zoom
+from one day to one hundred years. It has a command palette, full event editing, recurring
+events, alarms, search and an offline cache.
 
 agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar)
 (`tui-calendar`) by Dmitriy Shvedchenko and the Terminal Calendar contributors.
@@ -41,10 +41,10 @@ helper, the calendar permission and the number of calendars. It never shows even
 
 ## Features
 
-- One timeline with a zoom (`+` and `-`): the agenda of the selected day, 3 to 11 day columns in steps of two
-  with a time grid, a fortnight, a month grid with week numbers, a year as a day selector, and the years from 1970 as a
-  year selector.
-  A level is reachable only when the terminal can show it.
+- One timeline with a zoom (`+` and `-`). The levels are the Agenda of the selected day and
+  3 to 11 day columns with a time grid, in steps of two. Then come the Fortnight, the Month with
+  week numbers, the Year as a day selector and the Years from 1970 as a year selector. If the
+  terminal cannot show a level, that level is not reachable.
 - All-day events, overlapping events and a `NOW` line for the current time in the time grids.
   Event colors follow the terminal theme: each calendar gets its own theme color, near its color
   in macOS Calendar. Red and green come last, because red marks today and green marks the
@@ -56,9 +56,9 @@ helper, the calendar permission and the number of calendars. It never shows even
 - An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.
-- A calendar sidebar grouped by account, a command palette (`:`) and a fast date jump.
+- A calendar sidebar grouped by account, a command palette (`:`) and a date jump.
 - A vim-like status bar with the mode, the next event, the zoom level, the time and the sync
-  state, and a message line under it for the typed query, the notices and the errors.
+  state. A message line under it shows the typed query, the notices and the errors.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.
 - Recurrence rules and alarms as native EventKit data.
@@ -111,8 +111,8 @@ Recurrence rules:
 
 ## Configuration
 
-agendr reads `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) if that
-file exists. Otherwise it creates `~/Library/Application Support/agendr/config.toml`.
+If `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) exists, agendr reads
+that file. Otherwise it creates `~/Library/Application Support/agendr/config.toml`.
 `agendr config path` shows the file in use. These are the defaults:
 
 ```toml
@@ -151,18 +151,18 @@ These environment variables override paths, for tests and other install paths: `
 
 agendr keeps an offline copy of your events in
 `~/Library/Application Support/agendr/cache.sqlite3`. The cache holds no passwords or tokens, but
-it holds your event data without encryption. Use FileVault if that matters to you.
+it holds your event data without encryption. If that matters to you, use FileVault.
 
-You can delete the cache at any time. agendr loads the events again from EventKit, and only your
-local calendar visibility choices are lost.
+You can delete the cache at any time. agendr loads the events again from EventKit. Only the
+visibility choices of your calendars go away.
 
 - `agendr cache info` shows facts about the cache.
 - `agendr cache vacuum` makes the file smaller.
 - `agendr cache prune` removes events outside the `[cache]` window.
 
 If SQLite reports a corrupt cache, agendr moves the files aside as `*.corrupt.<timestamp>` and
-starts with an empty cache. agendr never deletes these files. Remove them by hand when everything
-works again.
+starts with an empty cache. agendr never deletes these files. When everything works again, remove
+them by hand.
 
 ## Logs
 
@@ -220,11 +220,11 @@ the releases of upstream `tui-calendar`.
 
 ## AI assistance
 
-agendr is written with the help of Claude by Anthropic, mainly the models Claude Opus and Claude
-Fable. The maintainer reviews and tests each change.
+The maintainer writes agendr with the help of Claude by Anthropic, mainly the models Claude Opus
+and Claude Fable. The maintainer reviews and tests each change.
 
 ## License
 
 MIT. See `LICENSE`. agendr is a fork of
 [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar) by Dmitriy Shvedchenko
-and the Terminal Calendar contributors, which is MIT too.
+and the Terminal Calendar contributors. Upstream is MIT too.

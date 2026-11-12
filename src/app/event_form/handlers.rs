@@ -194,7 +194,7 @@ impl App {
         self.open_event_form(form);
     }
 
-    /// Gives false and shows an error when the calendar of `event` takes no changes.
+    /// If the calendar of `event` takes no changes, gives false and shows an error.
     pub(super) fn require_writable_calendar(&mut self, event: &Event) -> bool {
         let writable = self
             .calendar(&event.calendar_id)

@@ -17,12 +17,12 @@ pub(super) enum KeyPrefix {
 type DateMove = fn(&mut App, i32);
 
 impl App {
-    /// Handles one key on the date of the app clock.
+    /// Dispatches one key on the date of the app clock.
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<AppCommand> {
         self.handle_key_at(key, self.clock.today())
     }
 
-    /// Handles one key with `today` as the current date, so that a test fixes the date.
+    /// Dispatches one key with `today` as the current date, so that a test fixes the date.
     pub(super) fn handle_key_at(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
         if key.kind == crossterm::event::KeyEventKind::Release {
             return None;
@@ -76,7 +76,7 @@ impl App {
         self.reset_modals_to(Modal::Calendars);
     }
 
-    /// Handles the key after a `g` prefix: today or the Calendar Manager.
+    /// Runs the key after a `g` prefix: today or the Calendar Manager.
     fn handle_pending_g(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
         self.pending_prefix = None;
         match key.code {
@@ -92,7 +92,7 @@ impl App {
         Some(WorkerCommand::EnsureRange(self.visible_range_request()).into())
     }
 
-    /// Handles a key of the normal mode: navigation, selection, event actions and overlays.
+    /// Dispatches a key of the normal mode: navigation, selection, event actions and overlays.
     fn handle_normal(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
         if self.pending_prefix == Some(KeyPrefix::G) {
             return self.handle_pending_g(key, today);

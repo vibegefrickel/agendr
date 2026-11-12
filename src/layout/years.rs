@@ -45,7 +45,7 @@ pub(crate) struct YearsLayout {
 
 #[cfg(test)]
 impl YearsLayout {
-    /// Gives the cell of `year`, if the grid shows it.
+    /// If the grid shows `year`, gives its cell.
     pub(crate) fn cell_of(&self, year: i32) -> Option<&YearsCell> {
         self.cells.iter().find(|cell| cell.year == year)
     }
@@ -59,8 +59,8 @@ pub(crate) fn date_in_year(date: NaiveDate, year: i32) -> Option<NaiveDate> {
 }
 
 /// Lays out the title and the year grid in `area`, the content area of the frame. The gaps
-/// between the cells and to the edges are equal. The layout is `None` when the area is too
-/// small for the grid.
+/// between the cells and to the edges are equal. If the area is too small for the grid, the
+/// layout is `None`.
 pub(crate) fn years_layout(area: Rect) -> Option<YearsLayout> {
     #[cfg(test)]
     crate::app::count_work(crate::app::FrameWork::YearsLayout);

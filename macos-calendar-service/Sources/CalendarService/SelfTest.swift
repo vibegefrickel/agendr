@@ -149,7 +149,7 @@ import Foundation
             return (response["error"] as? [String: Any])?["code"] as? String
         }
 
-        /// Avoids the EventKit store so the machine permission cannot affect these checks.
+        /// Avoids the EventKit store, so that the machine permission cannot affect these tests.
         private func requestChecks() -> [(Bool, String)] {
             let denied = CalendarService(output: Output(), accessStatus: { .denied })
             let target: [String: Any] = ["calendar": ["calendarId": "self-test-missing"]]

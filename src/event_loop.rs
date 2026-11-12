@@ -86,7 +86,7 @@ fn handle_mouse(
     let range_before = app.view_range();
     let action =
         app.handle_pointer_with_hit_test(pointer_event_from_crossterm(mouse), calendar_geometry);
-    // A drag gives a normal action. The event changes only when the worker confirms the
+    // A drag gives a normal action. The event changes only after the worker accepts the
     // update request.
     let command = action.and_then(|action| {
         app.cancel_drag_session();
@@ -96,7 +96,7 @@ fn handle_mouse(
     command.or_else(|| app.range_request_after_change(range_before))
 }
 
-/// Applies a worker update and asks for the visible range when the backend comes back.
+/// Applies a worker update. If the backend comes back, asks for the visible range.
 fn apply_update(
     app: &mut App,
     commands: &mpsc::UnboundedSender<WorkerCommand>,

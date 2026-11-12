@@ -148,8 +148,8 @@ impl App {
         }
     }
 
-    /// Sets the zoom level as a zoom key does, and asks for the new range, so that a test
-    /// reaches a level without the steps between.
+    /// Sets the zoom level as a zoom key does, and asks for the new range. A test reaches a
+    /// level without the steps between.
     pub(crate) fn zoom_to(&mut self, zoom: crate::app::Zoom) -> AppCommand {
         self.set_zoom(zoom);
         self.close_all_modals();

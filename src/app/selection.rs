@@ -22,8 +22,8 @@ impl App {
         self.events_at(&self.visible_event_indices())
     }
 
-    /// Gives the `visible_events()` order as indices into the snapshot events, so that one
-    /// frame can keep the list in `FrameView` without a borrow of the app.
+    /// Gives the `visible_events()` order as indices into the snapshot events. One frame
+    /// keeps the list in `FrameView` without a borrow of the app.
     pub(crate) fn visible_event_indices(&self) -> Vec<usize> {
         #[cfg(test)]
         super::frame::count_work(super::frame::FrameWork::VisibleEvents);
@@ -131,7 +131,7 @@ impl App {
     }
 
     /// Selects no event. The index `usize::MAX` is out of range, so `selected_event_ref` gives
-    /// `None` and never a neighbor, and no second selection state is necessary.
+    /// `None` and never a neighbor. No second selection state is necessary.
     pub(super) fn clear_event_selection(&mut self) {
         self.selected_event = usize::MAX;
     }
@@ -139,7 +139,7 @@ impl App {
     /// Restores the active date and the selection after the view changed.
     pub(super) fn restore_selection_context(&mut self, context: SelectionContext) {
         // The active date and the selection are independent. A multi-day event can start weeks
-        // before the active date, and its selection never moves the view back to that start.
+        // before the active date. Its selection never moves the view back to that start.
         self.active_date = context.active_date;
         if let Some(id) = context.selected_event_id {
             if !self.select_visible_event_id(&id) {
@@ -176,8 +176,8 @@ impl App {
 
     /// Buckets the events of enabled calendars for `days` consecutive days from `first` in one
     /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`. The buckets
-    /// hold indices into the snapshot events, so that one frame can keep them in `FrameView`
-    /// without a borrow of the app.
+    /// hold indices into the snapshot events. One frame keeps them in `FrameView` without a
+    /// borrow of the app.
     pub(crate) fn month_cell_indices_by_day(
         &self,
         first: NaiveDate,
@@ -284,8 +284,8 @@ impl App {
         self.clear_event_selection();
     }
 
-    /// Clears the selection when Today owns the Agenda and the selected row is below the
-    /// viewport.
+    /// If Today owns the Agenda and the selected row is below the viewport, clears the
+    /// selection.
     pub(crate) fn reanchor_agenda_selection(&mut self, selected_row: Option<usize>, rows: u16) {
         if self.agenda_anchor == AgendaAnchor::Today
             && selected_row.is_some_and(|row| row >= usize::from(rows))

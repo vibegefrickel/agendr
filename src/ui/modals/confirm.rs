@@ -12,7 +12,7 @@ use ratatui::{
     widgets::{Clear, Paragraph},
 };
 
-/// Draws the question that appears when a changed form closes.
+/// Draws the question that a changed form asks before it closes.
 pub(in crate::ui) fn draw_discard_confirm(frame: &mut Frame<'_>, body: Rect) {
     let area = fit_into(
         centered_fixed(

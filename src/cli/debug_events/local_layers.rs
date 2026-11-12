@@ -313,7 +313,7 @@ mod tests {
     use super::union;
     use agendr::hit_test::ScreenRect;
 
-    /// Checks that the union spans both rectangles when the first one is not the outer one.
+    /// When the first rectangle is not the outer one, the union still spans both.
     #[test]
     fn the_union_of_two_rectangles_spans_both() {
         let upper = ScreenRect {
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(union(lower_left, upper), expected);
     }
 
-    /// Checks that a rectangle inside another one does not grow the union.
+    /// A rectangle inside another one does not grow the union.
     #[test]
     fn the_union_with_an_inner_rectangle_is_the_outer_one() {
         let outer = ScreenRect {

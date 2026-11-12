@@ -23,7 +23,7 @@ fn temp_cache() -> (Cache, tempfile::TempDir) {
 struct FailingMetadataBackend {
     inner: crate::backend::MockBackend,
     fail_calendars: bool,
-    /// The error of each calendar create, rename, color change and delete, if any.
+    /// The error of each calendar create, rename, color change and delete. `None` is success.
     change_error: Option<fn() -> BackendError>,
     /// Fails the event reads, so that a range refresh fails.
     fail_events: bool,
@@ -47,7 +47,7 @@ impl FailingMetadataBackend {
         }
     }
 
-    /// Gives the configured error of a calendar change, if any.
+    /// Gives the configured error of a calendar change, or `Ok` without one.
     fn change_failure(&self) -> Result<(), BackendError> {
         self.change_error.map_or(Ok(()), |error| Err(error()))
     }
@@ -193,8 +193,8 @@ fn fixed_now() -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-/// Builds a worker whose clock and mock data stand still on `FIXED_DAY`, so that an event
-/// change test does not depend on the time of the run.
+/// Builds a worker whose clock and mock data stand still on `FIXED_DAY`. An event change test
+/// then does not depend on the time of the run.
 fn fixed_day_worker() -> (
     WorkerTask,
     mpsc::UnboundedReceiver<WorkerUpdate>,

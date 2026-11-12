@@ -58,7 +58,7 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
     if let Some(sidebar) = layout.sidebar {
         draw_sidebar(frame, app, sidebar);
     }
-    if app.mode().is_calendar_manager() {
+    if app.in_calendar_manager() {
         draw_calendar_manager(frame, app, layout.content);
     } else {
         match app.zoom {
@@ -117,7 +117,7 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 }
 
 /// Gives the application the frame size and the viewport height before a draw. It is the only
-/// bridge from the layout to the state. It zooms in when the level no longer fits, and then it
+/// bridge from the layout to the state. If the level does not fit, it zooms in, and then it
 /// gives the request of the new range for the worker. It clears the Agenda focus that blocks
 /// Today. It puts an automatic timeline at the day start. The timeline rectangles stay pure
 /// geometry. It also gives the `FrameView` that the draw and the hit geometry of this frame use.
@@ -141,7 +141,7 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
         app.limit_help_scroll(limit);
     }
-    let in_manager = app.mode().is_calendar_manager();
+    let in_manager = app.in_calendar_manager();
     if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today && !in_manager {
         // The re-anchor changes only the selection, never the visible list.
         let visible = app.visible_event_indices();
@@ -156,7 +156,7 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
         app.refresh_auto_timeline_viewport();
     }
     let view = FrameView::new(app, frame_area);
-    // The layout moves the start up when midnight leaves spare rows. The state follows the
+    // If midnight leaves spare rows, the layout moves the start up. The state follows the
     // view, so that the next scroll moves the view at once. The layout stays valid, because it
     // gives the same viewport for its own start.
     if let Some(start_minute) = view

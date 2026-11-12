@@ -12,7 +12,7 @@ use crate::{
 
 impl App {
     /// Starts a drag session on a writable visible event. The session records no change and
-    /// calls no backend. The drop checks the event again.
+    /// calls no backend. The drop makes sure again that the event can move.
     pub fn start_drag_session(&mut self, event_id: String, origin: CalendarHitTarget) -> bool {
         let matches_origin = matches!(
             &origin,
@@ -154,20 +154,20 @@ impl App {
         )
     }
 
-    /// Finds the dragged event and checks that a drag can move it. A failure sets the error.
+    /// Finds the dragged event and makes sure that a drag can move it. A failure sets the error.
     fn drag_event(&mut self, event_id: &str) -> Result<Event, DragSessionError> {
         self.movable_drag_event(event_id)
             .cloned()
             .inspect_err(|error| self.set_drag_error(*error))
     }
 
-    /// Finds the dragged event among the visible events and checks that a drag can move it.
+    /// Finds the dragged event among the visible events and makes sure that a drag can move it.
     fn movable_drag_event(&self, event_id: &str) -> Result<&Event, DragSessionError> {
         movable_event_among(self, &self.visible_events(), event_id)
     }
 }
 
-/// Finds the dragged event in a visible list and checks that a drag can move it.
+/// Finds the dragged event in a visible list and makes sure that a drag can move it.
 fn movable_event_among<'app>(
     app: &App,
     visible: &[&'app Event],

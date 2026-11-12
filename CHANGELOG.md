@@ -1,10 +1,10 @@
 # Changelog
 
-All notable user-facing changes are documented here. This project follows
+This file lists the user-facing changes. The project follows
 [Semantic Versioning](https://semver.org/).
 
 agendr has no release yet. Its changes are in the git history. The sections below are the
-history of upstream `tui-calendar`.
+release notes of upstream `tui-calendar`, as upstream wrote them.
 
 ## 1.0.5 — 2026-10-01
 

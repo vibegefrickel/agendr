@@ -16,7 +16,7 @@ use crate::{
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
-    /// Opens an empty insert line with a clean save state.
+    /// Opens an empty insert line with an idle save state.
     pub(super) fn begin_insert_line(&mut self) {
         self.mutation_state = MutationState::Idle;
         self.enter_modal(Modal::InsertLine(String::new()));
@@ -99,7 +99,7 @@ impl App {
             return None;
         }
         self.mutation_state = MutationState::Saving;
-        // The default alarm of the full editor cannot fail its own check.
+        // The default alarm of the full editor always passes the alarm rules.
         let alarms = new_event_alarms(&draft.time)
             .draft_alarms_and_mutation(false)
             .map(|(alarms, _)| alarms)
@@ -127,8 +127,8 @@ impl App {
     /// Replaces the insert line with the full editor that holds the parsed values.
     fn edit_insert_line_details(&mut self) {
         let parsed = self.insert_line_preview();
-        // An unknown calendar falls back to the first calendar that takes new events, so that
-        // the user can pick the calendar in the editor.
+        // An unknown calendar falls back to the first calendar that takes new events. The user
+        // can then pick the calendar in the editor.
         let calendars = &self.snapshot.calendars;
         let calendar_index = parsed.draft.as_ref().and_then(|draft| {
             calendars

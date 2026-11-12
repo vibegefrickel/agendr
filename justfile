@@ -1,5 +1,5 @@
-# Task runner. `just` lists the recipes; `just check` is what a commit has to pass.
-# Homebrew's rustup is keg-only, so the toolchain shims are put on PATH here.
+# The task runner. `just` lists the recipes. `just check` is the gate that a commit must pass.
+# Homebrew's rustup is keg-only, so this file puts the toolchain shims on PATH.
 
 set shell := ["zsh", "-euo", "pipefail", "-c"]
 export PATH := "/opt/homebrew/opt/rustup/bin:" + env("PATH")
@@ -16,11 +16,11 @@ default: check
 fmt:
     cargo fmt
 
-# Formatting as a check (no changes).
+# Report the files that rustfmt wants to change, and change nothing.
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets; every warning is an error here, the lint table lives in Cargo.toml.
+# Clippy over all targets. Every warning is an error, and the lint table lives in Cargo.toml.
 lint:
     cargo clippy --release --all-targets -- -D warnings
 
@@ -33,7 +33,7 @@ fix:
 swift-debug:
     cd {{service_dir}} && swift build {{swift_flags}}
 
-# Tests through nextest (one process per test, better output); falls back to `cargo test`.
+# Tests through nextest (one process per test). Without nextest, it runs `cargo test`.
 test *ARGS: swift-debug
     export AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service"; \
     if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
@@ -54,7 +54,7 @@ coverage: swift-debug
 coverage-html: swift-debug
     AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --html --open
 
-# rustdoc over the whole crate, warnings fatal (broken links, bad code blocks).
+# rustdoc over the whole crate. A broken link or a bad code block is an error.
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items
 
@@ -62,14 +62,14 @@ doc:
 deny:
     cargo deny check
 
-# What `cargo update` would change.
+# The crates that `cargo update` will change.
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
 # The full gate.
 check: fmt-check lint swift-lint test doc deny
 
-# Release build of both parts; the helper is staged beside target/release/agendr.
+# Release build of both parts. The build puts the helper beside target/release/agendr.
 build:
     cargo build --release
     cd {{service_dir}} && swift build -c release {{swift_flags}}
@@ -79,7 +79,7 @@ build:
 run *ARGS: build
     ./target/release/agendr {{ARGS}}
 
-# Health check of config, cache, helper and Calendar permission.
+# `agendr doctor`: the state of the config, the cache, the helper and the Calendar permission.
 doctor: build
     ./target/release/agendr doctor
 

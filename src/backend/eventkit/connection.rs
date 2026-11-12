@@ -80,8 +80,8 @@ impl EventKitBackend {
                 let Some(resources) = connection.upgrade() else {
                     return;
                 };
-                // A request of a caller can come after the reconnect succeeded. A request is
-                // never dropped here, because a helper that exits at once sends its request
+                // A request of a caller can come after the reconnect succeeded. This loop never
+                // drops a request, because a helper that exits at once sends its request
                 // directly after the start.
                 let connected = resources.writer.lock().await.is_some();
                 let mismatch = resources.mismatch.lock().await.is_some();

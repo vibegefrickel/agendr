@@ -178,7 +178,7 @@ impl Cache {
             .split_whitespace()
             .map(str::to_lowercase)
             .collect::<Vec<_>>();
-        // The loop checks the limit only after a match, so a zero limit returns here.
+        // The loop compares the limit only after a match, so a zero limit returns here.
         if words.is_empty() || limit == 0 {
             return Ok(vec![]);
         }

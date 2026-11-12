@@ -101,8 +101,8 @@ pub(super) fn relative_alarm_label(relative_seconds: i64) -> String {
     }
 }
 
-/// Gives the label of an absolute alarm in the zone of the event, or in UTC when the zone is
-/// not valid.
+/// Gives the label of an absolute alarm in the zone of the event. If the zone is not valid,
+/// the label uses UTC.
 pub(super) fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -> String {
     let rendered = alarm_time_zone(time_zone).map_or_else(
         |_| date_time.format("%-d %b %Y, %H:%M UTC").to_string(),
@@ -116,9 +116,9 @@ pub(super) fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -
     format!("{rendered} (absolute)")
 }
 
-/// Reads the zone of the event. An absolute alarm needs a named zone to show a local time.
-/// Gives the UTC offset of `date_time` in `time_zone`, so the two choices of an ambiguous local
-/// time differ. An unknown zone gives the UTC offset.
+/// Gives the UTC offset of `date_time` in `time_zone`, so that the two choices of an ambiguous
+/// local time differ. An absolute alarm needs a named zone to show a local time. An unknown
+/// zone gives the UTC offset.
 pub(super) fn zone_offset(date_time: DateTime<Utc>, time_zone: &str) -> String {
     alarm_time_zone(time_zone).map_or_else(
         |_| date_time.format("%z").to_string(),

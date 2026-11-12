@@ -18,7 +18,7 @@ use ratatui::{
 
 /// The smallest height of the popup: 2 borders, 2 padding rows, the input, a blank row, 6
 /// preview rows, a blank row and 2 warning rows. The popup keeps this height while the user
-/// types, and it grows when the input or the warnings need more rows.
+/// types. If the input or the warnings need more rows, it grows.
 const MIN_HEIGHT: u16 = 15;
 
 /// The columns of the borders and the padding of `popup_block`.

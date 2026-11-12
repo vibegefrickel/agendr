@@ -213,7 +213,7 @@ async fn a_legacy_all_day_event_cannot_start_a_drag() {
 async fn a_drop_in_a_daylight_saving_gap_shows_the_local_time_error() {
     let (mut app, _) = timed_month_app("mock-review").await;
     assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
-    // Berlin skips 02:00 to 03:00 on 29 Mar 2026.
+    // Berlin skips 02:00 to 03:00 on 29 March 2026.
     let gap = CalendarHitTarget::TimedSlot {
         date: NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
         minute: 2 * 60 + 30,

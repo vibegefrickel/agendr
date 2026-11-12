@@ -1,10 +1,24 @@
 # agendr todo
 
-This file lists the open work. Tick an item when it works. If an item fails, write the problem
+## Handoff
+
+- Date: 2026-11-12
+- Commit: 52b013a
+- Done: the catch-up of 12 November 2026. An independent review of the commits 7c76f5d to
+  52b013a found one issue: the Help above the Calendar Manager drew the calendar grid. Fixed
+  with `App::in_calendar_manager`, a unit test and a snapshot. `just check` passes with 1146
+  tests.
+- Open (agent): no code item.
+- Open (user): commit the fix and this todo update. The decisions under "Decisions of the
+  maintainer" stay open.
+- Health: `just check` passes. No open finding. `cargo deny` warns about two `syn` versions.
+  No live worker.
+
+This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
 
-The review of 11 November 2026 (night) found these items. The list ends when every item is
-ticked. Do not add items from a new coverage or review pass without a stop rule.
+The review of 11 November 2026 (night) found these items. When you tick every item, the list
+ends. Do not add items from a new coverage or review pass without a stop rule.
 
 ## State at the review
 
@@ -17,8 +31,10 @@ ticked. Do not add items from a new coverage or review pass without a stop rule.
 
 ## Code
 
-No open item. The review of 11 November 2026 and its follow-up (the keyboard reference in
-Simplified Technical English) are in commit 8937ec5.
+- [x] The Help in the Calendar Manager drew the calendar grid behind the popup. The draw, the
+      viewport sync and the `FrameView` read only the top of the modal stack. Fixed on
+      12 November 2026: `App::in_calendar_manager` looks through the stack. A unit test and the
+      snapshot `calendar_manager_help_120x40` pin it.
 
 ## Decisions of the maintainer
 
@@ -27,6 +43,6 @@ Simplified Technical English) are in commit 8937ec5.
       or a form.
 - [ ] `cargo deny` warns about two `syn` versions. `syn` 2 comes from `tracing-attributes`,
       `strum` and `derive_more`, `syn` 3 from `clap`, `async-trait` and `futures`. This is
-      transitive and build-time only. No action until the upstream crates move.
-- [ ] The repository holds 27 MiB of loose objects, mostly the deleted `dist/` blobs. `git gc`
-      packs them. This is optional and changes no history.
+      transitive and build-time only. Take no action until the upstream crates move.
+- [x] The repository holds 27 MiB of loose objects, mostly the deleted `dist/` blobs. `git gc`
+      packs them. Done before 12 November 2026: 4 loose objects, 13 MiB in two packs.

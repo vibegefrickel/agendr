@@ -50,8 +50,8 @@ pub(in crate::ui) fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
 }
 
 /// The ground of the status bar: ANSI black, which a theme sets one step above the background,
-/// with ANSI white, the secondary text. Not the bright black: most themes dim text with it, and
-/// the contrast of a text on it is too low.
+/// with ANSI white, the secondary text. The bright black is not usable, because most themes
+/// dim text with it and the contrast of a text on it is too low.
 fn ground() -> Style {
     Style::default().fg(Color::Gray).bg(Color::Black)
 }
@@ -244,9 +244,9 @@ fn groups_width(groups: &[Group]) -> usize {
     texts + display_width(SEPARATOR) * (groups.len() - 1) + 2
 }
 
-/// Gives the spans of the groups in `room` columns, with one space on each side. The text after
-/// the first `room - 2` columns is cut by display width. The spaces and the separators take
-/// `base`.
+/// Gives the spans of the groups in `room` columns, with one space on each side. The cut drops
+/// the text after the first `room - 2` columns by display width. The spaces and the separators
+/// take `base`.
 fn group_spans(groups: &[Group], room: usize, base: Style) -> Vec<Span<'static>> {
     if groups.is_empty() || room < 2 {
         return Vec::new();
@@ -272,8 +272,8 @@ fn group_spans(groups: &[Group], room: usize, base: Style) -> Vec<Span<'static>>
     spans
 }
 
-/// Fits the groups into `room`: the last groups go first, and the first group stays, cut if it
-/// must. At the right edge, the zoom stays.
+/// Fits the groups into `room`: the last groups go first, and the first group stays. If the first
+/// group does not fit, the fit cuts it. At the right edge, the zoom stays.
 fn fit_groups(mut groups: Vec<Group>, room: usize, base: Style) -> Vec<Span<'static>> {
     while groups.len() > 1 && groups_width(&groups) > room {
         groups.pop();
@@ -286,9 +286,9 @@ fn spans_width(spans: &[Span<'_>]) -> usize {
     spans.iter().map(|span| display_width(&span.content)).sum()
 }
 
-/// Builds the status bar: the mode block, the middle and the right edge. The right edge gives
-/// up the sync text when the middle does not fit whole. It keeps the zoom and the time as long
-/// as it can, and the zoom longest.
+/// Builds the status bar: the mode block, the middle and the right edge. If the middle does not
+/// fit whole, the right edge gives up the sync text. It keeps the zoom and the time as long as
+/// it can, and the zoom longest.
 fn status_bar(app: &App, width: u16) -> Line<'static> {
     let block = mode_block(app.mode(), width);
     let room = usize::from(width).saturating_sub(display_width(&block.content));

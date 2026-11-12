@@ -198,7 +198,7 @@ mod tests {
             ..QueryList::default()
         }));
         app.refresh_search_results();
-        // No refresh follows: a draw that filters again would show one result.
+        // No refresh follows. A draw that filters again shows one result.
         app.snapshot.events[0].title = "Zebra".into();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();

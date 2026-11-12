@@ -32,8 +32,8 @@ const BLOCK_HEIGHT: u16 = 8;
 pub(crate) const YEAR_GRID_SIZE: (u16, u16) = (3 * BLOCK_WIDTH, 4 * BLOCK_HEIGHT);
 /// The columns of a wide terminal.
 const WIDE_COLUMNS: u16 = 4;
-/// The narrow layout becomes the wide layout when one block is at least this many times wider
-/// than high. A terminal cell is about twice as high as wide, so 5 gives blocks that look square.
+/// If one block is at least this many times wider than high, the narrow layout becomes the wide
+/// layout. A terminal cell is about twice as high as wide, so 5 gives blocks that look square.
 const WIDE_ASPECT_LIMIT: u16 = 5;
 
 /// One day of a month block.
@@ -79,13 +79,13 @@ impl YearLayout {
         self.months.iter().flat_map(|block| block.days.iter())
     }
 
-    /// Gives the cell of `date`, if the year shows it.
+    /// If the year shows `date`, gives its cell.
     pub(crate) fn cell_of(&self, date: NaiveDate) -> Option<&YearDayCell> {
         self.cells().find(|cell| cell.date == date)
     }
 
     /// Gives the day below (`direction` > 0) or above `date` in the same screen column, also
-    /// across a month border. The result is `None` when the column ends at the edge of the year.
+    /// across a month border. If the column ends at the edge of the year, the result is `None`.
     pub(crate) fn vertical_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
         let current = self.cell_of(date)?.rect;
         let column = self.cells().filter(|cell| cell.rect.x == current.x);
@@ -102,8 +102,8 @@ impl YearLayout {
     }
 
     /// Gives the day right (`direction` > 0) or left of `date` in the reading order of the
-    /// screen: along the row, then the next row, also across a month border. The result is
-    /// `None` when `date` is the last or the first day on the screen.
+    /// screen. The order runs along the row, then the next row, also across a month border. If
+    /// `date` is the last or the first day on the screen, the result is `None`.
     pub(crate) fn horizontal_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
         let current = reading_key(self.cell_of(date)?.rect);
         let neighbor = if direction > 0 {
@@ -162,7 +162,7 @@ impl YearScale {
         BLOCK_HEIGHT + 5 * self.row_gap
     }
 
-    /// Tells if the blocks need the even spread, because the scale is above the smallest one.
+    /// Tells whether the blocks need the even spread, because the scale is above the smallest one.
     fn is_grown(self) -> bool {
         self.cell_width > DAY_CELL_WIDTH || self.row_gap > 0
     }
@@ -271,7 +271,7 @@ pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
 
 /// Lays out the year title and the twelve months of `year` in `area`. The title takes the first
 /// row, as the month name does in the Month. A block that does not fit the rows below has no
-/// place, so the layout is `None` when the area is too small for the grid.
+/// place. If the area is too small for the grid, the layout is `None`.
 pub(crate) fn year_layout_for(app: &App, year: i32, area: Rect) -> Option<YearLayout> {
     let (title, grid) = title_and_grid(area);
     let columns = block_columns(grid);
@@ -391,8 +391,8 @@ mod tests {
         let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
         // Inside a row, the day right is the next day.
         assert_eq!(layout.horizontal_neighbor(date(1, 3), 1), Some(date(1, 4)));
-        // At the end of the first row of January, the day right is the first row of February,
-        // which holds only Sunday 1 February. Then March, then the next row of January.
+        // At the end of the first row of January, the day right is the first row of February.
+        // That row holds only Sunday 1 February. Then March, then the next row of January.
         assert_eq!(layout.horizontal_neighbor(date(1, 4), 1), Some(date(2, 1)));
         assert_eq!(layout.horizontal_neighbor(date(2, 1), 1), Some(date(3, 1)));
         assert_eq!(layout.horizontal_neighbor(date(3, 1), 1), Some(date(1, 5)));

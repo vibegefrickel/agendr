@@ -79,10 +79,10 @@ async fn all_day_events_stay_out_of_timed_overlap_geometry() {
 async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
     let mut app = dense_day_app(10, false).await;
     let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
-    // These are explicit 08:00–18:00 local wall-clock times. The fixture
-    // derives provider instants through the renderer's local zone, so UTC
-    // CI sees the same local schedule. The maximum concurrency is
-    // two, so every event must fit in the day timeline without clipping.
+    // The schedule holds local wall-clock times from 08:00 to 18:00. The fixture derives the
+    // provider instants through the local zone of the renderer, so a machine in the UTC zone
+    // sees the same local schedule. At most two events overlap, so every event fits in the day
+    // timeline without clipping.
     let schedule = [
         ("08:00", "09:00"),
         ("08:30", "10:00"),

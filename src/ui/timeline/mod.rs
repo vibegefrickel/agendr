@@ -95,7 +95,7 @@ fn draw_timeline_grid(
 }
 
 /// Shades the column of today and the columns of the Saturdays and the Sundays before the
-/// glyphs, which keep their own foreground on that background. The today shade wins.
+/// glyphs. The glyphs keep their own foreground on that background. The today shade wins.
 fn draw_day_shades(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     let today = app.clock.today();
     for (index, day) in layout.days.iter().enumerate() {
@@ -157,7 +157,7 @@ fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
 }
 
 /// Paints the day headers. The header of today has the today style and its name between two
-/// triangles, the header of the selected day has a `▶`. The corner above the time labels shows
+/// triangles. The header of the selected day has a `▶`. The corner above the time labels shows
 /// the ISO week of the view.
 fn draw_timeline_day_headers(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     if let Some(week) = timeline_iso_week(layout) {

@@ -156,7 +156,7 @@ impl Config {
         Self::load_from(&Self::path())
     }
 
-    /// Loads and validates `path`. A missing file gives the defaults.
+    /// Loads `path` and rejects values that the app cannot use. A missing file gives the defaults.
     pub fn load_from(path: &Path) -> Result<Self> {
         if !path.exists() {
             return Ok(Self::default());

@@ -317,8 +317,8 @@ mod tests {
 
     #[test]
     fn a_second_log_start_reports_the_problem() {
-        // This is the only test of the binary that sets the global subscriber. The first start
-        // also fails if a test ran before it in the same process, so both results count.
+        // This is the only test of the binary that sets the global subscriber. If a test ran before
+        // it in the same process, the first start also fails, so both results count.
         const PROBLEM: &str =
             "agendr cannot start the log: a global default trace dispatcher has already been set";
         let directory = tempfile::tempdir().unwrap();

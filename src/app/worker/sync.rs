@@ -23,7 +23,7 @@ pub(super) enum OutsideCoverage {
     Refetch,
 }
 
-/// Loads one visible range. `force_refresh` fetches it again also when the cache covers it.
+/// Loads one visible range. If the cache covers it, only `force_refresh` fetches it again.
 pub(super) async fn load_visible_range(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
@@ -113,7 +113,8 @@ pub(super) async fn synchronize(
     updates.send_or_drop(WorkerUpdate::Syncing(false));
 }
 
-/// Checks the calendar access, then loads the metadata and all events of the window.
+/// Makes sure that agendr has calendar access. Then it loads the metadata and all events of
+/// the window.
 async fn refresh_window(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
@@ -154,7 +155,7 @@ async fn refresh_window(
     Ok(())
 }
 
-/// Asks for the calendar access when macOS has no answer yet, and stores the state. Any state
+/// If macOS has no answer yet, asks for the calendar access. Stores the state. Any state
 /// other than full access is an error.
 async fn ensure_full_access(
     backend: &Arc<dyn CalendarBackend>,

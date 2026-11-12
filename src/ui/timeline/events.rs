@@ -52,9 +52,8 @@ pub(super) fn draw_timeline_events(
     }
 }
 
-/// Paints a thin line on the row of the current time in the days other than today, when the
-/// grid shows today, so that the eye finds the row first and then the column. The events cover
-/// the thin lines.
+/// If the grid shows today, paints a thin line on the row of the current time in the other
+/// days. The eye finds the row first and then the column. The events cover the thin lines.
 pub(super) fn draw_thin_now_lines(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     let Some((today_index, row)) = today_now_row(app, layout) else {
         return;
@@ -100,7 +99,7 @@ pub(super) fn today_now_text(width: u16) -> String {
     format!("{}{LABEL}{}", "━".repeat(left), "━".repeat(rest - left))
 }
 
-/// Gives the column of today and the grid row of the current time, if the grid shows both.
+/// If the grid shows today and the current time, gives the column of today and the row of the time.
 fn today_now_row(app: &App, layout: &TimelineLayout) -> Option<(usize, u16)> {
     let now = app.clock.zoned_now();
     let today_index = layout
@@ -110,7 +109,7 @@ fn today_now_row(app: &App, layout: &TimelineLayout) -> Option<(usize, u16)> {
     now_row(&now, layout).map(|row| (today_index, row))
 }
 
-/// Gives the grid row of the current time, if the viewport shows it.
+/// If the viewport shows the current time, gives its grid row.
 fn now_row(now: &DateTime<ClockZone>, layout: &TimelineLayout) -> Option<u16> {
     let minute = u16::try_from(now.hour() * 60 + now.minute()).unwrap_or(u16::MAX);
     layout.viewport.row_for(minute)
@@ -225,7 +224,7 @@ impl LabelRow {
 }
 
 /// The label of one event, shared by its runs. The first run shows the title in bold, then the
-/// start and the end time. The times stay on the last title row when they fit there. Each run
+/// start and the end time. If the times fit on the last title row, they stay there. Each run
 /// fills its free rows with the times and the details that the runs above it did not show. When
 /// an overlap splits a box into runs, the label goes on in the next run.
 pub(super) struct LabelFlow<'a> {
@@ -288,7 +287,7 @@ impl<'a> LabelFlow<'a> {
         rows
     }
 
-    /// Wraps the title into the box in bold and puts the times on its last row when they fit.
+    /// Wraps the title into the box in bold. If the times fit on the last row, puts them there.
     fn title_rows(&mut self, run: &TimelineRun, selected: bool, inner: Rect) -> Vec<LabelRow> {
         let title = run_label(self.event.display_title(), selected, run.clipped.top);
         let mut rows = fit_label_lines(&title, inner.width, inner.height)

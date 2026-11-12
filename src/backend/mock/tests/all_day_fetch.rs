@@ -9,7 +9,7 @@ fn fixture_start_falls_back_to_utc_in_a_dst_gap_or_overlap() {
             .and_hms_opt(hour, 0, 0)
             .unwrap()
     };
-    // 2024-09-08 00:00 is in the DST gap, 2024-04-06 23:00 occurs twice.
+    // 2024-09-08 00:00 is in the DST gap. 2024-04-06 23:00 occurs twice.
     for naive in [at(2024, 9, 8, 0), at(2024, 4, 6, 23)] {
         assert!(zone.from_local_datetime(&naive).single().is_none());
         assert_eq!(fixture_start(&zone, naive), naive.and_utc());

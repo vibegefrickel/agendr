@@ -1,6 +1,6 @@
 use super::*;
 
-/// Views a range outside a one-day window, waits for `ticks` periodic refreshes, then
+/// Views a range outside a one-day window and waits for `ticks` periodic refreshes. Then it
 /// deletes the event in the store and waits until the snapshot drops it.
 async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
     let backend = Arc::new(crate::backend::MockBackend::seeded());

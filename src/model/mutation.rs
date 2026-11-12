@@ -51,7 +51,7 @@ impl EventTimeInput {
         Self::LegacyAllDayUnknown { start, end }.validated()
     }
 
-    /// Gives the range back if it is valid, so that each constructor has the rules of `validate`.
+    /// If the range is valid, gives it back. Thus each constructor has the rules of `validate`.
     fn validated(self) -> Result<Self, String> {
         self.validate().map(|()| self)
     }
@@ -62,7 +62,7 @@ impl EventTimeInput {
     }
 
     /// Tells why the range is empty or reversed. A value from serde skips the constructors, so
-    /// the callers check it again.
+    /// the callers make sure that it is valid.
     pub fn validate(&self) -> Result<(), String> {
         match self {
             Self::Timed { start, end } | Self::LegacyAllDayUnknown { start, end }
@@ -200,7 +200,7 @@ impl UpdateEventRequest {
 }
 
 /// A delete of one event. The request holds only the event ID, so the caller tells
-/// `validate` if the event is recurring.
+/// `validate` whether the event is recurring.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteEventRequest {

@@ -239,7 +239,7 @@ fn alarm_editor_add_edit_delete_and_custom_values_are_structured() {
     };
     let mut state = AlarmEditorState::from_existing(&[basic]);
 
-    // Edit 15m to 30m. Then add a custom 45m alarm through the alarm editor.
+    // The edit changes 15m to 30m. The custom input adds a 45m alarm.
     assert!(
         !alarm_key(
             &mut state,
@@ -293,7 +293,7 @@ fn alarm_editor_add_edit_delete_and_custom_values_are_structured() {
     );
     assert_eq!(mutation, AlarmMutation::Replace(alarms));
 
-    // Delete both entries. The save clears the alarms and does not preserve them.
+    // After both deletes, the save replaces the alarms with an empty list.
     assert!(alarm_key(&mut state, key('d')).unwrap());
     assert!(alarm_key(&mut state, key('d')).unwrap());
     assert_eq!(

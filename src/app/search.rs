@@ -240,8 +240,8 @@ fn parse_search_bool(value: &str) -> Option<bool> {
     }
 }
 
-/// Lowercases the text and joins its words with single spaces, so that the space and the
-/// case of a match do not count.
+/// Lowercases the text and joins its words with single spaces. The space and the case of a
+/// match then do not count.
 fn normalized_search_text(value: &str) -> String {
     value
         .split_whitespace()
@@ -250,8 +250,8 @@ fn normalized_search_text(value: &str) -> String {
         .to_lowercase()
 }
 
-/// Gives the sort key of a result: the closeness of the title match, the distance from the
-/// active date, the date and the identity.
+/// Gives the sort key of a result. The key holds the closeness of the title match, the
+/// distance from the active date, the date and the identity.
 fn search_rank(
     event: &Event,
     query: &SearchQuery,

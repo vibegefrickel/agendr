@@ -250,19 +250,19 @@ impl AlarmEditorState {
         }
     }
 
-    /// Tells if the editor keeps the alarms of the event untouched.
+    /// Tells whether the editor keeps the alarms of the event untouched.
     pub(super) fn is_protected(&self) -> bool {
         matches!(self, Self::ProtectedExisting)
     }
 
-    /// Tells if the list holds a relative alarm. An all-day event cannot keep one, because its
+    /// Tells whether the list holds a relative alarm. An all-day event cannot keep one, because its
     /// offset counts from midnight.
     pub(super) fn has_relative_alarm(&self) -> bool {
         matches!(self, Self::NoAlarms { data } | Self::EditableBasic { data }
             if data.alarms.iter().any(|alarm| matches!(alarm, EditableAlarm::Relative { .. })))
     }
 
-    /// Tells if an all-day event can edit this list: it holds only absolute alarms.
+    /// Tells whether an all-day event can edit this list: it holds only absolute alarms.
     pub(super) fn allows_all_day_actions(&self) -> bool {
         matches!(self, Self::EditableBasic { data } if !data.alarms.is_empty() && data.alarms.iter().all(|alarm| matches!(alarm, EditableAlarm::Absolute { .. })))
     }

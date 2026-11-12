@@ -59,10 +59,10 @@ async fn print_local_layers_reports_the_count_of_every_layer() {
     print_local_layers(&mut out, &Config::default(), &cache, day).unwrap();
     let text = String::from_utf8(out).unwrap();
 
-    // The renderer draws a timed event as one segment per 15-minute row: 2 + 4 + 6 segments
-    // for the 30, 60 and 90 minutes of the three timed events. The report merges the segments
-    // of each event into one rectangle, so that the count matches the overlap placements and
-    // each height covers the full event.
+    // The renderer draws a timed event as one segment per 15-minute row. The three timed events
+    // of 30, 60 and 90 minutes give 2 + 4 + 6 segments. The report merges the segments of each
+    // event into one rectangle. Thus the count matches the overlap placements, and each height
+    // covers the full event.
     let expected = "Event pipeline diagnostic: 2026-09-10 (local day)
 Local transport range: [2026-09-09T22:00:00+00:00 , 2026-09-10T22:00:00+00:00)
 

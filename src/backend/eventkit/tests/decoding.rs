@@ -27,7 +27,7 @@ fn decoded_result(line: &str) -> Result<Value, BackendError> {
     }
 }
 
-/// Decodes one helper line that must be rejected, and returns the protocol fault.
+/// Decodes one helper line that the decoder must reject, and returns the protocol fault.
 fn decoded_fault(line: &str) -> ProtocolError {
     match decode_message(line) {
         Err(error) => error,

@@ -17,11 +17,11 @@ repository = "https://codeberg.org/webgefrickel/agendr"
 # `// SAFETY:` comment.
 unsafe_code = "deny"
 # A `pub` item that no path outside the crate can reach must be `pub(crate)`, so rustc still
-# reports it as dead code. This guards new private modules; lib.rs exports the others.
+# reports it as dead code. This guards new private modules. lib.rs exports the others.
 unreachable_pub = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unused_qualifications = "warn"
-# Meant for the lib: main.rs and each tests/*.rs crate carry an `#![expect]` for it.
+# The lint is for the lib: main.rs and each tests/*.rs crate carry an `#![expect]` for it.
 unused_crate_dependencies = "warn"
 unused_import_braces = "warn"
 unused_lifetimes = "warn"

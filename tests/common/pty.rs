@@ -124,7 +124,7 @@ pub(crate) fn render_screen(output: &str) -> String {
         .join("\n")
 }
 
-/// A agendr process in a pseudo-terminal with its own config and data directory.
+/// An agendr process in a pseudo-terminal with its own config and data directory.
 pub(crate) struct Session {
     child: Child,
     pub(crate) stdin: ChildStdin,
@@ -303,8 +303,8 @@ impl Session {
             .unwrap()
     }
 
-    /// Waits until the cache satisfies `condition` while agendr runs. Use it when the screen shows
-    /// no text for a saved change, because the worker saves the cache after the success update.
+    /// Waits until the cache satisfies `condition` while agendr runs. If the screen shows no text
+    /// for a saved change, use it, because the worker saves the cache after the success update.
     pub(crate) async fn wait_for_cache(
         &self,
         description: &str,

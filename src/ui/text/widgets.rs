@@ -33,7 +33,7 @@ pub(in crate::ui) fn form_label(label: &str, selected: bool) -> Paragraph<'stati
     })
 }
 
-/// Builds the value of a form row. The selected row is reversed.
+/// Builds the value of a form row. The selected row takes the reversed style.
 pub(in crate::ui) fn form_value(value: String, selected: bool) -> Paragraph<'static> {
     Paragraph::new(value).style(if selected {
         selection_style()
@@ -42,7 +42,7 @@ pub(in crate::ui) fn form_value(value: String, selected: bool) -> Paragraph<'sta
     })
 }
 
-/// The advice that a view shows when the terminal is too small for its grid.
+/// The advice of a view whose grid does not fit the terminal.
 pub(in crate::ui) const TOO_SMALL_HINT: &str = "Resize to at least 80×24";
 
 /// Centers a bold title and a muted subtitle in `area`, wrapped to its width.

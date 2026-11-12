@@ -17,7 +17,8 @@ move_step_minutes = 15
 past_days = 365
 future_days = 730
 
-# Optional: any subset of keys; omitted keys keep these built-in defaults.
+# Optional. Set any subset of the keys. If a key is not set, agendr uses the built-in default
+# that this file shows.
 [colors]
 bg = "#0f1116"
 panel = "#181b22"
@@ -35,5 +36,6 @@ grid = "#2b2f39"
 band = "#1e222b"
 band_selected = "#323b4a"
 
-# Usually unnecessary: agendr locates an adjacent service automatically.
+# Optional. agendr finds the helper relative to its own binary. Set this key only for another
+# path.
 # service_path = "/usr/local/bin/agendr-service"

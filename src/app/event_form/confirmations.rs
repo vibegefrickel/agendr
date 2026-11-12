@@ -34,8 +34,8 @@ impl RecurringMutation {
     }
 }
 
-/// The delete confirmation of one event. The stable ID keeps the target when a refresh changes
-/// the selected row while the confirmation is open.
+/// The delete confirmation of one event. If a refresh changes the selected row while the
+/// confirmation is open, the stable ID keeps the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteFlow {
     pub event_id: String,
@@ -90,7 +90,7 @@ impl App {
         }));
     }
 
-    /// Answers the delete confirmation. The event must still exist when the user confirms.
+    /// Answers the delete confirmation. When the user answers yes, the event must still exist.
     pub(in crate::app) fn handle_delete(&mut self, key: KeyEvent) -> Option<AppCommand> {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q' | 'n' | 'N') => self.cancel_event_question(),

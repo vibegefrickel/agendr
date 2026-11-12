@@ -1,4 +1,4 @@
-//! Provider-neutral input types consumed by application state.
+//! The provider-neutral input types that the app state reads.
 //!
 //! Terminal adapters translate their native input into these values. A pointer event holds only
 //! the position, the button and the action. The drag logic lives in the app.

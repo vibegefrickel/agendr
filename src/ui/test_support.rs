@@ -288,7 +288,7 @@ struct PopupInner {
 }
 
 /// Gives the visible cells of row `y` between the columns `left` and `right`. A wide symbol
-/// fills more than one cell, so the cells that it covers are skipped.
+/// fills more than one cell, so the reader skips the cells that it covers.
 fn visible_cells(buffer: &Buffer, y: u16, left: u16, right: u16) -> Vec<(u16, &str)> {
     let mut cells = Vec::new();
     let mut x = left;
@@ -301,7 +301,7 @@ fn visible_cells(buffer: &Buffer, y: u16, left: u16, right: u16) -> Vec<(u16, &s
     cells
 }
 
-/// Tells if the visible cells from `index` on show `text`.
+/// Tells whether the visible cells from `index` on show `text`.
 fn shows_at(cells: &[(u16, &str)], index: usize, text: &str) -> bool {
     let mut rest = text;
     for (_, symbol) in cells.iter().skip(index) {

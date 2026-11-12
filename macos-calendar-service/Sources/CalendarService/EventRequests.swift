@@ -40,7 +40,7 @@ extension CalendarService {
         return eventJSON(event)
     }
 
-    /// The lookup uses `occurrenceCalendarId` when it is present, because a move to another
+    /// If `occurrenceCalendarId` is present, the lookup uses it, because a move to another
     /// calendar sends the new calendar in `calendarId`.
     func updateEvent(_ params: [String: Any]) throws -> [String: Any] {
         guard let input = params["event"] as? [String: Any], let id = input["id"] as? String else {
@@ -66,8 +66,8 @@ extension CalendarService {
 
     /// All occurrences of a series can share one event ID.
     ///
-    /// The start of the occurrence picks the correct one. A window of one second around that start
-    /// keeps the query small.
+    /// The start of the occurrence picks the one that the request means. A window of one second
+    /// around that start keeps the query small.
     private func mutationEvent(_ params: [String: Any]) throws -> EKEvent {
         // The occurrence ID of `eventJSON` is a cache key with a start that can be stale. The
         // lookup takes only `providerId`, so a mix-up fails with a clear error.

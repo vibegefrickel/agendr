@@ -1,4 +1,4 @@
-//! The stdout writer of the commands, and the quiet end when its reader closes the pipe.
+//! The stdout writer of the commands, and the quiet end after its reader closes the pipe.
 
 use anyhow::Result;
 use std::{
@@ -47,7 +47,7 @@ fn mark_closed_stdout(error: io::Error) -> io::Error {
     }
 }
 
-/// Ends a command without an error when the reader closes stdout early, as `head` does.
+/// If the reader closes stdout early, as `head` does, ends the command without an error.
 ///
 /// Only a write error from `CommandOutput` matches. A `BrokenPipe` from another source, for
 /// example the IPC pipe to a dead helper, still fails the command.
@@ -72,7 +72,7 @@ pub(super) mod tests {
     use anyhow::Context as _;
     use std::io::{self, Write};
 
-    /// A writer whose each write fails with the same error kind.
+    /// A writer where each write fails with the same error kind.
     pub(in crate::cli) struct FailingWriter(pub(in crate::cli) io::ErrorKind);
 
     impl Write for FailingWriter {

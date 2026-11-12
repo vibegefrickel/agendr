@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    app::{FrameWork, take_work_count},
+    app::{FrameWork, Mode, take_work_count},
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     layout::TimelineLayout,
     ui::test_support::{august_27_mixed_event_app, dense_day_app, rendered},
@@ -410,6 +410,20 @@ async fn a_frame_without_a_reader_of_the_visible_events_filters_no_events() {
             "Calendar Manager over {zoom:?} {anchor:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_help_above_the_calendar_manager_keeps_the_manager_as_the_background() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Days(7);
+    app.open_calendar_manager();
+    test_support::press(&mut app, crossterm::event::KeyCode::Char('?'));
+    assert_eq!(app.mode(), Mode::Help);
+    take_work_count(FrameWork::TimelineLayout);
+    let buffer = test_support::render_buffer(&mut app, 160, 50);
+    assert_eq!(take_work_count(FrameWork::TimelineLayout), 0);
+    assert!(test_support::find_in_buffer(&buffer, "Calendar Manager").is_some());
+    assert!(test_support::find_in_buffer(&buffer, "Keyboard Shortcuts").is_some());
 }
 
 /// Gives the rows of the screen that hold a bottom border corner.

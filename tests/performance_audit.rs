@@ -1,8 +1,7 @@
-//! Opt-in deterministic performance audit for cache-backed UI paths.
+//! The opt-in performance audit of the UI paths over the cache. It is deterministic.
 //!
-//! This deliberately uses local fixtures rather than an `EventKit` account, so
-//! it can be run on CI or during release qualification without reading or
-//! mutating a user's calendars:
+//! The audit uses local fixtures and no `EventKit` account. A release qualification runs it
+//! without a read or a write of the calendars of the user:
 //!
 //! `cargo test --test performance_audit -- --ignored --nocapture`
 
@@ -79,8 +78,8 @@ fn events(count: usize) -> Vec<Event> {
                 attendees: vec![],
                 alarms: vec![],
                 recurrence: vec![],
-                // These represent already-expanded provider instances. The UI
-                // consumes those as ordinary cached events.
+                // These are the occurrences that the provider expanded. The UI
+                // reads them as cached events.
                 has_recurrence: index % 3 == 0,
                 is_detached: false,
                 invitation_status: InvitationStatus::Unknown,
@@ -110,7 +109,7 @@ fn full_frame(app: &mut App, terminal: &mut Terminal<TestBackend>) {
     assert!(ui::calendar_hit_geometry_of(app, &view).is_some());
 }
 
-/// Runs one frame as before the shared `FrameView`: the draw and the hit geometry ignore the
+/// Runs one frame without the shared `FrameView`: the draw and the hit geometry ignore the
 /// view of the sync and compute the visible events and the layouts again.
 fn recomputing_frame(app: &mut App, terminal: &mut Terminal<TestBackend>) {
     ui::sync_timeline_viewport(app, FRAME_AREA);

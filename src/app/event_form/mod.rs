@@ -34,7 +34,8 @@ pub enum EditorMode {
     Duplicate { source_id: String },
 }
 
-/// Tells if a save accepts a blank title. An untitled event from Calendar.app can stay untitled.
+/// Tells whether a save accepts a blank title. An untitled event from Calendar.app can stay
+/// untitled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BlankTitle {
     Required,

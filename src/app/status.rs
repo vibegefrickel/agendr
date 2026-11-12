@@ -1,5 +1,5 @@
 //! The status text: one transient notice or error, its expiry, and the range or backend state
-//! that the sync text of the status bar shows.
+//! of the sync text.
 
 use crate::{
     app::{App, Clock, ClockZone, VisibleRangeState},
@@ -27,7 +27,7 @@ pub struct StatusLine {
     pub text: String,
     /// The kind selects the color and the priority.
     pub kind: StatusKind,
-    /// The time from `App::clock` when the app wrote the status.
+    /// The time of the write, read from `App::clock`.
     pub since: DateTime<ClockZone>,
     /// The monotonic mark of the write. Only `Clock::System` sets it.
     started: Option<Instant>,
@@ -45,9 +45,9 @@ impl StatusLine {
     }
 }
 
-/// One visible status text. The footer shows a notice or an error on the message line, or in
-/// the status bar while the message line shows a typed query. A range or backend state shows
-/// only in the sync text at the right edge of the status bar.
+/// One visible status text. The footer shows a notice or an error on the message line. While
+/// the message line shows a typed query, the footer shows them in the status bar. A range or
+/// backend state shows only in the sync text at the right edge of the status bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibleStatus<'a> {
     /// A status error. It shows in the error color.

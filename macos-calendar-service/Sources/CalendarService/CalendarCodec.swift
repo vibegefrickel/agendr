@@ -82,7 +82,7 @@ extension CalendarService {
         }
     }
 
-    /// Uses a fixed blue when the color cannot convert to sRGB.
+    /// If the color cannot convert to sRGB, it uses a fixed blue.
     private func hex(_ color: CGColor) -> String {
         guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
             let components = color.converted(

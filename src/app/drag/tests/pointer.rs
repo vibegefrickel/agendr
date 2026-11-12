@@ -313,7 +313,7 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
     event.all_day = true;
     event.all_day_start_date = Some(first_day);
     event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
-    // Four columns of 20 cells for 21 to 24 Oct. The event fills the lane of 21 to 23 Oct.
+    // Four columns of 20 cells for 21 to 24 October. The event fills the lane of 21 to 23 October.
     let columns = (0..4u16)
         .map(|index| crate::hit_test::CalendarDayColumn {
             date: first_day + Duration::days(i64::from(index)),
@@ -334,7 +334,7 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
             rect: crate::hit_test::ScreenRect::new(10, 10, 60, 1),
         }],
     });
-    // Press on 23 Oct, the last day. Release on 24 Oct, one day to the right.
+    // Press on 23 October, the last day. Release on 24 October, one day to the right.
     let _ =
         app.handle_pointer_with_hit_test(primary(52, 10, PointerAction::Press), Some(&geometry));
     let _ = app.handle_pointer_with_hit_test(primary(72, 10, PointerAction::Move), Some(&geometry));
@@ -391,12 +391,12 @@ async fn a_fortnight_lane_drop_in_the_lower_grid_keeps_the_grabbed_day() {
     event.all_day = true;
     event.all_day_start_date = Some(first_day);
     event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
-    // The upper grid shows 14 to 17 Oct. The lower grid shows 21 to 24 Oct.
+    // The upper grid shows 14 to 17 October. The lower grid shows 21 to 24 October.
     let geometry = CalendarHitGeometry::Fortnight(vec![
         fortnight_grid(first_day - Duration::days(7), 10, None),
         fortnight_grid(first_day, 20, Some("mock-review")),
     ]);
-    // Press on 23 Oct in the lower lane. Release on 24 Oct.
+    // Press on 23 October in the lower lane. Release on 24 October.
     let _ =
         app.handle_pointer_with_hit_test(primary(52, 20, PointerAction::Press), Some(&geometry));
     let _ = app.handle_pointer_with_hit_test(primary(72, 20, PointerAction::Move), Some(&geometry));

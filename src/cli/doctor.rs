@@ -101,7 +101,7 @@ fn macos_version() -> String {
         .map_or_else(|| "unavailable".into(), |version| version.trim().to_owned())
 }
 
-/// Finds the helper, or names the first search path when none exists. The mock needs no helper.
+/// Finds the helper. If none exists, names the first search path. The mock needs no helper.
 fn helper_path(config: &Config, use_mock: bool) -> Option<PathBuf> {
     if use_mock {
         return None;

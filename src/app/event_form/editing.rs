@@ -16,19 +16,20 @@ use crate::{
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 
 impl EventForm {
-    /// Types `character` into the selected field. Gives true when the field takes text.
+    /// Types `character` into the selected field. If the field takes text, gives true.
     pub fn push(&mut self, character: char, clock: Clock) -> bool {
         self.edit_text(clock, |text| text.push(character))
     }
 
-    /// Deletes the last character of the selected field. Gives true when the field takes text.
+    /// Deletes the last character of the selected field. If the field takes text, gives true.
     pub fn backspace(&mut self, clock: Clock) -> bool {
         self.edit_text(clock, |text| {
             text.pop();
         })
     }
 
-    /// Applies one text edit to the selected field. The recurrence end rows validate again.
+    /// Applies one text edit to the selected field. After the edit, the form makes sure again
+    /// that the recurrence end rows are valid.
     fn edit_text(&mut self, clock: Clock, edit: impl Fn(&mut String)) -> bool {
         match self.field() {
             FormField::RecurrenceEndDate => {
@@ -54,7 +55,7 @@ impl EventForm {
         }
     }
 
-    /// Gives the text of the selected field if that field is free text.
+    /// If the selected field is free text, gives its text.
     fn text_mut(&mut self) -> Option<&mut String> {
         match self.field() {
             FormField::Title => Some(&mut self.title),
@@ -68,8 +69,8 @@ impl EventForm {
         }
     }
 
-    /// Gives the start date of the timed text in the zone of `clock`, or today when the text
-    /// does not parse.
+    /// Gives the start date of the timed text in the zone of `clock`. If the text does not
+    /// parse, gives today.
     fn start_date_or_today(&self, clock: Clock) -> NaiveDate {
         let zone = clock.zone();
         parse_local(&self.start, zone).map_or_else(

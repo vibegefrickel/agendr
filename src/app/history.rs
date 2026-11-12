@@ -8,8 +8,8 @@ use crate::{
     model::{AlarmMutation, EventDraft, EventTimeMutation},
 };
 
-/// A reversible event change that the provider confirmed. A series change has no record,
-/// because an `EventKit` change of future events can split the series and has no exact reverse.
+/// A reversible event change that the provider confirmed. A series change has no record. An
+/// `EventKit` change of future events can split the series, so it has no exact reverse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UndoRecord {
     Created {
@@ -160,8 +160,7 @@ impl App {
         }
     }
 
-    /// Picks the stack of an undo or a redo step for a change, so that both steps share one
-    /// code path.
+    /// Picks the stack of an undo or a redo step for a change. Both steps share one code path.
     fn history_stack_mut(&mut self, undo: bool) -> &mut Vec<UndoRecord> {
         if undo {
             &mut self.undo_stack
@@ -186,8 +185,8 @@ impl App {
         }
     }
 
-    /// Applies the confirmed reply of an event change. For an older change, the provider
-    /// decided a change that the UI no longer tracks, so only its own undo record follows it.
+    /// Applies the confirmed reply of an event change. The reply of an older change moves only
+    /// its own undo record, because the UI tracks the newer change.
     pub(super) fn apply_mutation_success(&mut self, session: u64, effect: &MutationEffect) {
         self.complete_history(session, effect);
         if !self.mutation_session_is_current(session) {

@@ -5,7 +5,7 @@ targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 all-features = false
 
 [advisories]
-# RustSec database. Unmaintained crates we pull in directly are listed with the reason.
+# RustSec database. `ignore` names each unmaintained direct dependency with the reason.
 yanked = "warn"
 unmaintained = "workspace"
 ignore = []
@@ -13,7 +13,7 @@ ignore = []
 [licenses]
 # agendr is MIT, so dependencies must be permissive. MPL-2.0 (option-ext, through dirs) is
 # file-level copyleft: agendr ships it unchanged, and its source stays on crates.io.
-# Add a license here only when a new dependency needs it: unused entries are warnings.
+# If a new dependency needs a license, add it here. An unused entry is a warning.
 allow = [
     "MIT",
     "Apache-2.0",
@@ -29,7 +29,7 @@ confidence-threshold = 0.8
 private = { ignore = true }
 
 [bans]
-# Several versions of one crate are reported, not fatal.
+# Several versions of one crate give a warning, not an error.
 multiple-versions = "warn"
 wildcards = "deny"
 highlight = "all"

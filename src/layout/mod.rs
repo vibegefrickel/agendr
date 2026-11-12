@@ -108,8 +108,8 @@ pub(crate) fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) ->
 }
 
 /// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not
-/// depend on the machine. All-day events are handled separately by the renderer and return
-/// `None` here.
+/// depend on the machine. The renderer lays out the all-day events on its own, so this gives
+/// `None` for them.
 pub fn item_for_day_in<Tz: TimeZone>(
     zone: &Tz,
     event_index: usize,

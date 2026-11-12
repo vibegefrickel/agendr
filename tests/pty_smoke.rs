@@ -76,8 +76,8 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
     // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
-    // The right edge of the status bar names the zoom level. The left side names the selected
-    // day when it is not today.
+    // The right edge of the status bar names the zoom level. If the selected day is not today,
+    // the left side names it.
     let selected = if next_month.year() == today.year() {
         next_month.format("%a %-d %b").to_string()
     } else {
@@ -295,8 +295,8 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press(b"d", "Delete Calendar").await;
-    // The first confirmation is cancelled. The second `d` and `y` show that the delete request
-    // follows only an explicit consent.
+    // The test cancels the first confirmation. The second `d` and `y` show that the delete
+    // request follows only an explicit consent.
     session.press_until_gone(b"n", "Delete Calendar").await;
     session.press(b"d", "Delete Calendar").await;
     // The list entry goes with the calendar list that the worker sends after the save.
@@ -379,13 +379,13 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
 #[tokio::test]
 async fn tui_opens_the_recurring_edit_scope_modal_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // The deterministic mock's first event is the recurring Team stand-up.
+    // The first event of the deterministic mock is the recurring Team stand-up.
     let modal = session.press(b"e", "Edit recurring event").await;
     assert!(modal.contains("This occurrence"), "{modal}");
     assert!(modal.contains("This and future events"), "{modal}");
     assert!(!modal.contains("Entire series"), "{modal}");
     session.press(b"1", "Edit Event").await;
-    // The opened editor is clean, so Esc returns to the calendar before quit.
+    // The opened editor has no change, so Esc returns to the calendar before the quit.
     session.press_until_gone(b"\x1b", "Edit Event").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
@@ -518,7 +518,7 @@ async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
 async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     session.press(b"c", "Calendars").await;
-    // The sidebar hides when the terminal gets narrower than the content minimum.
+    // If the terminal gets narrower than the content minimum, the sidebar hides.
     // The event loop has no resize arm. The catch-all arm wakes the loop, and `Terminal::draw`
     // calls `autoresize` itself. This test proves that a resize still redraws.
     session.resize_columns(60);

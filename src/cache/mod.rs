@@ -39,7 +39,8 @@ pub struct DateRange {
 }
 
 impl Cache {
-    /// Opens and migrates the cache. A corrupt cache is an error, see `open_with_recovery`.
+    /// Opens and migrates the cache. A corrupt cache is an error. `open_with_recovery` moves it
+    /// aside.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_checked(path)
     }

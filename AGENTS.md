@@ -61,8 +61,9 @@ The repository pins the toolchain, the formatter and the lints:
 
 Files at run time:
 
-- Config: `~/.config/agendr/config.toml` if that file exists. Else
-  `~/Library/Application Support/agendr/config.toml`. `agendr config path` shows the active file.
+- Config: the first of `~/.config/agendr/config.toml` and
+  `~/Library/Application Support/agendr/config.toml` that exists. `agendr config path` shows the
+  active file.
 - Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v3).
 - Log: `agendr.log` in the data directory. At 10 MB, it moves to `agendr.log.1`. The files are
   owner-only (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
@@ -93,19 +94,20 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `backend_status()`, and neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
-  of the frame (`src/app/frame.rs`): the visible events, the time grids with the painted runs
-  of each day, the Month day grid with its cell buckets, the Year and the Years layouts, and
-  the drag preview.
+  of the frame (`src/app/frame.rs`). It holds the visible events, the time grids with the
+  painted runs of each day, and the Month day grid with its cell buckets. It also holds the
+  Year and the Years layouts and the drag preview.
   `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
   wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
-  `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`) and pass the zone to the
-  `_in` variants. They never read `Local` or `Utc::now()`.
+  `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`). They pass the zone to
+  the `_in` variants. They never read `Local` or `Utc::now()`.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
-  (`Cache::open_with_recovery` in `src/cache/recovery.rs`). A cache from a newer schema is refused, not deleted.
+  (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
+  schema and does not delete it.
 - **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
   migration step. Never change an old step.
 - **Writes keep what agendr does not understand.** Custom, absolute or provider-specific alarms
@@ -137,7 +139,7 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
 - **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
   moves between `i64`, `usize` and `u16`.
-- **`unsafe` is denied.** A single exception needs `#[expect(unsafe_code, reason = "...")]`
+- **The lints deny `unsafe`.** A single exception needs `#[expect(unsafe_code, reason = "...")]`
   and a `// SAFETY:` comment.
 - **One formatter, one style.** Use rustfmt with `rustfmt.toml`. The hook runs
   `cargo fmt --check`.
@@ -164,8 +166,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged.
-  - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). It skips when the helper is
-    not built. `just test` builds it first. It also runs `agendr-service --self-test` (debug
+  - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). If no helper build exists,
+    it skips. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
     calendar access.
   - `performance_audit.rs` is `#[ignore]`. Run it with
@@ -291,8 +293,8 @@ docs/todo.md           the open work
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
 - **Tests must not depend on the Calendar permission.** The permission state differs from
   machine to machine. Only `agendr doctor` and the live app read it.
-- **The first exec of a new file is slow on macOS.** macOS checks a new executable file at its
-  first start, and this can take about 6 s. A test that writes a new helper script must not
+- **The first exec of a new file is slow on macOS.** macOS examines a new executable file at
+  its first start. This can take about 6 s. A test that writes a new helper script must not
   use a short limit for the first start of that script.
 - **Without `--mock`, the helper search can reach the real calendars.** The search does not
   stop at `AGENDR_SERVICE`. It also looks next to the binary and in

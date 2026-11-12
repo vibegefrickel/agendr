@@ -15,8 +15,8 @@ impl Cache {
         Ok(())
     }
 
-    /// Brings the schema to `CACHE_SCHEMA_VERSION`. A cache from a newer release is refused and
-    /// stays untouched.
+    /// Brings the schema to `CACHE_SCHEMA_VERSION`. The migration refuses a cache from a newer
+    /// release and leaves it untouched.
     pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         anyhow::ensure!(

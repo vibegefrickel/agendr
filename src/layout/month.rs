@@ -43,7 +43,7 @@ pub(crate) struct DayGridLayout {
     pub(crate) title: Rect,
     /// The row of the weekday names, under the title.
     pub(crate) weekday_y: u16,
-    /// The week number column, if the config shows week numbers.
+    /// The week number column, four columns wide, left of the day columns.
     pub(crate) week_number_column: Rect,
     /// The seven day columns, from the first weekday to the last.
     pub(crate) day_columns: Vec<Rect>,
@@ -77,8 +77,8 @@ pub(crate) struct MonthGrid {
 }
 
 impl MonthGrid {
-    /// Lays out the day grid and buckets the events of its cells, if the level has a usable
-    /// grid.
+    /// If the level has a usable grid, lays out the day grid and buckets the events of its
+    /// cells.
     pub(crate) fn new(app: &App, area: Rect) -> Option<Self> {
         let layout = day_grid_layout(app, area)?;
         let cell_events = app.month_cell_indices_by_day(layout.start, layout.cells.len());
@@ -101,10 +101,10 @@ impl MonthGrid {
     }
 }
 
-/// Lays out the day grid of the Month level: the month title, the weekday names, and a date
-/// header and a bounded list of event rows in each cell. The grid has the 4 to 6 week rows of
-/// the active month, from the week start of its first day. The grid shares event IDs with the
-/// timeline, but no geometry.
+/// Lays out the day grid of the Month level: the month title, the weekday names and the cells.
+/// Each cell has a date header and a bounded list of event rows. The grid has the 4 to 6 week
+/// rows of the active month, from the week start of its first day. The grid shares event IDs
+/// with the timeline, but no geometry.
 pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     if app.zoom != Zoom::Month {
         return None;

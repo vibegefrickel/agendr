@@ -11,8 +11,8 @@ use crate::{
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
 
-/// The repeat rule of the form: none, one rule that the controls can edit, or rules that
-/// stay as they are.
+/// The repeat rule of the form: none, one rule for the controls, or rules that stay as they
+/// are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurrenceEditorState {
     None,
@@ -106,8 +106,8 @@ impl RecurrenceEditorData {
         }
     }
 
-    /// Converts the editor into a rule. `zone` is the zone of the event: the end date covers
-    /// the whole local day in it, so that an occurrence on that day stays.
+    /// Converts the editor into a rule. `zone` is the zone of the event. The end date covers
+    /// the whole local day in that zone, so that an occurrence on that day stays.
     pub fn to_rule(
         &self,
         event_start: NaiveDate,

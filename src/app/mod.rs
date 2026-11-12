@@ -84,9 +84,9 @@ pub struct BackendStatus {
 }
 
 /// The occurrence that an open Details or editor overlay belongs to. A snapshot can reorder
-/// the rows, and a change of a series can replace the occurrence identity, so the overlay keeps
-/// the identity and not the index. The provider identity serves the lookup of a change only,
-/// never the UI focus.
+/// the rows, and a change of a series can replace the occurrence identity. The overlay
+/// therefore keeps the identity and not the index. The provider identity serves the lookup of
+/// a change only, never the UI focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InteractionContext {
     source_zoom: Zoom,
@@ -98,8 +98,8 @@ struct InteractionContext {
     canonical_occurrence_start: DateTime<Utc>,
 }
 
-/// The load state of the visible range. It is separate from the sync state, so that the
-/// cached events stay usable while a request runs or after it fails.
+/// The load state of the visible range. It is separate from the sync state. The cached events
+/// stay usable while a request runs or after it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VisibleRangeState {
     Ready,
@@ -118,14 +118,13 @@ pub struct VisibleRangeError {
 
 /// The state of the UI. The handlers change it, and the renderer only reads it.
 pub struct App {
-    // The shown view.
     pub config: Config,
     pub snapshot: Snapshot,
     /// The source of the current time for the keys and the renderer.
     pub clock: Clock,
     pub active_date: NaiveDate,
-    /// The first day of the shown Fortnight. The start moves only when the active date leaves
-    /// the shown 14 days. `None` aligns the next Fortnight to the week of the active date.
+    /// The first day of the shown Fortnight. When the active date leaves the shown 14 days, the
+    /// start moves. Else it stays. `None` aligns the next Fortnight to the week of the active date.
     pub(crate) fortnight_start: Option<NaiveDate>,
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
@@ -135,7 +134,6 @@ pub struct App {
     pub timeline_viewport_owner: TimelineViewportOwner,
     pub agenda_anchor: AgendaAnchor,
 
-    // The selection and the identities that survive a new snapshot.
     pub selected_event: usize,
     pub selected_calendar: usize,
     /// The event that the next snapshot selects, from the reply of a confirmed change.
@@ -144,7 +142,6 @@ pub struct App {
     pending_calendar_selection: Option<String>,
     interaction_context: Option<InteractionContext>,
 
-    // The overlays, the input in progress and the quit request.
     /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
     modal_stack: Vec<Modal>,
     /// The first key of a two-key command, while the second key is still to come.
@@ -157,7 +154,6 @@ pub struct App {
     help_scroll_limit: Option<u16>,
     pub should_quit: bool,
 
-    // The backend state, the visible range and the status line.
     pub backend: BackendStatus,
     pub calendar_capabilities: CalendarCapabilities,
     pub calendar_sources: Vec<CalendarSource>,
@@ -167,7 +163,6 @@ pub struct App {
     /// The last status text. Only the methods in `status.rs` write it.
     status: Option<StatusLine>,
 
-    // The event changes and their undo history.
     pub mutation_state: MutationState,
     next_mutation_session: u64,
     active_mutation_session: Option<u64>,

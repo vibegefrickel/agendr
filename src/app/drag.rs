@@ -29,7 +29,8 @@ pub enum DragState {
 }
 
 /// The UI state of a prospective event move. It never calls the backend or changes an event.
-/// A completed session gives `UserAction::MoveEvent`, and the dispatcher checks and runs it.
+/// A completed session gives `UserAction::MoveEvent`. The dispatcher makes sure that the move
+/// is valid and runs it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DragSession {
     pub event_id: Option<String>,

@@ -158,8 +158,8 @@ impl EventDraft {
         Self::new_in(&Local, Utc::now(), calendar_id, date)
     }
 
-    /// Builds a one-hour draft on `date` in `zone` at the instant `now`, so that tests and a
-    /// fixed clock do not depend on the machine or the wall clock.
+    /// Builds a one-hour draft on `date` in `zone` at the instant `now`. Thus tests and a fixed
+    /// clock do not depend on the machine or the wall clock.
     pub fn new_in<Tz: NamedTimeZone>(
         zone: &Tz,
         now: DateTime<Utc>,

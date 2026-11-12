@@ -51,8 +51,9 @@ fn primary(x: u16, y: u16, action: PointerAction) -> PointerEvent {
     pointer(x, y, action, Some(PointerButton::Primary))
 }
 
-/// A Month app on a fixed Berlin clock. `mock-review` runs on Wed 21 Oct 2026 from 09:30 to
-/// 10:45. The cells of 21, 23 and 26 Oct lie side by side, and the event fills a row of 21 Oct.
+/// A Month app on a fixed Berlin clock. `mock-review` runs on Wednesday 21 October 2026 from
+/// 09:30 to 10:45. The cells of 21, 23 and 26 October lie side by side, and the event fills a
+/// row of 21 October.
 async fn timed_month_app(event_id: &str) -> (App, CalendarHitGeometry) {
     use chrono::TimeZone as _;
     let (mut app, _) = app_with_mock_events().await;
@@ -78,8 +79,8 @@ async fn timed_month_app(event_id: &str) -> (App, CalendarHitGeometry) {
     (app, geometry)
 }
 
-/// A Month app whose `mock-review` spans 21 and 22 Oct 2026. The cells of 21, 22 and 24 Oct lie
-/// side by side, and the event fills a row of 21 and of 22 Oct.
+/// A Month app whose `mock-review` spans 21 and 22 October 2026. The cells of 21, 22 and 24
+/// October lie side by side, and the event fills a row of 21 and of 22 October.
 async fn two_day_month_app(all_day: bool) -> (App, CalendarHitGeometry) {
     use chrono::TimeZone as _;
     let (mut app, _) = timed_month_app("mock-review").await;

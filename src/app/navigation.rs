@@ -1,5 +1,5 @@
-//! The navigation: the visible date range, its request to the worker, and the moves of the
-//! active date and the zoom.
+//! The navigation: the visible date range, its worker request, and the moves of the active
+//! date and the zoom.
 
 use crate::{
     app::{
@@ -28,7 +28,7 @@ impl App {
     }
 
     /// Gives the visible calendar dates of the zoom level, with an exclusive end. The Agenda
-    /// and the day levels start at the active date, so that a step by one day moves the drawing
+    /// and the day levels start at the active date. A step by one day then moves the drawing
     /// and the request together. The grid levels align to the configured week start. The Month
     /// holds the week rows that it draws. The Year and the Years level ask for the month of the
     /// active date only, because they draw no events.
@@ -59,8 +59,8 @@ impl App {
         self.active_date - Duration::days(self.active_date.day0().into())
     }
 
-    /// Gives the first cell of the Month grid: the configured week start on or before the first
-    /// day of the active month.
+    /// Gives the first cell of the Month grid. That is the configured week start on or before
+    /// the first day of the active month.
     pub(crate) fn month_grid_start(&self) -> NaiveDate {
         self.week_start_of(self.active_month_start())
     }
@@ -78,7 +78,7 @@ impl App {
     /// the start by one week. A date farther away aligns the start to its own week.
     pub(crate) fn shown_fortnight_start(&self) -> NaiveDate {
         let date = self.active_date;
-        // A start that no longer matches the configured week start counts as no start.
+        // A start that does not match the configured week start counts as no start.
         let Some(start) = self
             .fortnight_start
             .filter(|start| self.week_start_of(*start) == *start)
@@ -143,7 +143,7 @@ impl App {
         request
     }
 
-    /// Asks for the events of the new range when a click or a resize moved the visible range.
+    /// Asks for the events of the new range after a click or a resize moved the visible range.
     pub fn range_request_after_change(
         &mut self,
         range_before: (DateTime<Utc>, DateTime<Utc>),
@@ -201,10 +201,10 @@ impl App {
         }
     }
 
-    /// Moves the active date to the day right or left of it on the Year screen, in the reading
-    /// order: along the row, then the next row, also across a month border. At the edge of the
-    /// year, it goes on in the next or the previous year. Before the first frame, it moves by
-    /// a day.
+    /// Moves the active date to the day right or left of it on the Year screen. The move follows
+    /// the reading order: along the row, then the next row, also across a month border. At the
+    /// edge of the year, it goes on in the next or the previous year. Before the first frame, it
+    /// moves by a day.
     pub(super) fn navigate_year_column(&mut self, direction: i32) {
         let target = self.year_screen_neighbor(
             direction,
@@ -219,7 +219,7 @@ impl App {
 
     /// Finds the neighbor of the active date on the Year screen of the last frame. `neighbor`
     /// looks in the layout of the active year. When the year has none, `edge` gives the entry
-    /// day of the next or the previous year from the cell of the active date.
+    /// day of the next or the previous year. It starts from the cell of the active date.
     fn year_screen_neighbor(
         &self,
         direction: i32,
@@ -249,8 +249,8 @@ impl App {
         }
     }
 
-    /// Moves a year outside the grid of the Years level to the nearest year of the grid, so that
-    /// the grid always marks the active date.
+    /// Moves a year outside the grid of the Years level to the nearest year of the grid. The
+    /// grid then always marks the active date.
     pub(super) fn keep_date_in_years_grid(&mut self) {
         if self.zoom != Zoom::Years {
             return;
@@ -276,8 +276,8 @@ impl App {
         self.reset_timeline_viewport_if_needed();
     }
 
-    /// Moves the active date by one period of the zoom level: the window of a rolling level, a
-    /// month, a year or a decade.
+    /// Moves the active date by one period of the zoom level. The period is the window of a
+    /// rolling level, a month, a year or a decade.
     pub(super) fn navigate_period(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
         // `H` and `L` move the Fortnight by its 14 days, so that the date keeps its grid.
@@ -356,8 +356,8 @@ impl App {
             .is_none_or(|(width, height)| zoom.fits(width, height))
     }
 
-    /// Gives the columns and the rows of the content area of the last frame: the frame without
-    /// the sidebar, the footer and the block padding. The layouts draw into this area.
+    /// Gives the columns and the rows of the content area of the last frame. That area is the
+    /// frame without the sidebar, the footer and the block padding. The layouts draw into it.
     fn content_size(&self) -> Option<(u16, u16)> {
         let content = content_inner(self.content_rect()?);
         Some((content.width, content.height))
@@ -369,8 +369,9 @@ impl App {
         Some(FrameLayout::new(Rect::new(0, 0, width, height), self.sidebar_visible).content)
     }
 
-    /// Stores the frame size for the zoom keys. When the current level no longer fits, the zoom
-    /// moves in to the nearest level that fits. Without such a level, the zoom stays.
+    /// Stores the frame size for the zoom keys. When the current level does not fit the new
+    /// size, the zoom moves in to the nearest level that fits. Without such a level, the zoom
+    /// stays.
     pub fn fit_zoom_to_frame(&mut self, width: u16, height: u16) {
         self.frame_size = Some((width, height));
         if self.zoom_fits(self.zoom) {
@@ -383,8 +384,8 @@ impl App {
         }
     }
 
-    /// Jumps to `today` and keeps the selection only if it is visible there. In the Agenda,
-    /// today owns the first rows until the next navigation.
+    /// Jumps to `today` and drops a selection that is not visible there. In the Agenda, today
+    /// owns the first rows until the next navigation.
     pub(crate) fn go_to_today_at(&mut self, today: NaiveDate) -> WorkerCommand {
         let mut context = self.selection_context();
         context.active_date = today;

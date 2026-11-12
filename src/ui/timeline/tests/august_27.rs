@@ -131,7 +131,7 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
 
     assert_week_keeps_seven_timed_events(&mut app, area);
 
-    // The segment list is the paint order consumed by hit testing.
+    // The hit testing reads the segment list in its paint order.
     assert!(matches!(
         &geometry.hit_test(nas.rect.x, nas.rect.y),
         CalendarHitTarget::ExistingEvent { event_id } if event_id == &nas.event_id
@@ -168,7 +168,7 @@ fn top_left(segments: &[crate::layout::TimelineSegment], event_index: usize) -> 
         .unwrap()
 }
 
-/// Keeps the Week check of the August 27 fixture out of the long Day test body.
+/// Keeps the Week assertions of the August 27 fixture out of the long Day test body.
 fn assert_week_keeps_seven_timed_events(app: &mut App, area: Rect) {
     app.zoom = Zoom::Days(7);
     let Some(CalendarHitGeometry::Week(week_geometry)) = calendar_hit_geometry(app, area) else {

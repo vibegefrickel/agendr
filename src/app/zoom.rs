@@ -10,8 +10,8 @@ pub enum Zoom {
     /// The time grid with this count of day columns from the active date. No key reaches
     /// `Days(1)`, but the `debug-events` renderer and the tests use its single wide column.
     Days(u8),
-    /// Two stacked time grids of seven days: the week of the active date from the configured
-    /// week start, then the next week.
+    /// Two stacked time grids of seven days. The upper grid shows the week of the active date
+    /// from the configured week start. The lower grid shows the next week.
     Fortnight,
     /// Six rows of seven day cells from the aligned week start.
     Month,
@@ -82,7 +82,7 @@ impl Zoom {
 
     /// Gives the smallest content area of the level as columns and rows. A level needs at
     /// least the area of the closer levels, so that a zoom in always fits. The day levels are
-    /// a run that a zoom key skips when the content is too narrow, so the Fortnight compares
+    /// a run. If the content is too narrow, a zoom key skips the run, so the Fortnight compares
     /// with the start of that run only.
     pub fn minimum_size(self) -> (u16, u16) {
         let own = match self {
@@ -249,8 +249,8 @@ mod tests {
         let in_day_run = |zoom: Zoom| matches!(zoom, Zoom::Days(count) if count > 3);
         for (index, level) in levels.iter().enumerate() {
             for closer in &levels[..index] {
-                // A zoom key skips the day levels that are too wide, so only they can need
-                // more room than a level after them.
+                // A zoom key skips the day levels that are too wide. Only they can need more
+                // room than a level after them.
                 if in_day_run(*closer) && !in_day_run(*level) {
                     continue;
                 }

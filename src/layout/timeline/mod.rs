@@ -113,9 +113,9 @@ pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) ->
         .collect()
 }
 
-/// Gives the days of each time grid, from top to bottom: `n` days from the active date for a day
-/// level, the two weeks of the shown Fortnight for the Fortnight. The other levels have no time
-/// grid.
+/// Gives the days of each time grid, from top to bottom. A day level has `n` days from the
+/// active date. The Fortnight has the two weeks of the shown Fortnight. The other levels have no
+/// time grid.
 fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
     let (start, grids, count) = match app.zoom {
         Zoom::Days(count) => (app.active_date, 1, i64::from(count.max(1))),
@@ -189,7 +189,7 @@ pub(crate) struct TimelineLayout {
 }
 
 impl TimelineLayout {
-    /// Lays out the first time grid of the level, if the zoom has a usable grid height. The app
+    /// If the zoom has a usable grid height, lays out the first time grid of the level. The app
     /// reads its grids from `FrameView`. Only the tests lay out one grid alone.
     #[cfg(test)]
     pub(crate) fn new(app: &App, content: Rect, events: &[&Event]) -> Option<Self> {

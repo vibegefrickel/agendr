@@ -197,7 +197,7 @@ fn type_text(app: &mut App, text: &str) {
     }
 }
 
-/// Moves the selection with `j` until the event with `title` is selected.
+/// Moves the selection with `j` until it reaches the event with `title`.
 fn select(app: &mut App, title: &str) {
     for _ in 0..20 {
         if app
@@ -445,6 +445,11 @@ fn help() {
     assert_eq!(app.mode(), Mode::Help);
     insta::assert_snapshot!("help_120x40", render(&mut app, 120, 40));
     insta::assert_snapshot!("help_80x24", render(&mut app, 80, 24));
+
+    let mut app = calendar_manager();
+    press(&mut app, KeyCode::Char('?'));
+    assert_eq!(app.mode(), Mode::Help);
+    insta::assert_snapshot!("calendar_manager_help_120x40", render(&mut app, 120, 40));
 }
 
 #[test]

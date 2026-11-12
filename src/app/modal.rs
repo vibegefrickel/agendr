@@ -1,5 +1,5 @@
-//! The modal stack: the open overlays, the state that each overlay owns, and the interaction
-//! context that a modal returns to.
+//! The modal stack: the open overlays, the state of each overlay, and the interaction context
+//! that a modal returns to.
 
 use crate::{
     app::{
@@ -56,8 +56,8 @@ impl Mode {
 pub struct QueryList {
     pub query: String,
     pub selected: usize,
-    /// The ranked matches of the search as indices into `Snapshot::events`. The search
-    /// refreshes it when the query or the snapshot changes. The palette leaves it empty.
+    /// The ranked matches of the search as indices into `Snapshot::events`. When the query or
+    /// the snapshot changes, the search refreshes it. The palette leaves it empty.
     /// A caller that sets `query` directly must call `App::refresh_search_results`.
     pub(crate) result_indices: Vec<usize>,
 }
@@ -146,7 +146,7 @@ impl Modal {
 }
 
 impl App {
-    /// Gives the kind of the top overlay, or `Normal` when no overlay is open.
+    /// Gives the kind of the top overlay. If no overlay is open, it gives `Normal`.
     pub fn mode(&self) -> Mode {
         self.modal().map_or(Mode::Normal, Modal::mode)
     }
@@ -161,9 +161,17 @@ impl App {
         self.modal_stack.last_mut()
     }
 
+    /// Tells whether the Calendar Manager replaces the calendar view. A popup above the
+    /// manager, such as the Help, keeps the manager as the background.
+    pub fn in_calendar_manager(&self) -> bool {
+        self.modal_stack
+            .iter()
+            .any(|modal| modal.mode().is_calendar_manager())
+    }
+
     /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
     pub fn popup_is_open(&self) -> bool {
-        self.mode().is_calendar_manager()
+        self.in_calendar_manager()
             || self
                 .modal()
                 .is_some_and(|modal| !matches!(modal, Modal::Calendars))
@@ -230,7 +238,7 @@ impl App {
         self.modal_stack.push(modal);
     }
 
-    /// Forgets the saving editor when a new editor opens, so that an old reply cannot close it.
+    /// Forgets the saving editor at the open of a new editor, so that an old reply cannot close it.
     fn release_editor_session_for(&mut self, modal: &Modal) {
         if matches!(modal, Modal::Form(_) | Modal::InsertLine(_)) {
             self.editor_mutation_session = None;
@@ -266,8 +274,8 @@ impl App {
         }
     }
 
-    /// Returns to the source zoom and selects the occurrence. Gives `false` when the
-    /// occurrence is not visible there.
+    /// Returns to the source zoom and selects the occurrence. If the occurrence is not visible
+    /// there, it gives `false`.
     fn restore_interaction_context(&mut self) -> bool {
         let Some((zoom, date, id)) = self.interaction_context.as_ref().map(|context| {
             (

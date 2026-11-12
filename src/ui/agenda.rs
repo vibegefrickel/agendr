@@ -36,7 +36,7 @@ struct AgendaColumns {
     range: usize,
     /// The title column: as wide as the widest title, within the room of the list.
     title: usize,
-    /// The detail column after the gap. Zero when no row has a detail.
+    /// The detail column after the gap. If no row has a detail, the width is zero.
     detail: usize,
 }
 
@@ -218,7 +218,7 @@ fn time_range_text(app: &App, event: &Event, date: NaiveDate, zone: ClockZone) -
     format!("{start}–{end}")
 }
 
-/// Tells if an event ends after the day. An end at midnight belongs to the day before.
+/// Tells whether an event ends after the day. An end at midnight belongs to the day before.
 fn ends_after(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
     let end = event.end.with_timezone(&zone);
     let last_moment = if end.time() == NaiveTime::MIN {

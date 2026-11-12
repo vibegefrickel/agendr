@@ -105,7 +105,7 @@ async fn recurring_edit_scope_requires_a_choice_and_preserves_it_for_retry() {
     assert!(app.recurring_mutation().is_none());
     let form = app.event_form_mut().unwrap();
     form.title.push_str(" changed");
-    // The weekday token of the mock fixture is opaque. The test checks the scope transport,
+    // The weekday token of the mock fixture is opaque. The test covers the scope transport,
     // not the recurrence parser.
     form.recurrence = RecurrenceEditorState::none();
     let command = app

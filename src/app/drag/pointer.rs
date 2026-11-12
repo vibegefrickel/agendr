@@ -128,7 +128,7 @@ impl App {
             deferred_date = None;
         }
         // The session starts without a check. A click on a read-only event is a selection. The
-        // drag error appears only when the pointer leaves the press target.
+        // drag error appears only after the pointer leaves the press target.
         let press_target = geometry.drop_hit_test(position.x, position.y);
         let grab_offset = self.grab_offset_minutes(&event_id, &press_target);
         let grab_offset_days = self.grab_offset_days(&event_id, &press_target);
@@ -142,7 +142,7 @@ impl App {
         self.drag_session.deferred_active_date = deferred_date;
     }
 
-    /// Ends a press that was a click. A deferred cell date becomes the active date now, and the
+    /// Ends a press that was a click. A deferred cell date becomes the active date, and the
     /// clicked event stays selected in the new range.
     fn finish_click(&mut self) {
         let deferred = self.drag_session.deferred_active_date;

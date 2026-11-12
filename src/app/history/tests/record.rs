@@ -293,7 +293,7 @@ async fn failed_and_recurring_mutations_do_not_create_unsafe_history() {
     snapshot.events.push(created);
     app.apply_update(WorkerUpdate::Snapshot(snapshot));
     assert_eq!(app.undo_stack.len(), 1);
-    // The record gets the identity of the provider after the success, so that the undo deletes
+    // After the success, the record gets the identity of the provider. The undo then deletes
     // that exact event and does not guess from its title.
     let Some(AppCommand::Event(EventMutation::Delete {
         event_id: id,

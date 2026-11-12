@@ -26,7 +26,7 @@ pub(super) fn response_timeout(method: &str) -> std::time::Duration {
     }
 }
 
-/// Keeps the write steps in one place, so that the caller handles one failure text.
+/// Keeps the write steps in one place, so that the caller converts one failure text.
 async fn write_line<W: AsyncWrite + Unpin>(writer: &mut W, request: &[u8]) -> Result<(), String> {
     writer
         .write_all(request)

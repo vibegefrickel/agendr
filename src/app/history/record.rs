@@ -11,8 +11,8 @@ use crate::{
 };
 
 impl App {
-    /// Builds the undo record of a mutation. Series changes have none, because they cannot be
-    /// reversed safely.
+    /// Builds the undo record of a mutation. A series change has none, because it has no exact
+    /// reverse.
     pub(super) fn undo_record_for_mutation(&self, mutation: &EventMutation) -> Option<UndoRecord> {
         match mutation {
             EventMutation::Create { event: draft } if draft.recurrence.is_empty() => {

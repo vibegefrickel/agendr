@@ -26,7 +26,7 @@ final class CalendarService: @unchecked Sendable {
     private let output: Output
     let iso = ISO8601DateFormatter()
     let fractionalISO = ISO8601DateFormatter()
-    /// The self-test replaces it to check a denial without calendar access.
+    /// The self-test replaces it to test a denial without calendar access.
     let accessStatus: () -> EKAuthorizationStatus
 
     /// The store observer makes agendr reload after a change in another app.

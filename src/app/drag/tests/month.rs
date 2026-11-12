@@ -97,7 +97,7 @@ async fn a_month_drop_across_a_dst_change_keeps_the_wall_clock_time() {
     use chrono::TimeZone as _;
     let (mut app, geometry) = timed_month_app("mock-review").await;
     let berlin = chrono_tz::Europe::Berlin;
-    // Berlin leaves summer time on 25 Oct. Five days of 24 hours land at 08:30 on 26 Oct.
+    // Berlin leaves summer time on 25 October. Five days of 24 hours land at 08:30 on 26 October.
     let expected = berlin
         .with_ymd_and_hms(2026, 10, 26, 9, 30, 0)
         .unwrap()
@@ -159,7 +159,8 @@ async fn a_month_drop_of_a_recurring_timed_event_asks_for_the_scope() {
     assert_eq!(app.mode(), Mode::RecurringEditScope);
 }
 
-/// Presses the event in the cell of 22 Oct and releases the pointer in the cell of 24 Oct.
+/// Presses the event in the cell of 22 October and releases the pointer in the cell of 24
+/// October.
 fn month_drag_from_the_second_day(
     app: &mut App,
     geometry: &CalendarHitGeometry,

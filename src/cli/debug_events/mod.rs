@@ -22,7 +22,7 @@ use std::io::{self, Write};
 #[derive(Clone, Copy)]
 struct DiagnosticDay {
     /// The clock of the diagnostic. Its zone gives the day range, the printed times and the
-    /// zone of the app layers, so that the report and the TUI layers use one zone.
+    /// zone of the app layers. Thus the report and the TUI layers use one zone.
     clock: Clock,
     date: NaiveDate,
     next_date: NaiveDate,

@@ -29,7 +29,7 @@ impl TerminalSession {
     }
 }
 
-/// Runs the entry steps after raw mode and restores the terminal when one of them fails.
+/// Runs the entry steps after raw mode. If one of them fails, restores the terminal.
 ///
 /// The caller gives the raw mode step, so that a test can observe it without a real terminal.
 fn enter_screen<W: Write, T>(

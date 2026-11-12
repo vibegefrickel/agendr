@@ -64,7 +64,7 @@ impl RowLayers {
 /// The only source of the timed-event geometry for painting and hit testing.
 ///
 /// A logical event can yield several vertical segments. Each segment covers one grid row with
-/// one set of active events. A long event takes back the width at once when an overlap ends.
+/// one set of active events. If an overlap ends, a long event takes back the width at once.
 /// No two segments overlap inside one terminal row.
 pub(crate) fn timeline_segments(
     events: &[&Event],

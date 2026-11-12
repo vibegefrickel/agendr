@@ -6,7 +6,7 @@
 use agendr::backend::{CalendarBackend, EventKitBackend};
 use std::{path::PathBuf, process::Stdio};
 
-/// The debug helper, or `None` if it is not built, so that the test skips.
+/// The debug helper. If it is not built, `None`, so that the test skips.
 #[expect(
     clippy::print_stderr,
     reason = "the test output names the skipped test"
@@ -33,9 +33,9 @@ async fn native_service_answers_the_versioned_json_protocol() {
     let _status = backend.authorization_status().await.unwrap();
 }
 
-// The self-test checks that an update keeps the data that agendr does not edit: recurrence
+// The self-test makes sure that an update keeps the data that agendr does not edit: recurrence
 // details, a floating zone, an unsupported or unchanged availability and an empty title. It also
-// checks the denial code of each `calendar.*` method, the rejected occurrence ID and the fetch of
+// tests the denial code of each `calendar.*` method, the rejected occurrence ID and the fetch of
 // unknown calendars.
 #[test]
 fn native_service_update_rules_pass_the_self_test() {

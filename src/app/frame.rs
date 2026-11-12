@@ -18,8 +18,8 @@ use ratatui::layout::Rect;
 pub struct FrameView {
     /// The frame area that the layouts use.
     area: Rect,
-    /// The `visible_events()` order as indices into the snapshot events. It is `None` when no
-    /// reader of this frame needs the list: the Year, the Years and the Calendar Manager, all
+    /// The `visible_events()` order as indices into the snapshot events. If no reader of this
+    /// frame needs the list, it is `None`: the Year, the Years and the Calendar Manager, all
     /// without a drag preview.
     visible: Option<Vec<usize>>,
     /// The time grids of a day level or the Fortnight. Other levels and the Calendar Manager
@@ -45,11 +45,11 @@ impl FrameView {
     }
 
     /// Computes the time grids, the day grid, the Year and Years layouts and the drag
-    /// preview. The viewport sync gives the
-    /// visible list when it already has one, so that one frame filters the events only once.
-    /// Without a list, it filters the events only when a time grid or a drag preview needs them.
+    /// preview. If the viewport sync already has the visible list, it gives that list, so that
+    /// one frame filters the events only once. Without a list, the view filters the events only
+    /// for a time grid or a drag preview.
     pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
-        let in_manager = app.mode().is_calendar_manager();
+        let in_manager = app.in_calendar_manager();
         let has_time_grid = app.zoom.has_time_grid() && !in_manager;
         let lists_events = matches!(app.zoom, Zoom::Agenda | Zoom::Month) && !in_manager;
         let visible = visible.or_else(|| {
@@ -99,22 +99,22 @@ impl FrameView {
             .map_or_else(|| app.visible_events(), |indices| app.events_at(indices))
     }
 
-    /// Gives the time grids from top to bottom, if the level has a usable grid.
+    /// Gives the time grids from top to bottom. A level without a usable grid gives none.
     pub(crate) fn timeline(&self) -> Option<&[TimelineLayout]> {
         self.timeline.as_deref()
     }
 
-    /// Gives the day grid of the Month level, if the level has a usable grid.
+    /// Gives the day grid of the Month level. A level without a usable grid gives none.
     pub(crate) fn month(&self) -> Option<&MonthGrid> {
         self.month.as_ref()
     }
 
-    /// Gives the month blocks of the Year level, if the level has a usable layout.
+    /// Gives the month blocks of the Year level. A level without a usable layout gives none.
     pub(crate) fn year(&self) -> Option<&YearLayout> {
         self.year.as_ref()
     }
 
-    /// Gives the year cells of the Years level, if the level has a usable layout.
+    /// Gives the year cells of the Years level. A level without a usable layout gives none.
     pub(crate) fn years(&self) -> Option<&YearsLayout> {
         self.years.as_ref()
     }

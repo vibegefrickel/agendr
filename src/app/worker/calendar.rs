@@ -67,8 +67,8 @@ impl WorkerTask {
         .await;
     }
 
-    /// Deletes a calendar. The UI sets the deleting state itself, and a saving state from here
-    /// would replace it, so the delete sends none.
+    /// Deletes a calendar. The UI sets the deleting state itself. A saving state from the
+    /// worker replaces it, so the delete sends none.
     pub(super) async fn delete_calendar(&self, request: DeleteCalendarRequest) {
         let change = self.backend.delete_calendar(request);
         self.run_calendar_change(

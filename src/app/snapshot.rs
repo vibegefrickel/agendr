@@ -1,6 +1,6 @@
 //! The swap of a new snapshot. The selection, the calendars of the sidebar and of the form,
-//! and the Details target carry across it by identity, because an index can point to another
-//! row after the swap.
+//! and the Details target carry across it by identity. An index can point to another row
+//! after the swap.
 
 use crate::{
     app::{App, Modal, Mode},
@@ -45,8 +45,8 @@ impl App {
             })
     }
 
-    /// Gives the event to select after the swap: the identity of a confirmed change first, then
-    /// the event of the open overlay, then the current selection.
+    /// Gives the event to select after the swap. The identity of a confirmed change comes
+    /// first, then the event of the open overlay, then the current selection.
     fn selection_to_keep(&mut self) -> Option<String> {
         self.pending_selection
             .take()

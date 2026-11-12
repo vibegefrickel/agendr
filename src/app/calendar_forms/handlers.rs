@@ -188,7 +188,8 @@ impl App {
         None
     }
 
-    /// Asks before the delete of the selected calendar, if the backend and the calendar allow it.
+    /// If the backend and the calendar allow a delete, asks the user before the delete of the
+    /// selected calendar.
     fn open_calendar_delete_confirm(&mut self) {
         if !self.calendar_capabilities.can_delete {
             self.set_error("Calendar deletion is not supported");
