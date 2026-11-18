@@ -181,7 +181,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 
 ```
 src/main.rs            process entry: argument dispatch, the startup notices, the backend connection
-src/terminal_session.rs  TerminalSession: raw mode, the alternate screen and the mouse capture
+src/terminal_session.rs  TerminalSession: raw mode, the alternate screen and the mouse capture;
+                       suspend and resume around a child process
 src/event_loop.rs      the redraw cycle: input, worker updates and the tick
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
@@ -252,6 +253,8 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
+src/text_field.rs      TextField: one-line text with a character cursor, the readline edits and the scrolled window
+src/external_editor.rs edit_text: a text in $VISUAL, $EDITOR or nvim through an owner-only temporary file
 src/insert_line.rs, insert_line/  the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
