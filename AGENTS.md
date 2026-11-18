@@ -14,7 +14,7 @@ One process tree has two parts:
 - The **Rust binary** `agendr` owns the views, the commands, the background worker and the SQLite
   cache.
 - The **Swift helper** `agendr-service` owns the EventKit store. The binary starts it and talks to
-  it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v2).
+  it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v3).
 
 The binary never links EventKit. All calendar access goes through the helper.
 
@@ -64,7 +64,7 @@ Files at run time:
 - Config: the first of `~/.config/agendr/config.toml` and
   `~/Library/Application Support/agendr/config.toml` that exists. `agendr config path` shows the
   active file.
-- Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v3).
+- Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v4).
 - Log: `agendr.log` in the data directory. At 10 MB, it moves to `agendr.log.1`. The files are
   owner-only (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
 - Overrides for tests and other install paths: `AGENDR_CONFIG`, `AGENDR_DATA_DIR`, `AGENDR_SERVICE`, `AGENDR_LOG`.
