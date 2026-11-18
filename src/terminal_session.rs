@@ -9,7 +9,10 @@ use crossterm::{
         enable_raw_mode,
     },
 };
-use ratatui::{Terminal, backend::CrosstermBackend};
+use ratatui::{
+    Terminal,
+    backend::{Backend, CrosstermBackend},
+};
 use std::io::{self, Stdout, Write};
 
 /// The alternate screen in raw mode. Its drop restores the terminal, also after an error.
@@ -27,6 +30,52 @@ impl TerminalSession {
         )?;
         Ok(Self { terminal })
     }
+
+    /// Gives the terminal to a child process such as the external editor.
+    ///
+    /// `resume` takes the terminal back. If a step fails, the drop still restores the terminal.
+    #[expect(dead_code, reason = "a later step calls it around the external editor")]
+    pub(crate) fn suspend(&mut self) -> io::Result<()> {
+        leave_screen(self.terminal.backend_mut())?;
+        self.terminal.show_cursor()?;
+        disable_raw_mode()
+    }
+
+    /// Takes the terminal back after `suspend` and makes the next draw paint every cell.
+    #[expect(dead_code, reason = "a later step calls it around the external editor")]
+    pub(crate) fn resume(&mut self) -> io::Result<()> {
+        enable_raw_mode()?;
+        show_screen(self.terminal.backend_mut())?;
+        repaint_on_next_draw(&mut self.terminal);
+        Ok(())
+    }
+}
+
+/// Empties both buffers of ratatui, because the screen is empty after `show_screen`.
+///
+/// The previous buffer still holds the last frame. Without a reset, the next draw writes only
+/// the cells that differ from it. `Terminal::clear` asks for the cursor position, so it is no
+/// option here.
+fn repaint_on_next_draw<B: Backend>(terminal: &mut Terminal<B>) {
+    terminal.current_buffer_mut().reset();
+    terminal.swap_buffers();
+}
+
+/// Enters the alternate screen with an empty screen and the mouse capture.
+fn show_screen(writer: &mut impl Write) -> io::Result<()> {
+    // Clear through crossterm. The `Terminal::clear` of ratatui asks the terminal for the cursor
+    // position, and a pseudo-terminal without a reader never answers.
+    execute!(
+        writer,
+        EnterAlternateScreen,
+        Clear(ClearType::All),
+        EnableMouseCapture
+    )
+}
+
+/// Leaves the alternate screen and stops the mouse capture, so that the shell gets them back.
+fn leave_screen(writer: &mut impl Write) -> io::Result<()> {
+    execute!(writer, LeaveAlternateScreen, DisableMouseCapture)
 }
 
 /// Runs the entry steps after raw mode. If one of them fails, restores the terminal.
@@ -37,15 +86,7 @@ fn enter_screen<W: Write, T>(
     create_terminal: impl FnOnce() -> io::Result<T>,
     leave_raw_mode: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<T> {
-    // Clear through crossterm. The `Terminal::clear` of ratatui asks the terminal for the cursor
-    // position, and a pseudo-terminal without a reader never answers.
-    let entered = execute!(
-        writer,
-        EnterAlternateScreen,
-        Clear(ClearType::All),
-        EnableMouseCapture
-    )
-    .and_then(|()| create_terminal());
+    let entered = show_screen(writer).and_then(|()| create_terminal());
     if entered.is_err() {
         abandon_entry(writer, leave_raw_mode);
     }
@@ -58,7 +99,7 @@ fn enter_screen<W: Write, T>(
     reason = "the caller reports the entry error, and each restore step runs even when one fails"
 )]
 fn abandon_entry(writer: &mut impl Write, leave_raw_mode: impl FnOnce() -> io::Result<()>) {
-    let _ = execute!(writer, LeaveAlternateScreen, DisableMouseCapture);
+    let _ = leave_screen(writer);
     let _ = leave_raw_mode();
 }
 
@@ -69,19 +110,19 @@ impl Drop for TerminalSession {
     )]
     fn drop(&mut self) {
         let _ = disable_raw_mode();
-        let _ = execute!(
-            self.terminal.backend_mut(),
-            LeaveAlternateScreen,
-            DisableMouseCapture
-        );
+        let _ = leave_screen(self.terminal.backend_mut());
         let _ = self.terminal.show_cursor();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::enter_screen;
+    use super::{enter_screen, repaint_on_next_draw};
     use crossterm::{event::DisableMouseCapture, execute, terminal::LeaveAlternateScreen};
+    use ratatui::{
+        Terminal,
+        backend::{Backend, TestBackend},
+    };
     use std::{cell::Cell, io};
 
     /// The escape sequences that leave the alternate screen and stop mouse capture.
@@ -89,6 +130,23 @@ mod tests {
         let mut sequence = Vec::new();
         execute!(sequence, LeaveAlternateScreen, DisableMouseCapture).unwrap();
         sequence
+    }
+
+    #[test]
+    fn a_repaint_after_an_emptied_screen_draws_every_cell_again() {
+        let mut terminal = Terminal::new(TestBackend::new(8, 1)).unwrap();
+        let draw_title = |terminal: &mut Terminal<TestBackend>| {
+            terminal
+                .draw(|frame| frame.render_widget("Grüße", frame.area()))
+                .unwrap();
+        };
+        draw_title(&mut terminal);
+        terminal.backend_mut().clear().unwrap();
+
+        repaint_on_next_draw(&mut terminal);
+        draw_title(&mut terminal);
+
+        terminal.backend().assert_buffer_lines(["Grüße   "]);
     }
 
     #[test]
