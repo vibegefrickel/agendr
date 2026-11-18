@@ -14,6 +14,7 @@ fn snapshot_round_trip_and_search() {
         color: "#3366FF".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     cache.save_calendars(&[calendar]).unwrap();
     let events = (0..10)

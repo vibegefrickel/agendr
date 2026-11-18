@@ -30,6 +30,7 @@ fn saved_until_rule(zone: chrono_tz::Tz, until: &str) -> RecurrenceRule {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let clock = Clock::Fixed(zone.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
     let date = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();

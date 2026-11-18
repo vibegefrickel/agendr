@@ -86,5 +86,6 @@ fn calendar_titled(id: &str, title: &str) -> CalendarInfo {
         color: "#fff".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     }
 }

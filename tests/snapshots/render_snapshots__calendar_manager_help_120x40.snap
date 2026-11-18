@@ -3,7 +3,7 @@ source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
-│ ▶ ● ☑ Work                                       ││ ● Work                                                           │
+│ ▶ ● ☑ Work  default                              ││ ● Work                                                           │
 │   ● ☑ Personal                                   ││                                                                  │
 │   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
 │   ● ☑ Delete Te┌ Keyboard Shortcuts ────────────────────────────────────────────────────────────────┐                │

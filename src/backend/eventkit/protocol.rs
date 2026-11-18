@@ -133,7 +133,7 @@ pub(super) fn create_event_payload(event: &EventDraft) -> Result<Value, BackendE
 }
 
 /// Builds the event of an `updateEvent` request, with the `start`, `end` and `allDay` fields of
-/// protocol v2. An all-day date change goes through `timeMutation` instead.
+/// protocol v3. An all-day date change goes through `timeMutation` instead.
 pub(super) fn legacy_update_event_payload(event: &EventDraft) -> Result<Value, BackendError> {
     let (start, end, all_day) = match &event.time {
         crate::model::EventTimeInput::Timed { start, end } => (*start, *end, false),

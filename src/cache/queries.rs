@@ -88,14 +88,15 @@ impl Cache {
             let transaction = connection.transaction()?;
             for calendar in calendars {
                 transaction.execute(
-                    "INSERT INTO calendars(id,title,account,provider,color,is_writable,enabled,raw_json)
-                     VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
+                    "INSERT INTO calendars(id,title,account,provider,color,is_writable,enabled,is_default,raw_json)
+                     VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)
                      ON CONFLICT(id) DO UPDATE SET title=excluded.title, account=excluded.account,
                        provider=excluded.provider, color=excluded.color,
-                       is_writable=excluded.is_writable, raw_json=excluded.raw_json",
+                       is_writable=excluded.is_writable, is_default=excluded.is_default,
+                       raw_json=excluded.raw_json",
                     params![calendar.id, calendar.title, calendar.account, calendar.provider,
                         calendar.color, calendar.is_writable, calendar.enabled,
-                        serde_json::to_string(calendar)?]
+                        calendar.is_default, serde_json::to_string(calendar)?]
                 )?;
             }
             let ids = calendars

@@ -56,7 +56,7 @@ for line in sys.stdin:
         sys.exit(0)
     method = request["method"]
     result = "fullAccess" if method == "authorizationStatus" else []
-    print(json.dumps({{"protocol": 2, "id": request["id"], "result": result}}), flush=True)
+    print(json.dumps({{"protocol": 3, "id": request["id"], "result": result}}), flush=True)
 "#,
             state = state.display().to_string(),
         ),

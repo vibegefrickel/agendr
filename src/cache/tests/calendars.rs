@@ -14,6 +14,7 @@ fn keeps_user_calendar_visibility_during_metadata_refresh() {
         color: "#fff".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     cache.save_calendars(&[calendar.clone()]).unwrap();
     cache.set_calendar_enabled("cal-1", false).unwrap();
@@ -38,6 +39,7 @@ fn metadata_refresh_prunes_deleted_calendar_visibility_and_events() {
         color: "#fff".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     cache.save_calendars(&[calendar]).unwrap();
     cache.set_calendar_enabled("cal-delete", false).unwrap();
@@ -63,6 +65,7 @@ fn metadata_refresh_prunes_deleted_calendar_visibility_and_events() {
         color: "#fff".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     cache.save_calendars(&[replacement]).unwrap();
     let snapshot = cache.load_snapshot().unwrap();

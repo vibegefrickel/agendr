@@ -27,6 +27,8 @@ pub struct InsertLineContext<'a> {
     pub zone: ClockZone,
     pub event: &'a EventConfig,
     pub calendars: &'a [CalendarInfo],
+    /// The calendar of a line without a name. `None` picks the first calendar that takes events.
+    pub default_calendar_id: Option<&'a str>,
 }
 
 /// Parses an insert line into a draft on the date of the context.
@@ -34,7 +36,11 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     let parts = split(input);
     let mut problems = vec![];
     let time = event_time(parts.time, context).map_err(Problem::Invalid);
-    let calendar_id = calendar_id(parts.calendar.as_deref(), context.calendars);
+    let calendar_id = calendar_id(
+        parts.calendar.as_deref(),
+        context.calendars,
+        context.default_calendar_id,
+    );
     let title = parts.title.join(" ");
     if title.is_empty() {
         problems.push(Problem::Incomplete("Add an event title".into()));

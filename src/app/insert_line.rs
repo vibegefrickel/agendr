@@ -35,6 +35,7 @@ impl App {
                 zone: self.clock.zone(),
                 event: &self.config.event,
                 calendars: &self.snapshot.calendars,
+                default_calendar_id: self.default_calendar().map(|calendar| calendar.id.as_str()),
             },
         )
     }
@@ -127,17 +128,24 @@ impl App {
     /// Replaces the insert line with the full editor that holds the parsed values.
     fn edit_insert_line_details(&mut self) {
         let parsed = self.insert_line_preview();
-        // An unknown calendar falls back to the first calendar that takes new events. The user
-        // can then pick the calendar in the editor.
+        // An unknown calendar falls back to the default calendar. The user can then pick the
+        // calendar in the editor.
         let calendars = &self.snapshot.calendars;
+        let default_id = self.default_calendar().map(|calendar| calendar.id.as_str());
         let calendar_index = parsed.draft.as_ref().and_then(|draft| {
             calendars
                 .iter()
                 .position(|calendar| calendar.id == draft.calendar_id)
                 .or_else(|| {
+                    let takes_events = |calendar: &crate::model::CalendarInfo| {
+                        calendar.permissions.can_create_events
+                    };
                     calendars
                         .iter()
-                        .position(|calendar| calendar.permissions.can_create_events)
+                        .position(|calendar| {
+                            takes_events(calendar) && Some(calendar.id.as_str()) == default_id
+                        })
+                        .or_else(|| calendars.iter().position(takes_events))
                 })
         });
         let (Some(draft), Some(calendar_index)) = (parsed.draft, calendar_index) else {

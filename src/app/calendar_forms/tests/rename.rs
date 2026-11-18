@@ -74,6 +74,7 @@ fn calendar_rename_selects_same_id_after_metadata_refresh() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut app = App::new(
         Config::default(),

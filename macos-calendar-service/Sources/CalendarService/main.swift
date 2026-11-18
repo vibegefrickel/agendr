@@ -1,7 +1,7 @@
 import EventKit
 import Foundation
 
-let protocolVersion = 2
+let protocolVersion = 3
 
 /// The store observer and the request loop write from different threads.
 ///

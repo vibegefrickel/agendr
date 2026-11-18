@@ -57,6 +57,7 @@ fn calendar_create_selects_the_created_calendar_after_metadata_refresh() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     app.apply_update(WorkerUpdate::CalendarCreateSucceeded(created.clone()));
     app.apply_update(WorkerUpdate::Snapshot(Snapshot {

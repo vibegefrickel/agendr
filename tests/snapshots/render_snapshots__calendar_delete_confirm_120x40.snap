@@ -3,7 +3,7 @@ source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
 ┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
-│   ● ☑ Work                                       ││ ● Delete Test                                                    │
+│   ● ☑ Work  default                              ││ ● Delete Test                                                    │
 │   ● ☑ Personal                                   ││                                                                  │
 │   ● ☑ Holidays  🔒                                ││ Source        On My Mac · Local                                  │
 │ ▶ ● ☑ Delete Test                                ││ ID            calendar-delete-test                               │

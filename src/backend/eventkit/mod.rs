@@ -34,7 +34,7 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 
 /// The protocol version in each line. A change also changes `protocolVersion` in the helper and
 /// `docs/ipc.md`.
-pub const IPC_PROTOCOL_VERSION: u64 = 2;
+pub const IPC_PROTOCOL_VERSION: u64 = 3;
 
 /// The client of the helper process. It restarts the helper after an exit.
 pub struct EventKitBackend {

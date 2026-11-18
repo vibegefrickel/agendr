@@ -140,13 +140,14 @@ impl App {
         self.enter_modal(Modal::Form(Box::new(form)));
     }
 
-    /// Opens a create form in the first writable calendar.
+    /// Opens a create form in the default calendar.
     pub(in crate::app) fn begin_new_form(&mut self) {
-        let writable = self
-            .snapshot
-            .calendars
-            .iter()
-            .position(|calendar| calendar.is_writable);
+        let writable = self.default_calendar().and_then(|default| {
+            self.snapshot
+                .calendars
+                .iter()
+                .position(|calendar| calendar.id == default.id)
+        });
         match writable {
             Some(index) => {
                 let form = EventForm::new(

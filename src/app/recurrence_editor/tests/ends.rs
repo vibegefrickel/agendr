@@ -12,6 +12,7 @@ fn recurrence_end_fields_follow_structured_state_and_keep_cursor_valid() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     }];
     let mut form = EventForm::new(
         0,
@@ -129,6 +130,7 @@ fn changing_ends_marks_the_form_dirty_but_navigation_does_not() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut app = App::new(
         Config::default(),
@@ -199,6 +201,7 @@ fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut form = EventForm::new(
         0,
@@ -263,6 +266,7 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut form = EventForm::new(
         0,
@@ -352,6 +356,7 @@ fn occurrence_buffer_validates_without_mutating_the_recurrence_rule() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut form = EventForm::new(
         0,
@@ -409,6 +414,7 @@ fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     for value in ["", "0", "-1", "abc"] {
         let mut form = EventForm::new(

@@ -1,19 +1,19 @@
 # EventKit service protocol
 
 The Rust UI and the Swift service talk over newline-delimited JSON on stdin and stdout. Every
-message carries protocol v2. Every request has a numeric `id`, a `method` and a `params` object.
+message carries protocol v3. Every request has a numeric `id`, a `method` and a `params` object.
 A response repeats the `id` and holds either `result` or a typed `error`. A reader ignores
 unknown fields, so a later version can add fields.
 
 ```json
-{"protocol":2,"id":1,"method":"fetchEvents","params":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z","calendarIds":[],"fetchRequest":{"instantRange":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z"},"allDayRange":{"startDate":"2026-08-01","endDateExclusive":"2026-09-01"}}}}
-{"protocol":2,"id":1,"result":[]}
+{"protocol":3,"id":1,"method":"fetchEvents","params":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z","calendarIds":[],"fetchRequest":{"instantRange":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z"},"allDayRange":{"startDate":"2026-08-01","endDateExclusive":"2026-09-01"}}}}
+{"protocol":3,"id":1,"result":[]}
 ```
 
 The service can send a change notification without a request:
 
 ```json
-{"protocol":2,"notification":"storeChanged"}
+{"protocol":3,"notification":"storeChanged"}
 ```
 
 The methods:
@@ -22,7 +22,7 @@ The methods:
 | --- | --- |
 | `authorizationStatus` | Read the EventKit permission state |
 | `requestAccess` | Request full event access |
-| `listCalendars` | List the EventKit calendars and their source data |
+| `listCalendars` | List the EventKit calendars and their source data. Each calendar object has `isDefault`: `true` for the calendar of `EKEventStore.defaultCalendarForNewEvents`, else `false` |
 | `fetchEvents` | Fetch the expanded EventKit occurrences of a UTC range, with an optional calendar-date range |
 | `createEvent` | Create an `EKEvent` |
 | `updateEvent` | Update one occurrence or the future occurrences of a recurring event |
@@ -50,7 +50,7 @@ The Rust client treats the helper boundary as fail-closed. Each transport failur
 - A request deadline is **timeout**.
 - Invalid JSON is **malformed JSON**.
 - An envelope without a valid notification or response shape is **unknown message schema**.
-- A protocol version other than v2 is **version mismatch**.
+- A protocol version other than v3 is **version mismatch**.
 
 These are transport failures, not calendar-domain errors. The client retries no EventKit
 mutation and synthesizes none.
@@ -87,7 +87,7 @@ reads an omitted update field as `preserve`, never as a replacement.
 
 An event payload can include `timeZoneProvenance`. `explicitEvent` means that EventKit supplied
 `event.timeZone`. `helperFallback` means that the helper supplied its current time zone only for
-compatibility. A missing field decodes as `unknown`. The field is additive under IPC v2. It stops
+compatibility. A missing field decodes as `unknown`. The field is additive since IPC v2. It stops
 the all-day absolute-alarm editing from reading a fallback time zone as provider metadata.
 
 ### All-day calendar-date identity
@@ -99,7 +99,7 @@ independent of the legacy UTC `start` and `end` compatibility instants. A one-da
 10 September is `2026-09-10` through `2026-09-11`. An event that shows from 10 through
 12 September ends exclusively on `2026-09-13`.
 
-The fields are additive under IPC v2 and absent from older cached payloads. If the fields are
+The fields are additive since IPC v2 and absent from older cached payloads. If the fields are
 missing, no trusted all-day date identity exists. A client must not reconstruct it from the
 legacy UTC timestamps. The staged migration has this order:
 
@@ -282,8 +282,9 @@ Creates an event calendar in the selected EventKit source. The request params ar
 `{"calendar":{"title":"Work","color":"#336699","sourceId":"<EKSource.sourceIdentifier>"}}`. The
 title must not be blank. The color is `#RRGGBB`. `sourceId` is mandatory. The helper never
 falls back to a source title, the default source or the first writable source. The result is
-`CalendarInfo` with its ID, title, color, `sourceId` and permissions. The stable errors include
-`invalid_title`, `invalid_color`, `source_not_found`, `permission_denied` and `unsupported`.
+`CalendarInfo` with its ID, title, color, `sourceId`, permissions and `isDefault`. The stable
+errors include `invalid_title`, `invalid_color`, `source_not_found`, `permission_denied` and
+`unsupported`.
 
 The service is the only component that links EventKit. The UI model and the cache are
 provider-neutral, and the mock backend can drive them.

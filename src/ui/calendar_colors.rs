@@ -181,6 +181,7 @@ mod tests {
             color: color.into(),
             is_writable: true,
             enabled: true,
+            is_default: false,
         }
     }
 

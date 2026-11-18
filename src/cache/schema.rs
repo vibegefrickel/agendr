@@ -5,7 +5,7 @@ use super::Cache;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const CACHE_SCHEMA_VERSION: u32 = 3;
+pub(super) const CACHE_SCHEMA_VERSION: u32 = 4;
 
 impl Cache {
     pub(super) fn integrity_check(connection: &mut Connection) -> Result<()> {
@@ -32,6 +32,9 @@ impl Cache {
         }
         if version < 3 {
             migrate_to_v3(connection)?;
+        }
+        if version < 4 {
+            migrate_to_v4(connection)?;
         }
         Ok(())
     }
@@ -96,6 +99,17 @@ fn migrate_to_v3(connection: &mut Connection) -> Result<()> {
     transaction.execute("DELETE FROM events", [])?;
     transaction.execute("DELETE FROM fetched_ranges", [])?;
     transaction.execute_batch("PRAGMA user_version=3;")?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the default-calendar flag. The next calendar refresh fills it.
+fn migrate_to_v4(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE calendars ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
+         PRAGMA user_version=4;",
+    )?;
     transaction.commit()?;
     Ok(())
 }

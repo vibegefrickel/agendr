@@ -91,6 +91,7 @@ fn calendar_color_keeps_selection_after_metadata_refresh() {
         color: "#4C8DFF".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     };
     let mut app = App::new(
         Config::default(),

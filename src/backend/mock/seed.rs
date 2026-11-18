@@ -181,6 +181,7 @@ pub(super) fn seed_calendars() -> Vec<CalendarInfo> {
             color: "#4C8DFF".into(),
             is_writable: true,
             enabled: true,
+            is_default: true,
         },
         CalendarInfo {
             id: "personal".into(),
@@ -197,6 +198,7 @@ pub(super) fn seed_calendars() -> Vec<CalendarInfo> {
             color: "#35C759".into(),
             is_writable: true,
             enabled: true,
+            is_default: false,
         },
         CalendarInfo {
             id: "holidays".into(),
@@ -208,6 +210,7 @@ pub(super) fn seed_calendars() -> Vec<CalendarInfo> {
             color: "#FF3B30".into(),
             is_writable: false,
             enabled: true,
+            is_default: false,
         },
         CalendarInfo {
             id: "calendar-delete-test".into(),
@@ -224,6 +227,7 @@ pub(super) fn seed_calendars() -> Vec<CalendarInfo> {
             color: "#8E8E93".into(),
             is_writable: true,
             enabled: true,
+            is_default: false,
         },
         CalendarInfo {
             id: "shared".into(),
@@ -240,6 +244,7 @@ pub(super) fn seed_calendars() -> Vec<CalendarInfo> {
             color: "#AF52DE".into(),
             is_writable: true,
             enabled: true,
+            is_default: false,
         },
     ]
 }

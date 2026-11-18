@@ -3,11 +3,13 @@
 use super::result::Problem;
 use crate::model::CalendarInfo;
 
-/// Finds the calendar of the line. Without a name, the first calendar that takes new events
-/// wins. A name matches as a substring without case, and an exact title wins over a substring.
+/// Finds the calendar of the line. Without a name, the default calendar wins, or else the first
+/// calendar that takes new events. A name matches as a substring without case, and an exact title
+/// wins over a substring.
 pub(super) fn calendar_id(
     name: Option<&[&str]>,
     calendars: &[CalendarInfo],
+    default_id: Option<&str>,
 ) -> Result<String, Problem> {
     let writable = || {
         calendars
@@ -16,7 +18,8 @@ pub(super) fn calendar_id(
     };
     let Some(name) = name else {
         return writable()
-            .next()
+            .find(|calendar| Some(calendar.id.as_str()) == default_id)
+            .or_else(|| writable().next())
             .map(|calendar| calendar.id.clone())
             .ok_or_else(|| Problem::Invalid("No calendar takes new events".into()));
     };

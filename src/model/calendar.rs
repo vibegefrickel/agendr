@@ -22,6 +22,9 @@ pub struct CalendarInfo {
     pub is_writable: bool,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// The calendar that `EventKit` picks for a new event.
+    #[serde(default)]
+    pub is_default: bool,
 }
 
 /// The changes that the user can make in one calendar.
@@ -183,6 +186,7 @@ mod tests {
             color: "#336699".into(),
             is_writable: true,
             enabled: false,
+            is_default: false,
         }
     }
 
@@ -205,6 +209,7 @@ mod tests {
                 "color": "#336699",
                 "isWritable": true,
                 "enabled": false,
+                "isDefault": false,
             }),
         );
     }

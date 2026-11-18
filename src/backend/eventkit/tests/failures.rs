@@ -72,7 +72,7 @@ async fn failed_request_write_drops_the_helper_and_restarts_it() {
     let pids = directory.path().join("pids");
     // The helper closes its stdin after the first request. The next write meets a closed pipe.
     let helper = helper_script(&format!(
-        "IFS= read -r _line\necho $$ >> {}\nexec 0<&-\nprintf '%s\\n' '{{\"protocol\":2,\"id\":1,\"result\":[]}}'\nexec sleep 30",
+        "IFS= read -r _line\necho $$ >> {}\nexec 0<&-\nprintf '%s\\n' '{{\"protocol\":3,\"id\":1,\"result\":[]}}'\nexec sleep 30",
         pids.display()
     ));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();

@@ -77,7 +77,8 @@ fn draw_calendar_manager_list(frame: &mut Frame<'_>, app: &App, area: Rect) {
     }
 }
 
-/// Gives the list row of one calendar: the marker, the color, the visibility and the lock.
+/// Gives the list row of one calendar: the marker, the color, the visibility, the lock and the
+/// default mark.
 fn calendar_manager_item(
     calendar: &CalendarInfo,
     color: Color,
@@ -105,6 +106,10 @@ fn calendar_manager_item(
                 } else {
                     Modifier::empty()
                 }),
+        ),
+        Span::styled(
+            if calendar.is_default { "  default" } else { "" },
+            Style::default().fg(palette().muted),
         ),
     ]))
 }

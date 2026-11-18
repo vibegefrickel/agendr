@@ -15,7 +15,11 @@ fn migrates_a_v1_cache_without_losing_the_database() {
     Cache::open(&path).unwrap();
     Connection::open(&path)
         .unwrap()
-        .execute_batch("DROP TABLE fetched_ranges; PRAGMA user_version=1;")
+        .execute_batch(
+            "DROP TABLE fetched_ranges;
+             ALTER TABLE calendars DROP COLUMN is_default;
+             PRAGMA user_version=1;",
+        )
         .unwrap();
 
     let cache = Cache::open(&path).unwrap();
@@ -38,13 +42,51 @@ fn migrates_a_v1_cache_without_losing_the_database() {
 }
 
 #[test]
+fn migrates_a_v3_cache_and_adds_the_default_calendar_column() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    Cache::open(&path).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "ALTER TABLE calendars DROP COLUMN is_default;
+             INSERT INTO calendars(id,title,account,provider,color,is_writable,enabled,raw_json)
+             VALUES('old','Old','iCloud','iCloud','#112233',1,1,
+               '{\"id\":\"old\",\"title\":\"Old\"}');
+             PRAGMA user_version=3;",
+        )
+        .unwrap();
+    drop(connection);
+
+    let cache = Cache::open(&path).unwrap();
+    assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+    let calendars = cache.load_snapshot().unwrap().calendars;
+    assert_eq!(calendars.len(), 1);
+    assert!(!calendars[0].is_default);
+
+    let mut calendar = calendars[0].clone();
+    calendar.is_default = true;
+    cache.save_calendars(&[calendar]).unwrap();
+    assert!(cache.load_snapshot().unwrap().calendars[0].is_default);
+    let stored: bool = Connection::open(&path)
+        .unwrap()
+        .query_row(
+            "SELECT is_default FROM calendars WHERE id='old'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(stored);
+}
+
+#[test]
 fn refuses_a_future_schema_without_quarantining_or_replacing_it() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cache.db");
     Cache::open(&path).unwrap();
     Connection::open(&path)
         .unwrap()
-        .execute_batch("PRAGMA user_version=4;")
+        .execute_batch("PRAGMA user_version=5;")
         .unwrap();
 
     let error = Cache::open_with_recovery(&path).unwrap_err();

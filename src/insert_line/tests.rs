@@ -17,6 +17,7 @@ fn calendar(id: &str, title: &str, can_create_events: bool) -> CalendarInfo {
         color: String::new(),
         is_writable: can_create_events,
         enabled: true,
+        is_default: false,
     }
 }
 
@@ -45,6 +46,7 @@ fn parse_on(input: &str, date: NaiveDate, calendars: &[CalendarInfo]) -> InsertL
             zone: ClockZone::Named(Berlin),
             event: Box::leak(Box::new(EventConfig::default())),
             calendars,
+            default_calendar_id: None,
         },
     )
 }
@@ -139,6 +141,7 @@ fn a_start_without_an_end_uses_the_default_duration() {
             zone: ClockZone::Named(Berlin),
             event: &config,
             calendars: &calendars,
+            default_calendar_id: None,
         },
     );
     let draft = result.draft.unwrap();
@@ -458,6 +461,7 @@ fn the_time_parses_in_the_zone_of_the_context() {
             zone: ClockZone::Named(chrono_tz::Pacific::Kiritimati),
             event: &EventConfig::default(),
             calendars: &calendars,
+            default_calendar_id: None,
         },
     );
     let EventTimeInput::Timed { start, .. } = result.draft.unwrap().time else {

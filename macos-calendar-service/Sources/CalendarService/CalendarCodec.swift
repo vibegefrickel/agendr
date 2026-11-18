@@ -4,7 +4,8 @@ import Foundation
 
 extension CalendarService {
     func calendarJSON(_ calendar: EKCalendar) -> [String: Any] {
-        [
+        let defaultIdentifier = store.defaultCalendarForNewEvents?.calendarIdentifier
+        return [
             "id": calendar.calendarIdentifier,
             "sourceId": calendar.source.sourceIdentifier,
             "title": calendar.title,
@@ -14,6 +15,7 @@ extension CalendarService {
             "isWritable": calendar.allowsContentModifications,
             "permissions": calendarPermissions(calendar),
             "enabled": true,
+            "isDefault": calendar.calendarIdentifier == defaultIdentifier,
         ]
     }
 

@@ -42,6 +42,7 @@ fn calendar() -> CalendarInfo {
         color: "#336699".into(),
         is_writable: true,
         enabled: true,
+        is_default: false,
     }
 }
 

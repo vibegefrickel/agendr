@@ -5,6 +5,7 @@ mod action;
 mod alarm_editor;
 mod calendar_forms;
 mod clock;
+mod default_calendar;
 mod dispatch;
 mod drag;
 mod event_form;

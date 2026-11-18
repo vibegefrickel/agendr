@@ -113,6 +113,7 @@ impl CalendarBackend for MockBackend {
                 can_delete: true,
             },
             enabled: true,
+            is_default: false,
         };
         let mut store = self.lock_store();
         store.calendars.retain(|item| item.id != calendar.id);
