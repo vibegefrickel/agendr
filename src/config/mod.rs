@@ -12,13 +12,21 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// The first day of the week, `monday` or `sunday`.
     pub week_start: String,
+    /// The clock style of the time text, `12h` or `24h`.
     pub time_format: String,
+    /// The seconds between two background refreshes of the visible range.
     pub refresh_seconds: u64,
+    /// The calendar source, `eventkit` or `mock`.
     pub backend: String,
+    /// The path of the helper. If it is `None`, agendr searches for the helper.
     pub service_path: Option<PathBuf>,
+    /// The defaults for new events.
     pub event: EventConfig,
+    /// The size of the disk cache window.
     pub cache: CacheConfig,
+    /// The hours of the time grid.
     pub timeline: TimelineConfig,
 }
 
@@ -26,9 +34,13 @@ pub struct Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EventConfig {
+    /// The length of a new event in minutes.
     pub default_duration_minutes: u16,
+    /// The start time of a new event on a day without a time, "HH:MM".
     pub default_start_time: String,
+    /// The step in minutes that a new time rounds to.
     pub time_rounding_minutes: u16,
+    /// The step in minutes of a keyboard move or resize.
     pub move_step_minutes: u16,
 }
 
@@ -75,7 +87,9 @@ pub fn clock_minute(value: &str) -> Option<u16> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CacheConfig {
+    /// The number of days before today that the cache keeps.
     pub past_days: u32,
+    /// The number of days after today that the cache keeps.
     pub future_days: u32,
 }
 

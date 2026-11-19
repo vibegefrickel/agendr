@@ -1,3 +1,5 @@
+//! The `agendr` binary: the command line, the backend connection and the terminal loop.
+
 mod cli;
 mod event_loop;
 mod log_file;

@@ -12,17 +12,27 @@ use crate::{
 /// `EventKit` change of future events can split the series, so it has no exact reverse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UndoRecord {
+    /// The user created an event.
     Created {
+        /// The draft that creates the event again on redo.
         draft: EventDraft,
+        /// The id that the provider gave to the new event.
         created_event_id: String,
     },
+    /// The user changed an event.
     Updated {
+        /// The id of the changed event.
         event_id: String,
+        /// The event data before the change.
         before: Box<ReversibleEventDraft>,
+        /// The event data after the change.
         after: Box<ReversibleEventDraft>,
     },
+    /// The user deleted an event.
     Deleted {
+        /// The event data before the delete.
         deleted: ReversibleEventDraft,
+        /// The id of the event that an undo created again. It is `None` until then.
         restored_event_id: Option<String>,
     },
 }
@@ -50,9 +60,13 @@ const UNDO_HISTORY_LIMIT: usize = 20;
 /// The state of the last event or calendar change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MutationState {
+    /// No change is in progress.
     Idle,
+    /// The worker saves a change.
     Saving,
+    /// The worker deletes an event.
     Deleting,
+    /// The last change failed.
     Failed,
 }
 

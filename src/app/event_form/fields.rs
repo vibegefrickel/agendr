@@ -9,23 +9,41 @@ use crate::{
 /// One row of the event editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormField {
+    /// The event title.
     Title,
+    /// The calendar that holds the event.
     Calendar,
+    /// The start date and time.
     Start,
+    /// The end date and time.
     End,
+    /// The switch for an event without clock times.
     AllDay,
+    /// The place of the event.
     Location,
+    /// The free text notes of the event.
     Notes,
+    /// The link of the event.
     Url,
+    /// The alerts before the start.
     Alarms,
+    /// The repeat rule of the event.
     Recurrence,
+    /// The step between two repeats, for example every 2 weeks.
     RecurrenceInterval,
+    /// The weekdays of a weekly repeat.
     Weekdays,
+    /// The way that the repeat ends.
     RecurrenceEnds,
+    /// The last day of the repeat.
     RecurrenceEndDate,
+    /// The number of repeats before the repeat ends.
     RecurrenceOccurrences,
+    /// The time zone of the start and the end.
     TimeZone,
+    /// The state that other people see for the time, busy or free.
     Availability,
+    /// The question for the part of a repeat series that a change touches.
     Scope,
 }
 

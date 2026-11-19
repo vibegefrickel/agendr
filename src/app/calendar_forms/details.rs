@@ -20,17 +20,22 @@ use tuilibr::text_field::TextField;
 /// The editable row of the details pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarDetailsRow {
+    /// The row for the calendar name.
     Name,
+    /// The row for the calendar color.
     Color,
 }
 
 /// The name and the color of one calendar while the details pane has the focus.
 #[derive(Debug, Clone)]
 pub struct CalendarDetailsForm {
+    /// The calendar id that the provider assigns.
     pub calendar_id: String,
+    /// The name in the text field.
     pub name: TextField,
     /// The chosen color as `#RRGGBB`.
     pub color: String,
+    /// The row with the key focus.
     pub row: CalendarDetailsRow,
     /// The name that the provider has. A change compares with it.
     saved_name: String,

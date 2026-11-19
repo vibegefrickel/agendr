@@ -108,20 +108,35 @@ impl App {
 /// A command of the palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteCommand {
+    /// Moves the view to today.
     Today,
+    /// Opens the date jump.
     GoToDate,
+    /// Opens the event editor for a new event.
     NewEvent,
+    /// Opens the insert line for a new event.
     InsertEvent,
+    /// Opens the event editor for the selected event.
     EditEvent,
+    /// Copies the selected event.
     DuplicateEvent,
+    /// Deletes the selected event.
     DeleteEvent,
+    /// Reverts the last change.
     Undo,
+    /// Applies the last reverted change again.
     Redo,
+    /// Opens the search of events.
     Search,
+    /// Loads the calendars and the visible range again.
     Refresh,
+    /// Sends the failed request for the visible range again.
     RetryVisibleRange,
+    /// Opens the Calendar Manager.
     CalendarManager,
+    /// Shows fewer days.
     ZoomIn,
+    /// Shows more days.
     ZoomOut,
 }
 
@@ -215,7 +230,9 @@ impl PaletteCommand {
 /// One row of the palette: a command and whether it can run now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaletteEntry {
+    /// The command that the row runs.
     pub command: PaletteCommand,
+    /// Whether the command can run now.
     pub enabled: bool,
     unavailable_reason: Option<&'static str>,
 }

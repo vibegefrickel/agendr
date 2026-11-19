@@ -84,7 +84,9 @@ pub enum AgendaAnchor {
 /// The connection state that the worker reports, and whether a sync runs now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BackendStatus {
+    /// The connection state of the backend.
     pub state: BackendState,
+    /// Whether a sync runs now.
     pub syncing: bool,
 }
 
@@ -107,38 +109,55 @@ struct InteractionContext {
 /// stay usable while a request runs or after it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VisibleRangeState {
+    /// The range is in the cache and no request runs.
     Ready,
+    /// A request for the range runs now.
     Loading,
+    /// The last request for the range failed.
     Failed(VisibleRangeError),
 }
 
 /// The failed request of the visible range. The retry sends it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleRangeError {
+    /// The identity of the failed request.
     pub request_id: u64,
+    /// The range that the request asked for.
     pub range: RangeRequest,
+    /// The text of the error.
     pub error: String,
+    /// The time of the failure in UTC.
     pub timestamp: DateTime<Utc>,
 }
 
 /// The state of the UI. The handlers change it, and the renderer only reads it.
+#[derive(Debug)]
 pub struct App {
+    /// The settings that the user wrote in `config.toml`.
     pub config: Config,
+    /// The calendars and the events that the views show.
     pub snapshot: Snapshot,
     /// The source of the current time for the keys and the renderer.
     pub clock: Clock,
+    /// The day that the views show or select.
     pub active_date: NaiveDate,
     /// The first day of the shown Fortnight. When the active date leaves the shown 14 days, the
     /// start moves. Else it stays. `None` aligns the next Fortnight to the week of the active date.
     pub(crate) fortnight_start: Option<NaiveDate>,
+    /// The zoom level of the calendar view.
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
     frame_size: Option<(u16, u16)>,
+    /// The first minute of the day that the time grid shows at the top.
     pub timeline_start_minute: u16,
+    /// Who sets the position of the time grid, the navigation or a manual scroll.
     pub timeline_viewport_owner: TimelineViewportOwner,
+    /// Who owns the first rows of the Agenda.
     pub agenda_anchor: AgendaAnchor,
 
+    /// The index of the selected event in the visible events.
     pub selected_event: usize,
+    /// The index of the selected calendar in the Calendar Manager list.
     pub selected_calendar: usize,
     /// The event that the next snapshot selects, from the reply of a confirmed change.
     pending_selection: Option<String>,
@@ -151,6 +170,7 @@ pub struct App {
     modal_stack: Vec<Modal>,
     /// The first key of a two-key command, while the second key is still to come.
     pending_prefix: Option<KeyPrefix>,
+    /// The state of the pointer drag that moves an event.
     pub drag_session: DragSession,
     /// The largest Help scroll offset that still shows text. Only the renderer knows the
     /// height of the text, so it reports the limit. `None` means that no limit is known yet.
@@ -158,19 +178,27 @@ pub struct App {
     /// The largest scroll offset of the read-only form. The renderer reports it, as for the
     /// Help.
     form_scroll_limit: Option<u16>,
+    /// Whether the event loop must end the session.
     pub should_quit: bool,
     /// The text that the event loop opens in the external editor. Only `Ctrl-G` sets it.
     editor_request: Option<EditorRequest>,
 
+    /// The connection state of the backend and the sync flag.
     pub backend: BackendStatus,
+    /// The calendar changes that the backend allows.
     pub calendar_capabilities: CalendarCapabilities,
+    /// The sources of the calendars, for example iCloud or a local account.
     pub calendar_sources: Vec<CalendarSource>,
+    /// The number of the latest request for the visible range.
     pub visible_range_request_id: u64,
+    /// The range that the latest request asked for.
     pub visible_range: Option<RangeRequest>,
+    /// Whether the visible range loads, is ready or failed.
     pub visible_range_state: VisibleRangeState,
     /// The last status text. Only the methods in `status.rs` write it.
     status: Option<StatusLine>,
 
+    /// The state of the last change of an event or a calendar.
     pub mutation_state: MutationState,
     next_mutation_session: u64,
     active_mutation_session: Option<u64>,

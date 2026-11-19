@@ -38,6 +38,7 @@ pub(in crate::app) fn text_key(key: &KeyEvent, field: &mut TextField) -> Option<
 /// The text that the event loop opens in the external editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorRequest {
+    /// The text for the editor.
     pub text: String,
     /// Only the notes keep their lines. The editor joins the lines of every other field.
     pub multi_line: bool,

@@ -16,6 +16,10 @@ async fn structured_calendar_error_decodes_by_code() {
 }
 
 /// Decodes one helper line that must be a response, and returns its result.
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test helper: the panic is the assertion, and the Result is the decoded response"
+)]
 fn decoded_result(line: &str) -> Result<Value, BackendError> {
     match decode_message(line) {
         Ok(IncomingMessage::Response { id, result }) => {

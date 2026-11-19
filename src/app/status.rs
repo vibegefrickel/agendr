@@ -52,7 +52,12 @@ pub enum VisibleStatus<'a> {
     /// A status error. It shows in the error color.
     Error(&'a str),
     /// A range or backend state. `failed` tells a failure from work in progress.
-    Backend { text: &'static str, failed: bool },
+    Backend {
+        /// The fixed text of the backend state.
+        text: &'static str,
+        /// Is true when the backend state is a failure.
+        failed: bool,
+    },
     /// A status notice. It shows in the text color.
     Notice(&'a str),
 }

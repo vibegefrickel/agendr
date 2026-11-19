@@ -119,7 +119,7 @@ done
 
     #[test]
     fn a_closed_stdout_ends_the_command_without_an_error() {
-        assert!(end_on_closed_pipe(write_report(io::ErrorKind::BrokenPipe)).is_ok());
+        end_on_closed_pipe(write_report(io::ErrorKind::BrokenPipe)).unwrap();
     }
 
     /// Flushes `CommandOutput` over a writer that fails with `kind`.
@@ -130,7 +130,7 @@ done
 
     #[test]
     fn a_closed_stdout_at_the_flush_ends_the_command_without_an_error() {
-        assert!(end_on_closed_pipe(flush_report(io::ErrorKind::BrokenPipe)).is_ok());
+        end_on_closed_pipe(flush_report(io::ErrorKind::BrokenPipe)).unwrap();
     }
 
     #[test]

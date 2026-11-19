@@ -12,23 +12,38 @@ use tuilibr::text_field::TextField;
 /// that starts an event workflow from the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserAction {
+    /// Opens the event editor with an empty form.
     CreateEvent,
     /// Opens the insert line for the active date.
     InsertEvent,
+    /// Opens the editor for the event with this id.
     EditEvent(String),
+    /// Opens the editor with a copy of the event with this id.
     DuplicateEvent(String),
+    /// Asks to delete the event with this id.
     DeleteEvent(String),
+    /// Moves an event to a new place.
     MoveEvent {
+        /// The id of the event that moves.
         event_id: String,
+        /// The new day and time of the event.
         target: EventMoveTarget,
     },
+    /// Opens the search list.
     Search,
+    /// Opens the date jump input.
     OpenDateJump,
+    /// Selects this date and loads its range.
     GoToDate(NaiveDate),
+    /// Selects today.
     Today,
+    /// Zooms in one level.
     ZoomIn,
+    /// Zooms out one level.
     ZoomOut,
+    /// Loads the visible range again from the calendars.
     Refresh,
+    /// Retries the load of the visible range after an error.
     RetryVisibleRange,
     /// Opens the Calendar Manager with the focus in the calendar list.
     OpenCalendarManager,
@@ -36,6 +51,7 @@ pub enum UserAction {
     ToggleSelectedCalendar,
     /// Undo and redo replay a confirmed record through the normal worker commands.
     Undo,
+    /// Replays the last undone change again.
     Redo,
 }
 

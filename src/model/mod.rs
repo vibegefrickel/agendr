@@ -32,7 +32,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct InstantRange {
+    /// The start of the interval in UTC, inclusive.
     pub start: DateTime<Utc>,
+    /// The end of the interval in UTC, exclusive.
     pub end: DateTime<Utc>,
 }
 
@@ -41,7 +43,9 @@ pub struct InstantRange {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarDateRange {
+    /// The first date of the range, inclusive.
     pub start_date: NaiveDate,
+    /// The day after the last date of the range.
     pub end_date_exclusive: NaiveDate,
 }
 
@@ -50,7 +54,9 @@ pub struct CalendarDateRange {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchRequest {
+    /// The interval for the timed events.
     pub instant_range: InstantRange,
+    /// The date range for the all-day events. If it is `None`, the request has no all-day part.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub all_day_range: Option<CalendarDateRange>,
 }
@@ -59,10 +65,15 @@ pub struct FetchRequest {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum AuthorizationStatus {
+    /// The user allows read and write access to the calendars.
     FullAccess,
+    /// The user allows only writes. The helper cannot read events.
     WriteOnly,
+    /// The user denied access to the calendars.
     Denied,
+    /// A system rule or a profile blocks the access.
     Restricted,
+    /// The user did not answer the permission question.
     #[default]
     NotDetermined,
 }
@@ -70,9 +81,13 @@ pub enum AuthorizationStatus {
 /// The calendars and events that the views draw.
 #[derive(Debug, Clone)]
 pub struct Snapshot {
+    /// The calendars of the helper.
     pub calendars: Vec<CalendarInfo>,
+    /// The events in the loaded ranges.
     pub events: Vec<Event>,
+    /// The permission state of the helper.
     pub authorization: AuthorizationStatus,
+    /// The time of the last update in UTC. It is `None` before the first update.
     pub updated_at: Option<DateTime<Utc>>,
 }
 

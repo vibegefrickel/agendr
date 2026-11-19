@@ -1,3 +1,5 @@
+//! The IPC tests against the debug helper. If no helper build exists, each test skips.
+
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test crate holds its tests at the crate root by design"

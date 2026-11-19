@@ -364,13 +364,11 @@ fn alarm_editor_preserves_semantically_restored_sets_and_rejects_invalid_custom_
     for character in "nonsense".chars() {
         alarm_key(&mut empty, key(character)).unwrap();
     }
-    assert!(
-        alarm_key(
-            &mut empty,
-            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)
-        )
-        .is_err()
-    );
+    alarm_key(
+        &mut empty,
+        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+    )
+    .unwrap_err();
     assert!(
         empty
             .display_in_timezone("UTC")

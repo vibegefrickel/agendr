@@ -22,19 +22,28 @@ pub struct Cache {
 /// The size and the row counts of the cache, for `agendr cache stats`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheStats {
+    /// The size of the cache file and its WAL file in bytes.
     pub bytes: u64,
+    /// The number of cached events.
     pub event_count: u64,
+    /// The number of cached calendars.
     pub calendar_count: u64,
+    /// The earliest start of a cached event as RFC 3339 text. `None` for an empty cache.
     pub oldest_event: Option<String>,
+    /// The latest end of a cached event as RFC 3339 text. `None` for an empty cache.
     pub newest_event: Option<String>,
+    /// The schema version of the cache file.
     pub schema_version: u32,
+    /// The number of ranges that agendr fetched from `EventKit`.
     pub fetched_range_count: u64,
 }
 
 /// A half-open UTC interval `[start, end)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateRange {
+    /// The start of the interval. The interval includes it.
     pub start: DateTime<Utc>,
+    /// The end of the interval. The interval does not include it.
     pub end: DateTime<Utc>,
 }
 

@@ -29,19 +29,30 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventMutation {
     /// Adds a new event.
-    Create { event: EventDraft },
+    Create {
+        /// The draft of the new event.
+        event: EventDraft,
+    },
     /// Changes an existing event or a part of its series.
     Update {
+        /// The draft with the changed fields.
         event: EventDraft,
+        /// Tells if the change covers one event or the following events of a series.
         span: EventSpan,
+        /// The part of a recurring series that the change covers.
         recurrence_scope: Option<RecurrenceMutationScope>,
+        /// The change to the alarms of the event.
         alarms: AlarmMutation,
+        /// Tells if the change moves the start, the end or both.
         time_mutation: EventTimeMutation,
     },
     /// Removes an event or a part of its series.
     Delete {
+        /// The event id that `EventKit` assigns.
         event_id: String,
+        /// Tells if the removal covers one event or the following events of a series.
         span: EventSpan,
+        /// The part of a recurring series that the removal covers.
         recurrence_scope: Option<RecurrenceMutationScope>,
     },
 }
@@ -49,20 +60,31 @@ pub enum EventMutation {
 /// A request from the UI to the worker.
 #[derive(Debug)]
 pub enum WorkerCommand {
+    /// Loads the whole cache window again and overrides the fetched coverage.
     Refresh,
+    /// Loads one range again, even when the cache covers it.
     RefreshRange(RangeRequest),
+    /// Sets the calendar id and the visibility of a calendar in the views.
     SetCalendarEnabled(String, bool),
+    /// Creates a calendar.
     CreateCalendar(CreateCalendarRequest),
+    /// Renames a calendar.
     RenameCalendar(RenameCalendarRequest),
+    /// Changes the color of a calendar.
     SetCalendarColor(SetCalendarColorRequest),
+    /// Deletes a calendar.
     DeleteCalendar(DeleteCalendarRequest),
     /// An event change and its session. The worker tags each reply with the session.
     /// The `Box` keeps the command small, because the other variants are few bytes.
     MutateEvent {
+        /// The session that tags each reply of the worker.
         session: u64,
+        /// The event change to run.
         mutation: Box<EventMutation>,
     },
+    /// Opens the link of an event in the default application.
     OpenUrl(String),
+    /// Loads one range only when the cache does not cover it.
     EnsureRange(RangeRequest),
     /// Runs the commands one after the other. The details pane of the Calendar Manager saves
     /// the name and the color with one key.
@@ -72,39 +94,62 @@ pub enum WorkerCommand {
 /// A result or a state change that the worker sends to the UI.
 #[derive(Debug)]
 pub enum WorkerUpdate {
+    /// The worker starts or ends a synchronization.
     Syncing(bool),
+    /// The connection state of the backend changed.
     BackendState(BackendState),
+    /// A new snapshot of the cache is ready.
     Snapshot(Snapshot),
+    /// The capabilities of the calendar store.
     CalendarCapabilities(CalendarCapabilities),
+    /// The sources that can own a new calendar.
     CalendarSources(Vec<CalendarSource>),
+    /// The provider created the calendar.
     CalendarCreateSucceeded(CalendarInfo),
+    /// The provider rejected the new calendar.
     CalendarCreateFailed(CalendarError),
+    /// The provider renamed the calendar.
     CalendarRenameSucceeded(CalendarInfo),
+    /// The provider rejected the new name.
     CalendarRenameFailed(CalendarError),
+    /// The provider changed the color of the calendar.
     CalendarColorSucceeded(CalendarInfo),
+    /// The provider rejected the new color.
     CalendarColorFailed(CalendarError),
+    /// The provider deleted the calendar.
     CalendarDeleteSucceeded(DeleteCalendarResponse),
+    /// The provider rejected the deletion.
     CalendarDeleteFailed(CalendarError),
+    /// The worker started the range with this request id.
     RangeStarted(u64),
+    /// The worker loaded the range with this request id.
     RangeLoaded(u64),
+    /// The range with this request id failed. The text is for the status line.
     RangeFailed(u64, String),
     /// A calendar create, rename or color change started. Calendar changes have no session.
     CalendarSaving,
     /// The worker started the event change of `session`.
     MutationSaving {
+        /// The session of the event change.
         session: u64,
     },
     /// The provider accepted the event change of `session`.
     MutationSucceeded {
+        /// The session of the event change.
         session: u64,
+        /// What the change did.
         effect: MutationEffect,
     },
     /// The event change of `session` failed. `error` is the text for the status line.
     MutationFailed {
+        /// The session of the event change.
         session: u64,
+        /// The error text for the status line.
         error: String,
     },
+    /// A short message for the status line.
     Status(String),
+    /// An error message for the status line.
     Error(String),
 }
 
@@ -112,19 +157,31 @@ pub enum WorkerUpdate {
 /// record from it. The worker reads the ranges to refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MutationEffect {
+    /// The provider created an event.
     Created {
+        /// The event id that `EventKit` assigns.
         event_id: String,
+        /// The start and the end of the new event in UTC.
         interval: (DateTime<Utc>, DateTime<Utc>),
     },
+    /// The provider changed an event.
     Updated {
+        /// The event id after the change.
         event_id: String,
+        /// The start and the end of the event in UTC before the change.
         before_interval: (DateTime<Utc>, DateTime<Utc>),
+        /// The start and the end of the event in UTC after the change.
         after_interval: (DateTime<Utc>, DateTime<Utc>),
+        /// The part of a recurring series that the change covered.
         recurrence_scope: Option<RecurrenceMutationScope>,
     },
+    /// The provider removed an event.
     Deleted {
+        /// The id of the removed event.
         event_id: String,
+        /// The start and the end of the removed event in UTC.
         interval: (DateTime<Utc>, DateTime<Utc>),
+        /// The part of a recurring series that the removal covered.
         recurrence_scope: Option<RecurrenceMutationScope>,
     },
 }

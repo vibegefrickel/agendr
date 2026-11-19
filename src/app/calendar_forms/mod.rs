@@ -47,8 +47,11 @@ const CALENDAR_COLOR_CHOICES: [(&str, &str); 12] = [
 /// One row of the create form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarFormField {
+    /// The row for the calendar title.
     Title,
+    /// The row for the calendar color.
     Color,
+    /// The row for the calendar source.
     Source,
 }
 
@@ -69,9 +72,13 @@ impl CalendarFormField {
 /// The create form of a calendar.
 #[derive(Debug, Clone)]
 pub struct CalendarForm {
+    /// The title text of the new calendar.
     pub title: TextField,
+    /// The color text of the new calendar in `#RRGGBB` form.
     pub color: TextField,
+    /// The index of the chosen source in the list of sources. `None` means no choice yet.
     pub source_index: Option<usize>,
+    /// The index of the selected row in `CalendarFormField::ALL`.
     pub selected: usize,
 }
 
@@ -197,7 +204,9 @@ fn is_hex_color(color: &str) -> bool {
 /// The calendar attribute that one worker command of the details pane changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarAttribute {
+    /// The title of the calendar.
     Title,
+    /// The color of the calendar.
     Color,
 }
 
@@ -230,7 +239,9 @@ impl CalendarAttribute {
 /// One changed attribute of one calendar. The details pane makes one per changed row.
 #[derive(Debug, Clone)]
 pub struct CalendarTextForm {
+    /// The calendar id that `EventKit` assigns.
     pub calendar_id: String,
+    /// The attribute that the value changes.
     pub attribute: CalendarAttribute,
     /// The title or the color text.
     pub value: TextField,
@@ -266,7 +277,9 @@ impl CalendarTextForm {
 /// The delete question of one calendar. The stable ID keeps the target while it is open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarDeleteConfirmation {
+    /// The calendar id that `EventKit` assigns.
     pub calendar_id: String,
+    /// The title of the calendar, for the question text.
     pub title: String,
 }
 

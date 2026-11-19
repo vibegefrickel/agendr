@@ -130,8 +130,8 @@ fn opening_below_a_regular_file_is_an_error_without_recovery() {
     let dir = tempfile::tempdir().unwrap();
     let blocker = dir.path().join("file");
     std::fs::write(&blocker, "").unwrap();
-    assert!(Cache::open_with_recovery(blocker.join("cache.db")).is_err());
-    assert!(Cache::open(blocker.join("cache.db")).is_err());
+    Cache::open_with_recovery(blocker.join("cache.db")).unwrap_err();
+    Cache::open(blocker.join("cache.db")).unwrap_err();
 }
 
 #[test]

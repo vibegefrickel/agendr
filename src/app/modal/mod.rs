@@ -16,24 +16,37 @@ use tuilibr::text_field::TextField;
 /// match on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// No overlay is open. The calendar view has the keys.
     Normal,
     /// The Calendar Manager with the key focus in the calendar list.
     CalendarManager,
     /// The Calendar Manager with the key focus in the details pane.
     CalendarDetails,
+    /// The form that creates a calendar.
     CalendarCreate,
+    /// The question that confirms the delete of a calendar.
     CalendarDeleteConfirm,
+    /// The input line that creates an event.
     InsertLine,
+    /// The search of events.
     Search,
+    /// The command palette.
     Palette,
+    /// The input line that jumps to a date.
     DateJump,
+    /// The event editor with write access.
     Form,
     /// The event editor of a calendar without write permission. No key changes a value.
     View,
+    /// The question that asks whether to drop unsaved changes.
     DiscardConfirm,
+    /// The question that confirms the delete of an event.
     Delete,
+    /// The scope question of a save in a recurring event.
     RecurringEditScope,
+    /// The scope question of a delete in a recurring event.
     RecurringDeleteScope,
+    /// The Help screen.
     Help,
 }
 
@@ -53,7 +66,9 @@ impl Mode {
 /// A typed query and the selected row of its result list. The search and the palette use it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueryList {
+    /// The text that the user typed.
     pub query: TextField,
+    /// The index of the selected row.
     pub selected: usize,
     /// The ranked matches of the search as indices into `Snapshot::events`. When the query or
     /// the snapshot changes, the search refreshes it. The palette leaves it empty.
@@ -81,11 +96,15 @@ impl QueryList {
 pub enum Modal {
     /// The Calendar Manager. The focus gives the mode.
     CalendarManager(CalendarManagerFocus),
+    /// The form that creates a calendar.
     CalendarCreate(CalendarForm),
+    /// The question that confirms the delete of a calendar.
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
     /// The insert line of a new event on the active date.
     InsertLine(TextField),
+    /// The search of events.
     Search(QueryList),
+    /// The command palette.
     Palette(QueryList),
     /// The input line of the date jump.
     DateJump(TextField),
@@ -93,10 +112,13 @@ pub enum Modal {
     Form(Box<EventForm>),
     /// The unsaved-changes question. The form stays in the frame below.
     DiscardConfirm,
+    /// The delete question of an event and its follow-up steps.
     Delete(DeleteFlow),
     /// The scope question of a recurring event. The action gives the mode.
     RecurringScope(RecurringMutation),
+    /// The Help screen.
     Help {
+        /// The number of lines that the text scrolled up.
         scroll: u16,
     },
 }

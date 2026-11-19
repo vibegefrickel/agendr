@@ -16,12 +16,16 @@ use tuilibr::text_field::TextField;
 /// are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurrenceEditorState {
+    /// The event does not repeat.
     None,
+    /// The event repeats by one rule that the controls edit.
     Structured(RecurrenceEditorData),
     /// Rules that the controls cannot show. The save sends them back unchanged, so an open and
     /// a save never simplify them.
     Unsupported {
+        /// The rules as the helper sent them.
         original_rules: Vec<RecurrenceRule>,
+        /// The text that tells the user about the rules.
         summary: String,
     },
 }
@@ -29,11 +33,15 @@ pub enum RecurrenceEditorState {
 /// One editable rule and the text of its end controls.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecurrenceEditorData {
+    /// The rule that the controls edit.
     pub rule: RecurrenceRule,
+    /// How the rule ends.
     pub end_mode: RecurrenceEndMode,
+    /// The text of the end date field.
     pub end_date_buffer: TextField,
     /// The parsed end date for the summary. Only `to_rule` writes the end into the rule.
     pub validated_end_date: Option<NaiveDate>,
+    /// The text of the occurrence count field.
     pub occurrence_count_buffer: TextField,
     /// The parsed count for the summary. Only `to_rule` writes the end into the rule.
     pub validated_occurrence_count: Option<u32>,
@@ -43,20 +51,30 @@ pub struct RecurrenceEditorData {
 /// count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecurrenceEndMode {
+    /// The rule repeats without an end.
     Never,
+    /// The rule ends after the date in the end date field.
     OnDate,
+    /// The rule ends after the count in the occurrence count field.
     AfterOccurrences,
+    /// The helper sent both an end date and a count.
     InvalidExisting,
 }
 
 /// The reason why the save refuses a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecurrenceValidationError {
+    /// The interval is smaller than 1.
     InvalidInterval,
+    /// A weekly rule has no weekday.
     MissingWeeklyDay,
+    /// The end date text does not use the `YYYY-MM-DD` format.
     InvalidEndDate,
+    /// The end date is before the start date of the event.
     EndDateBeforeStart,
+    /// The occurrence count is not a positive integer.
     InvalidOccurrenceCount,
+    /// The rule from the helper has both an end date and a count.
     InvalidExistingEndCondition,
 }
 
@@ -218,12 +236,19 @@ fn parse_recurrence_end_date(text: &str) -> Result<NaiveDate, String> {
 /// One day of the weekday row, in the order Monday to Sunday.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WeekdayCursor {
+    /// Monday.
     Monday,
+    /// Tuesday.
     Tuesday,
+    /// Wednesday.
     Wednesday,
+    /// Thursday.
     Thursday,
+    /// Friday.
     Friday,
+    /// Saturday.
     Saturday,
+    /// Sunday.
     Sunday,
 }
 

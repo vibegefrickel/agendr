@@ -1,3 +1,5 @@
+//! The renderer. It draws one frame from the `App` state and never waits for the worker.
+
 mod agenda;
 mod calendar_colors;
 mod calendar_manager;

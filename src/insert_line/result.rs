@@ -5,25 +5,33 @@ use crate::model::EventTimeInput;
 /// The event that an insert line describes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InsertLineDraft {
+    /// The event title that the line gives.
     pub title: String,
+    /// The start and the end that the line gives.
     pub time: EventTimeInput,
     /// If the calendar does not resolve, the ID is empty. The status is then not `Ready`.
     pub calendar_id: String,
+    /// The place that the line gives. It is `None` when the line has no place.
     pub location: Option<String>,
+    /// The notes that the line gives. It is `None` when the line has no notes.
     pub notes: Option<String>,
 }
 
 /// Tells if the draft is ready to save, or why not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InsertLineStatus {
+    /// The line is complete and the user can save it.
     Ready,
+    /// The line misses a part, but more text can make it valid.
     Incomplete,
+    /// The line has an error that more text does not fix.
     Invalid,
 }
 
 /// The parse result and the warnings that the preview shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InsertLineParseResult {
+    /// The state of the line: ready, incomplete or invalid.
     pub status: InsertLineStatus,
     /// If the time resolves, the draft is present. An incomplete line and a line with an
     /// unknown calendar also have a draft, so that the preview and the full editor can show it.

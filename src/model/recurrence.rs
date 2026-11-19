@@ -5,10 +5,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum RecurrenceFrequency {
+    /// The rule repeats every day.
     Daily,
+    /// The rule repeats every week.
     #[default]
     Weekly,
+    /// The rule repeats every month.
     Monthly,
+    /// The rule repeats every year.
     Yearly,
 }
 
@@ -16,12 +20,17 @@ pub enum RecurrenceFrequency {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecurrenceRule {
+    /// The period of the rule.
     pub frequency: RecurrenceFrequency,
+    /// The number of periods between two occurrences.
     #[serde(default = "one")]
     pub interval: u32,
+    /// The weekdays as iCalendar codes. An empty list means the weekday of the start.
     #[serde(default)]
     pub days_of_week: Vec<String>,
+    /// The total number of occurrences. `None` means no count limit.
     pub occurrence_count: Option<u32>,
+    /// The end of the rule in UTC. `None` means no end date.
     pub end_date: Option<DateTime<Utc>>,
 }
 

@@ -199,7 +199,7 @@ async fn event_form_create_all_day_rejects_reversed_dates_without_backend_mutati
     form.all_day = true;
     form.start = "2026-09-12".into();
     form.end = "2026-09-10".into();
-    assert!(form.to_draft(&calendars, Clock::System).is_err());
+    form.to_draft(&calendars, Clock::System).unwrap_err();
     assert_eq!(backend.last_created_time(), None);
 }
 

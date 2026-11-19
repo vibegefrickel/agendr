@@ -30,18 +30,29 @@ use tuilibr::text_field::TextField;
 /// The origin of the editor. A duplicate has no ID yet, but it is not an ordinary create.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditorMode {
+    /// The user creates a new event.
     Create,
-    Edit { event_id: String },
-    Duplicate { source_id: String },
+    /// The user changes an existing event.
+    Edit {
+        /// The ID of the event that the editor changes.
+        event_id: String,
+    },
+    /// The user makes a new event from a copy of an existing event.
+    Duplicate {
+        /// The ID of the event that the editor copies.
+        source_id: String,
+    },
 }
 
 /// Tells whether the editor takes changes. The event of a calendar without write permission
 /// opens read-only: no key changes a value, and Ctrl-S does nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormAccess {
+    /// The user can change the values.
     Editable,
     /// The form is a view that scrolls by rows. `scroll` is the first shown row.
     ReadOnly {
+        /// The first row that the view shows.
         scroll: u16,
     },
 }
@@ -57,30 +68,49 @@ pub(crate) enum BlankTitle {
 /// The state of the event editor. Each text field keeps the text that the user typed.
 #[derive(Debug, Clone)]
 pub struct EventForm {
+    /// The origin of the editor: create, edit or duplicate.
     pub editor_mode: EditorMode,
+    /// The event ID of the opened event. It is `None` for a new event.
     pub id: Option<String>,
     pub(super) occurrence_id: Option<String>,
     pub(super) occurrence_start: Option<DateTime<Utc>>,
     pub(super) occurrence_calendar_id: Option<String>,
+    /// The text of the title row.
     pub title: TextField,
+    /// The position of the chosen calendar in the calendar list.
     pub calendar_index: usize,
+    /// The text of the start row.
     pub start: TextField,
+    /// The text of the end row.
     pub end: TextField,
+    /// Is true when the event has no clock times.
     pub all_day: bool,
+    /// The text of the location row.
     pub location: TextField,
+    /// The text of the notes row.
     pub notes: TextField,
+    /// The text of the URL row.
     pub url: TextField,
+    /// The state of the alarm editor.
     pub alarm_state: AlarmEditorState,
+    /// The state of the recurrence editor.
     pub recurrence: RecurrenceEditorState,
+    /// The weekday that the cursor marks in the weekday row.
     pub weekday_cursor: WeekdayCursor,
+    /// The weekdays that the user selects for a weekly repeat.
     pub weekday_selection: BTreeSet<WeekdayCursor>,
+    /// The text of the time zone row.
     pub time_zone: TextField,
+    /// The source of the time zone of the opened event.
     pub time_zone_provenance: TimeZoneProvenance,
+    /// The state that other people see for the time, busy or free.
     pub availability: Availability,
+    /// The occurrences that the save changes in a repeat series.
     pub span: EventSpan,
     /// The answer of the recurring-scope question. The recurrence rule of the form can change,
     /// so the scope does not come from the rule.
     pub recurrence_scope: Option<RecurrenceMutationScope>,
+    /// The position of the selected row in `visible_fields`.
     pub selected: usize,
     pub(super) all_day_editor: Option<AllDayEditorState>,
     /// The timed text from before a switch to all-day. A switch back restores the exact text,

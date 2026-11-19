@@ -10,15 +10,20 @@ use crossterm::event::{KeyCode, KeyEvent};
 /// The change that waits for the scope of a recurring event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecurrenceMutationAction {
+    /// The editor saves a change of the event.
     Edit,
+    /// The user deletes the event.
     Delete,
+    /// The user moves the event to the target.
     Move(EventMoveTarget),
 }
 
 /// The change of a recurring event that waits for its scope: this occurrence or the future ones.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecurringMutation {
+    /// The id of the recurring event.
     pub event_id: String,
+    /// The change that waits for the scope.
     pub action: RecurrenceMutationAction,
 }
 
@@ -38,6 +43,7 @@ impl RecurringMutation {
 /// confirmation is open, the stable ID keeps the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteFlow {
+    /// The id of the event to delete.
     pub event_id: String,
     /// The answer of the scope question. Only a recurring event has one.
     pub recurrence_scope: Option<RecurrenceMutationScope>,

@@ -138,8 +138,8 @@ async fn covered_range_loads_from_the_cache_without_the_backend() {
         "2030-03-02T00:00:00Z".parse().unwrap(),
         "2030-03-03T00:00:00Z".parse().unwrap(),
     );
-    assert!(offline.ensure_range(inner).await.is_ok());
-    assert!(offline.refresh_range(inner).await.is_err());
+    offline.ensure_range(inner).await.unwrap();
+    offline.refresh_range(inner).await.unwrap_err();
 }
 
 #[tokio::test]
@@ -153,12 +153,10 @@ async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
         .await
         .unwrap();
     assert!(snapshot.events.is_empty());
-    assert!(
-        offline
-            .ensure_range(request(instant + chrono::Duration::days(1), instant))
-            .await
-            .is_ok()
-    );
+    offline
+        .ensure_range(request(instant + chrono::Duration::days(1), instant))
+        .await
+        .unwrap();
     assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
 }
 

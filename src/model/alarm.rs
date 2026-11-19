@@ -5,8 +5,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Alarm {
+    /// The seconds from the event start to the alarm. A negative value is before the start.
     #[serde(default)]
     pub relative_seconds: Option<i64>,
+    /// The time of an absolute alarm in UTC.
     #[serde(default)]
     pub absolute_date: Option<DateTime<Utc>>,
     /// The helper sets this flag. An alarm from an older cache has no flag, and agendr then treats
@@ -20,8 +22,10 @@ pub struct Alarm {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(tag = "kind", content = "alarms", rename_all = "camelCase")]
 pub enum AlarmMutation {
+    /// The update keeps the alarms that the event has.
     #[default]
     Preserve,
+    /// The update replaces the alarms with this list.
     Replace(Vec<Alarm>),
 }
 

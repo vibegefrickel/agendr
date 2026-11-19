@@ -29,7 +29,9 @@ pub struct InsertLineContext<'a> {
     pub date: NaiveDate,
     /// The zone of the app clock. Times parse in this zone.
     pub zone: ClockZone,
+    /// The defaults for the length and the start time of the new event.
     pub event: &'a EventConfig,
+    /// The calendars that a name in the line can select.
     pub calendars: &'a [CalendarInfo],
     /// The calendar of a line without a name. `None` picks the first calendar that takes events.
     pub default_calendar_id: Option<&'a str>,

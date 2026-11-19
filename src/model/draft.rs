@@ -10,22 +10,37 @@ pub struct EventDraft {
     /// The `EventKit` lookup identifier for an update. It is not the occurrence identity in
     /// `Event::id`.
     pub id: Option<String>,
+    /// The identity of the occurrence that the user edits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence_id: Option<String>,
+    /// The start of the occurrence that the user edits, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence_start: Option<DateTime<Utc>>,
+    /// The calendar id of the occurrence that the user edits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence_calendar_id: Option<String>,
+    /// The calendar id that `EventKit` assigns.
     pub calendar_id: String,
+    /// The title of the event.
     pub title: String,
+    /// The start and the end, or the days of an all-day event.
     pub time: EventTimeInput,
+    /// The place of the event.
     pub location: String,
+    /// The free text notes of the event.
     pub notes: String,
+    /// The link of the event.
     pub url: String,
+    /// The name of the time zone of the event, for example `Europe/Berlin`.
     pub time_zone: String,
+    /// Whether the event shows the user as busy or free.
     pub availability: Availability,
+    /// The new attendees. agendr always sends an empty list. The helper refuses others, because
+    /// `EventKit` cannot add attendees.
     pub attendees: Vec<String>,
+    /// The alarms of the event.
     pub alarms: Vec<Alarm>,
+    /// The repeat rules of the event.
     pub recurrence: Vec<RecurrenceRule>,
 }
 
@@ -303,7 +318,7 @@ mod tests {
             "calendarId": "work",
             "title": "Ohne Zeit",
         }));
-        assert!(missing_both.is_err());
+        missing_both.unwrap_err();
         let reversed = serde_json::from_value::<EventDraft>(serde_json::json!({
             "calendarId": "work",
             "title": "Rückwärts",

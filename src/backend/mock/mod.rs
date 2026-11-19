@@ -13,13 +13,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::broadcast;
 
 /// A calendar backend that keeps its calendars and events in memory and never touches `EventKit`.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct MockBackend {
     store: Arc<Mutex<Store>>,
     changes: broadcast::Sender<()>,
     states: broadcast::Sender<BackendState>,
 }
 
+#[derive(Debug)]
 struct Store {
     calendars: Vec<CalendarInfo>,
     events: Vec<Event>,

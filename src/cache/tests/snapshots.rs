@@ -205,6 +205,6 @@ fn unreadable_event_row_fails_the_snapshot_instead_of_dropping_it() {
             Ok(())
         })
         .unwrap();
-    assert!(cache.load_snapshot().is_err());
-    assert!(cache.search("x", 10).is_err());
+    cache.load_snapshot().unwrap_err();
+    cache.search("x", 10).unwrap_err();
 }

@@ -12,6 +12,7 @@ use chrono::{DateTime, Utc};
 use tokio::sync::broadcast;
 
 /// The backend when the helper cannot start. Each call fails with the reason.
+#[derive(Debug)]
 pub struct OfflineBackend {
     reason: String,
     changes: broadcast::Sender<()>,

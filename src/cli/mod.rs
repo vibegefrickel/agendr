@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn a_notice_ignores_only_a_closed_stderr() {
         let notice = cache_recovery_notice(&[]);
-        assert!(write_notice(&mut FailingWriter(io::ErrorKind::BrokenPipe), &notice).is_ok());
+        write_notice(&mut FailingWriter(io::ErrorKind::BrokenPipe), &notice).unwrap();
         assert!(
             write_notice(&mut FailingWriter(io::ErrorKind::PermissionDenied), &notice).is_err()
         );

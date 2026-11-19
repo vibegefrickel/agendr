@@ -4,24 +4,34 @@ use thiserror::Error;
 /// A failed backend call. The `Display` text goes to the status line.
 #[derive(Debug, Error)]
 pub enum BackendError {
+    /// The provider rejected a calendar change.
     #[error("calendar operation rejected: {0:?}")]
     Calendar(CalendarError),
+    /// The user did not allow calendar access.
     #[error("calendar permission was denied")]
     PermissionDenied,
+    /// The calendar or the event does not exist. The text names the id.
     #[error("calendar item was not found: {0}")]
     NotFound(String),
+    /// The request holds data that the provider cannot use.
     #[error("invalid calendar data: {0}")]
     Invalid(String),
+    /// `EventKit` does not support the operation.
     #[error("operation is not supported by EventKit: {0}")]
     Unsupported(String),
+    /// The calendar service cannot run.
     #[error("calendar service is unavailable: {0}")]
     Unavailable(String),
+    /// The helper process ended.
     #[error("calendar service helper exited")]
     HelperExited,
+    /// The helper did not answer in time.
     #[error("calendar service timed out: {0}")]
     Timeout(String),
+    /// The IPC transport failed.
     #[error("calendar IPC protocol error: {0}")]
     Protocol(ProtocolError),
+    /// The helper reported an error that has no other variant.
     #[error("calendar service error: {0}")]
     Service(String),
 }
@@ -29,13 +39,18 @@ pub enum BackendError {
 /// A fault of the IPC transport, apart from the calendar errors. It never shows helper output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ProtocolError {
+    /// The response is not valid JSON.
     #[error("malformed JSON response")]
     MalformedJson,
+    /// The message has a schema that agendr does not know.
     #[error("unknown message schema")]
     UnknownMessageSchema,
+    /// The protocol version of the helper differs from the version of agendr.
     #[error("{}", version_mismatch_text(*.expected, *.received))]
     VersionMismatch {
+        /// The protocol version that agendr speaks.
         expected: u64,
+        /// The protocol version that the helper reports. `None` if it reports none.
         received: Option<u64>,
     },
 }

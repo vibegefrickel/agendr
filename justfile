@@ -7,7 +7,7 @@ export PATH := "/opt/homebrew/opt/rustup/bin:" + env("PATH")
 # `--disable-sandbox` lets SwiftPM run inside sandboxed shells and agents.
 swift_flags := env("SWIFT_BUILD_FLAGS", "--disable-sandbox")
 service_dir := "macos-calendar-service"
-prefix      := env("PREFIX", env("HOME") + "/.local")
+prefix := env("PREFIX", env("HOME") + "/.local")
 
 # Everything a commit must pass: formatting, lints, tests, docs, dependency policy.
 default: check
@@ -20,9 +20,11 @@ fmt:
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets. Every warning is an error, and the lint table lives in Cargo.toml.
+# Clippy over all targets. The lint table lives in Cargo.toml. Every warning is an error here through
+# `CARGO_BUILD_WARNINGS=deny`, which changes no compiler flag, so rust-analyzer and the gate share
+# their artifacts.
 lint:
-    cargo clippy --release --all-targets -- -D warnings
+    CARGO_BUILD_WARNINGS=deny cargo clippy --release --all-targets
 
 # Apply the lint and formatting fixes clippy and rustfmt can do on their own.
 fix:
@@ -31,12 +33,16 @@ fix:
 
 # The debug EventKit helper that the IPC tests talk to.
 swift-debug:
-    cd {{service_dir}} && swift build {{swift_flags}}
+    cd {{ service_dir }} && swift build {{ swift_flags }}
 
 # Tests through nextest (one process per test). Without nextest, it runs `cargo test`.
 test *ARGS: swift-debug
-    export AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service"; \
-    if command -v cargo-nextest >/dev/null; then cargo nextest run --release {{ARGS}}; else cargo test --release {{ARGS}}; fi
+    export AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service"; \
+    if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run --release {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test --release {{ ARGS }}; fi
+
+# The doc tests, which nextest does not run.
+doc-test:
+    CARGO_BUILD_WARNINGS=deny cargo test --doc --release
 
 # Re-render the insta snapshots (tests/snapshots) and accept them.
 snapshots: swift-debug
@@ -44,15 +50,15 @@ snapshots: swift-debug
 
 # Lint of the Swift helper (swift-format, configuration in .swift-format).
 swift-lint:
-    swift format lint --strict --recursive {{service_dir}}/Sources {{service_dir}}/Package.swift
+    swift format lint --strict --recursive {{ service_dir }}/Sources {{ service_dir }}/Package.swift
 
 # Line coverage summary per file (needs cargo-llvm-cov: `brew install cargo-llvm-cov`).
 coverage: swift-debug
-    AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --summary-only
+    AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --summary-only
 
 # Line coverage as an HTML report in target/llvm-cov/html, opened in the browser.
 coverage-html: swift-debug
-    AGENDR_SERVICE="$PWD/{{service_dir}}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --html --open
+    AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service" cargo llvm-cov --release --all-targets --html --open
 
 # rustdoc over the whole crate. A broken link or a bad code block is an error.
 doc:
@@ -67,17 +73,29 @@ outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
 # The full gate.
-check: fmt-check lint swift-lint test doc deny
+check: fmt-check lint swift-lint test doc-test doc deny
+
+# The checks outside cargo: the TOML format, the justfile format, the spelling, the unused
+# dev-dependencies and the snapshot files that no test reads. agendr has no shell scripts, so
+# shellcheck and shfmt have nothing to check. `brew install taplo typos-cli cargo-shear
+# cargo-insta` once. The recipe joins `check` when it is clean in every repository.
+audit: swift-debug
+    taplo fmt --check
+    just --fmt --check --unstable
+    typos
+    cargo shear
+    export AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service"; \
+    cargo insta test --release --test-runner nextest --unreferenced=reject
 
 # Release build of both parts. The build puts the helper beside target/release/agendr.
 build:
     cargo build --release
-    cd {{service_dir}} && swift build -c release {{swift_flags}}
-    cp {{service_dir}}/.build/release/agendr-service target/release/agendr-service
+    cd {{ service_dir }} && swift build -c release {{ swift_flags }}
+    cp {{ service_dir }}/.build/release/agendr-service target/release/agendr-service
 
 # Build and start the TUI.
 run *ARGS: build
-    ./target/release/agendr {{ARGS}}
+    ./target/release/agendr {{ ARGS }}
 
 # `agendr doctor`: the state of the config, the cache, the helper and the Calendar permission.
 doctor: build
@@ -85,16 +103,16 @@ doctor: build
 
 # Install into a prefix (default ~/.local): bin/agendr and libexec/agendr/agendr-service.
 install: build
-    install -d "{{prefix}}/bin" "{{prefix}}/libexec/agendr"
-    install -m 755 target/release/agendr "{{prefix}}/bin/agendr"
-    install -m 755 target/release/agendr-service "{{prefix}}/libexec/agendr/agendr-service"
+    install -d "{{ prefix }}/bin" "{{ prefix }}/libexec/agendr"
+    install -m 755 target/release/agendr "{{ prefix }}/bin/agendr"
+    install -m 755 target/release/agendr-service "{{ prefix }}/libexec/agendr/agendr-service"
 
 # Remove what `just install` put into the prefix.
 uninstall:
-    rm -f "{{prefix}}/bin/agendr" "{{prefix}}/libexec/agendr/agendr-service"
-    rmdir "{{prefix}}/libexec/agendr" 2>/dev/null || true
+    rm -f "{{ prefix }}/bin/agendr" "{{ prefix }}/libexec/agendr/agendr-service"
+    rmdir "{{ prefix }}/libexec/agendr" 2>/dev/null || true
 
 # Remove the Rust and Swift build output.
 clean:
     cargo clean
-    cd {{service_dir}} && swift package clean
+    cd {{ service_dir }} && swift package clean

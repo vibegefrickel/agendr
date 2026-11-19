@@ -7,18 +7,25 @@ use super::{Alarm, CalendarInfo, RecurrenceRule};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Attendee {
+    /// The display name of the person.
     #[serde(default)]
     pub name: String,
+    /// The email address of the person.
     #[serde(default)]
     pub email: String,
+    /// The reply of the person to the invitation.
     #[serde(default)]
     pub status: InvitationStatus,
+    /// Is true if this person is the user.
     #[serde(default)]
     pub is_current_user: bool,
+    /// `required`, `optional`, `chair`, `nonParticipant` or `unknown`. The details show it.
     #[serde(default)]
     pub role: String,
+    /// `person`, `room`, `resource`, `group` or `unknown`. The details show it.
     #[serde(default)]
     pub participant_type: String,
+    /// The delivery status of the invitation. The helper always sends `unavailable`.
     #[serde(default)]
     pub schedule_status: String,
 }
@@ -27,11 +34,17 @@ pub struct Attendee {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum InvitationStatus {
+    /// The attendee accepted the invitation.
     Accepted,
+    /// The attendee declined the invitation.
     Declined,
+    /// The attendee answered with maybe.
     Tentative,
+    /// The attendee did not answer yet.
     Pending,
+    /// The attendee passed the invitation to another person.
     Delegated,
+    /// The reply is not known.
     #[default]
     Unknown,
 }
@@ -57,11 +70,16 @@ impl std::fmt::Display for InvitationStatus {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Availability {
+    /// The event blocks the time.
     #[default]
     Busy,
+    /// The event leaves the time free.
     Free,
+    /// The event blocks the time, but the attendee is not sure.
     Tentative,
+    /// The attendee is not available.
     Unavailable,
+    /// The calendar does not support the availability.
     NotSupported,
 }
 
@@ -96,10 +114,15 @@ pub struct Event {
     /// metadata only and never a cache key alone.
     #[serde(default)]
     pub series_id: Option<String>,
+    /// The id of the calendar that holds the event.
     pub calendar_id: String,
+    /// The title as the user wrote it. It can be empty.
     pub title: String,
+    /// The start in UTC.
     pub start: DateTime<Utc>,
+    /// The end in UTC. The end is exclusive.
     pub end: DateTime<Utc>,
+    /// Is true if the event lasts whole days.
     #[serde(default)]
     pub all_day: bool,
     /// The calendar dates of an all-day event, as the helper normalizes them. They are optional,
@@ -107,32 +130,46 @@ pub struct Event {
     /// instants: the helper can interpret a floating date in another time zone.
     #[serde(default)]
     pub all_day_start_date: Option<NaiveDate>,
+    /// The day after the last day of an all-day event, without a time zone.
     #[serde(default)]
     pub all_day_end_date_exclusive: Option<NaiveDate>,
+    /// The location text. It can have several lines.
     #[serde(default)]
     pub location: String,
+    /// The notes text.
     #[serde(default)]
     pub notes: String,
+    /// The URL of the event. It is empty if the event has none.
     #[serde(default)]
     pub url: String,
+    /// The IANA name of the time zone of the event. It is empty for a floating event.
     #[serde(default)]
     pub time_zone: String,
+    /// The source of `time_zone`.
     #[serde(default)]
     pub time_zone_provenance: TimeZoneProvenance,
+    /// How the event shows in free-busy views.
     #[serde(default)]
     pub availability: Availability,
+    /// The organizer of the event, if the provider gives one.
     #[serde(default)]
     pub organizer: Option<Attendee>,
+    /// The attendees without the organizer.
     #[serde(default)]
     pub attendees: Vec<Attendee>,
+    /// The alarms of the event.
     #[serde(default)]
     pub alarms: Vec<Alarm>,
+    /// The recurrence rules of the event.
     #[serde(default)]
     pub recurrence: Vec<RecurrenceRule>,
+    /// Is true if the event belongs to a series.
     #[serde(default)]
     pub has_recurrence: bool,
+    /// Is true if the occurrence changed and no longer follows its series.
     #[serde(default)]
     pub is_detached: bool,
+    /// The reply of the user to the invitation.
     #[serde(default)]
     pub invitation_status: InvitationStatus,
 }
@@ -141,8 +178,11 @@ pub struct Event {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum TimeZoneProvenance {
+    /// The event has its own time zone.
     ExplicitEvent,
+    /// The helper used its own zone, because the event is floating.
     HelperFallback,
+    /// The source of the zone is not known.
     #[default]
     Unknown,
 }
@@ -255,8 +295,11 @@ impl Event {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum InvitationResponse {
+    /// Accept the invitation.
     Accept,
+    /// Decline the invitation.
     Decline,
+    /// Answer with maybe.
     Maybe,
 }
 

@@ -8,6 +8,7 @@ use super::Cache;
 /// `EventKit` during the recovery. The new cache starts empty and fills on the next refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheRecovery {
+    /// The paths of the moved files. They include the database and its side files.
     pub quarantined_paths: Vec<PathBuf>,
 }
 

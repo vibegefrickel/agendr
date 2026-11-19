@@ -173,14 +173,21 @@ pub fn parse_date_jump_on(input: &str, today: NaiveDate) -> Option<NaiveDate> {
 /// A parsed search: the free terms and the `/name:value` filters.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SearchQuery {
+    /// The free words. Each word must appear in the event text.
     pub terms: Vec<String>,
     /// A calendar ID or a calendar title, in normalized lowercase text.
     pub calendar: Option<String>,
+    /// The `/location:` filter in normalized lowercase text.
     pub location: Option<String>,
+    /// The `/attendee:` filter in normalized lowercase text.
     pub attendee: Option<String>,
+    /// The `/recurring:` filter. `Some(true)` keeps only events with a recurrence.
     pub recurring: Option<bool>,
+    /// The `/all-day:` filter. `Some(true)` keeps only all-day events.
     pub all_day: Option<bool>,
+    /// The `/from:` filter. The first date that an event can touch.
     pub from: Option<NaiveDate>,
+    /// The `/to:` filter. The last date that an event can touch.
     pub to: Option<NaiveDate>,
 }
 

@@ -12,17 +12,25 @@ use super::{AlarmMutation, EventDraft};
     rename_all_fields = "camelCase"
 )]
 pub enum EventTimeInput {
+    /// A range of two instants.
     Timed {
+        /// The start in UTC.
         start: DateTime<Utc>,
+        /// The end in UTC. The end is exclusive.
         end: DateTime<Utc>,
     },
+    /// A range of floating calendar dates without a time zone.
     AllDay {
+        /// The first date of the range.
         start_date: NaiveDate,
+        /// The date after the last day of the range.
         end_date_exclusive: NaiveDate,
     },
     /// An old all-day draft that has only UTC instants. New code uses `AllDay`.
     LegacyAllDayUnknown {
+        /// The start in UTC.
         start: DateTime<Utc>,
+        /// The end in UTC. The end is exclusive.
         end: DateTime<Utc>,
     },
 }
@@ -113,8 +121,10 @@ impl EventTimeInput {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum EventSpan {
+    /// The change affects only the selected occurrence.
     #[default]
     ThisEvent,
+    /// The change affects the selected occurrence and all later ones.
     FutureEvents,
 }
 
@@ -123,7 +133,9 @@ pub enum EventSpan {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum RecurrenceMutationScope {
+    /// The request affects only the selected occurrence.
     ThisEvent,
+    /// The request affects the selected occurrence and all later ones.
     FutureEvents,
 }
 
@@ -139,7 +151,9 @@ impl From<RecurrenceMutationScope> for EventSpan {
 /// Why the helper refuses an update or a delete before it touches `EventKit`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventMutationValidationError {
+    /// The event recurs, and the request has no scope.
     RecurrenceScopeRequired,
+    /// The scope is not one of the two scopes of the protocol.
     UnsupportedRecurrenceScope,
 }
 
@@ -160,11 +174,15 @@ impl RecurrenceMutationScope {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateEventRequest {
+    /// The event with its new values.
     pub event: EventDraft,
+    /// What the update does with the alarms.
     #[serde(default)]
     pub alarm_mutation: AlarmMutation,
+    /// What the update does with the time.
     #[serde(default)]
     pub time_mutation: EventTimeMutation,
+    /// The occurrences that the update changes. It is `None` for a single event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recurrence_scope: Option<RecurrenceMutationScope>,
 }
@@ -181,7 +199,9 @@ pub enum EventTimeMutation {
     Preserve,
     /// Writes new floating dates into an all-day event.
     ReplaceAllDay {
+        /// The first date of the all-day event.
         start_date: NaiveDate,
+        /// The date after the last day of the all-day event.
         end_date_exclusive: NaiveDate,
     },
     /// Writes the time of the draft, as the timed update always did.
@@ -204,7 +224,9 @@ impl UpdateEventRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteEventRequest {
+    /// The id of the event to delete.
     pub event_id: String,
+    /// The occurrences that the delete removes. It is `None` for a single event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recurrence_scope: Option<RecurrenceMutationScope>,
 }
@@ -214,8 +236,11 @@ pub struct DeleteEventRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EventMutationTarget {
+    /// The identifier that `EventKit` gives to the event.
     pub provider_id: String,
+    /// The calendar id that `EventKit` assigns.
     pub calendar_id: String,
+    /// The start of the occurrence in UTC.
     pub occurrence_start: DateTime<Utc>,
 }
 
@@ -415,10 +440,10 @@ mod tests {
     #[test]
     fn event_time_input_rejects_empty_or_reversed_ranges() {
         let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
-        assert!(EventTimeInput::all_day(date, date).is_err());
-        assert!(EventTimeInput::all_day(date + Duration::days(1), date).is_err());
+        EventTimeInput::all_day(date, date).unwrap_err();
+        EventTimeInput::all_day(date + Duration::days(1), date).unwrap_err();
         let instant: DateTime<Utc> = "2026-09-10T09:00:00Z".parse().unwrap();
-        assert!(EventTimeInput::timed(instant, instant).is_err());
+        EventTimeInput::timed(instant, instant).unwrap_err();
     }
 
     #[test]
@@ -468,6 +493,6 @@ mod tests {
             Err("All-day end date must be after start date".into())
         );
         assert_eq!(all_day.as_all_day_range(), None);
-        assert!(EventTimeInput::legacy_all_day_unknown(instant, instant).is_err());
+        EventTimeInput::legacy_all_day_unknown(instant, instant).unwrap_err();
     }
 }

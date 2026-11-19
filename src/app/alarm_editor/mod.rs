@@ -14,8 +14,17 @@ use tuilibr::text_field::TextField;
 /// The alarms of the form. Alarms that the editor cannot write back stay protected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AlarmEditorState {
-    NoAlarms { data: EditableAlarmData },
-    EditableBasic { data: EditableAlarmData },
+    /// The form has no alarm. The data holds the choices for a new alarm.
+    NoAlarms {
+        /// The choices for a new alarm.
+        data: EditableAlarmData,
+    },
+    /// The form has one alarm that the editor can write back. The data holds its choices.
+    EditableBasic {
+        /// The alarm and its choices.
+        data: EditableAlarmData,
+    },
+    /// The event has alarms that the editor cannot write back. The form keeps them as they are.
     ProtectedExisting,
 }
 
@@ -23,8 +32,11 @@ pub enum AlarmEditorState {
 /// hint after it.
 #[derive(Debug)]
 pub struct AlarmTextInput<'a> {
+    /// The text before the field.
     pub prefix: String,
+    /// The text field that receives the typed keys.
     pub field: &'a TextField,
+    /// The hint after the field.
     pub suffix: String,
 }
 
@@ -36,20 +48,33 @@ const ABSOLUTE_HINT: &str = "(Tab field · Enter save · Esc cancel)";
 pub enum EditableAlarm {
     /// The signed offset of `EKAlarm.relativeOffset`. Zero is the event time, and negative
     /// values are before it.
-    Relative { relative_seconds: i64 },
+    Relative {
+        /// The seconds before the event start. A negative value is before the event.
+        relative_seconds: i64,
+    },
     /// A UTC instant. The editor resolves the local time and its DST gaps before it stores one.
-    Absolute { date_time: DateTime<Utc> },
+    Absolute {
+        /// The instant of the alarm in UTC.
+        date_time: DateTime<Utc>,
+    },
 }
 
 /// The reason why an alarm or its text is not valid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlarmValidationError {
+    /// The payload of the alarm has no valid shape.
     InvalidPayload,
+    /// The relative offset is after the event start.
     UnsupportedRelativeOffset,
+    /// The date text does not use `YYYY-MM-DD`.
     InvalidDate,
+    /// The time text does not use `HH:MM`.
     InvalidTime,
+    /// The time zone of the event is not valid.
     InvalidTimeZone,
+    /// The local time falls into a DST gap.
     NonexistentLocalTime,
+    /// The local time happens twice at the end of DST.
     AmbiguousLocalTime,
 }
 

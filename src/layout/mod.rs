@@ -45,38 +45,55 @@ pub(crate) use years::{
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
 
+/// The number of minutes in one day.
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
 
+/// One timed event that the time grid places in a day column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineItem {
+    /// The index of the event in the visible events.
     pub event_index: usize,
+    /// The start in minutes after the local midnight.
     pub start_minute: u16,
+    /// The end in minutes after the local midnight.
     pub end_minute: u16,
 }
 
+/// One timed event with its column in the group of overlapping events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PositionedItem {
+    /// The index of the event in the visible events.
     pub event_index: usize,
+    /// The start in minutes after the local midnight.
     pub start_minute: u16,
+    /// The end in minutes after the local midnight.
     pub end_minute: u16,
+    /// The zero-based column of the event in its group.
     pub column: u16,
+    /// The number of columns in its group.
     pub columns: u16,
 }
 
+/// The part of the day that the time grid shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimelineViewport {
+    /// The first shown minute after the local midnight.
     pub start_minute: u16,
+    /// The number of minutes that one grid row covers.
     pub minutes_per_row: u16,
+    /// The number of grid rows.
     pub rows: u16,
 }
 
 impl TimelineViewport {
+    /// Gives the first minute after the shown part, at most the end of the day.
     pub fn end_minute(self) -> u16 {
         self.start_minute
             .saturating_add(self.minutes_per_row.saturating_mul(self.rows))
             .min(MINUTES_PER_DAY)
     }
 
+    /// Gives the grid row of a minute, or `None` if the minute is not shown.
     pub fn row_for(self, minute: u16) -> Option<u16> {
         if minute < self.start_minute || minute >= self.end_minute() {
             return None;
@@ -84,6 +101,7 @@ impl TimelineViewport {
         Some((minute - self.start_minute) / self.minutes_per_row)
     }
 
+    /// Gives the first row and the row count of a minute range, or `None` if it is not shown.
     pub fn rows_for_range(self, start: u16, end: u16) -> Option<(u16, u16)> {
         let visible_start = start.max(self.start_minute);
         let visible_end = end.min(self.end_minute());

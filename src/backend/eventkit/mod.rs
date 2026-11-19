@@ -47,6 +47,16 @@ pub struct EventKitBackend {
     request_timeout: Option<std::time::Duration>,
 }
 
+impl std::fmt::Debug for EventKitBackend {
+    /// Shows the request counters only: the helper process and the pending replies have no `Debug`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EventKitBackend")
+            .field("sequence", &self.sequence)
+            .field("consecutive_timeouts", &self.consecutive_timeouts)
+            .finish_non_exhaustive()
+    }
+}
+
 impl EventKitBackend {
     /// Finds and starts the helper. The error names each searched path.
     pub async fn connect(configured_path: Option<&Path>) -> Result<Self, BackendError> {

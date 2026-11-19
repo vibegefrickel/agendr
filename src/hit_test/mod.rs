@@ -9,13 +9,18 @@ use chrono::NaiveDate;
 /// A terminal-space rectangle. Right and bottom edges are exclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScreenRect {
+    /// The left column. Column 0 is the left edge of the terminal.
     pub x: u16,
+    /// The top row. Row 0 is the top edge of the terminal.
     pub y: u16,
+    /// The width in columns.
     pub width: u16,
+    /// The height in rows.
     pub height: u16,
 }
 
 impl ScreenRect {
+    /// Makes a rectangle from its left column, top row, width and height.
     pub const fn new(x: u16, y: u16, width: u16, height: u16) -> Self {
         Self {
             x,
@@ -25,6 +30,7 @@ impl ScreenRect {
         }
     }
 
+    /// Tells whether the terminal cell at `x` and `y` lies inside the rectangle.
     pub fn contains(self, x: u16, y: u16) -> bool {
         x >= self.x
             && x < self.x.saturating_add(self.width)
@@ -36,43 +42,60 @@ impl ScreenRect {
 /// A rendered calendar column with its local calendar date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalendarDayColumn {
+    /// The local calendar date of the column.
     pub date: NaiveDate,
+    /// The bounds of the column on the screen.
     pub rect: ScreenRect,
 }
 
 /// A rendered month cell with its local calendar date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalendarMonthCell {
+    /// The local calendar date of the cell.
     pub date: NaiveDate,
+    /// The bounds of the cell on the screen.
     pub rect: ScreenRect,
 }
 
 /// The rendered bounds of an event. Event bounds take precedence over empty slots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarEventRegion {
+    /// The ID of the event that `EventKit` assigns.
     pub event_id: String,
+    /// The bounds of the event on the screen.
     pub rect: ScreenRect,
 }
 
 /// The provider-neutral calendar target under a terminal coordinate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitTarget {
+    /// The point lies outside every calendar target.
     OutsideCalendar,
+    /// The point lies on a day cell without an event.
     EmptyCalendarCell {
+        /// The local calendar date of the cell.
         date: NaiveDate,
     },
+    /// The point lies on an event.
     ExistingEvent {
+        /// The ID of the event under the point.
         event_id: String,
     },
+    /// The point lies in the all-day lanes of a day.
     AllDayRow {
+        /// The local calendar date of the column.
         date: NaiveDate,
     },
+    /// The point lies in a time slot of a day column.
     TimedSlot {
+        /// The local calendar date of the column.
         date: NaiveDate,
+        /// The minute of the day where the slot starts.
         minute: u16,
     },
     /// A calendar row of the Calendar Manager list, by its index in the snapshot.
     CalendarRow {
+        /// The position of the calendar in the snapshot.
         index: usize,
     },
     /// The details pane of the Calendar Manager.
@@ -87,15 +110,20 @@ pub struct TimelineHitGeometry {
     pub day_columns: Vec<CalendarDayColumn>,
     /// All-day event lanes, excluding the timeline label.
     pub all_day_area: Option<ScreenRect>,
+    /// The bounds of the timed part of the grid.
     pub timed_area: ScreenRect,
+    /// The first minute, the minutes per row and the number of rows of the grid.
     pub viewport: TimelineViewport,
+    /// The bounds of the drawn events.
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
 /// The geometry that a month renderer emits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MonthHitGeometry {
+    /// The drawn day cells.
     pub cells: Vec<CalendarMonthCell>,
+    /// The bounds of the drawn events.
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
@@ -104,6 +132,7 @@ pub struct MonthHitGeometry {
 /// year.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YearHitGeometry {
+    /// The drawn cells. A cell is a day in the Year level and a year in the Years level.
     pub cells: Vec<CalendarMonthCell>,
 }
 
@@ -117,26 +146,37 @@ pub struct YearHitGeometry {
 /// - `Years`: the year cells of the Years level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
+    /// The time grid with one column.
     Day(TimelineHitGeometry),
+    /// The time grid with more columns.
     Week(TimelineHitGeometry),
+    /// The two stacked week grids, from top to bottom.
     Fortnight(Vec<TimelineHitGeometry>),
+    /// The day grid of the Month level.
     Month(MonthHitGeometry),
+    /// The day cells of the Year level.
     Year(YearHitGeometry),
+    /// The year cells of the Years level.
     Years(YearHitGeometry),
+    /// The two panes of the Calendar Manager.
     CalendarManager(CalendarManagerHitGeometry),
 }
 
 /// A drawn calendar row of the Calendar Manager list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalendarRowRegion {
+    /// The position of the calendar in the snapshot.
     pub index: usize,
+    /// The bounds of the row on the screen.
     pub rect: ScreenRect,
 }
 
 /// The geometry of the Calendar Manager: the visible calendar rows and the details pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarManagerHitGeometry {
+    /// The drawn calendar rows.
     pub rows: Vec<CalendarRowRegion>,
+    /// The bounds of the details pane.
     pub details: ScreenRect,
 }
 
@@ -204,6 +244,7 @@ fn first_hit(
 }
 
 impl TimelineHitGeometry {
+    /// Gives the event or the slot under a point. Event regions come first.
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         if let Some(event) = self
             .event_regions
@@ -254,6 +295,7 @@ impl TimelineHitGeometry {
 }
 
 impl MonthHitGeometry {
+    /// Gives the event or the cell under a point. Event regions come first.
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         if let Some(event) = self
             .event_regions

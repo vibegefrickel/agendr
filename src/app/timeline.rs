@@ -10,8 +10,10 @@ use chrono::Timelike;
 /// position, so that a redraw never takes the position away from a manual scroll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TimelineViewportOwner {
+    /// The app sets the position from the active date and the time of day.
     #[default]
     Auto,
+    /// The user scrolled, so the app keeps the position.
     Manual,
 }
 

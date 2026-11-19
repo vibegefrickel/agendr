@@ -41,6 +41,12 @@ wildcards = "deny"
 # The path dependency `tuilibr` has no version. The rule still denies a wildcard from a registry.
 allow-wildcard-paths = true
 highlight = "all"
+# The older of two versions that the dependencies pull in next to each other. Each entry names
+# the crates that hold the old one, so a dependency update that drops it shows up as an unused
+# skip. The list keeps `just check` free of warnings.
+skip = [
+    { crate = "syn@2.0.119", reason = "derive_more (crossterm), strum (ratatui) and tracing-attributes still derive with syn 2" },
+]
 
 [sources]
 # crates.io only: no git dependencies, no other registries.

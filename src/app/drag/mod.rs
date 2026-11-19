@@ -7,12 +7,18 @@ use chrono::{DateTime, NaiveDate, Utc};
 /// floating calendar dates with an exclusive end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventMoveTarget {
+    /// The move of a timed event.
     Timed {
+        /// The new start of the event.
         start: DateTime<Utc>,
+        /// The new end of the event.
         end: DateTime<Utc>,
     },
+    /// The move of an all-day event.
     AllDay {
+        /// The new first day of the event.
         start_date: NaiveDate,
+        /// The day after the new last day of the event.
         end_date_exclusive: NaiveDate,
     },
 }
@@ -20,11 +26,16 @@ pub enum EventMoveTarget {
 /// The phase of a drag session. It records what the preview shows, not the pointer gesture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DragState {
+    /// No pointer press is active.
     #[default]
     Idle,
+    /// The pointer pressed an event and did not move to a target yet.
     Pressed,
+    /// The pointer moves over a target that cannot take the event.
     Dragging,
+    /// The pointer moves over a valid target and the preview shows.
     Preview,
+    /// The pointer button went up on a valid drop target.
     Dropped,
 }
 
@@ -33,8 +44,11 @@ pub enum DragState {
 /// is valid and runs it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DragSession {
+    /// The identity of the dragged event occurrence.
     pub event_id: Option<String>,
+    /// The target under the first press, where the drag started.
     pub origin: Option<CalendarHitTarget>,
+    /// The target under the pointer now.
     pub current_target: Option<CalendarHitTarget>,
     /// The drop target under the press. A release on the same target is a click, not a drop.
     pub press_target: Option<CalendarHitTarget>,
@@ -46,6 +60,7 @@ pub struct DragSession {
     /// The cell date of a press that moves the grid to another range. Only a click applies it
     /// on the release, so that a drag keeps the geometry under the pointer.
     pub deferred_active_date: Option<NaiveDate>,
+    /// The phase of the session.
     pub state: DragState,
 }
 
@@ -53,22 +68,38 @@ pub struct DragSession {
 /// preview holds calendar dates only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DragPreview {
+    /// The preview of a timed event.
     Timed {
+        /// The identity of the dragged event occurrence.
         event_id: String,
+        /// The title of the dragged event.
         title: String,
+        /// The start of the event before the move.
         original_start: DateTime<Utc>,
+        /// The end of the event before the move.
         original_end: DateTime<Utc>,
+        /// The start of the event after the move.
         proposed_start: DateTime<Utc>,
+        /// The end of the event after the move.
         proposed_end: DateTime<Utc>,
+        /// The target under the pointer now.
         current_target: CalendarHitTarget,
     },
+    /// The preview of an all-day event.
     AllDay {
+        /// The identity of the dragged event occurrence.
         event_id: String,
+        /// The title of the dragged event.
         title: String,
+        /// The first day of the event before the move.
         original_start_date: NaiveDate,
+        /// The day after the last day of the event before the move.
         original_end_date_exclusive: NaiveDate,
+        /// The first day of the event after the move.
         proposed_start_date: NaiveDate,
+        /// The day after the last day of the event after the move.
         proposed_end_date_exclusive: NaiveDate,
+        /// The target under the pointer now.
         current_target: CalendarHitTarget,
     },
 }

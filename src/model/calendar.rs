@@ -4,22 +4,30 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarInfo {
+    /// The calendar id that `EventKit` assigns.
     pub id: String,
     /// The stable `EventKit` source identity. The account title can change, so source-aware
     /// requests use this ID.
     #[serde(default)]
     pub source_id: String,
+    /// What the user can change in this calendar.
     #[serde(default)]
     pub permissions: CalendarPermissions,
+    /// The name of the calendar.
     pub title: String,
+    /// The title of the `EventKit` source. The Calendar Manager groups the calendars by it.
     #[serde(default)]
     pub account: String,
+    /// The source type: `Local`, `Exchange`, `CalDAV`, `iCloud`, `Subscribed` or `Birthdays`.
     #[serde(default)]
     pub provider: String,
+    /// The color as `#RRGGBB` text. The default is a blue.
     #[serde(default = "default_color")]
     pub color: String,
+    /// Whether the user can add or change events in the calendar.
     #[serde(default)]
     pub is_writable: bool,
+    /// Whether the views show the events of the calendar.
     #[serde(default = "default_true")]
     pub enabled: bool,
     /// The calendar that `EventKit` picks for a new event.
@@ -35,9 +43,13 @@ pub struct CalendarInfo {
     reason = "mirrors independent permission flags of the IPC wire format"
 )]
 pub struct CalendarPermissions {
+    /// Whether the user can add events to the calendar.
     pub can_create_events: bool,
+    /// Whether the user can change events of the calendar.
     pub can_modify_events: bool,
+    /// Whether the user can change the title and the color of the calendar.
     pub can_modify_metadata: bool,
+    /// Whether the user can delete the calendar.
     pub can_delete: bool,
 }
 
@@ -45,24 +57,37 @@ pub struct CalendarPermissions {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CalendarError {
+    /// No calendar has the requested id.
     NotFound,
+    /// The user did not give access to the calendars.
     PermissionDenied,
+    /// The calendar does not accept changes.
     ReadOnly,
+    /// The calendar does not accept a new title or color.
     CannotModifyMetadata,
+    /// The calendar cannot be deleted.
     CannotDelete,
+    /// No source has the requested id.
     SourceNotFound,
+    /// The source does not allow a new calendar.
     SourceUnavailable,
+    /// The platform does not support the request.
     Unsupported,
+    /// The title is empty or not valid.
     InvalidTitle,
+    /// The color is not a valid `#RRGGBB` value.
     InvalidColor,
+    /// The helper failed, or a backend error has no calendar error of its own.
     Internal,
 }
 
 /// The payload of a failed calendar management request.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CalendarErrorEnvelope {
+    /// The kind of the error.
     #[serde(rename = "type")]
     pub kind: CalendarError,
+    /// The text of the error for the user. It is empty if the helper sent none.
     #[serde(default)]
     pub message: String,
 }
@@ -83,10 +108,15 @@ fn default_true() -> bool {
     reason = "mirrors independent capability flags of the IPC wire format"
 )]
 pub struct CalendarCapabilities {
+    /// Whether the helper can list the sources.
     pub can_list_sources: bool,
+    /// Whether the helper can create a calendar.
     pub can_create: bool,
+    /// Whether the helper can change the title and the color of a calendar.
     pub can_update: bool,
+    /// Whether the helper can delete a calendar.
     pub can_delete: bool,
+    /// Whether the helper can change the color of a calendar.
     pub can_change_color: bool,
 }
 
@@ -94,9 +124,13 @@ pub struct CalendarCapabilities {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarSource {
+    /// The id that `EventKit` assigns to the source.
     pub id: String,
+    /// The name of the source.
     pub title: String,
+    /// `local`, `exchange`, `caldav`, `icloud`, `subscribed`, `birthdays` or `other`.
     pub source_type: String,
+    /// Whether the user can create calendars in the source.
     pub is_writable: bool,
 }
 
@@ -104,8 +138,11 @@ pub struct CalendarSource {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCalendarRequest {
+    /// The title of the new calendar.
     pub title: String,
+    /// The color of the new calendar as `#RRGGBB` text.
     pub color: String,
+    /// The id of the source that holds the new calendar.
     pub source_id: String,
 }
 
@@ -116,7 +153,9 @@ pub type CreateCalendarResponse = CalendarInfo;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameCalendarRequest {
+    /// The id of the calendar to rename.
     pub calendar_id: String,
+    /// The new title.
     pub title: String,
 }
 
@@ -128,7 +167,9 @@ pub type RenameCalendarResponse = CalendarInfo;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SetCalendarColorRequest {
+    /// The id of the calendar to change.
     pub calendar_id: String,
+    /// The new color as `#RRGGBB` text.
     pub color: String,
 }
 
@@ -139,6 +180,7 @@ pub type SetCalendarColorResponse = CalendarInfo;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteCalendarRequest {
+    /// The id of the calendar to delete.
     pub calendar_id: String,
 }
 
@@ -147,6 +189,7 @@ pub struct DeleteCalendarRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteCalendarResponse {
+    /// The id of the deleted calendar.
     pub calendar_id: String,
 }
 

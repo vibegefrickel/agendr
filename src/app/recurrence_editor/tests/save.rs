@@ -142,7 +142,7 @@ fn to_rule_rejects_a_zero_interval_and_a_weekly_rule_without_days() {
     );
     // A daily rule needs no weekday.
     let daily = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
-    assert!(daily.to_rule(start, UTC_ZONE).is_ok());
+    daily.to_rule(start, UTC_ZONE).unwrap();
 }
 
 #[test]

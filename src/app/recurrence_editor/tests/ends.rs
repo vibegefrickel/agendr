@@ -315,7 +315,7 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
     };
     assert_eq!(data.validated_end_date, None);
     assert_eq!(data.end_date_buffer.text(), "2026-11-30");
-    assert!(form.to_draft(&[calendar], Clock::System).is_err());
+    form.to_draft(&[calendar], Clock::System).unwrap_err();
 }
 
 #[test]
@@ -451,10 +451,8 @@ fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
         };
         assert_eq!(data.occurrence_count_buffer.text(), value);
         assert_eq!(data.validated_occurrence_count, None);
-        assert!(
-            form.to_draft(std::slice::from_ref(&calendar), Clock::System)
-                .is_err()
-        );
+        form.to_draft(std::slice::from_ref(&calendar), Clock::System)
+            .unwrap_err();
     }
 }
 
@@ -573,7 +571,7 @@ fn an_end_date_on_a_day_that_the_zone_skips_is_rejected() {
         Err(RecurrenceValidationError::InvalidEndDate)
     );
     data.end_date_buffer = "2011-12-31".into();
-    assert!(data.to_rule(start, apia).is_ok());
+    data.to_rule(start, apia).unwrap();
 }
 
 #[test]

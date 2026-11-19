@@ -232,7 +232,7 @@ async fn start_connection_does_not_start_a_second_helper_while_one_runs() {
     let result = EventKitBackend::start_connection(&backend.resources).await;
 
     // A second start replaces the child before it returns, so the pid shows it at once.
-    assert!(result.is_ok());
+    result.unwrap();
     assert_eq!(child_id().await, first_child);
 }
 
