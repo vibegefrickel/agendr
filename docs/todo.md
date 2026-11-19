@@ -104,8 +104,15 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       tuilibr-82 accepted the file as it is: whitespace word bounds and a per-char width. The
       doc comment of `visible` must name the known limit: a grapheme cluster such as ❤️ counts
       one cell per char, and the terminal draws two. Graphemes come with the multi-line step.
-- [ ] Later, with the schnattr switch of `compose.rs`: `draw_text_field(frame, area, &TextField,
-      style)` in tuilibr sets the cursor. Multi-line comes after that.
+- [ ] TextField step 2 of tuilibr (`tuilibr/docs/plan.md`, phase 4, "Step 2"), agreed on
+      19 November 2026: the crate gets `insert_text`, `insert_newline`, `move_up`, `move_down`,
+      `wrap(width)`, grapheme steps, `text_field::keys::edit_for_key(&KeyEvent) -> Option<Edit>`
+      with `TextField::apply(Edit)`, and `frame::draw_text_field(frame, area, &TextFieldView)`
+      with `Rows::One` or `Rows::Wrapped`. agendr then: the Notes field of the editable editor
+      becomes a wrapped box of three rows, every other field stays one row with `⏎`, the key
+      table tests and the `InputRow::line` tests move into the crate, `src/app/text_input.rs`
+      keeps the mode-key precedence, the `Ctrl-G` request and `focused_text_field`. `Edit::Up`
+      and `Down` do nothing in a one-row field. One worker after the maintainer commits the step.
 - [x] Done with 9758a96. After the tuilibr commit with the `pictures` feature: `tuilibr = { path = "../tuilibr",
       default-features = false }` in `Cargo.toml`. Remove `BSD-2-Clause` and `BSD-3-Clause` from
       `deny.toml`. The three duplicate warnings (`lru`, `miniz_oxide`, `moxcms`) go with it. The
@@ -127,6 +134,15 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       "active", updates the snapshots after the tuilibr commit, runs `just check` and the
       orchestrator reports the test count to the schnattr session. The brief is
       `~/.local/state/herdr-worktrees/briefs/agendr-tuilibr-accent.md`.
+- [ ] Phase 4 step 1 of tuilibr: `tuilibr::terminal::Session` replaces `src/terminal_session.rs`.
+      `Session::enter(Modes { mouse: true, ..Modes::default() })`, `session.suspend()` before the
+      external editor and `session.resume()` after it, then
+      `terminal::repaint_on_next_draw(&mut terminal)`, `session.restore()` or the drop at the end.
+      The session owns no `Terminal`: agendr builds `Terminal::new(CrosstermBackend::new(stdout))`
+      after `enter`. The mouse modes are 1000, 1002 and 1006 without 1003: agendr needs no plain
+      pointer move. `terminal::install_panic_hook(modes)` is available. `src/external_editor.rs`
+      stays in agendr. tuilibr ea4c8ad holds it. The worker `agendr-terminal-session` runs since
+      19 November 2026.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
 
