@@ -23,7 +23,7 @@ async fn form_app(notes: &str, count: usize, read_only: bool) -> App {
     event.notes = notes.into();
     event.attendees = attendees(count);
     event.alarms.clear();
-    let mut form = EventForm::from_event(&event, &app.snapshot.calendars, app.clock);
+    let mut form = EventForm::from_event(&event, &app.snapshot.calendars, &app.clock);
     if read_only {
         form.access = FormAccess::ReadOnly { scroll: 0 };
     }

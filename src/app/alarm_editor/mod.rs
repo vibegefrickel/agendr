@@ -6,7 +6,7 @@ mod text;
 pub use text::parse_alarms;
 
 use crate::model::{Alarm, AlarmMutation, TimeZoneProvenance};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::fmt;
 use text::{format_absolute_alarm, relative_alarm_label, zone_offset};
 use tuilibr::text_field::TextField;
@@ -55,7 +55,7 @@ pub enum EditableAlarm {
     /// A UTC instant. The editor resolves the local time and its DST gaps before it stores one.
     Absolute {
         /// The instant of the alarm in UTC.
-        date_time: DateTime<Utc>,
+        date_time: Timestamp,
     },
 }
 
@@ -166,8 +166,8 @@ enum AlarmInteraction {
         field: AbsoluteAlarmField,
     },
     AbsoluteAmbiguous {
-        first: DateTime<Utc>,
-        second: DateTime<Utc>,
+        first: Timestamp,
+        second: Timestamp,
     },
 }
 

@@ -11,7 +11,7 @@ use crate::{
     insert_line::{
         self, InsertLineContext, InsertLineDraft, InsertLineParseResult, InsertLineStatus,
     },
-    model::{Availability, EventDraft, EventTimeInput, NamedTimeZone as _},
+    model::{Availability, EventDraft, EventTimeInput, local_time},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tuilibr::text_field::TextField;
@@ -33,7 +33,7 @@ impl App {
             input,
             InsertLineContext {
                 date: self.active_date,
-                zone: self.clock.zone(),
+                zone: &self.clock.zone(),
                 event: &self.config.event,
                 calendars: &self.snapshot.calendars,
                 default_calendar_id: self.default_calendar().map(|calendar| calendar.id.as_str()),
@@ -107,7 +107,7 @@ impl App {
             location: draft.location.unwrap_or_default(),
             notes: draft.notes.unwrap_or_default(),
             url: String::new(),
-            time_zone: self.clock.zone().iana_name(),
+            time_zone: local_time::zone_name(&self.clock.zone()),
             availability: Availability::Busy,
             attendees: vec![],
             alarms,
@@ -160,14 +160,14 @@ impl App {
         let zone = self.clock.zone();
         let (start, end, all_day) = match &draft.time {
             EventTimeInput::Timed { start, end } => {
-                (timed_text(*start, zone), timed_text(*end, zone), false)
+                (timed_text(*start, &zone), timed_text(*end, &zone), false)
             }
             EventTimeInput::AllDay {
                 start_date,
                 end_date_exclusive,
             } => {
-                // Only `NaiveDate::MIN` has no predecessor, and the parser never gives it.
-                let inclusive_end = end_date_exclusive.pred_opt().unwrap_or(*start_date);
+                // Only `Date::MIN` has no predecessor, and the parser never gives it.
+                let inclusive_end = end_date_exclusive.yesterday().unwrap_or(*start_date);
                 (start_date.to_string(), inclusive_end.to_string(), true)
             }
             // The parser never gives a legacy draft.
@@ -188,7 +188,7 @@ impl App {
                 self.active_date,
                 0,
                 self.config.event.default_duration_minutes,
-                self.clock,
+                &self.clock,
             )
         };
         self.replace_modal(Modal::Form(Box::new(form)));

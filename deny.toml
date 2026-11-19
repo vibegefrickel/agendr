@@ -8,13 +8,7 @@ all-features = false
 # RustSec database. `ignore` names each unmaintained direct dependency with the reason.
 yanked = "warn"
 unmaintained = "workspace"
-ignore = [
-  # chrono and chrono-tz are unmaintained since November 2026. agendr reads them in every
-  # module that handles a date. The move to another date crate is a decision of the maintainer
-  # (docs/todo.md). Until then, the two advisories stay known and silent.
-  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, the replacement is an open decision" },
-  { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained, the replacement is an open decision" },
-]
+ignore = []
 
 [licenses]
 # agendr is MIT, so dependencies must be permissive. MPL-2.0 (option-ext, through dirs) is

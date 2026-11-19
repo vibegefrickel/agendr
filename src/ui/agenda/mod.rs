@@ -2,11 +2,15 @@ use super::calendar_colors::CalendarColors;
 use super::text::{content_block, display_width, time_text, truncate_display_width};
 use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
-    app::{AgendaAnchor, App, ClockZone},
+    app::{AgendaAnchor, App},
     layout::{AgendaRow, AgendaRows},
     model::Event,
 };
-use chrono::{Duration, NaiveDate, NaiveTime};
+use jiff::{
+    SignedDuration,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use std::borrow::Cow;
 
 use ratatui::{
@@ -67,7 +71,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, events: &[&Event], a
                     selected = event_index == app.selected_event,
                     "agenda event row"
                 );
-                event_item(app, event, date, zone, columns, colors.of_event(event))
+                event_item(app, event, date, &zone, columns, colors.of_event(event))
             }
         })
         .collect::<Vec<_>>();
@@ -112,7 +116,7 @@ fn middle_of(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 /// Shows that the day has no events, with its date, in the middle of the area.
-fn draw_no_events(frame: &mut Frame<'_>, inner: Rect, date: NaiveDate, today: NaiveDate) {
+fn draw_no_events(frame: &mut Frame<'_>, inner: Rect, date: Date, today: Date) {
     if inner.height < 2 || inner.width == 0 {
         return;
     }
@@ -132,9 +136,9 @@ const TODAY_BLOCK: &str = " TODAY ";
 
 /// Names a day with its weekday and date in `style`. Today gets the `TODAY` block before it, and
 /// tomorrow gets its relative name.
-fn day_label(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'static>> {
-    let full = date.format("%A, %B %-d").to_string();
-    match date.signed_duration_since(today).num_days() {
+fn day_label(date: Date, today: Date, style: Style) -> Vec<Span<'static>> {
+    let full = date.strftime("%A, %B %-d").to_string();
+    match i64::from((date - today).get_days()) {
         0 => vec![
             Span::styled(TODAY_BLOCK, today_style()),
             Span::styled(format!(" {full}"), style),
@@ -146,7 +150,7 @@ fn day_label(date: NaiveDate, today: NaiveDate, style: Style) -> Vec<Span<'stati
 
 /// Builds the header of the day: the date in the middle, a rule as long as the date under it,
 /// and a blank row before the events.
-fn date_header_item(date: NaiveDate, today: NaiveDate) -> ListItem<'static> {
+fn date_header_item(date: Date, today: Date) -> ListItem<'static> {
     let label = day_label(date, today, emphasis_style());
     let width = label.iter().map(|span| display_width(&span.content)).sum();
     let rule = "─".repeat(width);
@@ -213,29 +217,29 @@ fn agenda_columns(app: &App, events: &[&Event], rows: &[AgendaRow], width: u16) 
 
 /// Gives the time range of a timed event on `date`. An arrow replaces a bound that lies outside
 /// of the day.
-fn time_range_text(app: &App, event: &Event, date: NaiveDate, zone: ClockZone) -> String {
-    let start = if event.display_start_date_in(&zone) < date {
+fn time_range_text(app: &App, event: &Event, date: Date, zone: &TimeZone) -> String {
+    let start = if event.display_start_date_in(zone) < date {
         "↑".to_owned()
     } else {
-        time_text(app, &event.start.with_timezone(&zone))
+        time_text(app, &event.start.to_zoned_datetime(zone.clone()))
     };
     let end = if ends_after(event, date, zone) {
         "↓".to_owned()
     } else {
-        time_text(app, &event.end.with_timezone(&zone))
+        time_text(app, &event.end.to_zoned_datetime(zone.clone()))
     };
     format!("{start}–{end}")
 }
 
 /// Tells whether an event ends after the day. An end at midnight belongs to the day before.
-fn ends_after(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
-    let end = event.end.with_timezone(&zone);
-    let last_moment = if end.time() == NaiveTime::MIN {
-        end - Duration::nanoseconds(1)
+fn ends_after(event: &Event, date: Date, zone: &TimeZone) -> bool {
+    let end = event.end.to_zoned_datetime(zone.clone());
+    let last_moment = if end.time() == Time::midnight() {
+        end - SignedDuration::from_nanos(1)
     } else {
         end
     };
-    last_moment.date_naive() > date
+    last_moment.date() > date
 }
 
 /// Builds the row of an event on `date`: the time range, the bullet, the title in its column
@@ -243,8 +247,8 @@ fn ends_after(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
 fn event_item(
     app: &App,
     event: &Event,
-    date: NaiveDate,
-    zone: ClockZone,
+    date: Date,
+    zone: &TimeZone,
     columns: AgendaColumns,
     color: Color,
 ) -> ListItem<'static> {

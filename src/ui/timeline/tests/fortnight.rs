@@ -1,4 +1,6 @@
 use super::*;
+use jiff::SignedDuration;
+use jiff::ToSpan as _;
 
 /// Gives the time grids of the Fortnight at 120x40 after the viewport sync of a draw.
 fn fortnight_grids(app: &mut App) -> (ratatui::buffer::Buffer, Vec<TimelineLayout>) {
@@ -15,7 +17,7 @@ async fn the_fortnight_shows_the_now_marker_only_in_the_grid_of_today() {
     app.zoom = Zoom::Fortnight;
     let today = app.clock.today();
     // Today lies in the upper grid, then in the lower grid one week later.
-    for (active_date, grid_index) in [(today, 0), (today - Duration::days(7), 1)] {
+    for (active_date, grid_index) in [(today, 0), (today - 7.days(), 1)] {
         app.active_date = active_date;
         let (buffer, grids) = fortnight_grids(&mut app);
         let grid = &grids[grid_index];
@@ -41,13 +43,16 @@ async fn the_fortnight_draws_two_week_headers_with_their_own_week_numbers() {
     app.zoom = Zoom::Fortnight;
     let (buffer, grids) = fortnight_grids(&mut app);
     for grid in &grids {
-        let week = grid.days[3].iso_week().week();
+        let week = grid.days[3].iso_week_date().week();
         let corner = Rect::new(grid.label_column().x, grid.inner.y, 3, 1);
         assert_eq!(row_text(&buffer, corner), format!("W{week:02}"));
         let header = row_text(&buffer, grid.day_header(0));
         assert!(header.contains(&grid.days[0].day().to_string()), "{header}");
     }
-    assert_eq!(grids[1].days[0], grids[0].days[0] + Duration::days(7));
+    assert_eq!(
+        grids[1].days[0],
+        grids[0].days[0] + SignedDuration::from_hours(7 * 24)
+    );
 }
 
 #[tokio::test]

@@ -12,7 +12,6 @@ use crate::{
         RecurrenceMutationScope,
     },
 };
-use chrono::{Datelike, Duration, TimeZone};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod navigation;

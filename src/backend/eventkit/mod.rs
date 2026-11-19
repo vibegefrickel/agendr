@@ -15,11 +15,11 @@ use crate::model::{
     CalendarSource, CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
     DeleteCalendarResponse, Event, EventDraft, EventSpan, EventTimeMutation, InvitationResponse,
     RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
-    SetCalendarColorResponse,
+    SetCalendarColorResponse, instant,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use connection::{ConnectionResources, Pending};
+use jiff::Timestamp;
 use protocol::{create_event_payload, legacy_update_event_payload};
 use serde_json::json;
 use std::{
@@ -163,13 +163,13 @@ impl CalendarBackend for EventKitBackend {
 
     async fn events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         self.call(
             "fetchEvents",
-            json!({ "start": start, "end": end, "calendarIds": calendar_ids }),
+            json!({ "start": instant::wire(start), "end": instant::wire(end), "calendarIds": calendar_ids }),
         )
         .await
     }

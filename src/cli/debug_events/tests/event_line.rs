@@ -26,7 +26,7 @@ async fn print_event_diagnostic_writes_one_full_line_per_event() {
         &mut out,
         &[review, recurring, detached, both, all_day],
         &calendars,
-        clock.zone(),
+        &clock.zone(),
     )
     .unwrap();
 

@@ -319,7 +319,7 @@ async fn a_late_rename_reply_keeps_the_list_and_selects_the_renamed_calendar() {
         calendars,
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.snapshot.calendars[app.selected_calendar].id, "work");
     assert_eq!(

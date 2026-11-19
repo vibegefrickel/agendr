@@ -3,7 +3,7 @@ use super::{
     *,
 };
 use crate::app::test_support::key;
-use chrono::TimeZone;
+use crate::test_time::utc;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod keys;
@@ -41,7 +41,7 @@ fn relative_alarm(relative_seconds: i64) -> Alarm {
 fn absolute_edit_in_berlin() -> AlarmEditorState {
     let mut state = AlarmEditorState::from_existing(&[Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()),
+        absolute_date: Some(utc(2026, 9, 1, 12, 0, 0)),
         is_editable: true,
     }]);
     assert_eq!(

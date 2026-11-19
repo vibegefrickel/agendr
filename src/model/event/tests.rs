@@ -1,4 +1,7 @@
 use super::*;
+use crate::model::local_time;
+use crate::test_time::{berlin, santiago, utc};
+use jiff::{SignedDuration, civil::date};
 
 fn all_day_event_json(start: &str, end: &str) -> serde_json::Value {
     serde_json::json!({
@@ -14,12 +17,12 @@ fn all_day_event_json(start: &str, end: &str) -> serde_json::Value {
 }
 
 /// A timed event between two local wall-clock times on the given dates.
-fn zoned_event<Tz: TimeZone>(zone: &Tz, start: (NaiveDate, u32), end: (NaiveDate, u32)) -> Event {
-    let instant = |(date, hour): (NaiveDate, u32)| {
-        zone.from_local_datetime(&date.and_hms_opt(hour, 0, 0).unwrap())
+fn zoned_event(zone: &TimeZone, start: (Date, i8), end: (Date, i8)) -> Event {
+    let instant = |(date, hour): (Date, i8)| {
+        local_time::resolve(zone, date.at(hour, 0, 0, 0))
             .earliest()
             .unwrap()
-            .with_timezone(&Utc)
+            .timestamp()
     };
     let mut event: Event = serde_json::from_value(serde_json::json!({
         "id": "timed-1",
@@ -40,10 +43,7 @@ fn all_day_date_metadata_uses_iso_dates_and_requires_a_valid_interval() {
         serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-13")).unwrap();
     assert_eq!(
         event.all_day_date_range(),
-        Some((
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 13),))
     );
     let encoded = serde_json::to_value(&event).unwrap();
     assert_eq!(encoded["allDayStartDate"], "2026-09-10");
@@ -70,9 +70,9 @@ fn legacy_all_day_payload_does_not_guess_date_metadata() {
 fn trusted_all_day_membership_is_half_open_and_ignores_legacy_instants() {
     let event: Event =
         serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-13")).unwrap();
-    let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
+    let date = |day| date(2026, 9, day);
     // Pago Pago (UTC-11) moves the date of a morning UTC instant back by one day.
-    let zone = chrono_tz::Pacific::Pago_Pago;
+    let zone = TimeZone::get("Pacific/Pago_Pago").unwrap();
     assert!(!event.occurs_on_in(&zone, date(9)));
     assert!(event.occurs_on_in(&zone, date(10)));
     assert!(event.occurs_on_in(&zone, date(11)));
@@ -94,16 +94,16 @@ fn trusted_all_day_membership_is_half_open_and_ignores_legacy_instants() {
     );
     assert!(alternate_legacy_instants.occurs_on_in(&zone, date(12)));
 
-    let dst_start = NaiveDate::from_ymd_opt(2026, 3, 28).unwrap();
-    let dst_end = NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+    let dst_start = jiff::civil::date(2026, 3, 28);
+    let dst_end = jiff::civil::date(2026, 3, 31);
     let dst = Event {
         all_day_start_date: Some(dst_start),
         all_day_end_date_exclusive: Some(dst_end),
         ..event
     };
     assert!(dst.all_day_intersects_dates(
-        NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
-        NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+        jiff::civil::date(2026, 3, 30),
+        jiff::civil::date(2026, 3, 31),
     ));
 }
 
@@ -115,13 +115,10 @@ fn invalid_or_missing_all_day_metadata_uses_legacy_compatibility_behavior() {
     invalid.end = "2026-09-10T22:00:00Z".parse().unwrap();
     assert_eq!(invalid.all_day_date_range(), None);
     // 22:00 UTC is 00:00 of the next day in Berlin.
+    assert_eq!(invalid.display_start_date_in(&berlin()), date(2026, 9, 10));
     assert_eq!(
-        invalid.display_start_date_in(&chrono_tz::Europe::Berlin),
-        NaiveDate::from_ymd_opt(2026, 9, 10).unwrap()
-    );
-    assert_eq!(
-        invalid.display_start_date_in(&Utc),
-        NaiveDate::from_ymd_opt(2026, 9, 9).unwrap()
+        invalid.display_start_date_in(&TimeZone::UTC),
+        date(2026, 9, 9)
     );
 }
 
@@ -150,8 +147,8 @@ fn invitation_status_and_availability_have_user_facing_labels() {
 
 #[test]
 fn untitled_event_keeps_an_empty_title_and_shows_a_placeholder() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let mut event = zoned_event(&chrono_tz::Europe::Berlin, (day, 9), (day, 10));
+    let day = date(2026, 7, 15);
+    let mut event = zoned_event(&berlin(), (day, 9), (day, 10));
     String::new().clone_into(&mut event.title);
     assert_eq!(event.display_title(), "(Untitled)");
     let decoded: Event = serde_json::from_value(serde_json::to_value(&event).unwrap()).unwrap();
@@ -162,8 +159,8 @@ fn untitled_event_keeps_an_empty_title_and_shows_a_placeholder() {
 
 #[test]
 fn floating_event_drafts_send_no_zone_and_zoned_events_send_their_zone() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let mut event = zoned_event(&chrono_tz::Europe::Berlin, (day, 9), (day, 10));
+    let day = date(2026, 7, 15);
+    let mut event = zoned_event(&berlin(), (day, 9), (day, 10));
     "Europe/Berlin".clone_into(&mut event.time_zone);
     event.time_zone_provenance = TimeZoneProvenance::HelperFallback;
     assert_eq!(event.draft_time_zone(), "");
@@ -175,11 +172,7 @@ fn floating_event_drafts_send_no_zone_and_zoned_events_send_their_zone() {
 
 #[test]
 fn search_text_is_lowercase_single_spaced_and_keeps_umlauts_and_emoji() {
-    let mut event = zoned_event(
-        &chrono_tz::Europe::Berlin,
-        (NaiveDate::from_ymd_opt(2026, 7, 15).unwrap(), 9),
-        (NaiveDate::from_ymd_opt(2026, 7, 15).unwrap(), 10),
-    );
+    let mut event = zoned_event(&berlin(), (date(2026, 7, 15), 9), (date(2026, 7, 15), 10));
     "  ÜBUNG  🎻 Probe ".clone_into(&mut event.title);
     "Straße\n3".clone_into(&mut event.location);
     event.attendees = vec![Attendee {
@@ -204,23 +197,23 @@ fn search_text_is_lowercase_single_spaced_and_keeps_umlauts_and_emoji() {
 
 #[test]
 fn timed_event_occurs_on_each_local_day_that_it_touches() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let next = day + Duration::days(1);
-    let zone = chrono_tz::Europe::Berlin;
+    let day = date(2026, 7, 15);
+    let next = day + 1.day();
+    let zone = berlin();
     let overnight = zoned_event(&zone, (day, 22), (next, 2));
-    assert!(!overnight.occurs_on_in(&zone, day - Duration::days(1)));
+    assert!(!overnight.occurs_on_in(&zone, day - 1.day()));
     assert!(overnight.occurs_on_in(&zone, day));
     assert!(overnight.occurs_on_in(&zone, next));
-    assert!(!overnight.occurs_on_in(&zone, next + Duration::days(1)));
+    assert!(!overnight.occurs_on_in(&zone, next + SignedDuration::from_hours(24)));
     assert!(!overnight.all_day_intersects_dates(day, next));
     assert_eq!(overnight.display_start_date_in(&zone), day);
 }
 
 #[test]
 fn timed_event_that_ends_at_midnight_does_not_occur_on_the_next_day() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let next = day + Duration::days(1);
-    let zone = chrono_tz::Europe::Berlin;
+    let day = date(2026, 7, 15);
+    let next = day + 1.day();
+    let zone = berlin();
     let evening = zoned_event(&zone, (day, 22), (next, 0));
     assert!(evening.occurs_on_in(&zone, day));
     assert!(!evening.occurs_on_in(&zone, next));
@@ -228,19 +221,19 @@ fn timed_event_that_ends_at_midnight_does_not_occur_on_the_next_day() {
 
 #[test]
 fn zero_length_event_at_midnight_occurs_on_its_own_day() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let zone = chrono_tz::Europe::Berlin;
+    let day = date(2026, 7, 15);
+    let zone = berlin();
     let marker = zoned_event(&zone, (day, 0), (day, 0));
-    assert!(!marker.occurs_on_in(&zone, day - Duration::days(1)));
+    assert!(!marker.occurs_on_in(&zone, day - 1.day()));
     assert!(marker.occurs_on_in(&zone, day));
-    assert!(!marker.occurs_on_in(&zone, day + Duration::days(1)));
+    assert!(!marker.occurs_on_in(&zone, day + 1.day()));
 }
 
 #[test]
 fn legacy_all_day_event_without_date_metadata_occurs_on_one_day() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let next = day + Duration::days(1);
-    let zone = chrono_tz::Europe::Berlin;
+    let day = date(2026, 7, 15);
+    let next = day + 1.day();
+    let zone = berlin();
     let mut legacy = zoned_event(&zone, (day, 0), (next, 0));
     legacy.all_day = true;
     assert_eq!(legacy.all_day_date_range(), None);
@@ -250,17 +243,14 @@ fn legacy_all_day_event_without_date_metadata_occurs_on_one_day() {
 
 #[test]
 fn the_zone_decides_the_local_dates_of_a_timed_event() {
-    let day = NaiveDate::from_ymd_opt(2026, 7, 15).unwrap();
-    let berlin = chrono_tz::Europe::Berlin;
+    let day = date(2026, 7, 15);
+    let berlin = berlin();
     // 00:00 CEST is 18:00 of the previous day in Santiago (UTC-4).
     let early = zoned_event(&berlin, (day, 0), (day, 1));
-    let santiago = chrono_tz::America::Santiago;
+    let santiago = santiago();
     assert_eq!(early.display_start_date_in(&berlin), day);
-    assert_eq!(
-        early.display_start_date_in(&santiago),
-        day - Duration::days(1)
-    );
-    assert!(early.occurs_on_in(&santiago, day - Duration::days(1)));
+    assert_eq!(early.display_start_date_in(&santiago), day - 1.day());
+    assert!(early.occurs_on_in(&santiago, day - 1.day()));
     assert!(!early.occurs_on_in(&santiago, day));
 }
 
@@ -281,8 +271,8 @@ fn event_round_trips_with_camel_case_fields() {
         series_id: Some("series-1".into()),
         calendar_id: "calendar-1".into(),
         title: "Planning".into(),
-        start: Utc.with_ymd_and_hms(2026, 9, 10, 8, 0, 0).unwrap(),
-        end: Utc.with_ymd_and_hms(2026, 9, 10, 9, 0, 0).unwrap(),
+        start: utc(2026, 9, 10, 8, 0, 0),
+        end: utc(2026, 9, 10, 9, 0, 0),
         all_day: false,
         all_day_start_date: None,
         all_day_end_date_exclusive: None,

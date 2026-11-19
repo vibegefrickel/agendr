@@ -11,7 +11,7 @@ use crate::{
     },
     range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
 };
-use chrono::Duration;
+use jiff::SignedDuration;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -210,7 +210,7 @@ impl WorkerTask {
                         session,
                         effect: MutationEffect::Deleted {
                             event_id: id,
-                            interval: (self.now(), self.now() + Duration::days(1)),
+                            interval: (self.now(), self.now() + SignedDuration::from_hours(24)),
                             recurrence_scope,
                         },
                     });
@@ -244,12 +244,12 @@ pub(super) async fn refresh_mutation_effect(
             start: if refreshes_are_covered {
                 start
             } else {
-                start - Duration::hours(MARGIN_HOURS)
+                start - SignedDuration::from_hours(MARGIN_HOURS)
             },
             end: if refreshes_are_covered {
                 end
             } else {
-                end + Duration::hours(MARGIN_HOURS)
+                end + SignedDuration::from_hours(MARGIN_HOURS)
             },
             all_day_range: None,
             reason: RangeReason::EventKitChange,

@@ -1,4 +1,5 @@
 use super::*;
+use jiff::{SignedDuration, civil::date};
 
 #[test]
 fn snapshot_round_trip_and_search() {
@@ -47,8 +48,8 @@ fn diagnostic_day_query_reads_timed_and_trusted_all_day_rows_without_guessing_da
     let mut all_day = event("All day");
     all_day.id = "all-day".into();
     all_day.all_day = true;
-    all_day.all_day_start_date = Some(NaiveDate::from_ymd_opt(2026, 8, 27).unwrap());
-    all_day.all_day_end_date_exclusive = Some(NaiveDate::from_ymd_opt(2026, 8, 28).unwrap());
+    all_day.all_day_start_date = Some(date(2026, 8, 27));
+    all_day.all_day_end_date_exclusive = Some(date(2026, 8, 28));
     // The UTC instants fall outside the day. Thus a match comes from the all-day dates.
     all_day.start = "2026-08-26T00:00:00Z".parse().unwrap();
     all_day.end = "2026-08-26T23:59:59Z".parse().unwrap();
@@ -64,8 +65,8 @@ fn diagnostic_day_query_reads_timed_and_trusted_all_day_rows_without_guessing_da
         .events_intersecting_diagnostic_day(
             "2026-08-27T00:00:00Z".parse().unwrap(),
             "2026-08-28T00:00:00Z".parse().unwrap(),
-            NaiveDate::from_ymd_opt(2026, 8, 27).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 8, 28).unwrap(),
+            date(2026, 8, 27),
+            date(2026, 8, 28),
         )
         .unwrap();
     assert_eq!(
@@ -87,8 +88,8 @@ fn all_day_date_metadata_survives_cache_round_trip() {
     // JSON.
     all_day.start = "2026-09-09T00:00:00Z".parse().unwrap();
     all_day.end = "2026-09-10T00:00:00Z".parse().unwrap();
-    all_day.all_day_start_date = Some(NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
-    all_day.all_day_end_date_exclusive = Some(NaiveDate::from_ymd_opt(2026, 9, 13).unwrap());
+    all_day.all_day_start_date = Some(date(2026, 9, 10));
+    all_day.all_day_end_date_exclusive = Some(date(2026, 9, 13));
     all_day.has_recurrence = true;
     all_day.recurrence = vec![RecurrenceRule {
         frequency: RecurrenceFrequency::Daily,
@@ -107,10 +108,7 @@ fn all_day_date_metadata_survives_cache_round_trip() {
     let event = cache.load_snapshot().unwrap().events.remove(0);
     assert_eq!(
         event.all_day_date_range(),
-        Some((
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 13),))
     );
     assert!(event.has_recurrence);
     assert_eq!(event.recurrence.len(), 1);
@@ -121,8 +119,8 @@ fn all_day_date_metadata_survives_cache_round_trip() {
 fn broad_refresh_keeps_each_recurring_occurrence_with_a_shared_provider_id() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let start: DateTime<Utc> = "2026-08-20T00:00:00Z".parse().unwrap();
-    let end: DateTime<Utc> = "2026-09-11T00:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-08-20T00:00:00Z".parse().unwrap();
+    let end: Timestamp = "2026-09-11T00:00:00Z".parse().unwrap();
     let events = [0_i64, 1, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15]
         .into_iter()
         .map(|offset| {
@@ -130,9 +128,10 @@ fn broad_refresh_keeps_each_recurring_occurrence_with_a_shared_provider_id() {
             occurrence.provider_id = Some("dev-provider".into());
             occurrence.series_id = Some("dev-series".into());
             occurrence.has_recurrence = true;
-            occurrence.start = start + chrono::Duration::days(offset) + chrono::Duration::hours(7);
-            occurrence.end = occurrence.start + chrono::Duration::minutes(15);
-            occurrence.id = format!("occ-v1:dev-provider:{:020}", occurrence.start.timestamp());
+            occurrence.start =
+                start + SignedDuration::from_hours(24 * offset) + SignedDuration::from_hours(7);
+            occurrence.end = occurrence.start + SignedDuration::from_mins(15);
+            occurrence.id = format!("occ-v1:dev-provider:{:020}", occurrence.start.as_second());
             occurrence
         })
         .collect::<Vec<_>>();
@@ -141,7 +140,7 @@ fn broad_refresh_keeps_each_recurring_occurrence_with_a_shared_provider_id() {
     assert_eq!(snapshot.events.len(), events.len());
     assert_eq!(cache.stats().unwrap().event_count as usize, events.len());
     assert!(snapshot.events.iter().any(|event| {
-        event.start == "2026-08-27T07:00:00Z".parse::<DateTime<Utc>>().unwrap()
+        event.start == "2026-08-27T07:00:00Z".parse::<Timestamp>().unwrap()
             && event.provider_id.as_deref() == Some("dev-provider")
     }));
     // The same response a second time changes nothing.
@@ -152,8 +151,8 @@ fn broad_refresh_keeps_each_recurring_occurrence_with_a_shared_provider_id() {
 #[test]
 fn refresh_removes_a_deleted_zero_length_event_at_the_range_start() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
-    let end = start + chrono::Duration::days(1);
+    let start: Timestamp = "2026-08-21T00:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(24);
     let marker = event_between("marker", "Meilenstein", start, start);
     cache.replace_events(start, end, &[marker]).unwrap();
     assert_eq!(cache.load_snapshot().unwrap().events.len(), 1);

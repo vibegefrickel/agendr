@@ -1,56 +1,60 @@
 //! The keyboard move and resize of the selected event, and the update that moves an event.
 
+use crate::model::local_time::{self, LocalInstants};
 use crate::{
     app::{
-        App, AppCommand, ClockZone, Modal, RecurringMutation, action::UserAction,
-        drag::EventMoveTarget, event_form::RecurrenceMutationAction, worker::EventMutation,
+        App, AppCommand, Modal, RecurringMutation, action::UserAction, drag::EventMoveTarget,
+        event_form::RecurrenceMutationAction, worker::EventMutation,
     },
     model::{
         AlarmMutation, Event, EventDraft, EventSpan, EventTimeInput, EventTimeMutation,
         RecurrenceMutationScope,
     },
 };
-use chrono::{DateTime, Duration, LocalResult, NaiveDate, TimeZone, Utc};
+use jiff::{SignedDuration, Span, Timestamp, civil::Date, tz::TimeZone};
+
+/// Gives a span of whole days, or `None` beyond the range of a span, so that a far move is an
+/// out-of-range move and no panic.
+pub(super) fn day_span(days: i64) -> Option<Span> {
+    Span::new().try_days(days).ok()
+}
 
 /// Moves an instant by local calendar days, because a day is not 24 hours across a DST change.
-pub(super) fn shift_local_days(
-    zone: ClockZone,
-    instant: DateTime<Utc>,
-    days: i64,
-) -> DateTime<Utc> {
+pub(super) fn shift_local_days(zone: &TimeZone, instant: Timestamp, days: i64) -> Timestamp {
     // A local round trip moves the second hour of a fall-back night to the first hour.
     if days == 0 {
         return instant;
     }
-    let local = instant.with_timezone(&zone).naive_local();
+    let local = instant.to_zoned_datetime(zone.clone()).datetime();
     let second_fold = matches!(
-        zone.from_local_datetime(&local),
-        LocalResult::Ambiguous(_, later) if later == instant
+        local_time::resolve(zone, local),
+        LocalInstants::Ambiguous(_, later) if later.timestamp() == instant
     );
-    let shifted = local
-        .checked_add_signed(Duration::days(days))
-        .and_then(|local| match zone.from_local_datetime(&local) {
-            LocalResult::Ambiguous(earlier, later) => {
+    let shifted = day_span(days)
+        .and_then(|span| local.checked_add(span).ok())
+        .and_then(|local| match local_time::resolve(zone, local) {
+            LocalInstants::Ambiguous(earlier, later) => {
                 Some(if second_fold { later } else { earlier })
             }
             result => result.earliest(),
         });
     shifted.map_or_else(
-        || instant + Duration::days(days),
-        |shifted| shifted.with_timezone(&Utc),
+        || instant + SignedDuration::from_hours(days * 24),
+        |shifted| shifted.timestamp(),
     )
 }
 
 /// Gives the interval of a timed event after a move by local days and by minutes. The end
 /// follows the start, so that the duration stays across a DST change.
 fn shifted_interval(
-    zone: ClockZone,
+    zone: &TimeZone,
     event: &Event,
     day_delta: i64,
     minute_delta: i64,
-) -> (DateTime<Utc>, DateTime<Utc>) {
-    let start = shift_local_days(zone, event.start, day_delta) + Duration::minutes(minute_delta);
-    (start, start + (event.end - event.start))
+) -> (Timestamp, Timestamp) {
+    let start =
+        shift_local_days(zone, event.start, day_delta) + SignedDuration::from_mins(minute_delta);
+    (start, start + event.end.duration_since(event.start))
 }
 
 /// Builds the update that gives the event a new time and keeps all its other fields.
@@ -106,9 +110,12 @@ impl App {
                 self.set_error("Legacy all-day events must be refreshed before moving");
                 return None;
             };
-            let shifted = start_date
-                .checked_add_signed(Duration::days(day_delta))
-                .zip(end_date_exclusive.checked_add_signed(Duration::days(day_delta)));
+            let shifted = day_span(day_delta).and_then(|span| {
+                start_date
+                    .checked_add(span)
+                    .ok()
+                    .zip(end_date_exclusive.checked_add(span).ok())
+            });
             let Some((start_date, end_date_exclusive)) = shifted else {
                 self.set_error("All-day move is out of range");
                 return None;
@@ -118,7 +125,8 @@ impl App {
                 end_date_exclusive,
             }
         } else {
-            let (start, end) = shifted_interval(self.clock.zone(), &event, day_delta, minute_delta);
+            let (start, end) =
+                shifted_interval(&self.clock.zone(), &event, day_delta, minute_delta);
             EventMoveTarget::Timed { start, end }
         };
         self.execute_action(UserAction::MoveEvent {
@@ -142,7 +150,9 @@ impl App {
         let event = self.action_event(&event.id)?;
         let target = EventMoveTarget::Timed { start, end };
         let (_, time_mutation) = self.checked_move(&event, target, None)?;
-        let Ok(time) = EventTimeInput::timed(start, end + Duration::minutes(duration_delta)) else {
+        let Ok(time) =
+            EventTimeInput::timed(start, end + SignedDuration::from_mins(duration_delta))
+        else {
             self.set_error("Event duration must remain positive");
             return None;
         };
@@ -195,8 +205,8 @@ impl App {
     fn timed_move(
         &mut self,
         event: &Event,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
     ) -> Option<(EventTimeInput, EventTimeMutation)> {
         if event.all_day {
             self.set_error("All-day events require a calendar-date move target");
@@ -217,16 +227,16 @@ impl App {
     fn all_day_move(
         &mut self,
         event: &Event,
-        start_date: NaiveDate,
-        end_date_exclusive: NaiveDate,
+        start_date: Date,
+        end_date_exclusive: Date,
     ) -> Option<(EventTimeInput, EventTimeMutation)> {
         let Some((old_start, old_end_exclusive)) = event.all_day_date_range() else {
             self.set_error("Legacy all-day events must be refreshed before moving");
             return None;
         };
         if end_date_exclusive <= start_date
-            || end_date_exclusive.signed_duration_since(start_date)
-                != old_end_exclusive.signed_duration_since(old_start)
+            || end_date_exclusive.duration_since(start_date)
+                != old_end_exclusive.duration_since(old_start)
         {
             self.set_error("All-day moves must preserve the calendar-date span");
             return None;

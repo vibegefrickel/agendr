@@ -5,7 +5,7 @@ use agendr::{
     backend::{CalendarBackend, EventKitBackend, MockBackend},
     cache::Cache,
     config::Config,
-    model::{Event as CalendarEvent, FetchRequest, InstantRange},
+    model::{Event as CalendarEvent, FetchRequest, InstantRange, instant},
     range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
 };
 use anyhow::Result;
@@ -40,7 +40,7 @@ pub(super) async fn connect_backend(
 pub(super) async fn print_provider_layers(
     out: &mut impl Write,
     backend: &dyn CalendarBackend,
-    day: DiagnosticDay,
+    day: &DiagnosticDay,
     provider: ProviderRange,
 ) -> io::Result<bool> {
     let date = day.date;
@@ -91,7 +91,7 @@ pub(super) async fn print_provider_layers(
         .collect::<Vec<_>>();
     print_provider_identities(out, &provider_events, provider)?;
     writeln!(out, "\nEventKit events touching {date}:")?;
-    print_event_diagnostic(out, &provider_day, &calendars, day.clock.zone())?;
+    print_event_diagnostic(out, &provider_day, &calendars, &day.clock.zone())?;
     Ok(true)
 }
 
@@ -129,8 +129,8 @@ pub(super) fn print_provider_identities(
                 writeln!(
                     out,
                     "    start={} end={} provider_id={} series_id={} calendar={} title={}",
-                    event.start.to_rfc3339(),
-                    event.end.to_rfc3339(),
+                    instant::rfc3339(event.start),
+                    instant::rfc3339(event.end),
                     event.provider_id.as_deref().unwrap_or("unavailable"),
                     event.series_id.as_deref().unwrap_or("unavailable"),
                     event.calendar_id,
@@ -162,7 +162,7 @@ pub(super) async fn refresh_provider_range(
     out: &mut impl Write,
     backend: Arc<dyn CalendarBackend>,
     cache: &Cache,
-    day: DiagnosticDay,
+    day: &DiagnosticDay,
     provider: ProviderRange,
 ) -> Result<()> {
     let ProviderRange {

@@ -1,3 +1,4 @@
+use super::berlin;
 use super::{
     EVENTS_ON_THE_DAY, day_and_provider, diagnostic_cache, event_ids_below, sorted,
     three_day_provider,
@@ -7,8 +8,7 @@ use crate::cli::debug_events::provider_layers::{
     refresh_provider_range,
 };
 use agendr::backend::{MockBackend, OfflineBackend};
-use chrono::Duration;
-use chrono_tz::Europe::Berlin;
+use jiff::SignedDuration;
 use std::sync::Arc;
 
 #[tokio::test]
@@ -20,8 +20,8 @@ async fn duplicate_occurrence_ids_groups_same_id_with_different_times() {
         .unwrap();
     let first = template.clone();
     let mut second = template.clone();
-    second.start = first.start + Duration::hours(1);
-    second.end = second.start + Duration::hours(1);
+    second.start = first.start + SignedDuration::from_hours(1);
+    second.end = second.start + SignedDuration::from_hours(1);
 
     let occurrences = [first, second];
     let duplicates = duplicate_occurrence_ids(&occurrences);
@@ -43,12 +43,12 @@ async fn duplicate_occurrence_ids_ignores_repeated_identical_occurrences() {
 #[tokio::test]
 async fn print_provider_layers_reports_mock_backend_events() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
-    let (day, _) = day_and_provider(clock, date);
-    let provider = three_day_provider(clock, date);
-    let backend = MockBackend::seeded_at_in(&Berlin, date);
+    let (day, _) = day_and_provider(clock.clone(), date);
+    let provider = three_day_provider(&clock, date);
+    let backend = MockBackend::seeded_at_in(&berlin(), date);
     let mut out = Vec::new();
     assert!(
-        print_provider_layers(&mut out, &backend, day, provider)
+        print_provider_layers(&mut out, &backend, &day, provider)
             .await
             .unwrap()
     );
@@ -80,7 +80,7 @@ async fn print_provider_layers_stops_when_the_provider_is_unavailable() {
     let backend = OfflineBackend::new("no helper");
     let mut out = Vec::new();
     assert!(
-        !print_provider_layers(&mut out, &backend, day, provider)
+        !print_provider_layers(&mut out, &backend, &day, provider)
             .await
             .unwrap()
     );
@@ -102,8 +102,8 @@ async fn print_provider_identities_lists_duplicate_occurrences() {
         .find(|event| event.id == "mock-review")
         .unwrap();
     let mut moved = template.clone();
-    moved.start = template.start + Duration::hours(1);
-    moved.end = moved.start + Duration::hours(1);
+    moved.start = template.start + SignedDuration::from_hours(1);
+    moved.end = moved.start + SignedDuration::from_hours(1);
     moved.title = "Moved\nreview".into();
     let gym = events.iter().find(|event| event.id == "mock-gym").unwrap();
 
@@ -144,8 +144,8 @@ async fn refresh_provider_range_fills_an_empty_cache() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let dir = tempfile::tempdir().unwrap();
     let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
-    let (day, _) = day_and_provider(clock, date);
-    let provider = three_day_provider(clock, date);
+    let (day, _) = day_and_provider(clock.clone(), date);
+    let provider = three_day_provider(&clock, date);
     let rows = || {
         cache
             .events_intersecting_diagnostic_day(day.start, day.end, day.date, day.next_date)
@@ -153,9 +153,9 @@ async fn refresh_provider_range_fills_an_empty_cache() {
     };
     assert!(rows().is_empty());
 
-    let backend = Arc::new(MockBackend::seeded_at_in(&Berlin, date));
+    let backend = Arc::new(MockBackend::seeded_at_in(&berlin(), date));
     let mut out = Vec::new();
-    refresh_provider_range(&mut out, backend, &cache, day, provider)
+    refresh_provider_range(&mut out, backend, &cache, &day, provider)
         .await
         .unwrap();
 

@@ -1,8 +1,9 @@
 //! The fetched coverage: the UTC ranges that `EventKit` returned without an error. A range
 //! without events counts as fetched, so that agendr does not ask for it again.
 
+use crate::model::instant;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, Params, Transaction, params};
 
 use super::{Cache, DateRange};
@@ -10,12 +11,12 @@ use super::{Cache, DateRange};
 impl Cache {
     /// Deletes the events and the coverage outside `[start, end)`. Gives the number of deleted
     /// events.
-    pub fn prune_outside(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<usize> {
+    pub fn prune_outside(&self, start: Timestamp, end: Timestamp) -> Result<usize> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
             let removed = transaction.execute(
                 "DELETE FROM events WHERE ends_at <= ?1 OR starts_at >= ?2",
-                params![start.to_rfc3339(), end.to_rfc3339()],
+                params![instant::rfc3339(start), instant::rfc3339(end)],
             )?;
             release_coverage_outside(&transaction, start, end)?;
             transaction.commit()?;
@@ -27,8 +28,8 @@ impl Cache {
     /// refresh does not see changes outside the window, so agendr must fetch these parts again.
     pub fn forget_coverage_outside(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
     ) -> Result<Vec<DateRange>> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
@@ -39,7 +40,7 @@ impl Cache {
     }
 
     /// Tells if `EventKit` returned every part of `[start, end)`.
-    pub fn range_is_fetched(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<bool> {
+    pub fn range_is_fetched(&self, start: Timestamp, end: Timestamp) -> Result<bool> {
         if end <= start {
             return Ok(false);
         }
@@ -61,11 +62,7 @@ impl Cache {
 
     /// Gives the gaps in the coverage of `[start, end)`. The range loader asks `EventKit` only
     /// for these gaps.
-    pub fn missing_ranges(
-        &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-    ) -> Result<Vec<DateRange>> {
+    pub fn missing_ranges(&self, start: Timestamp, end: Timestamp) -> Result<Vec<DateRange>> {
         if end <= start {
             return Ok(vec![]);
         }
@@ -97,12 +94,12 @@ impl Cache {
 
     /// Gives the coverage after `start`, with each range clipped to `start`. The gaps stay out
     /// of the result.
-    pub fn fetched_ranges_from(&self, start: DateTime<Utc>) -> Result<Vec<DateRange>> {
+    pub fn fetched_ranges_from(&self, start: Timestamp) -> Result<Vec<DateRange>> {
         self.with_connection(|connection| {
             select_ranges(
                 connection,
                 "SELECT starts_at, ends_at FROM fetched_ranges WHERE ends_at > ?1 ORDER BY starts_at, ends_at",
-                [start.to_rfc3339()],
+                [instant::rfc3339(start)],
             )?
             .into_iter()
             .map(|range| {
@@ -119,13 +116,13 @@ impl Cache {
     /// Adds `[start, end)` to the coverage and merges it with each range that touches it.
     pub(super) fn record_fetched_range(
         transaction: &Transaction<'_>,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
     ) -> Result<()> {
         let touching = select_ranges(
             transaction,
             "SELECT starts_at, ends_at FROM fetched_ranges WHERE starts_at <= ?1 AND ends_at >= ?2",
-            params![end.to_rfc3339(), start.to_rfc3339()],
+            params![instant::rfc3339(end), instant::rfc3339(start)],
         )?;
         let mut merged_start = start;
         let mut merged_end = end;
@@ -136,14 +133,14 @@ impl Cache {
         }
         transaction.execute(
             "DELETE FROM fetched_ranges WHERE starts_at <= ?1 AND ends_at >= ?2",
-            params![end.to_rfc3339(), start.to_rfc3339()],
+            params![instant::rfc3339(end), instant::rfc3339(start)],
         )?;
         transaction.execute(
             "INSERT INTO fetched_ranges(starts_at, ends_at, fetched_at) VALUES(?1, ?2, ?3)",
             params![
-                merged_start.to_rfc3339(),
-                merged_end.to_rfc3339(),
-                Utc::now().to_rfc3339()
+                instant::rfc3339(merged_start),
+                instant::rfc3339(merged_end),
+                instant::rfc3339(Timestamp::now())
             ],
         )?;
         Ok(())
@@ -154,10 +151,10 @@ impl Cache {
 /// removed parts.
 fn release_coverage_outside(
     transaction: &Transaction<'_>,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
 ) -> Result<Vec<DateRange>> {
-    let (start_text, end_text) = (start.to_rfc3339(), end.to_rfc3339());
+    let (start_text, end_text) = (instant::rfc3339(start), instant::rfc3339(end));
     let mut released = Vec::new();
     let outside = select_ranges(
         transaction,
@@ -197,13 +194,13 @@ fn release_coverage_outside(
 /// Reads the coverage rows that overlap `[start, end)`, in the order of their start.
 fn overlapping_ranges(
     connection: &Connection,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
 ) -> Result<Vec<(String, String)>> {
     select_ranges(
         connection,
         "SELECT starts_at, ends_at FROM fetched_ranges WHERE ends_at > ?1 AND starts_at < ?2 ORDER BY starts_at",
-        params![start.to_rfc3339(), end.to_rfc3339()],
+        params![instant::rfc3339(start), instant::rfc3339(end)],
     )
 }
 
@@ -226,7 +223,7 @@ fn select_ranges(
 /// Parses one coverage row. The cache stores the bounds as RFC 3339 text.
 fn parse_range((start, end): (String, String)) -> Result<DateRange> {
     Ok(DateRange {
-        start: DateTime::parse_from_rfc3339(&start)?.with_timezone(&Utc),
-        end: DateTime::parse_from_rfc3339(&end)?.with_timezone(&Utc),
+        start: instant::parse(&start)?,
+        end: instant::parse(&end)?,
     })
 }

@@ -4,6 +4,7 @@
 use super::{MockBackend, seed};
 use crate::backend::{BackendError, BackendState, CalendarBackend};
 use crate::channel::SendOrDrop as _;
+use crate::model::instant;
 use crate::model::{
     AlarmMutation, Attendee, AuthorizationStatus, CalendarCapabilities, CalendarDateRange,
     CalendarError, CalendarInfo, CalendarPermissions, CalendarSource, CreateCalendarRequest,
@@ -13,7 +14,7 @@ use crate::model::{
     SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, NaiveTime, Utc};
+use jiff::{Timestamp, civil::Time};
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
@@ -22,8 +23,8 @@ impl MockBackend {
     /// trusted dates meet only `dates`. Timed and legacy all-day events meet the instants.
     fn matching_events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         dates: CalendarDateRange,
         calendar_ids: &[String],
     ) -> Vec<Event> {
@@ -46,14 +47,15 @@ impl MockBackend {
 
 /// Gives the UTC dates that a range of instants touches. A local midnight east of UTC ends
 /// inside a UTC date, so the end rounds up, and the last local day keeps its all-day events.
-fn utc_dates_touched(start: DateTime<Utc>, end: DateTime<Utc>) -> CalendarDateRange {
-    let end_date = end.date_naive();
+fn utc_dates_touched(start: Timestamp, end: Timestamp) -> CalendarDateRange {
+    let end = instant::utc_datetime(end);
+    let end_date = end.date();
     CalendarDateRange {
-        start_date: start.date_naive(),
-        end_date_exclusive: if end.time() == NaiveTime::MIN {
+        start_date: instant::utc_datetime(start).date(),
+        end_date_exclusive: if end.time() == Time::midnight() {
             end_date
         } else {
-            end_date.succ_opt().unwrap_or(end_date)
+            end_date.tomorrow().unwrap_or(end_date)
         },
     }
 }
@@ -186,8 +188,8 @@ impl CalendarBackend for MockBackend {
 
     async fn events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         Ok(self.matching_events(start, end, utc_dates_touched(start, end), calendar_ids))
@@ -346,8 +348,8 @@ fn draft_to_event(draft: EventDraft, id: String) -> Event {
             end_date_exclusive,
         } => {
             // The instants serve the range queries. The floating dates stay the authority.
-            let start = start_date.and_time(NaiveTime::MIN).and_utc();
-            let end = end_date_exclusive.and_time(NaiveTime::MIN).and_utc();
+            let start = instant::from_utc(start_date.to_datetime(Time::midnight()));
+            let end = instant::from_utc(end_date_exclusive.to_datetime(Time::midnight()));
             (start, end, true, Some(start_date), Some(end_date_exclusive))
         }
         EventTimeInput::LegacyAllDayUnknown { start, end } => (start, end, true, None, None),

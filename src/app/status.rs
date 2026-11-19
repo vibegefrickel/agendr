@@ -2,14 +2,14 @@
 //! of the sync text.
 
 use crate::{
-    app::{App, Clock, ClockZone, VisibleRangeState},
+    app::{App, Clock, VisibleRangeState},
     backend::BackendState,
 };
-use chrono::{DateTime, TimeDelta};
+use jiff::{SignedDuration, ZonedDateTime};
 use std::time::Instant;
 
 /// A status text disappears from the footer after this time.
-const STATUS_LIFETIME: TimeDelta = TimeDelta::seconds(8);
+const STATUS_LIFETIME: SignedDuration = SignedDuration::from_secs(8);
 
 /// Tells a confirmation from a problem, because the footer gives them other colors and priorities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub struct StatusLine {
     /// The kind selects the color and the priority.
     pub kind: StatusKind,
     /// The time of the write, read from `App::clock`.
-    pub since: DateTime<ClockZone>,
+    pub since: ZonedDateTime,
     /// The monotonic mark of the write. Only `Clock::System` sets it.
     started: Option<Instant>,
 }
@@ -36,11 +36,11 @@ pub struct StatusLine {
 impl StatusLine {
     /// Keeps the expiry rule in one place for the footer and the tests. On the system clock,
     /// the monotonic mark measures the age, so that a wall clock jump cannot extend it.
-    fn is_visible_on(&self, clock: Clock) -> bool {
+    fn is_visible_on(&self, clock: &Clock) -> bool {
         match (clock, self.started) {
-            (Clock::System, Some(started)) => TimeDelta::from_std(started.elapsed())
+            (Clock::System, Some(started)) => SignedDuration::try_from(started.elapsed())
                 .is_ok_and(|elapsed| elapsed < STATUS_LIFETIME),
-            _ => clock.zoned_now().signed_duration_since(self.since) < STATUS_LIFETIME,
+            _ => clock.zoned_now().duration_since(&self.since) < STATUS_LIFETIME,
         }
     }
 }
@@ -89,7 +89,7 @@ impl App {
         let current = self
             .status
             .as_ref()
-            .filter(|status| status.is_visible_on(self.clock));
+            .filter(|status| status.is_visible_on(&self.clock));
         if let Some(status) = current.filter(|status| status.kind == StatusKind::Error) {
             return Some(VisibleStatus::Error(&status.text));
         }
@@ -104,7 +104,7 @@ impl App {
     pub fn visible_message(&self) -> Option<VisibleStatus<'_>> {
         self.status
             .as_ref()
-            .filter(|status| status.is_visible_on(self.clock))
+            .filter(|status| status.is_visible_on(&self.clock))
             .map(|status| match status.kind {
                 StatusKind::Error => VisibleStatus::Error(&status.text),
                 StatusKind::Notice => VisibleStatus::Notice(&status.text),
@@ -148,19 +148,18 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_time::{berlin, zoned};
     use crate::{config::Config, model::Snapshot};
-    use chrono::TimeZone as _;
+    use jiff::civil::date;
     use std::time::Duration;
 
     /// Builds an app on a fixed clock, so that a test can move the time.
     fn app_at(seconds: i64) -> App {
-        let start = chrono_tz::Europe::Berlin
-            .with_ymd_and_hms(2026, 9, 15, 10, 0, 0)
-            .unwrap();
+        let start = zoned(&berlin(), date(2026, 9, 15).at(10, 0, 0, 0));
         let mut app = App::with_clock(
             Config::default(),
             Snapshot::default(),
-            Clock::Fixed(start + TimeDelta::seconds(seconds)),
+            Clock::Fixed(start + SignedDuration::from_secs(seconds)),
         );
         app.backend.state = BackendState::Connected;
         app
@@ -199,7 +198,7 @@ mod tests {
         );
         let status = app.status.as_mut().unwrap();
         // After the write, the wall clock moves back by 1 h and the monotonic clock runs 9 s.
-        status.since = Clock::System.zoned_now() + TimeDelta::hours(1);
+        status.since = Clock::System.zoned_now() + SignedDuration::from_hours(1);
         status.started = Instant::now().checked_sub(Duration::from_secs(9));
         assert!(
             status.started.is_some(),

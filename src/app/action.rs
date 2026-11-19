@@ -5,7 +5,7 @@ use crate::{
     app::{App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget, worker::WorkerCommand},
     model::Event,
 };
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tuilibr::text_field::TextField;
 
 /// An intent of the keys, the palette or the pointer. `App::execute_action` is the only entry
@@ -34,7 +34,7 @@ pub enum UserAction {
     /// Opens the date jump input.
     OpenDateJump,
     /// Selects this date and loads its range.
-    GoToDate(NaiveDate),
+    GoToDate(Date),
     /// Selects today.
     Today,
     /// Zooms in one level.
@@ -90,7 +90,7 @@ impl App {
     pub(super) fn execute_action_at(
         &mut self,
         action: UserAction,
-        today: NaiveDate,
+        today: Date,
     ) -> Option<AppCommand> {
         match action {
             UserAction::CreateEvent => self.begin_new_form(),
@@ -123,7 +123,7 @@ impl App {
                 self.select_date(date);
                 self.keep_date_in_years_grid();
                 self.close_all_modals();
-                self.set_notice(format!("Loading {}…", self.active_date.format("%B %Y")));
+                self.set_notice(format!("Loading {}…", self.active_date.strftime("%B %Y")));
                 return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
             }
             UserAction::Today => {

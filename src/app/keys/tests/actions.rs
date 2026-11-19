@@ -1,4 +1,5 @@
 use super::*;
+use jiff::civil::date;
 
 #[tokio::test]
 async fn e_enter_and_the_palette_dispatch_the_same_event_action() {
@@ -94,7 +95,7 @@ async fn event_actions_report_when_no_event_is_selected() {
 async fn goto_date_action_updates_state_and_shows_notice() {
     let mut app = app_on_fixed_day().await;
     app.handle_key(key(':'));
-    let target = NaiveDate::from_ymd_opt(2026, 10, 10).unwrap();
+    let target = date(2026, 10, 10);
     let command = app.execute_action(UserAction::GoToDate(target));
 
     assert!(matches!(

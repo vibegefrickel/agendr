@@ -3,8 +3,8 @@
 use crate::{
     app::{App, Zoom},
     config::clock_minute,
+    layout::minute_of_day,
 };
-use chrono::Timelike;
 
 /// The owner of the time grid position. Only a navigation sets the automatic
 /// position, so that a redraw never takes the position away from a manual scroll.
@@ -64,14 +64,15 @@ impl App {
         let zone = self.clock.zone();
         self.selected_event_ref()
             .filter(|event| {
-                !event.all_day && event.start.with_timezone(&zone).date_naive() == self.active_date
+                !event.all_day
+                    && event.start.to_zoned_datetime(zone.clone()).date() == self.active_date
             })
             .map_or_else(
                 || {
                     let now = self.clock.zoned_now();
-                    if self.active_date == now.date_naive() {
+                    if self.active_date == now.date() {
                         round_minute(
-                            (now.hour() * 60 + now.minute()) as u16,
+                            minute_of_day(now.time()) as u16,
                             self.config.event.time_rounding_minutes,
                         )
                     } else {
@@ -79,8 +80,8 @@ impl App {
                     }
                 },
                 |event| {
-                    let time = event.start.with_timezone(&zone);
-                    (time.hour() * 60 + time.minute()) as u16
+                    let time = event.start.to_zoned_datetime(zone.clone());
+                    minute_of_day(time.time()) as u16
                 },
             )
     }

@@ -1,10 +1,11 @@
 use super::*;
+use jiff::ToSpan as _;
 
 #[test]
 fn weekly_mode_selects_the_weekday_of_the_event() {
     let mut state = RecurrenceEditorState::None;
     // 2026-10-14 is a Wednesday. None -> Daily -> Weekly.
-    let wednesday = NaiveDate::from_ymd_opt(2026, 10, 14).unwrap();
+    let wednesday = date(2026, 10, 14);
     state.cycle_mode(1, wednesday);
     state.cycle_mode(1, wednesday);
     let RecurrenceEditorState::Structured(data) = state else {
@@ -26,11 +27,11 @@ fn weekday_codes_round_trip_and_unknown_codes_give_none() {
 }
 
 #[test]
-fn chrono_weekdays_map_to_the_weekday_row() {
+fn calendar_weekdays_map_to_the_weekday_row() {
     // 2026-11-02 is a Monday.
-    let monday = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+    let monday = date(2026, 11, 2);
     for (offset, day) in WeekdayCursor::ALL.into_iter().enumerate() {
-        let date = monday + chrono::Duration::days(i64::try_from(offset).unwrap());
+        let date = monday + i64::try_from(offset).unwrap().days();
         assert_eq!(WeekdayCursor::from_weekday(date.weekday()), day);
     }
 }

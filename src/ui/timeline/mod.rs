@@ -1,4 +1,5 @@
 mod events;
+use jiff::civil::Date;
 #[cfg(test)]
 mod tests;
 
@@ -16,7 +17,6 @@ use crate::{
     layout::TimelineLayout,
     model::Event,
 };
-use chrono::{Datelike, NaiveDate};
 use events::{draw_thin_now_lines, draw_timeline_events, draw_today_now_line};
 use ratatui::{
     Frame,
@@ -153,7 +153,10 @@ fn compact_week_labels(layout: &TimelineLayout) -> bool {
 /// grid names its own week.
 fn timeline_iso_week(layout: &TimelineLayout) -> Option<u32> {
     let index = layout.days.len() / 2;
-    layout.days.get(index).map(|day| day.iso_week().week())
+    layout
+        .days
+        .get(index)
+        .map(|day| u32::from(day.iso_week_date().week().unsigned_abs()))
 }
 
 /// Paints the day headers. The header of today has the today style and its name between two
@@ -200,8 +203,8 @@ enum HeaderMark {
 
 /// Gives the header text of a day. Today is `▶ WED 14 ◀`, so that both triangles point to its
 /// name. A narrow column drops the triangles, so that the date stays whole.
-fn day_header_text(day: NaiveDate, mark: HeaderMark, width: u16) -> String {
-    let label = format!("{} {}", day.format("%a"), day.day());
+fn day_header_text(day: Date, mark: HeaderMark, width: u16) -> String {
+    let label = format!("{} {}", day.strftime("%a"), day.day());
     let (label, marked) = match mark {
         HeaderMark::Plain => return label,
         HeaderMark::Selected => (format!("▶ {label}"), label),

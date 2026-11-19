@@ -25,7 +25,7 @@ pub(in crate::ui) fn draw_insert_line(
     input: &TextField,
     body: Rect,
 ) {
-    let title = format!("New event on {}", app.active_date.format("%A, %-d %B %Y"));
+    let title = format!("New event on {}", app.active_date.strftime("%A, %-d %B %Y"));
     let inner = dialog_box(frame, body, &title, box_size(body), Some(HINT));
     draw_text_field(frame, inner, &input_row(input));
 }

@@ -15,9 +15,8 @@ use crate::{
     model::{Alarm, Event, EventSpan, EventTimeInput, RecurrenceMutationScope},
 };
 
-use chrono::{Duration, NaiveDate};
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::SignedDuration;
 
 /// Moves `event` one hour later through the key path and gives the session of the move.
 fn move_one_hour_later(app: &mut App, event: &Event) -> u64 {
@@ -25,8 +24,8 @@ fn move_one_hour_later(app: &mut App, event: &Event) -> u64 {
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(1),
-                end: event.end + Duration::hours(1),
+                start: event.start + SignedDuration::from_hours(1),
+                end: event.end + SignedDuration::from_hours(1),
             },
         })
         .expect("a movable event must produce an update");
@@ -41,8 +40,8 @@ fn moved_one_hour_later(session: u64, event: &Event) -> WorkerUpdate {
             event_id: event.id.clone(),
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },

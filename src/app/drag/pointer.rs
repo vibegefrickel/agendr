@@ -1,11 +1,11 @@
 //! The pointer press, move and release on the calendar grid.
 
+use crate::layout::time_of_minute;
 use crate::{
     app::{AgendaAnchor, App, Mode, action::UserAction, drag::DragState},
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     input::{PointerAction, PointerButton, PointerEvent, PointerPosition},
 };
-use chrono::NaiveTime;
 
 impl App {
     /// Handles a pointer event without the calendar geometry. A press then starts no drag.
@@ -187,16 +187,16 @@ impl App {
         else {
             return 0;
         };
-        let Some(time) = NaiveTime::from_num_seconds_from_midnight_opt(u32::from(*minute) * 60, 0)
-        else {
+        let Some(time) = time_of_minute(*minute) else {
             return 0;
         };
-        let start = event.start.with_timezone(&self.clock.zone()).naive_local();
-        let grabbed = date
-            .and_time(time)
-            .signed_duration_since(start)
-            .num_minutes();
-        let last_minute = (event.end - event.start).num_minutes().saturating_sub(1);
+        let start = event.start.to_zoned_datetime(self.clock.zone()).datetime();
+        let grabbed = date.to_datetime(time).duration_since(start).as_mins();
+        let last_minute = event
+            .end
+            .duration_since(event.start)
+            .as_mins()
+            .saturating_sub(1);
         grabbed.clamp(0, last_minute.max(0))
     }
 
@@ -217,9 +217,9 @@ impl App {
             return 0;
         };
         let first_date = event.all_day_date_range().map_or_else(
-            || event.start.with_timezone(&zone).date_naive(),
+            || event.start.to_zoned_datetime(zone.clone()).date(),
             |(start_date, _)| start_date,
         );
-        date.signed_duration_since(first_date).num_days().max(0)
+        i64::from((*date - first_date).get_days()).max(0)
     }
 }

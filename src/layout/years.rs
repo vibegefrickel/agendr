@@ -9,7 +9,7 @@ use crate::{
     app::App,
     hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
 };
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use ratatui::layout::Rect;
 
 /// The first year of the grid.
@@ -53,9 +53,11 @@ impl YearsLayout {
 
 /// Gives the date of `year` with the month and the day of `date`, so that a move to another
 /// year keeps the day of the year. A 29 February becomes the 28 February in a common year.
-pub(crate) fn date_in_year(date: NaiveDate, year: i32) -> Option<NaiveDate> {
-    date.with_year(year)
-        .or_else(|| NaiveDate::from_ymd_opt(year, date.month(), 28))
+pub(crate) fn date_in_year(date: Date, year: i32) -> Option<Date> {
+    let year = i16::try_from(year).ok()?;
+    Date::new(year, date.month(), date.day())
+        .or_else(|_| Date::new(year, date.month(), 28))
+        .ok()
 }
 
 /// Lays out the title and the year grid in `area`, the content area of the frame. The gaps
@@ -107,10 +109,7 @@ mod tests {
     use crate::{
         config::Config, hit_test::CalendarHitTarget, layout::content_inner, model::Snapshot,
     };
-
-    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
-    }
+    use jiff::civil::date;
 
     #[test]
     fn the_grid_holds_one_hundred_years_from_1970_with_one_decade_per_row() {

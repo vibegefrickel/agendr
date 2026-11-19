@@ -1,14 +1,19 @@
 //! The conversion of the form text into an event draft and a time mutation.
 
 use super::{BlankTitle, EditorMode, EventForm};
+use crate::model::{instant, local_time};
 use crate::{
-    app::{Clock, ClockZone, recurrence_editor::RecurrenceEditorState},
+    app::{Clock, recurrence_editor::RecurrenceEditorState},
     model::{
         AlarmMutation, CalendarInfo, EventDraft, EventSpan, EventTimeInput, EventTimeMutation,
         RecurrenceFrequency, RecurrenceRule,
     },
 };
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use jiff::{
+    Timestamp, ToSpan as _,
+    civil::{Date, DateTime, Time},
+    tz::TimeZone,
+};
 
 /// The text format of a timed start or end.
 pub(super) const TIMED_FORMAT: &str = "%Y-%m-%d %H:%M";
@@ -22,7 +27,7 @@ impl EventForm {
     pub fn to_draft(
         &self,
         calendars: &[CalendarInfo],
-        clock: Clock,
+        clock: &Clock,
     ) -> Result<(EventDraft, EventSpan, AlarmMutation), String> {
         if matches!(self.editor_mode, EditorMode::Edit { .. }) && self.id.is_none() {
             return Err("Event provider identity is unavailable; refresh before editing".into());
@@ -61,7 +66,7 @@ impl EventForm {
                 attendees: vec![],
                 alarms,
                 recurrence: self
-                    .rules_for_save(recurrence_start, event_zone(self.time_zone.text(), clock))?,
+                    .rules_for_save(recurrence_start, &event_zone(self.time_zone.text(), clock))?,
             },
             self.span,
             alarm_mutation,
@@ -69,7 +74,7 @@ impl EventForm {
     }
 
     /// Gives the time of the draft and the date that anchors its recurrence rule.
-    fn draft_time(&self, clock: Clock) -> Result<(EventTimeInput, NaiveDate), String> {
+    fn draft_time(&self, clock: &Clock) -> Result<(EventTimeInput, Date), String> {
         if matches!(self.editor_mode, EditorMode::Duplicate { .. }) && self.all_day {
             let state = self
                 .all_day_editor
@@ -96,11 +101,11 @@ impl EventForm {
         } else {
             EventTimeInput::timed(start, end)?
         };
-        Ok((time, start.with_timezone(&clock.zone()).date_naive()))
+        Ok((time, start.to_zoned_datetime(clock.zone()).date()))
     }
 
     /// Gives the start and end instants of an update or a timed create.
-    fn draft_instants(&self, clock: Clock) -> Result<(DateTime<Utc>, DateTime<Utc>), String> {
+    fn draft_instants(&self, clock: &Clock) -> Result<(Timestamp, Timestamp), String> {
         if self.all_day
             && let Some(state) = &self.all_day_editor
         {
@@ -117,8 +122,8 @@ impl EventForm {
         }
         let zone = clock.zone();
         Ok((
-            parse_local(self.start.text(), zone)?,
-            parse_local(self.end.text(), zone)?,
+            parse_local(self.start.text(), &zone)?,
+            parse_local(self.end.text(), &zone)?,
         ))
     }
 
@@ -133,18 +138,19 @@ impl EventForm {
     }
 
     /// Reads the date text of an all-day form as a start date and an exclusive end date.
-    fn all_day_text_dates(&self) -> Result<(NaiveDate, NaiveDate), String> {
-        let start = NaiveDate::parse_from_str(self.start.text().trim(), DATE_FORMAT)
+    fn all_day_text_dates(&self) -> Result<(Date, Date), String> {
+        let start = Date::strptime(DATE_FORMAT, self.start.text().trim())
             .ok()
             .ok_or("All-day start date must use YYYY-MM-DD")?;
-        let inclusive_end = NaiveDate::parse_from_str(self.end.text().trim(), DATE_FORMAT)
+        let inclusive_end = Date::strptime(DATE_FORMAT, self.end.text().trim())
             .ok()
             .ok_or("All-day end date must use YYYY-MM-DD")?;
         if inclusive_end < start {
             return Err("All-day end date must not be before start date".into());
         }
         let end_exclusive = inclusive_end
-            .checked_add_signed(Duration::days(1))
+            .checked_add(1.day())
+            .ok()
             .ok_or("All-day end date is out of range")?;
         Ok((start, end_exclusive))
     }
@@ -186,8 +192,8 @@ impl EventForm {
     /// Gives the rules of the save. A weekly rule takes the days of the weekday row.
     fn rules_for_save(
         &self,
-        event_start: NaiveDate,
-        zone: ClockZone,
+        event_start: Date,
+        zone: &TimeZone,
     ) -> Result<Vec<RecurrenceRule>, String> {
         let mut state = self.recurrence.clone();
         if let RecurrenceEditorState::Structured(data) = &mut state
@@ -206,45 +212,40 @@ impl EventForm {
 }
 
 /// Gives midnight UTC on `date`, the instant form of an all-day date in the update payload.
-fn utc_midnight(date: NaiveDate) -> DateTime<Utc> {
-    date.and_time(NaiveTime::MIN).and_utc()
+fn utc_midnight(date: Date) -> Timestamp {
+    instant::from_utc(date.to_datetime(Time::midnight()))
 }
 
 /// Gives the form text of an instant in `zone`.
-pub(in crate::app) fn timed_text(instant: DateTime<Utc>, zone: ClockZone) -> String {
+pub(in crate::app) fn timed_text(instant: Timestamp, zone: &TimeZone) -> String {
     instant
-        .with_timezone(&zone)
-        .format(TIMED_FORMAT)
+        .to_zoned_datetime(zone.clone())
+        .strftime(TIMED_FORMAT)
         .to_string()
 }
 
 /// Gives the zone of an event, or the zone of the app clock for an event without a valid zone.
-pub(super) fn event_zone(time_zone: &str, clock: Clock) -> ClockZone {
-    time_zone
-        .trim()
-        .parse::<chrono_tz::Tz>()
-        .map_or_else(|_| clock.zone(), ClockZone::Named)
+pub(super) fn event_zone(time_zone: &str, clock: &Clock) -> TimeZone {
+    TimeZone::get(time_zone.trim()).unwrap_or_else(|_| clock.zone())
 }
 
 /// Parses a date and time text in the zone of the app clock.
-pub(super) fn parse_local(text: &str, zone: ClockZone) -> Result<DateTime<Utc>, String> {
-    let naive = NaiveDateTime::parse_from_str(text.trim(), TIMED_FORMAT)
+pub(super) fn parse_local(text: &str, zone: &TimeZone) -> Result<Timestamp, String> {
+    let local = DateTime::strptime(TIMED_FORMAT, text.trim())
         .ok()
         .ok_or_else(|| "Date/time must use YYYY-MM-DD HH:MM".to_owned())?;
-    zone.from_local_datetime(&naive)
+    local_time::resolve(zone, local)
         .single()
-        .map(|date_time| date_time.with_timezone(&Utc))
+        .map(|date_time| date_time.timestamp())
         .ok_or_else(|| "Date/time is ambiguous or invalid in the local time zone".into())
 }
 
 /// Reads the calendar date of a timed text or an all-day text. The result is a date for the
 /// display only and never becomes an instant of an all-day event.
-pub(super) fn form_calendar_date(text: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(text.trim(), DATE_FORMAT)
-        .ok()
-        .or_else(|| {
-            NaiveDateTime::parse_from_str(text.trim(), TIMED_FORMAT)
-                .ok()
-                .map(|date_time| date_time.date())
-        })
+pub(super) fn form_calendar_date(text: &str) -> Option<Date> {
+    Date::strptime(DATE_FORMAT, text.trim()).ok().or_else(|| {
+        DateTime::strptime(TIMED_FORMAT, text.trim())
+            .ok()
+            .map(DateTime::date)
+    })
 }

@@ -13,4 +13,3 @@ use crate::model::{
     EventTimeMutation, FetchRequest, InstantRange, InvitationResponse, InvitationStatus,
     RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest,
 };
-use chrono::{Duration, Local, NaiveDate, TimeZone, Utc};

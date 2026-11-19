@@ -1,8 +1,9 @@
 //! Reads and writes of the calendar, event and metadata rows. Each row keeps the full JSON of
 //! its model value, so a read gives back what the helper sent.
 
+use crate::model::instant;
 use anyhow::Result;
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{Timestamp, civil::Date};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::Cache;
@@ -42,8 +43,7 @@ impl Cache {
                 .and_then(|value| serde_json::from_str(&value).ok())
                 .unwrap_or_default();
             let updated_at = metadata_value(connection, "updated_at")?
-                .and_then(|value| DateTime::parse_from_rfc3339(&value).ok())
-                .map(|instant| instant.with_timezone(&Utc));
+                .and_then(|value| instant::parse(&value).ok());
             Ok(Snapshot {
                 calendars,
                 events,
@@ -57,10 +57,10 @@ impl Cache {
     /// with valid dates matches by its dates, never by its UTC instants.
     pub fn events_intersecting_diagnostic_day(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        start_date: NaiveDate,
-        end_date_exclusive: NaiveDate,
+        start: Timestamp,
+        end: Timestamp,
+        start_date: Date,
+        end_date_exclusive: Date,
     ) -> Result<Vec<Event>> {
         self.with_connection(|connection| {
             let mut statement =
@@ -131,30 +131,25 @@ impl Cache {
 
     /// Replaces the events that overlap `[start, end)` with the fetched events and records the
     /// range as fetched.
-    pub fn replace_events(
-        &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        events: &[Event],
-    ) -> Result<()> {
+    pub fn replace_events(&self, start: Timestamp, end: Timestamp, events: &[Event]) -> Result<()> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
             // A zero-length event at the range start does not satisfy `ends_at > start`.
             // The `starts_at >= start` term removes it too.
             transaction.execute(
                 "DELETE FROM events WHERE starts_at < ?2 AND (ends_at > ?1 OR starts_at >= ?1)",
-                params![start.to_rfc3339(), end.to_rfc3339()]
+                params![instant::rfc3339(start), instant::rfc3339(end)]
             )?;
             for event in events {
                 transaction.execute(
                     "INSERT OR REPLACE INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
                      VALUES(?1,?2,?3,?4,?5,?6,?7)",
-                    params![event.id, event.calendar_id, event.title, event.start.to_rfc3339(),
-                        event.end.to_rfc3339(), event.searchable_text(None), serde_json::to_string(event)?]
+                    params![event.id, event.calendar_id, event.title, instant::rfc3339(event.start),
+                        instant::rfc3339(event.end), event.searchable_text(None), serde_json::to_string(event)?]
                 )?;
             }
             transaction.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('updated_at',?1)",
-                [Utc::now().to_rfc3339()])?;
+                [instant::rfc3339(Timestamp::now())])?;
             Self::record_fetched_range(&transaction, start, end)?;
             transaction.commit()?;
             Ok(())

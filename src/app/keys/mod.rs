@@ -3,8 +3,8 @@
 use crate::app::{
     App, AppCommand, Modal, Mode, QueryList, Zoom, action::UserAction, worker::WorkerCommand,
 };
-use chrono::NaiveDate;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::civil::Date;
 
 /// The first key of a two-key command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +23,7 @@ impl App {
     }
 
     /// Dispatches one key with `today` as the current date, so that a test fixes the date.
-    pub(super) fn handle_key_at(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
+    pub(super) fn handle_key_at(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
         if key.kind == crossterm::event::KeyEventKind::Release {
             return None;
         }
@@ -59,7 +59,7 @@ impl App {
     }
 
     /// Runs the key after a `g` prefix: a second `g` goes to today.
-    fn handle_pending_g(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
+    fn handle_pending_g(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
         self.pending_prefix = None;
         if key.code == KeyCode::Char('g') {
             return self.execute_action_at(UserAction::Today, today);
@@ -68,7 +68,7 @@ impl App {
     }
 
     /// Dispatches a key of the normal mode: navigation, selection, event actions and overlays.
-    fn handle_normal(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
+    fn handle_normal(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
         if self.pending_prefix == Some(KeyPrefix::G) {
             return self.handle_pending_g(key, today);
         }

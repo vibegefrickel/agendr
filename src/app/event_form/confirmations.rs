@@ -155,7 +155,7 @@ impl App {
         let recurrence_scope = recurrence_scope_for(span);
         match action {
             RecurrenceMutationAction::Edit => {
-                let mut form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
+                let mut form = EventForm::from_event(&event, &self.snapshot.calendars, &self.clock);
                 form.span = span;
                 form.recurrence_scope = Some(recurrence_scope);
                 self.replace_modal(Modal::Form(Box::new(form)));

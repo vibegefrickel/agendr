@@ -13,6 +13,7 @@ pub(crate) use output::{CommandOutput, end_on_closed_pipe};
 use crate::log_file::{CappedLog, LOG_CAP};
 use agendr::{cache::Cache, config::Config};
 use anyhow::Result;
+use jiff::{SignedDuration, Timestamp};
 use std::{
     io::{self, Write},
     path::Path,
@@ -157,10 +158,10 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
         }
         CacheAction::Prune => {
             let before = cache.stats()?.bytes;
-            let now = chrono::Utc::now();
+            let now = Timestamp::now();
             let removed = cache.prune_outside(
-                now - chrono::Duration::days(i64::from(config.cache.past_days)),
-                now + chrono::Duration::days(i64::from(config.cache.future_days)),
+                now - SignedDuration::from_hours(i64::from(config.cache.past_days) * 24),
+                now + SignedDuration::from_hours(i64::from(config.cache.future_days) * 24),
             )?;
             // SQLite keeps the freed pages in the file. Only a vacuum shrinks it.
             let vacuum = if removed > 0 { cache.vacuum() } else { Ok(()) };

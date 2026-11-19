@@ -15,8 +15,6 @@ use crate::{
     model::{EventSpan, EventTimeInput, Snapshot},
 };
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
-
 use crossterm::event::KeyEventKind;
 
 /// Opens the editor of Architecture review with the given URL and location. The Calendar row

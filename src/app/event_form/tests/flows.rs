@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_time::{berlin, zoned};
 
 #[test]
 fn dirty_editor_requires_an_explicit_discard_choice() {
@@ -20,7 +21,7 @@ fn dirty_editor_requires_an_explicit_discard_choice() {
         Clock::System.today(),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     ))));
     app.event_form_mut().unwrap().dirty = true;
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -55,7 +56,7 @@ fn mutation_failure_keeps_the_editor_and_its_contents() {
         Clock::System.today(),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     );
     form.title = "Keep this title".into();
     form.all_day = true;
@@ -223,8 +224,8 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
     assert_eq!(id, "mock-standup");
     let event = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -260,7 +261,7 @@ async fn recurring_scope_handles_disappearing_and_read_only_events_safely() {
             .cloned()
             .collect(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert!(app.handle_key(key('1')).is_none());
     assert_eq!(app.mode(), Mode::Normal);
@@ -408,11 +409,7 @@ fn a_new_form_needs_a_writable_calendar() {
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
-        Clock::Fixed(
-            chrono_tz::Europe::Berlin
-                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
-                .unwrap(),
-        ),
+        Clock::Fixed(zoned(&berlin(), date(2026, 9, 10).at(10, 0, 0, 0))),
     );
     app.begin_new_form();
     assert_eq!(app.mode(), Mode::Normal);
@@ -490,7 +487,7 @@ async fn the_delete_question_refuses_an_event_that_vanished_and_ignores_other_ke
         calendars: app.snapshot.calendars.clone(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert!(app.handle_key(key('y')).is_none());
     assert_eq!(app.mode(), Mode::Normal);

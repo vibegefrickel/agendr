@@ -120,7 +120,7 @@ impl TimelineLayout {
         let day_items = self
             .days
             .iter()
-            .map(|day| timed_items(self.zone, events, *day))
+            .map(|day| timed_items(&self.zone, events, *day))
             .collect::<Vec<_>>();
         // The flag reads the items, not the runs, so that a scroll does not change it.
         self.shows_timed_selection = day_items

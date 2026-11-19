@@ -1,7 +1,7 @@
 use super::{draft::parse_local, *};
 use crate::{
     app::{
-        App, AppCommand, ClockZone, Modal, Mode,
+        App, AppCommand, Modal, Mode,
         history::MutationState,
         test_support::{
             app_on_fixed_day, app_with_mock_events, dispatch_session, event_mutation, key,
@@ -15,8 +15,11 @@ use crate::{
         EventTimeInput, EventTimeMutation, Snapshot,
     },
 };
-use chrono::TimeZone;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{
+    SignedDuration, Timestamp,
+    civil::{Date, date},
+};
 
 mod fields;
 mod flows;
@@ -69,8 +72,8 @@ async fn mock_standup() -> (Vec<CalendarInfo>, Event) {
     let calendars = backend.calendars().await.unwrap();
     let event = backend
         .events(
-            Utc::now() - Duration::days(1),
-            Utc::now() + Duration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() + SignedDuration::from_hours(24),
             &[],
         )
         .await

@@ -11,11 +11,15 @@ use super::theme::{
 #[cfg(test)]
 use crate::layout::day_grid_layout;
 use crate::{
-    app::{App, ClockZone, DragPreview},
+    app::{App, DragPreview},
     layout::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget},
     model::Event,
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
+use jiff::{
+    Timestamp, ToSpan as _,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -24,9 +28,9 @@ use ratatui::{
     widgets::{Block, Paragraph},
 };
 
-fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: ClockZone) -> bool {
+fn month_event_continues_from_previous(event: &Event, date: Date, zone: &TimeZone) -> bool {
     event.all_day_date_range().map_or_else(
-        || event.start.with_timezone(&zone).date_naive() < date,
+        || event.start.to_zoned_datetime(zone.clone()).date() < date,
         |(start, _)| start < date,
     )
 }
@@ -35,13 +39,7 @@ fn month_event_continues_from_previous(event: &Event, date: NaiveDate, zone: Clo
 const CONTINUED_TITLE_MIN_WIDTH: u16 = 12;
 
 /// Gives the text of an event row without the location, cut to the cell width.
-fn month_event_label(
-    app: &App,
-    event: &Event,
-    date: NaiveDate,
-    selected: bool,
-    width: u16,
-) -> String {
+fn month_event_label(app: &App, event: &Event, date: Date, selected: bool, width: u16) -> String {
     truncate_display_width(
         &month_event_text(app, event, date, selected, width),
         usize::from(width),
@@ -49,14 +47,8 @@ fn month_event_label(
 }
 
 /// Gives the full text of an event row: the marker, then the bullet, the time or the `›`.
-fn month_event_text(
-    app: &App,
-    event: &Event,
-    date: NaiveDate,
-    selected: bool,
-    width: u16,
-) -> String {
-    let body = if month_event_continues_from_previous(event, date, app.clock.zone()) {
+fn month_event_text(app: &App, event: &Event, date: Date, selected: bool, width: u16) -> String {
+    let body = if month_event_continues_from_previous(event, date, &app.clock.zone()) {
         // A narrow cell keeps one row for the event and drops the title.
         if width >= CONTINUED_TITLE_MIN_WIDTH {
             format!("› {}", event.display_title())
@@ -68,7 +60,7 @@ fn month_event_text(
     } else {
         format!(
             "{} {}",
-            time_text(app, &event.start.with_timezone(&app.clock.zone())),
+            time_text(app, &event.start.to_zoned_datetime(app.clock.zone())),
             event.display_title()
         )
     };
@@ -79,7 +71,7 @@ fn month_event_text(
 fn month_event_line(
     app: &App,
     event: &Event,
-    date: NaiveDate,
+    date: Date,
     selected: bool,
     width: u16,
     colors: &CalendarColors,
@@ -201,7 +193,7 @@ fn grid_junction(vertical: (bool, bool), horizontal: (bool, bool)) -> &'static s
 /// Paints the name of the month as a block above the grid, then the week column label and the
 /// weekday names.
 fn draw_month_header(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) {
-    let title = format!(" {} ", app.active_date.format("%B %Y")).to_uppercase();
+    let title = format!(" {} ", app.active_date.strftime("%B %Y")).to_uppercase();
     frame.render_widget(
         Paragraph::new(Span::styled(title, title_block_style())).alignment(Alignment::Center),
         layout.title,
@@ -215,9 +207,9 @@ fn draw_month_header(frame: &mut Frame<'_>, app: &App, layout: &DayGridLayout) {
         Rect::new(week_column.x, layout.weekday_y, week_column.width, 1),
     );
     for (index, column) in layout.day_columns.iter().enumerate() {
-        let date = layout.start + Duration::days(i64::try_from(index).unwrap_or_default());
+        let date = layout.start + i64::try_from(index).unwrap_or_default().days();
         frame.render_widget(
-            Paragraph::new(date.format("%a").to_string())
+            Paragraph::new(date.strftime("%a").to_string())
                 .alignment(Alignment::Center)
                 .style(muted),
             Rect::new(column.x, layout.weekday_y, column.width, 1),
@@ -245,7 +237,7 @@ fn draw_month_drag_ghost(
             proposed_start,
             proposed_end,
             ..
-        } => timed_date_range(app.clock.zone(), *proposed_start, *proposed_end),
+        } => timed_date_range(&app.clock.zone(), *proposed_start, *proposed_end),
     };
     let rects = layout.range_rects(start_date, end_date_exclusive);
     for rect in &rects {
@@ -256,20 +248,16 @@ fn draw_month_drag_ghost(
 
 /// Gives the local dates of a timed interval with an exclusive end, so that the ghost covers
 /// the same cells as the event. An end at 00:00 does not reach into the next day.
-fn timed_date_range(
-    zone: ClockZone,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-) -> (NaiveDate, NaiveDate) {
-    let start_date = start.with_timezone(&zone).date_naive();
-    let local_end = end.with_timezone(&zone);
-    let last_date = if end > start && local_end.time() == NaiveTime::MIN {
-        local_end.date_naive().pred_opt().unwrap_or(NaiveDate::MIN)
+fn timed_date_range(zone: &TimeZone, start: Timestamp, end: Timestamp) -> (Date, Date) {
+    let start_date = start.to_zoned_datetime(zone.clone()).date();
+    let local_end = end.to_zoned_datetime(zone.clone());
+    let last_date = if end > start && local_end.time() == Time::midnight() {
+        local_end.date().yesterday().unwrap_or(Date::MIN)
     } else {
-        local_end.date_naive()
+        local_end.date()
     };
     let last_date = last_date.max(start_date);
-    let end_date_exclusive = last_date.succ_opt().unwrap_or(last_date);
+    let end_date_exclusive = last_date.tomorrow().unwrap_or(last_date);
     (start_date, end_date_exclusive)
 }
 

@@ -7,6 +7,7 @@ use crate::app::{
 };
 use crate::{config::Config, model::Snapshot};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::Timestamp;
 
 #[tokio::test]
 async fn modal_stack_returns_palette_after_cancelling_date_jump() {
@@ -146,7 +147,7 @@ async fn a_confirmed_save_closes_the_editor_below_the_discard_question() {
         session,
         effect: crate::app::MutationEffect::Created {
             event_id: "created".into(),
-            interval: (chrono::Utc::now(), chrono::Utc::now()),
+            interval: (Timestamp::now(), Timestamp::now()),
         },
     });
     assert_eq!(app.mode(), Mode::Normal);

@@ -146,7 +146,7 @@ impl App {
         target: &CalendarHitTarget,
     ) -> Result<EventMoveTarget, DragSessionError> {
         Self::drag_move_target(
-            self.clock.zone(),
+            &self.clock.zone(),
             event,
             target,
             self.drag_session.grab_offset_minutes,

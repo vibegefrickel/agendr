@@ -1,4 +1,5 @@
 use super::*;
+use jiff::civil::date;
 
 #[cfg(unix)]
 #[tokio::test]
@@ -24,24 +25,15 @@ async fn event_payload_round_trips_additive_all_day_date_metadata() {
     };
     assert_eq!(
         range("weekly-occurrence"),
-        Some((
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 11),))
     );
     assert_eq!(
         range("monthly-occurrence"),
-        Some((
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        ))
+        Some((date(2026, 9, 12), date(2026, 9, 13),))
     );
     assert_eq!(
         range("dst-occurrence"),
-        Some((
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 28).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
-        ))
+        Some((date(2026, 3, 28), date(2026, 3, 31),))
     );
     assert_eq!(range("legacy-all-day"), None);
 }
@@ -61,8 +53,8 @@ async fn fetch_events_transports_optional_calendar_date_intent() {
                     end: "2026-09-11T00:00:00Z".parse().unwrap(),
                 },
                 all_day_range: Some(crate::model::CalendarDateRange {
-                    start_date: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-                    end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+                    start_date: date(2026, 9, 10),
+                    end_date_exclusive: date(2026, 9, 11),
                 }),
             },
             &[],
@@ -136,13 +128,10 @@ async fn typed_all_day_update_fails_before_any_request_is_sent() {
     let log = directory.path().join("requests");
     let helper = helper_script(&format!("cat > {}", log.display()));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 3, 29));
     draft.time = crate::model::EventTimeInput::AllDay {
-        start_date: chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-        end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+        start_date: date(2026, 3, 29),
+        end_date_exclusive: date(2026, 3, 30),
     };
     let result = backend
         .update_event(
@@ -219,10 +208,7 @@ async fn create_event_sends_the_typed_payload_and_decodes_the_created_event() {
         log.display()
     ));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
     draft.title = "Standup".into();
     // `EventDraft::new` takes the zone of the machine. A fixed zone keeps the payload stable.
     draft.time_zone = "Europe/Berlin".into();
@@ -280,7 +266,7 @@ async fn create_event_with_an_empty_all_day_range_fails_before_any_request_is_se
     let log = directory.path().join("requests");
     let helper = helper_script(&format!("cat > {}", log.display()));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let date = date(2026, 9, 10);
     let mut draft = EventDraft::new("work".into(), date);
     draft.time = crate::model::EventTimeInput::AllDay {
         start_date: date,

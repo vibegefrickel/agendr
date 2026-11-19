@@ -5,8 +5,8 @@ use crate::app::{
         FIXED_DAY, app_on_fixed_day, app_with_mock_events, dispatch_session, event_mutation,
     },
 };
-use chrono::{DateTime, Utc};
-use chrono_tz::Europe::Berlin;
+use crate::test_time::berlin;
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 
 fn press(app: &mut App, code: KeyCode) -> Option<AppCommand> {
     app.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
@@ -37,10 +37,10 @@ fn created(command: Option<AppCommand>) -> EventDraft {
     }
 }
 
-fn berlin_local(instant: DateTime<Utc>) -> String {
+fn berlin_local(instant: Timestamp) -> String {
     instant
-        .with_timezone(&Berlin)
-        .format("%F %H:%M")
+        .to_zoned_datetime(berlin())
+        .strftime("%F %H:%M")
         .to_string()
 }
 
@@ -152,7 +152,7 @@ async fn control_s_saves_an_all_day_line_on_the_active_date() {
         event.time,
         EventTimeInput::AllDay {
             start_date: FIXED_DAY,
-            end_date_exclusive: FIXED_DAY.succ_opt().unwrap(),
+            end_date_exclusive: FIXED_DAY.tomorrow().unwrap(),
         }
     );
 }
@@ -162,12 +162,16 @@ async fn the_confirmed_save_closes_the_insert_line() {
     let mut app = typed("Lunch").await;
     let command = control(&mut app, 's').unwrap();
     let session = dispatch_session(&mut app, command);
-    let start = FIXED_DAY.and_hms_opt(0, 0, 0).unwrap().and_utc();
+    let start = FIXED_DAY
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     app.apply_update(WorkerUpdate::MutationSucceeded {
         session,
         effect: MutationEffect::Created {
             event_id: "new".into(),
-            interval: (start, start + chrono::Duration::days(1)),
+            interval: (start, start + SignedDuration::from_hours(24)),
         },
     });
     assert_eq!(app.mode(), Mode::Normal);
@@ -332,7 +336,7 @@ async fn the_parse_without_an_open_insert_line_parses_an_empty_line() {
         draft.time,
         EventTimeInput::AllDay {
             start_date: FIXED_DAY,
-            end_date_exclusive: FIXED_DAY.succ_opt().unwrap(),
+            end_date_exclusive: FIXED_DAY.tomorrow().unwrap(),
         }
     );
 }

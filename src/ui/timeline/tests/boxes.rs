@@ -1,9 +1,10 @@
 use super::*;
+use jiff::{civil::date, tz::TimeZone};
 
 #[tokio::test]
 async fn timeline_paints_short_events_after_a_multiday_timed_background() {
     let mut app = dense_day_app(7, false).await;
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let day = date(2026, 8, 27);
     let schedule = [
         ("2026-08-16 00:00", "2026-08-31 23:59"),
         ("2026-08-27 08:00", "2026-08-27 09:00"),
@@ -72,7 +73,7 @@ async fn two_long_events_app() -> App {
         event.start = fixture_local_utc("2026-08-27 08:00");
         event.end = fixture_local_utc("2026-08-27 16:00");
     }
-    app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    app.active_date = date(2026, 8, 27);
     app.zoom = Zoom::Days(1);
     // Without a selection, the two boxes share the width.
     app.selected_event = usize::MAX;
@@ -204,7 +205,7 @@ async fn selected_timeline_events_take_the_partner_color_and_use_the_hit_test_id
 #[tokio::test]
 async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
     let mut app = dense_day_app(2, false).await;
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let day = date(2026, 8, 27);
     app.snapshot.events[0].start = fixture_local_utc("2026-08-27 10:00");
     app.snapshot.events[0].end = fixture_local_utc("2026-08-27 22:30");
     app.snapshot.events[0].title = "Antje Veranstaltung Stadtführung und Museum".into();
@@ -324,8 +325,8 @@ async fn runs_join_rows_of_one_width_and_split_where_a_short_event_narrows_a_lon
         app.snapshot.events[1].clone(),
     );
     let events = vec![&long, &short];
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
-    let items = crate::layout::timed_items(ClockZone::Machine, &events, day);
+    let day = date(2026, 8, 27);
+    let items = crate::layout::timed_items(&TimeZone::system(), &events, day);
     let cell = Rect::new(10, 2, 30, 16);
     let viewport = crate::layout::TimelineViewport {
         start_minute: 8 * 60,

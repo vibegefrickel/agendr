@@ -1,7 +1,7 @@
 //! The pointer input and the drag session that moves an event.
 
 use crate::hit_test::CalendarHitTarget;
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{Timestamp, civil::Date};
 
 /// The new time of a moved event. A timed target holds instants. An all-day target holds
 /// floating calendar dates with an exclusive end.
@@ -10,16 +10,16 @@ pub enum EventMoveTarget {
     /// The move of a timed event.
     Timed {
         /// The new start of the event.
-        start: DateTime<Utc>,
+        start: Timestamp,
         /// The new end of the event.
-        end: DateTime<Utc>,
+        end: Timestamp,
     },
     /// The move of an all-day event.
     AllDay {
         /// The new first day of the event.
-        start_date: NaiveDate,
+        start_date: Date,
         /// The day after the new last day of the event.
-        end_date_exclusive: NaiveDate,
+        end_date_exclusive: Date,
     },
 }
 
@@ -59,7 +59,7 @@ pub struct DragSession {
     pub grab_offset_days: i64,
     /// The cell date of a press that moves the grid to another range. Only a click applies it
     /// on the release, so that a drag keeps the geometry under the pointer.
-    pub deferred_active_date: Option<NaiveDate>,
+    pub deferred_active_date: Option<Date>,
     /// The phase of the session.
     pub state: DragState,
 }
@@ -75,13 +75,13 @@ pub enum DragPreview {
         /// The title of the dragged event.
         title: String,
         /// The start of the event before the move.
-        original_start: DateTime<Utc>,
+        original_start: Timestamp,
         /// The end of the event before the move.
-        original_end: DateTime<Utc>,
+        original_end: Timestamp,
         /// The start of the event after the move.
-        proposed_start: DateTime<Utc>,
+        proposed_start: Timestamp,
         /// The end of the event after the move.
-        proposed_end: DateTime<Utc>,
+        proposed_end: Timestamp,
         /// The target under the pointer now.
         current_target: CalendarHitTarget,
     },
@@ -92,13 +92,13 @@ pub enum DragPreview {
         /// The title of the dragged event.
         title: String,
         /// The first day of the event before the move.
-        original_start_date: NaiveDate,
+        original_start_date: Date,
         /// The day after the last day of the event before the move.
-        original_end_date_exclusive: NaiveDate,
+        original_end_date_exclusive: Date,
         /// The first day of the event after the move.
-        proposed_start_date: NaiveDate,
+        proposed_start_date: Date,
         /// The day after the last day of the event after the move.
-        proposed_end_date_exclusive: NaiveDate,
+        proposed_end_date_exclusive: Date,
         /// The target under the pointer now.
         current_target: CalendarHitTarget,
     },

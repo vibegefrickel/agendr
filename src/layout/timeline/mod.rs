@@ -16,10 +16,10 @@ pub(crate) use segments::{TimelineSegment, timeline_segments};
 
 use super::{MINUTES_PER_DAY, TimelineItem, TimelineViewport, content_inner, item_for_day_in};
 use crate::{
-    app::{App, ClockZone, Zoom},
+    app::{App, Zoom},
     model::Event,
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// The possible minutes of one grid row, from the finest zoom to the coarsest.
@@ -104,13 +104,13 @@ fn all_day_lane_layout(total_lanes: usize, inner_height: u16) -> (u16, usize) {
 }
 
 /// Clips the timed events to one day, so that the painter and the hit testing get the same items.
-pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) -> Vec<TimelineItem> {
+pub(crate) fn timed_items(zone: &TimeZone, events: &[&Event], day: Date) -> Vec<TimelineItem> {
     events
         .iter()
         .enumerate()
         .filter(|(_, event)| !event.all_day)
         .filter_map(|(event_index, event)| {
-            item_for_day_in(&zone, event_index, event.start, event.end, false, day)
+            item_for_day_in(zone, event_index, event.start, event.end, false, day)
         })
         .collect()
 }
@@ -118,7 +118,7 @@ pub(crate) fn timed_items(zone: ClockZone, events: &[&Event], day: NaiveDate) ->
 /// Gives the days of each time grid, from top to bottom. A day level has `n` days from the
 /// active date. The Fortnight has the two weeks of the shown Fortnight. The other levels have no
 /// time grid.
-fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
+fn timeline_grid_days(app: &App) -> Option<Vec<Vec<Date>>> {
     let (start, grids, count) = match app.zoom {
         Zoom::Days(count) => (app.active_date, 1, i64::from(count.max(1))),
         Zoom::Fortnight => (app.shown_fortnight_start(), 2, 7),
@@ -128,7 +128,7 @@ fn timeline_grid_days(app: &App) -> Option<Vec<Vec<NaiveDate>>> {
         (0..grids)
             .map(|grid| {
                 (0..count)
-                    .map(|offset| start + Duration::days(grid * count + offset))
+                    .map(|offset| start + (grid * count + offset).days())
                     .collect()
             })
             .collect(),
@@ -152,11 +152,11 @@ fn grid_areas(inner: Rect, count: usize) -> Vec<Rect> {
 }
 
 /// Gives the indices of the all-day events of one day in `visible_events()` order.
-fn all_day_event_indices(zone: ClockZone, events: &[&Event], day: NaiveDate) -> Vec<usize> {
+fn all_day_event_indices(zone: &TimeZone, events: &[&Event], day: Date) -> Vec<usize> {
     events
         .iter()
         .enumerate()
-        .filter(|(_, event)| event.all_day && event.occurs_on_in(&zone, day))
+        .filter(|(_, event)| event.all_day && event.occurs_on_in(zone, day))
         .map(|(index, _)| index)
         .collect()
 }
@@ -165,7 +165,7 @@ fn all_day_event_indices(zone: ClockZone, events: &[&Event], day: NaiveDate) -> 
 #[derive(Debug, Clone)]
 pub(crate) struct TimelineLayout {
     /// The days of the columns, from left to right.
-    pub(crate) days: Vec<NaiveDate>,
+    pub(crate) days: Vec<Date>,
     /// The area of this grid in the view block. A Fortnight grid gets one half.
     pub(crate) inner: Rect,
     /// The time label column, then one column for each day.
@@ -183,7 +183,7 @@ pub(crate) struct TimelineLayout {
     /// The minute window of the timed grid.
     pub(crate) viewport: TimelineViewport,
     /// The zone of the app clock. It clips the timed events to the days.
-    pub(crate) zone: ClockZone,
+    pub(crate) zone: TimeZone,
     /// For each day, the painted runs of its timed events.
     day_runs: Vec<Vec<TimelineRun>>,
     /// Tells whether a timed event of this grid is the selected event.
@@ -214,7 +214,7 @@ impl TimelineLayout {
             .iter()
             .map(|days| {
                 days.iter()
-                    .map(|day| all_day_event_indices(zone, events, *day))
+                    .map(|day| all_day_event_indices(&zone, events, *day))
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
@@ -257,7 +257,7 @@ impl TimelineLayout {
                     all_day_rows,
                     grid_y: inner.y + DAY_HEADER_ROWS + all_day_rows,
                     viewport,
-                    zone,
+                    zone: zone.clone(),
                     day_runs: Vec::new(),
                     shows_timed_selection: false,
                 })
@@ -341,7 +341,7 @@ impl TimelineLayout {
     }
 
     /// Gives the grid rows of a timed range in each shown day, so that a drag ghost lines up.
-    pub(crate) fn range_rects(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Vec<Rect> {
+    pub(crate) fn range_rects(&self, start: Timestamp, end: Timestamp) -> Vec<Rect> {
         self.days
             .iter()
             .enumerate()
@@ -360,8 +360,8 @@ impl TimelineLayout {
     /// ghost covers the rows that answer the drop.
     pub(crate) fn all_day_range_rects(
         &self,
-        start_date: NaiveDate,
-        end_date_exclusive: NaiveDate,
+        start_date: Date,
+        end_date_exclusive: Date,
     ) -> Vec<Rect> {
         if self.all_day_lanes == 0 {
             return Vec::new();

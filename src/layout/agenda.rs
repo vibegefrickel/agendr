@@ -1,34 +1,30 @@
 //! The rows of the agenda list: a date header for each day, then the events of that day.
 
 use crate::{
-    app::{App, ClockZone},
-    model::Event,
+    app::App,
+    model::{Event, local_time},
 };
-use chrono::{NaiveDate, NaiveTime, TimeZone};
+use jiff::{civil::Date, tz::TimeZone};
 
 /// Gives one row for each local date that an event overlaps. The row keeps the index of the
 /// occurrence for the selection. The loop steps by calendar date, because a local day can be 23
 /// or 25 hours long.
 pub(crate) fn agenda_event_rows(
-    zone: ClockZone,
+    zone: &TimeZone,
     events: &[&Event],
-    first_date: NaiveDate,
-    end_date: NaiveDate,
-) -> Vec<(NaiveDate, usize)> {
+    first_date: Date,
+    end_date: Date,
+) -> Vec<(Date, usize)> {
     let mut rows = Vec::new();
     let mut date = first_date;
     while date < end_date {
         // The loop condition guarantees a successor. The `break` never runs.
-        let Some(next) = date.succ_opt() else {
+        let Ok(next) = date.tomorrow() else {
             break;
         };
-        let boundaries = zone
-            .from_local_datetime(&date.and_time(NaiveTime::MIN))
-            .earliest()
-            .zip(
-                zone.from_local_datetime(&next.and_time(NaiveTime::MIN))
-                    .earliest(),
-            );
+        let boundaries = local_time::start_of_day(zone, date)
+            .zip(local_time::start_of_day(zone, next))
+            .map(|(start, end)| (start.timestamp(), end.timestamp()));
         for (index, event) in events.iter().enumerate() {
             let overlaps = if event.all_day_date_range().is_some() {
                 event.all_day_intersects_dates(date, next)
@@ -48,9 +44,9 @@ pub(crate) fn agenda_event_rows(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgendaRow {
     /// The header of a day.
-    Date(NaiveDate),
+    Date(Date),
     /// One occurrence of an event on a day, as an index into `visible_events()`.
-    Event { date: NaiveDate, event_index: usize },
+    Event { date: Date, event_index: usize },
 }
 
 /// The agenda list rows, shared by the drawing and the Today reanchoring.
@@ -66,12 +62,12 @@ impl AgendaRows {
     /// Lists the agenda rows of the active date. The all-day events come first, then the timed
     /// events in the order of `events`.
     pub(crate) fn new(app: &App, events: &[&Event]) -> Self {
-        let end_date = app.active_date.succ_opt().unwrap_or(app.active_date);
+        let end_date = app.active_date.tomorrow().unwrap_or(app.active_date);
         let mut rows = Vec::new();
         let mut first_rows = vec![None; events.len()];
         let mut previous_date = None;
         let mut occurrences =
-            agenda_event_rows(app.clock.zone(), events, app.active_date, end_date);
+            agenda_event_rows(&app.clock.zone(), events, app.active_date, end_date);
         // The sort is stable, so the timed events keep their order by start.
         occurrences.sort_by_key(|&(date, event_index)| (date, !events[event_index].all_day));
         for (date, event_index) in occurrences {
@@ -98,25 +94,25 @@ mod tests {
         app::Zoom,
         ui::test_support::{dense_day_app, fixture_local_time},
     };
-    use chrono::Duration;
+    use jiff::ToSpan as _;
 
     #[tokio::test]
     async fn agenda_overlap_rows_use_exclusive_midnight_and_dst_calendar_dates() {
         let app = dense_day_app(1, false).await;
         for (first, last) in [("2026-03-28", "2026-03-30"), ("2026-10-24", "2026-10-26")] {
-            let date = NaiveDate::parse_from_str(first, "%Y-%m-%d").unwrap();
-            let end = NaiveDate::parse_from_str(last, "%Y-%m-%d").unwrap();
+            let date = Date::strptime("%Y-%m-%d", first).unwrap();
+            let end = Date::strptime("%Y-%m-%d", last).unwrap();
             let mut event = app.snapshot.events[0].clone();
             event.start = fixture_local_time(date, "23:00");
             event.end = fixture_local_time(end, "00:00");
             let rows =
-                agenda_event_rows(app.clock.zone(), &[&event], date, end.succ_opt().unwrap());
-            assert_eq!(rows, vec![(date, 0), (date.succ_opt().unwrap(), 0)]);
+                agenda_event_rows(&app.clock.zone(), &[&event], date, end.tomorrow().unwrap());
+            assert_eq!(rows, vec![(date, 0), (date.tomorrow().unwrap(), 0)]);
             event.all_day = true;
             event.all_day_start_date = Some(date);
             event.all_day_end_date_exclusive = Some(end);
             assert_eq!(
-                agenda_event_rows(app.clock.zone(), &[&event], date, end.succ_opt().unwrap()),
+                agenda_event_rows(&app.clock.zone(), &[&event], date, end.tomorrow().unwrap()),
                 rows
             );
         }
@@ -127,7 +123,7 @@ mod tests {
         let mut app = dense_day_app(2, false).await;
         app.zoom = Zoom::Agenda;
         let date = app.active_date;
-        app.snapshot.events[0].start = fixture_local_time(date - Duration::days(1), "09:00");
+        app.snapshot.events[0].start = fixture_local_time(date - 1.day(), "09:00");
         app.snapshot.events[0].end = fixture_local_time(date, "10:00");
         app.snapshot.events[1].start = fixture_local_time(date, "08:00");
         app.snapshot.events[1].end = fixture_local_time(date, "08:30");
@@ -158,16 +154,16 @@ mod tests {
         let mut app = dense_day_app(3, false).await;
         app.zoom = Zoom::Agenda;
         let date = app.active_date;
-        app.snapshot.events[0].start = fixture_local_time(date - Duration::days(1), "22:00");
+        app.snapshot.events[0].start = fixture_local_time(date - 1.day(), "22:00");
         app.snapshot.events[0].end = fixture_local_time(date, "01:00");
         app.snapshot.events[1].start = fixture_local_time(date, "08:00");
         app.snapshot.events[1].end = fixture_local_time(date, "09:00");
         let all_day = &mut app.snapshot.events[2];
         all_day.all_day = true;
         all_day.all_day_start_date = Some(date);
-        all_day.all_day_end_date_exclusive = date.succ_opt();
+        all_day.all_day_end_date_exclusive = date.tomorrow().ok();
         all_day.start = fixture_local_time(date, "00:00");
-        all_day.end = fixture_local_time(date.succ_opt().unwrap(), "00:00");
+        all_day.end = fixture_local_time(date.tomorrow().unwrap(), "00:00");
         let events = app.visible_events();
         let order = AgendaRows::new(&app, &events)
             .rows

@@ -1,4 +1,6 @@
 use super::{event_change::refresh_mutation_effect, open_url::is_openable_link, *};
+use crate::model::local_time;
+use crate::test_time::berlin;
 use crate::{
     app::{App, test_support::FIXED_DAY},
     backend::BackendError,
@@ -6,6 +8,7 @@ use crate::{
     model::{AuthorizationStatus, Event, EventMutationTarget},
     range::{RangePriority, RangeReason},
 };
+use jiff::{SignedDuration, Timestamp, ToSpan as _};
 
 mod calendar;
 mod event_change;
@@ -107,8 +110,8 @@ impl CalendarBackend for FailingMetadataBackend {
     }
     async fn events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         if self.fail_events {
@@ -185,12 +188,11 @@ fn worker_on(
 }
 
 /// The instant of the fixed-day worker: 10:00 in Berlin on `FIXED_DAY`.
-fn fixed_now() -> DateTime<Utc> {
-    use chrono::TimeZone as _;
-    chrono_tz::Europe::Berlin
-        .from_local_datetime(&FIXED_DAY.and_hms_opt(10, 0, 0).unwrap())
+fn fixed_now() -> Timestamp {
+    local_time::resolve(&berlin(), FIXED_DAY.at(10, 0, 0, 0))
+        .single()
         .unwrap()
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
 /// Builds a worker whose clock and mock data stand still on `FIXED_DAY`. An event change test
@@ -201,10 +203,10 @@ fn fixed_day_worker() -> (
     tempfile::TempDir,
 ) {
     let backend = FailingMetadataBackend {
-        inner: crate::backend::MockBackend::seeded_at_in(&chrono_tz::Europe::Berlin, FIXED_DAY),
+        inner: crate::backend::MockBackend::seeded_at_in(&berlin(), FIXED_DAY),
         ..FailingMetadataBackend::new(false)
     };
-    let clock = Clock::Fixed(fixed_now().with_timezone(&chrono_tz::Europe::Berlin));
+    let clock = Clock::Fixed(fixed_now().to_zoned_datetime(berlin()));
     worker_at(backend, clock)
 }
 
@@ -304,10 +306,10 @@ async fn authorization_updates(
 fn new_draft(title: &str) -> EventDraft {
     let mut draft = EventDraft::new("work".into(), FIXED_DAY);
     title.clone_into(&mut draft.title);
-    let start = fixed_now() + Duration::hours(2);
+    let start = fixed_now() + SignedDuration::from_hours(2);
     draft.time = crate::model::EventTimeInput::Timed {
         start,
-        end: start + Duration::hours(1),
+        end: start + SignedDuration::from_hours(1),
     };
     draft
 }
@@ -316,8 +318,8 @@ fn new_draft(title: &str) -> EventDraft {
 async fn event_in_three_years(backend: &crate::backend::MockBackend) -> Event {
     let mut event = backend
         .events(
-            Utc::now() - Duration::days(1),
-            Utc::now() + Duration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() + SignedDuration::from_hours(24),
             &[],
         )
         .await
@@ -326,8 +328,8 @@ async fn event_in_three_years(backend: &crate::backend::MockBackend) -> Event {
         .find(|event| !event.all_day)
         .unwrap();
     "three-years-ahead".clone_into(&mut event.id);
-    event.start = Utc::now() + Duration::days(3 * 365);
-    event.end = event.start + Duration::hours(1);
+    event.start = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
+    event.end = event.start + SignedDuration::from_hours(1);
     event
 }
 

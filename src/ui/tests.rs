@@ -405,7 +405,7 @@ async fn the_event_form_shows_its_title_and_the_key_hint_in_the_bottom_border() 
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     app.enter_modal(Modal::Form(Box::new(form)));
     let buffer = test_support::render_buffer(&mut app, 120, 40);
@@ -429,7 +429,7 @@ fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     form.title = "dense".into();
     let mut calendar_form = crate::app::CalendarForm::new();
@@ -465,7 +465,7 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
     let mut modals = text_inputs(&app);
@@ -548,7 +548,7 @@ async fn render_form_at(
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     change(&mut form);
     form.selected = form

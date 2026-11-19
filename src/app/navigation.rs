@@ -13,12 +13,12 @@ use crate::{
     model::CalendarDateRange,
     range::{RangePriority, RangeReason, RangeRequest},
 };
-use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, Utc};
+use jiff::{Timestamp, ToSpan as _, civil::Date};
 use ratatui::layout::Rect;
 
 impl App {
     /// Gives the visible range as instants: local midnight of the first and of the end date.
-    pub fn view_range(&self) -> (DateTime<Utc>, DateTime<Utc>) {
+    pub fn view_range(&self) -> (Timestamp, Timestamp) {
         let (start_date, end_date) = self.view_date_range();
         let zone = self.clock.zone();
         (
@@ -32,51 +32,48 @@ impl App {
     /// and the request together. The grid levels align to the configured week start. The Month
     /// holds the week rows that it draws. The Year and the Years level ask for the month of the
     /// active date only, because they draw no events.
-    pub(super) fn view_date_range(&self) -> (NaiveDate, NaiveDate) {
+    pub(super) fn view_date_range(&self) -> (Date, Date) {
         match self.zoom {
             Zoom::Fortnight => {
                 let start = self.shown_fortnight_start();
-                (start, start + Duration::days(14))
+                (start, start + 14.days())
             }
             Zoom::Month => (self.month_grid_start(), self.month_grid_end()),
             Zoom::Year | Zoom::Years => {
                 let first = self.active_month_start();
-                let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
+                let next = first.checked_add(1.month()).unwrap_or(first);
                 (first, next)
             }
             Zoom::Agenda | Zoom::Days(_) => {
                 let days = self.zoom.window_days().unwrap_or(1).max(1);
-                (
-                    self.active_date,
-                    self.active_date + Duration::days(days.into()),
-                )
+                (self.active_date, self.active_date + i64::from(days).days())
             }
         }
     }
 
     /// Gives the first day of the month of the active date.
-    pub(crate) fn active_month_start(&self) -> NaiveDate {
-        self.active_date - Duration::days(self.active_date.day0().into())
+    pub(crate) fn active_month_start(&self) -> Date {
+        self.active_date.first_of_month()
     }
 
     /// Gives the first cell of the Month grid. That is the configured week start on or before
     /// the first day of the active month.
-    pub(crate) fn month_grid_start(&self) -> NaiveDate {
+    pub(crate) fn month_grid_start(&self) -> Date {
         self.week_start_of(self.active_month_start())
     }
 
     /// Gives the end of the Month grid, exclusive: the configured week start after the last day
     /// of the active month. The grid has 4 to 6 week rows.
-    pub(crate) fn month_grid_end(&self) -> NaiveDate {
+    pub(crate) fn month_grid_end(&self) -> Date {
         let first = self.active_month_start();
-        let next = first.checked_add_months(Months::new(1)).unwrap_or(first);
-        self.week_start_of(next - Duration::days(1)) + Duration::days(7)
+        let next = first.checked_add(1.month()).unwrap_or(first);
+        self.week_start_of(next - 1.day()) + 7.days()
     }
 
     /// Gives the first day of the shown Fortnight from the stored start and the active date. A
     /// date inside the 14 days keeps the start. A date in the week after or before them moves
     /// the start by one week. A date farther away aligns the start to its own week.
-    pub(crate) fn shown_fortnight_start(&self) -> NaiveDate {
+    pub(crate) fn shown_fortnight_start(&self) -> Date {
         let date = self.active_date;
         // A start that does not match the configured week start counts as no start.
         let Some(start) = self
@@ -85,10 +82,10 @@ impl App {
         else {
             return self.week_start_of(date);
         };
-        match date.signed_duration_since(start).num_days() {
+        match (date - start).get_days() {
             0..14 => start,
-            14..21 => start + Duration::days(7),
-            -7..0 => start - Duration::days(7),
+            14..21 => start + 7.days(),
+            -7..0 => start - 7.days(),
             _ => self.week_start_of(date),
         }
     }
@@ -106,13 +103,13 @@ impl App {
     }
 
     /// Gives the configured week start on or before `date`. The Fortnight grid starts there.
-    pub(crate) fn week_start_of(&self, date: NaiveDate) -> NaiveDate {
+    pub(crate) fn week_start_of(&self, date: Date) -> Date {
         let offset = if self.config.week_start.eq_ignore_ascii_case("sunday") {
-            date.weekday().num_days_from_sunday()
+            date.weekday().to_sunday_zero_offset()
         } else {
-            date.weekday().num_days_from_monday()
+            date.weekday().to_monday_zero_offset()
         };
-        date - Duration::days(offset.into())
+        date - offset.days()
     }
 
     /// Builds the request of the visible range with a new identity and marks the range as
@@ -146,7 +143,7 @@ impl App {
     /// Asks for the events of the new range after a click or a resize moved the visible range.
     pub fn range_request_after_change(
         &mut self,
-        range_before: (DateTime<Utc>, DateTime<Utc>),
+        range_before: (Timestamp, Timestamp),
     ) -> Option<AppCommand> {
         (self.view_range() != range_before)
             .then(|| WorkerCommand::EnsureRange(self.visible_range_request()).into())
@@ -173,7 +170,7 @@ impl App {
             request_id: id,
             range,
             error: error.clone(),
-            timestamp: self.clock.zoned_now().with_timezone(&Utc),
+            timestamp: self.clock.zoned_now().timestamp(),
         });
         self.set_error(error);
     }
@@ -181,7 +178,7 @@ impl App {
     /// Moves the active date by days and drops the selection.
     pub(super) fn navigate_date(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
-        self.active_date += Duration::days(i64::from(direction));
+        self.active_date += i64::from(direction).days();
         self.clear_event_selection();
         self.reset_timeline_viewport_if_needed();
     }
@@ -223,25 +220,23 @@ impl App {
     fn year_screen_neighbor(
         &self,
         direction: i32,
-        neighbor: impl Fn(&YearLayout, NaiveDate) -> Option<NaiveDate>,
-        edge: impl Fn(&YearLayout, &YearDayCell) -> Option<NaiveDate>,
-    ) -> Option<NaiveDate> {
+        neighbor: impl Fn(&YearLayout, Date) -> Option<Date>,
+        edge: impl Fn(&YearLayout, &YearDayCell) -> Option<Date>,
+    ) -> Option<Date> {
         let content = self.content_rect()?;
         let layout = year_layout(self, content)?;
         if let Some(date) = neighbor(&layout, self.active_date) {
             return Some(date);
         }
         let cell = layout.cell_of(self.active_date)?;
-        let year = self.active_date.year().checked_add(direction.signum())?;
+        let year = i32::from(self.active_date.year()).checked_add(direction.signum())?;
         edge(&year_layout_for(self, year, content)?, cell)
     }
 
     /// Moves the active date by `delta` years on the Years screen and keeps the day of the year.
     /// The move stops at the first and the last year of the grid.
     pub(super) fn navigate_years(&mut self, delta: i32) {
-        let year = self
-            .active_date
-            .year()
+        let year = i32::from(self.active_date.year())
             .saturating_add(delta)
             .clamp(FIRST_YEAR, LAST_YEAR);
         if let Some(date) = date_in_year(self.active_date, year) {
@@ -255,7 +250,7 @@ impl App {
         if self.zoom != Zoom::Years {
             return;
         }
-        let year = self.active_date.year().clamp(FIRST_YEAR, LAST_YEAR);
+        let year = i32::from(self.active_date.year()).clamp(FIRST_YEAR, LAST_YEAR);
         if let Some(date) = date_in_year(self.active_date, year) {
             self.active_date = date;
         }
@@ -263,13 +258,13 @@ impl App {
 
     /// Opens the Year level on `date`, so that a year picked on the Years screen shows its
     /// months.
-    pub(super) fn open_year(&mut self, date: NaiveDate) {
+    pub(super) fn open_year(&mut self, date: Date) {
         self.select_date(date);
         self.set_zoom(Zoom::Year);
     }
 
     /// Makes `date` the active date and drops the selection, as a click on a day cell does.
-    pub(super) fn select_date(&mut self, date: NaiveDate) {
+    pub(super) fn select_date(&mut self, date: Date) {
         self.agenda_anchor = AgendaAnchor::Selection;
         self.active_date = date;
         self.clear_event_selection();
@@ -284,7 +279,8 @@ impl App {
         let fortnight_start = (self.zoom == Zoom::Fortnight)
             .then(|| {
                 self.shown_fortnight_start()
-                    .checked_add_signed(Duration::days(14 * i64::from(direction)))
+                    .checked_add((14 * i64::from(direction)).days())
+                    .ok()
             })
             .flatten();
         let months = match self.zoom {
@@ -299,15 +295,15 @@ impl App {
         self.active_date = match months {
             Some(months) if direction < 0 => self
                 .active_date
-                .checked_sub_months(Months::new(months))
+                .checked_sub(months.months())
                 .unwrap_or(self.active_date),
             Some(months) => self
                 .active_date
-                .checked_add_months(Months::new(months))
+                .checked_add(months.months())
                 .unwrap_or(self.active_date),
             None => {
                 let days = i64::from(self.zoom.window_days().unwrap_or(1));
-                self.active_date + Duration::days(days * i64::from(direction))
+                self.active_date + (days * i64::from(direction)).days()
             }
         };
         self.clear_event_selection();
@@ -386,7 +382,7 @@ impl App {
 
     /// Jumps to `today` and drops a selection that is not visible there. In the Agenda, today
     /// owns the first rows until the next navigation.
-    pub(crate) fn go_to_today_at(&mut self, today: NaiveDate) -> WorkerCommand {
+    pub(crate) fn go_to_today_at(&mut self, today: Date) -> WorkerCommand {
         let mut context = self.selection_context();
         context.active_date = today;
         self.active_date = today;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_time::{berlin, utc, zoned};
 use crate::{
     app::{
         Clock, Mode, Zoom,
@@ -11,7 +12,7 @@ use crate::{
     config::Config,
     model::Snapshot,
 };
-use chrono::{Datelike, Timelike};
+use jiff::{ToSpan as _, civil::date};
 
 #[tokio::test]
 async fn trusted_all_day_move_uses_floating_date_identity() {
@@ -37,7 +38,7 @@ async fn trusted_all_day_move_uses_floating_date_identity() {
         },
     );
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     let Some(AppCommand::Event(EventMutation::Update {
         time_mutation:
             EventTimeMutation::ReplaceAllDay {
@@ -49,26 +50,22 @@ async fn trusted_all_day_move_uses_floating_date_identity() {
     else {
         panic!("trusted all-day movement must generate an update request");
     };
-    assert_eq!(start_date, NaiveDate::from_ymd_opt(2026, 9, 11).unwrap());
-    assert_eq!(
-        end_date_exclusive,
-        NaiveDate::from_ymd_opt(2026, 9, 12).unwrap()
-    );
+    assert_eq!(start_date, date(2026, 9, 11));
+    assert_eq!(end_date_exclusive, date(2026, 9, 12));
 }
 
 #[tokio::test]
 async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
-    use chrono::TimeZone as _;
     let (mut app, _) = app_with_mock_events().await;
-    let berlin = chrono_tz::Europe::Berlin;
-    let start = berlin.with_ymd_and_hms(2026, 10, 24, 9, 0, 0).unwrap();
-    app.clock = Clock::Fixed(start);
+    let berlin = berlin();
+    let start = zoned(&berlin, date(2026, 10, 24).at(9, 0, 0, 0));
+    app.clock = Clock::Fixed(start.clone());
     app.zoom = Zoom::Days(1);
-    app.active_date = start.date_naive();
+    app.active_date = start.date();
     let id = {
         let event = snapshot_event_mut(&mut app, "mock-review");
-        event.start = start.with_timezone(&Utc);
-        event.end = event.start + Duration::hours(1);
+        event.start = start.timestamp();
+        event.end = event.start + SignedDuration::from_hours(1);
         event.id.clone()
     };
     app.select_visible_event_id(&id);
@@ -78,24 +75,23 @@ async fn moving_by_a_day_keeps_the_local_time_across_a_dst_change() {
         panic!("a timed move must produce an update request");
     };
     let (moved_start, _) = draft.time.as_timed_range().unwrap();
-    assert_eq!(moved_start.with_timezone(&berlin).hour(), 9);
-    assert_eq!(moved_start.with_timezone(&berlin).day(), 25);
+    assert_eq!(moved_start.to_zoned_datetime(berlin.clone()).hour(), 9);
+    assert_eq!(moved_start.to_zoned_datetime(berlin).day(), 25);
 }
 
 #[tokio::test]
 async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() {
-    use chrono::TimeZone as _;
     let (mut app, _) = app_with_mock_events().await;
-    let berlin = chrono_tz::Europe::Berlin;
+    let berlin = berlin();
     // 24 Oct 01:00-04:00 is 3 hours. On 25 Oct, the same wall-clock range is 4 hours.
-    let start = berlin.with_ymd_and_hms(2026, 10, 24, 1, 0, 0).unwrap();
-    app.clock = Clock::Fixed(start);
+    let start = zoned(&berlin, date(2026, 10, 24).at(1, 0, 0, 0));
+    app.clock = Clock::Fixed(start.clone());
     app.zoom = Zoom::Days(1);
-    app.active_date = start.date_naive();
+    app.active_date = start.date();
     let id = {
         let event = snapshot_event_mut(&mut app, "mock-review");
-        event.start = start.with_timezone(&Utc);
-        event.end = event.start + Duration::hours(3);
+        event.start = start.timestamp();
+        event.end = event.start + SignedDuration::from_hours(3);
         event.id.clone()
     };
     app.select_visible_event_id(&id);
@@ -105,12 +101,9 @@ async fn a_day_move_across_a_dst_change_keeps_the_start_time_and_the_duration() 
         panic!("a day move across a DST change must produce an update request");
     };
     let (moved_start, moved_end) = draft.time.as_timed_range().unwrap();
-    let expected = berlin
-        .with_ymd_and_hms(2026, 10, 25, 1, 0, 0)
-        .unwrap()
-        .with_timezone(&Utc);
+    let expected = zoned(&berlin, date(2026, 10, 25).at(1, 0, 0, 0)).timestamp();
     assert_eq!(moved_start, expected);
-    assert_eq!(moved_end - moved_start, Duration::hours(3));
+    assert_eq!(moved_end - moved_start, SignedDuration::from_hours(3));
     assert!(app.status().is_none());
 }
 
@@ -119,8 +112,8 @@ async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
     let (mut app, backend) = app_with_mock_events().await;
     let event = snapshot_event(&app, "mock-review");
     let target = EventMoveTarget::Timed {
-        start: event.start + Duration::hours(3),
-        end: event.end + Duration::hours(3),
+        start: event.start + SignedDuration::from_hours(3),
+        end: event.end + SignedDuration::from_hours(3),
     };
     let Some(AppCommand::Event(EventMutation::Update {
         event: draft,
@@ -138,8 +131,8 @@ async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
     assert_eq!(
         draft.time.as_timed_range(),
         Some((
-            event.start + Duration::hours(3),
-            event.end + Duration::hours(3)
+            event.start + SignedDuration::from_hours(3),
+            event.end + SignedDuration::from_hours(3)
         ))
     );
     assert_eq!(span, EventSpan::ThisEvent);
@@ -156,8 +149,8 @@ async fn move_action_preserves_timed_duration_and_records_the_typed_update() {
             .last_updated_time()
             .and_then(|time| time.as_timed_range()),
         Some((
-            event.start + Duration::hours(3),
-            event.end + Duration::hours(3)
+            event.start + SignedDuration::from_hours(3),
+            event.end + SignedDuration::from_hours(3)
         ))
     );
 }
@@ -175,8 +168,8 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
     app.execute_action(UserAction::MoveEvent {
         event_id: legacy.id.clone(),
         target: EventMoveTarget::AllDay {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+            start_date: date(2026, 9, 12),
+            end_date_exclusive: date(2026, 9, 13),
         },
     });
     assert_eq!(
@@ -195,8 +188,8 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
     app.execute_action(UserAction::MoveEvent {
         event_id: event.id,
         target: EventMoveTarget::Timed {
-            start: event.start + Duration::hours(1),
-            end: event.end + Duration::hours(1),
+            start: event.start + SignedDuration::from_hours(1),
+            end: event.end + SignedDuration::from_hours(1),
         },
     });
     assert_eq!(status_text(&app), Some("This calendar is read-only"));
@@ -204,8 +197,8 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
     app.execute_action(UserAction::MoveEvent {
         event_id: "removed-event".into(),
         target: EventMoveTarget::Timed {
-            start: Utc::now(),
-            end: Utc::now() + Duration::hours(1),
+            start: Timestamp::now(),
+            end: Timestamp::now() + SignedDuration::from_hours(1),
         },
     });
     assert_eq!(status_text(&app), Some("Event no longer exists"));
@@ -218,8 +211,8 @@ async fn recurring_move_requires_and_uses_an_explicit_scope() {
     app.execute_action(UserAction::MoveEvent {
         event_id: event.id.clone(),
         target: EventMoveTarget::Timed {
-            start: event.start + Duration::hours(2),
-            end: event.end + Duration::hours(2),
+            start: event.start + SignedDuration::from_hours(2),
+            end: event.end + SignedDuration::from_hours(2),
         },
     });
     assert_eq!(app.mode(), Mode::RecurringEditScope);
@@ -253,7 +246,7 @@ async fn resize_keeps_the_start_and_reports_each_rejected_event() {
     };
     assert_eq!(
         draft.time.as_timed_range(),
-        Some((event.start, event.end + Duration::minutes(30)))
+        Some((event.start, event.end + SignedDuration::from_mins(30)))
     );
     assert_eq!(draft.occurrence_id.as_deref(), Some("mock-review"));
     assert_eq!(span, EventSpan::ThisEvent);
@@ -315,12 +308,12 @@ async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
         },
     );
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     let command = app.execute_action(UserAction::MoveEvent {
         event_id: "empty-interval-event".into(),
         target: EventMoveTarget::AllDay {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+            start_date: date(2026, 9, 11),
+            end_date_exclusive: date(2026, 9, 12),
         },
     });
     assert!(command.is_none());
@@ -332,10 +325,9 @@ async fn all_day_move_of_an_event_without_a_valid_interval_reports_it() {
 
 #[tokio::test]
 async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
-    use chrono::TimeZone as _;
-    let berlin = chrono_tz::Europe::Berlin;
-    let zone = ClockZone::Named(berlin);
-    let utc = |year, month, day, hour| Utc.with_ymd_and_hms(year, month, day, hour, 30, 0).unwrap();
+    let berlin = berlin();
+    let zone = &berlin;
+    let utc = |year, month, day, hour| utc(year, month, day, hour, 30, 0);
     // 2026-10-25 02:30 exists twice in Berlin: 00:30 UTC (CEST) and 01:30 UTC (CET).
     let (first, second) = (utc(2026, 10, 25, 0), utc(2026, 10, 25, 1));
     assert_eq!(shift_local_days(zone, second, 0), second);
@@ -345,13 +337,13 @@ async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
     assert_eq!(shift_local_days(zone, second, -364), utc(2025, 10, 26, 1));
 
     let (mut app, _) = app_with_mock_events().await;
-    app.clock = Clock::Fixed(berlin.from_utc_datetime(&second.naive_utc()));
+    app.clock = Clock::Fixed(second.to_zoned_datetime(berlin.clone()));
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+    app.active_date = date(2026, 10, 25);
     let id = {
         let event = snapshot_event_mut(&mut app, "mock-review");
         event.start = second;
-        event.end = second + Duration::hours(1);
+        event.end = second + SignedDuration::from_hours(1);
         event.id.clone()
     };
     app.select_visible_event_id(&id);
@@ -362,22 +354,18 @@ async fn moves_in_the_repeated_dst_hour_keep_the_instant_and_the_fold() {
     };
     assert_eq!(
         draft.time.as_timed_range(),
-        Some((second, second + Duration::minutes(75)))
+        Some((second, second + SignedDuration::from_mins(75)))
     );
 }
 
 #[tokio::test]
 async fn a_day_move_into_a_dst_gap_falls_back_to_twenty_four_hours() {
-    use chrono::TimeZone as _;
     let app = app_on_fixed_day().await;
     // 02:30 on 28 March 2026 exists. 02:30 on 29 March 2026 is in the spring-forward gap.
-    let instant = chrono_tz::Europe::Berlin
-        .with_ymd_and_hms(2026, 3, 28, 2, 30, 0)
-        .unwrap()
-        .with_timezone(&Utc);
+    let instant = zoned(&berlin(), date(2026, 3, 28).at(2, 30, 0, 0)).timestamp();
     assert_eq!(
-        shift_local_days(app.clock.zone(), instant, 1),
-        instant + Duration::days(1)
+        shift_local_days(&app.clock.zone(), instant, 1),
+        instant + SignedDuration::from_hours(24)
     );
 }
 
@@ -389,11 +377,11 @@ async fn a_keyboard_move_reports_a_missing_selection_and_an_all_day_event_withou
     assert_eq!(status_text(&app), Some("Select an event first"));
 
     assert!(app.select_visible_event_id("mock-all-day-one"));
-    // 100 million days pass the last date that `NaiveDate` holds.
+    // 100 million days pass the last date that `Date` holds.
     assert!(app.move_selected_event(100_000_000, 0).is_none());
     assert_eq!(status_text(&app), Some("All-day move is out of range"));
 
-    app.active_date = FIXED_DAY + Duration::days(5);
+    app.active_date = FIXED_DAY + 5.days();
     assert!(app.select_visible_event_id("mock-all-day-legacy"));
     assert!(app.move_selected_event(1, 0).is_none());
     assert_eq!(
@@ -426,8 +414,8 @@ async fn a_move_target_of_the_wrong_kind_or_another_span_is_rejected() {
         app.execute_action(UserAction::MoveEvent {
             event_id: all_day.id,
             target: EventMoveTarget::AllDay {
-                start_date: start_date + Duration::days(1),
-                end_date_exclusive: end_date_exclusive + Duration::days(2),
+                start_date: start_date + 1.day(),
+                end_date_exclusive: end_date_exclusive + 2.days(),
             },
         })
         .is_none()
@@ -442,8 +430,8 @@ async fn a_move_target_of_the_wrong_kind_or_another_span_is_rejected() {
         app.execute_action(UserAction::MoveEvent {
             event_id: timed.id,
             target: EventMoveTarget::Timed {
-                start: timed.start + Duration::hours(1),
-                end: timed.end + Duration::hours(2),
+                start: timed.start + SignedDuration::from_hours(1),
+                end: timed.end + SignedDuration::from_hours(2),
             },
         })
         .is_none()

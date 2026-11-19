@@ -1,5 +1,6 @@
+use crate::model::instant;
 use anyhow::{Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::path::{Path, PathBuf};
 
 use super::Cache;
@@ -140,7 +141,7 @@ fn quarantine(path: &Path, companion_backups: &[(PathBuf, PathBuf)]) -> Result<C
 
 /// Gives a timestamp with nanoseconds, so that two recoveries do not choose the same name.
 fn recovery_timestamp() -> String {
-    Utc::now().format("%Y%m%dT%H%M%S%.9fZ").to_string()
+    instant::compact(Timestamp::now())
 }
 
 /// Gives `parent/name`. If that path exists, gives `parent/name.1`, `parent/name.2` and so on.

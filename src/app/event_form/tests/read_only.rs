@@ -200,10 +200,10 @@ async fn the_editor_keeps_the_people_of_an_edit_and_drops_them_in_a_duplicate() 
     });
     event.attendees = vec![Attendee::default(); 2];
     let event = event.clone();
-    let edit = EventForm::from_event(&event, &app.snapshot.calendars, app.clock);
+    let edit = EventForm::from_event(&event, &app.snapshot.calendars, &app.clock);
     assert_eq!(edit.organizer, event.organizer);
     assert_eq!(edit.attendees.len(), 2);
-    let duplicate = EventForm::duplicate_from(&event, &app.snapshot.calendars, app.clock);
+    let duplicate = EventForm::duplicate_from(&event, &app.snapshot.calendars, &app.clock);
     assert_eq!(duplicate.organizer, None);
     assert!(duplicate.attendees.is_empty());
 }

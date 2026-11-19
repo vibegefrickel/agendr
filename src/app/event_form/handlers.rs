@@ -62,7 +62,7 @@ impl App {
             KeyCode::Left | KeyCode::Right if !text_focus => {
                 let direction = if key.code == KeyCode::Left { -1 } else { 1 };
                 let changes_value = form.is_toggle();
-                form.adjust(direction, &self.snapshot.calendars, self.clock);
+                form.adjust(direction, &self.snapshot.calendars, &self.clock);
                 form.dirty |= changes_value;
             }
             KeyCode::Char(' ') if form.field() == FormField::Weekdays => {
@@ -70,7 +70,7 @@ impl App {
                 form.dirty = true;
             }
             KeyCode::Char(' ') if form.is_toggle() => {
-                form.adjust(1, &self.snapshot.calendars, self.clock);
+                form.adjust(1, &self.snapshot.calendars, &self.clock);
                 form.dirty = true;
             }
             KeyCode::Char('o') if !text_focus => return self.open_form_link(),
@@ -116,7 +116,7 @@ impl App {
         }
         let form = self.event_form().filter(|form| !form.is_read_only())?;
         let (draft, span, alarm_mutation) =
-            match form.to_draft(&self.snapshot.calendars, self.clock) {
+            match form.to_draft(&self.snapshot.calendars, &self.clock) {
                 Ok(parts) => parts,
                 Err(error) => {
                     self.set_error(error);
@@ -195,7 +195,7 @@ impl App {
                     self.active_date,
                     self.suggested_start_minute(),
                     self.config.event.default_duration_minutes,
-                    self.clock,
+                    &self.clock,
                 );
                 self.open_event_form(form);
             }
@@ -216,7 +216,7 @@ impl App {
             (!calendar.is_writable).then(|| format!("Calendar “{}” is read-only", calendar.title));
         self.ensure_interaction_context(&event);
         if let Some(notice) = read_only {
-            let mut form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
+            let mut form = EventForm::from_event(&event, &self.snapshot.calendars, &self.clock);
             form.access = FormAccess::ReadOnly { scroll: 0 };
             self.open_event_form(form);
             self.set_notice(notice);
@@ -226,7 +226,7 @@ impl App {
             self.ask_recurring_scope(event.id, RecurrenceMutationAction::Edit);
             return;
         }
-        let form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
+        let form = EventForm::from_event(&event, &self.snapshot.calendars, &self.clock);
         self.open_event_form(form);
     }
 
@@ -240,7 +240,7 @@ impl App {
             return;
         }
         self.ensure_interaction_context(event);
-        let form = EventForm::duplicate_from(event, &self.snapshot.calendars, self.clock);
+        let form = EventForm::duplicate_from(event, &self.snapshot.calendars, &self.clock);
         self.open_event_form(form);
     }
 

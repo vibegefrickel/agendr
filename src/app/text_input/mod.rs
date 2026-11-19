@@ -106,14 +106,14 @@ impl App {
 
     /// Updates the state of the top overlay that follows its text.
     fn after_text_change(&mut self) {
-        let clock = self.clock;
+        let clock = self.clock.clone();
         match self.modal_mut() {
             Some(Modal::Search(search)) => {
                 search.selected = 0;
                 self.refresh_search_results();
             }
             Some(Modal::Palette(palette)) => palette.selected = 0,
-            Some(Modal::Form(form)) => form.after_text_change(clock),
+            Some(Modal::Form(form)) => form.after_text_change(&clock),
             _ => {}
         }
     }

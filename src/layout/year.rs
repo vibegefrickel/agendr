@@ -9,7 +9,10 @@ use crate::{
     app::App,
     hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
 };
-use chrono::{Datelike, Duration, Months, NaiveDate, Weekday};
+use jiff::{
+    ToSpan as _,
+    civil::{Date, Weekday},
+};
 use ratatui::layout::Rect;
 
 /// The width of one day cell at the smallest scale: two digits and one space.
@@ -40,7 +43,7 @@ const WIDE_ASPECT_LIMIT: u16 = 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct YearDayCell {
     /// The local calendar date of the cell.
-    pub(crate) date: NaiveDate,
+    pub(crate) date: Date,
     /// The cell, one row high. Its width follows the scale of the layout.
     pub(crate) rect: Rect,
     /// The two columns of the day number, one column before the end of the cell.
@@ -51,7 +54,7 @@ pub(crate) struct YearDayCell {
 #[derive(Debug, Clone)]
 pub(crate) struct YearMonthBlock {
     /// The first day of the month.
-    pub(crate) first_day: NaiveDate,
+    pub(crate) first_day: Date,
     /// The row of the month name and the year.
     pub(crate) title: Rect,
     /// The row of the weekday names.
@@ -80,13 +83,13 @@ impl YearLayout {
     }
 
     /// If the year shows `date`, gives its cell.
-    pub(crate) fn cell_of(&self, date: NaiveDate) -> Option<&YearDayCell> {
+    pub(crate) fn cell_of(&self, date: Date) -> Option<&YearDayCell> {
         self.cells().find(|cell| cell.date == date)
     }
 
     /// Gives the day below (`direction` > 0) or above `date` in the same screen column, also
     /// across a month border. If the column ends at the edge of the year, the result is `None`.
-    pub(crate) fn vertical_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
+    pub(crate) fn vertical_neighbor(&self, date: Date, direction: i32) -> Option<Date> {
         let current = self.cell_of(date)?.rect;
         let column = self.cells().filter(|cell| cell.rect.x == current.x);
         let neighbor = if direction > 0 {
@@ -104,7 +107,7 @@ impl YearLayout {
     /// Gives the day right (`direction` > 0) or left of `date` in the reading order of the
     /// screen. The order runs along the row, then the next row, also across a month border. If
     /// `date` is the last or the first day on the screen, the result is `None`.
-    pub(crate) fn horizontal_neighbor(&self, date: NaiveDate, direction: i32) -> Option<NaiveDate> {
+    pub(crate) fn horizontal_neighbor(&self, date: Date, direction: i32) -> Option<Date> {
         let current = reading_key(self.cell_of(date)?.rect);
         let neighbor = if direction > 0 {
             self.cells()
@@ -120,7 +123,7 @@ impl YearLayout {
 
     /// Gives the first (`direction` > 0) or the last day of the year in the reading order of the
     /// screen, for a move that enters this year from the year before or after it.
-    pub(crate) fn reading_edge(&self, direction: i32) -> Option<NaiveDate> {
+    pub(crate) fn reading_edge(&self, direction: i32) -> Option<Date> {
         let edge = if direction > 0 {
             self.cells().min_by_key(|cell| reading_key(cell.rect))
         } else {
@@ -131,7 +134,7 @@ impl YearLayout {
 
     /// Gives the first (`direction` > 0) or the last day of the screen column at `x`, for a move
     /// that enters this year from the year before or after it.
-    pub(crate) fn column_edge(&self, x: u16, direction: i32) -> Option<NaiveDate> {
+    pub(crate) fn column_edge(&self, x: u16, direction: i32) -> Option<Date> {
         let column = self.cells().filter(|cell| cell.rect.x == x);
         let edge = if direction > 0 {
             column.min_by_key(|cell| cell.rect.y)
@@ -206,21 +209,21 @@ fn weekday_order(app: &App) -> [Weekday; 7] {
     let mut order = [day; 7];
     for slot in &mut order {
         *slot = day;
-        day = day.succ();
+        day = day.next();
     }
     order
 }
 
 /// Gives the first day of the month after `first_day`.
-fn next_month(first_day: NaiveDate) -> Option<NaiveDate> {
-    first_day.checked_add_months(Months::new(1))
+fn next_month(first_day: Date) -> Option<Date> {
+    first_day.checked_add(1.month()).ok()
 }
 
 /// Builds one block at `origin`, so that the weekday columns follow the week start.
 fn month_block(
     origin: (u16, u16),
     scale: YearScale,
-    first_day: NaiveDate,
+    first_day: Date,
     order: [Weekday; 7],
 ) -> YearMonthBlock {
     let (x, y) = origin;
@@ -229,7 +232,7 @@ fn month_block(
         .position(|weekday| *weekday == first_day.weekday())
         .unwrap_or(0);
     let end = next_month(first_day).unwrap_or(first_day);
-    let day_count = (end - first_day).num_days();
+    let day_count = i64::from((end - first_day).get_days());
     let days = (0..day_count)
         .filter_map(|offset| {
             let slot = u16::try_from(first_column)
@@ -242,7 +245,7 @@ fn month_block(
                 1,
             );
             Some(YearDayCell {
-                date: first_day + Duration::days(offset),
+                date: first_day + offset.days(),
                 rect,
                 text: Rect::new(rect.right() - TEXT_WIDTH, rect.y, TEXT_WIDTH - 1, 1),
             })
@@ -266,7 +269,7 @@ fn month_block(
 pub(crate) fn year_layout(app: &App, area: Rect) -> Option<YearLayout> {
     #[cfg(test)]
     crate::app::count_work(crate::app::FrameWork::YearLayout);
-    year_layout_for(app, app.active_date.year(), area)
+    year_layout_for(app, i32::from(app.active_date.year()), area)
 }
 
 /// Lays out the year title and the twelve months of `year` in `area`. The title takes the first
@@ -283,7 +286,7 @@ pub(crate) fn year_layout_for(app: &App, year: i32, area: Rect) -> Option<YearLa
     }
     let scale = year_scale(pitch_width, pitch_height);
     let order = weekday_order(app);
-    let mut first_day = NaiveDate::from_ymd_opt(year, 1, 1)?;
+    let mut first_day = Date::new(i16::try_from(year).ok()?, 1, 1).ok()?;
     let mut months = Vec::with_capacity(12);
     for index in 0..12 {
         let (column, row) = (index % columns, index / columns);
@@ -327,13 +330,14 @@ mod tests {
     use crate::{
         config::Config, hit_test::CalendarHitTarget, layout::content_inner, model::Snapshot,
     };
+    use jiff::civil::date;
 
     fn app_in(year: i32, week_start: &str) -> App {
         let config = Config {
             week_start: week_start.into(),
             ..Config::default()
         };
-        let date = NaiveDate::from_ymd_opt(year, 11, 5).unwrap();
+        let date = date(i16::try_from(year).unwrap(), 11, 5);
         App::new_for_test(config, Snapshot::default(), date)
     }
 
@@ -366,14 +370,14 @@ mod tests {
     fn a_leap_year_has_the_twenty_ninth_of_february() {
         let layout = year_layout(&app_in(2028, "monday"), area(120, 38)).unwrap();
         assert_eq!(layout.cells().count(), 366);
-        let leap_day = NaiveDate::from_ymd_opt(2028, 2, 29).unwrap();
+        let leap_day = date(2028, 2, 29);
         assert!(layout.cells().any(|cell| cell.date == leap_day));
     }
 
     #[test]
     fn the_day_below_keeps_its_screen_column_across_the_month_border() {
         let layout = year_layout(&app_in(2026, "monday"), area(120, 38)).unwrap();
-        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let date = |month, day| date(2026, month, day);
         // Inside January, the row below holds the same weekday a week later.
         assert_eq!(layout.vertical_neighbor(date(1, 18), 1), Some(date(1, 25)));
         // The last Sunday of January has no row below in its block. The move goes on in the
@@ -388,7 +392,7 @@ mod tests {
     #[test]
     fn the_day_right_follows_the_reading_order_of_the_screen() {
         let layout = year_layout(&app_in(2026, "monday"), area(120, 38)).unwrap();
-        let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let date = |month, day| date(2026, month, day);
         // Inside a row, the day right is the next day.
         assert_eq!(layout.horizontal_neighbor(date(1, 3), 1), Some(date(1, 4)));
         // At the end of the first row of January, the day right is the first row of February.
@@ -409,14 +413,11 @@ mod tests {
     #[test]
     fn the_column_edge_gives_the_first_or_the_last_day_of_a_screen_column() {
         let layout = year_layout(&app_in(2027, "monday"), area(120, 38)).unwrap();
-        let first_sunday = NaiveDate::from_ymd_opt(2027, 3, 7).unwrap();
+        let first_sunday = date(2027, 3, 7);
         let x = layout.cell_of(first_sunday).unwrap().rect.x;
         // The column of March, June, September and December, at the Sunday cells.
         assert_eq!(layout.column_edge(x, 1), Some(first_sunday));
-        assert_eq!(
-            layout.column_edge(x, -1),
-            NaiveDate::from_ymd_opt(2027, 12, 26)
-        );
+        assert_eq!(layout.column_edge(x, -1), Date::new(2027, 12, 26).ok());
     }
 
     #[test]
@@ -455,7 +456,7 @@ mod tests {
 
     #[test]
     fn the_week_start_moves_the_columns() {
-        let first_of_november = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let first_of_november = date(2026, 11, 1);
         let column_of = |week_start: &str| {
             let layout = year_layout(&app_in(2026, week_start), area(120, 40)).unwrap();
             let block = &layout.months[10];

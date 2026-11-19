@@ -1,4 +1,5 @@
 use super::*;
+use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
@@ -68,7 +69,7 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
         .filter(|(_, event)| !event.all_day)
         .filter_map(|(event_index, event)| {
             item_for_day_in(
-                &ClockZone::Machine,
+                &TimeZone::system(),
                 event_index,
                 event.start,
                 event.end,

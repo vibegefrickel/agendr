@@ -6,7 +6,7 @@
 )]
 
 use agendr::{cache::Cache, model::Event};
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::{
     io,
     path::Path,
@@ -157,14 +157,14 @@ fn run_with_data(directory: &Path, args: &[&str], log: Option<&str>) -> io::Resu
 
 /// Gives a cached event that starts `days` days from now, with the identity `id`.
 fn cached_event(id: &str, days: i64) -> serde_json::Result<Event> {
-    let start = Utc::now() + Duration::days(days);
+    let start = Timestamp::now() + SignedDuration::from_hours(24 * days);
     serde_json::from_value(serde_json::json!({
         "id": id,
         "calendarId": "work",
         "title": "Fixture",
         "notes": "x".repeat(2000),
         "start": start,
-        "end": start + Duration::hours(1),
+        "end": start + SignedDuration::from_hours(1),
     }))
 }
 
@@ -181,7 +181,10 @@ fn cache_vacuum_gives_the_free_pages_back_and_names_the_cache_file() {
     let path = cache_path(directory.path()).unwrap();
     let before = {
         let cache = Cache::open(&path).unwrap();
-        let (start, end) = (Utc::now(), Utc::now() + Duration::days(30));
+        let (start, end) = (
+            Timestamp::now(),
+            Timestamp::now() + SignedDuration::from_hours(30 * 24),
+        );
         let events: Vec<Event> = (0..200)
             .map(|index| cached_event(&format!("event-{index}"), index % 30).unwrap())
             .collect();
@@ -207,7 +210,7 @@ fn cache_prune_removes_only_the_events_outside_the_retention_window_and_shrinks_
     let path = cache_path(directory.path()).unwrap();
     let before = {
         let cache = Cache::open(&path).unwrap();
-        let now = Utc::now();
+        let now = Timestamp::now();
         // The default window keeps 365 days back and 730 days ahead.
         let events = [
             cached_event("too-old", -400).unwrap(),
@@ -217,8 +220,8 @@ fn cache_prune_removes_only_the_events_outside_the_retention_window_and_shrinks_
         ];
         cache
             .replace_events(
-                now - Duration::days(500),
-                now + Duration::days(900),
+                now - SignedDuration::from_hours(500 * 24),
+                now + SignedDuration::from_hours(900 * 24),
                 &events,
             )
             .unwrap();

@@ -19,7 +19,7 @@ use crate::{
     },
     range::RangeRequest,
 };
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::sync::Arc;
 use sync::{OutsideCoverage, load_visible_range, synchronize};
 use tokio::sync::mpsc;
@@ -162,16 +162,16 @@ pub enum MutationEffect {
         /// The event id that `EventKit` assigns.
         event_id: String,
         /// The start and the end of the new event in UTC.
-        interval: (DateTime<Utc>, DateTime<Utc>),
+        interval: (Timestamp, Timestamp),
     },
     /// The provider changed an event.
     Updated {
         /// The event id after the change.
         event_id: String,
         /// The start and the end of the event in UTC before the change.
-        before_interval: (DateTime<Utc>, DateTime<Utc>),
+        before_interval: (Timestamp, Timestamp),
         /// The start and the end of the event in UTC after the change.
-        after_interval: (DateTime<Utc>, DateTime<Utc>),
+        after_interval: (Timestamp, Timestamp),
         /// The part of a recurring series that the change covered.
         recurrence_scope: Option<RecurrenceMutationScope>,
     },
@@ -180,7 +180,7 @@ pub enum MutationEffect {
         /// The id of the removed event.
         event_id: String,
         /// The start and the end of the removed event in UTC.
-        interval: (DateTime<Utc>, DateTime<Utc>),
+        interval: (Timestamp, Timestamp),
         /// The part of a recurring series that the removal covered.
         recurrence_scope: Option<RecurrenceMutationScope>,
     },
@@ -235,7 +235,7 @@ pub fn spawn_worker(
 }
 
 /// A half-open `[start, end)` event interval in UTC.
-type Interval = (DateTime<Utc>, DateTime<Utc>);
+type Interval = (Timestamp, Timestamp);
 
 /// The state of the worker task. Each command handler is a short method on it.
 struct WorkerTask {
@@ -303,15 +303,15 @@ impl WorkerTask {
     async fn synchronize(&self, outside: OutsideCoverage) {
         let now = self.now();
         let window = DateRange {
-            start: now - Duration::days(i64::from(self.cache_past_days)),
-            end: now + Duration::days(i64::from(self.cache_future_days)),
+            start: now - SignedDuration::from_hours(i64::from(self.cache_past_days) * 24),
+            end: now + SignedDuration::from_hours(i64::from(self.cache_future_days) * 24),
         };
         synchronize(&self.backend, &self.cache, &self.updates, window, outside).await;
     }
 
     /// Reads the current instant from the app clock, so that a fixed clock controls the worker.
-    fn now(&self) -> DateTime<Utc> {
-        self.clock.zoned_now().with_timezone(&Utc)
+    fn now(&self) -> Timestamp {
+        self.clock.zoned_now().timestamp()
     }
 
     /// Routes one UI command to its handler.

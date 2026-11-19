@@ -1,5 +1,7 @@
 use super::*;
 use crate::range::{RangePriority, RangeReason};
+use crate::test_time::{berlin, zoned};
+use jiff::{ToSpan as _, civil::date, tz::TimeZone};
 
 #[tokio::test]
 async fn visible_day_uses_trusted_all_day_dates_when_compatibility_instants_miss() {
@@ -19,7 +21,7 @@ async fn visible_day_uses_trusted_all_day_dates_when_compatibility_instants_miss
     };
     let mut app = App::new(Config::default(), snapshot);
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     assert!(
         app.visible_events()
             .iter()
@@ -30,14 +32,14 @@ async fn visible_day_uses_trusted_all_day_dates_when_compatibility_instants_miss
 #[test]
 fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
 
     app.zoom = Zoom::Days(1);
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 11),
         })
     );
 
@@ -45,8 +47,8 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 17).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 17),
         })
     );
 
@@ -54,8 +56,8 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
     assert_eq!(
         app.visible_range_request().all_day_range,
         Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 8, 31).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(),
+            start_date: date(2026, 8, 31),
+            end_date_exclusive: date(2026, 10, 5),
         })
     );
 }
@@ -64,15 +66,15 @@ fn visible_fetch_requests_preserve_calendar_date_intent_for_each_view() {
 fn month_visible_range_covers_the_rendered_week_rows() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
+    app.active_date = date(2026, 9, 15);
     let (start, end) = app.view_range();
     assert_eq!(
-        start.with_timezone(&ClockZone::Machine).date_naive(),
-        NaiveDate::from_ymd_opt(2026, 8, 31).unwrap()
+        start.to_zoned_datetime(TimeZone::system()).date(),
+        date(2026, 8, 31)
     );
     assert_eq!(
-        end.with_timezone(&ClockZone::Machine).date_naive(),
-        NaiveDate::from_ymd_opt(2026, 10, 5).unwrap()
+        end.to_zoned_datetime(TimeZone::system()).date(),
+        date(2026, 10, 5)
     );
 }
 
@@ -117,11 +119,15 @@ fn retry_shortcut_uses_a_new_request_and_clears_the_old_failure() {
 
 #[test]
 fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_range() {
-    let zone = chrono_tz::Europe::Berlin;
-    let now = zone.with_ymd_and_hms(2026, 9, 10, 10, 0, 0).unwrap();
-    let mut app = App::with_clock(Config::default(), Snapshot::default(), Clock::Fixed(now));
+    let zone = berlin();
+    let now = zoned(&zone, date(2026, 9, 10).at(10, 0, 0, 0));
+    let mut app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(now.clone()),
+    );
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     assert!(app.visible_range.is_none());
 
     app.apply_update(WorkerUpdate::RangeFailed(0, "Backend is offline".into()));
@@ -129,10 +135,10 @@ fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_rang
     let expected = RangeRequest {
         id: 0,
         start: local_midnight_in(&zone, app.active_date),
-        end: local_midnight_in(&zone, app.active_date + Duration::days(1)),
+        end: local_midnight_in(&zone, app.active_date + 1.day()),
         all_day_range: Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 11),
         }),
         reason: RangeReason::VisibleWeek,
         priority: RangePriority::Interactive,
@@ -143,7 +149,7 @@ fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_rang
             request_id: 0,
             range: expected,
             error: "Backend is offline".into(),
-            timestamp: now.with_timezone(&Utc),
+            timestamp: now.timestamp(),
         })
     );
     assert_eq!(status_text(&app), Some("Backend is offline"));

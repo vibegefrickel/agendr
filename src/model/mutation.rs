@@ -1,7 +1,7 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
-use super::{AlarmMutation, EventDraft};
+use super::{AlarmMutation, EventDraft, instant};
 
 /// The time of a draft. A timed event has instants. An all-day event has floating calendar
 /// dates. The legacy variant marks old all-day drafts that lost their dates.
@@ -15,34 +15,38 @@ pub enum EventTimeInput {
     /// A range of two instants.
     Timed {
         /// The start in UTC.
-        start: DateTime<Utc>,
+        #[serde(with = "instant::serde_wire")]
+        start: Timestamp,
         /// The end in UTC. The end is exclusive.
-        end: DateTime<Utc>,
+        #[serde(with = "instant::serde_wire")]
+        end: Timestamp,
     },
     /// A range of floating calendar dates without a time zone.
     AllDay {
         /// The first date of the range.
-        start_date: NaiveDate,
+        start_date: Date,
         /// The date after the last day of the range.
-        end_date_exclusive: NaiveDate,
+        end_date_exclusive: Date,
     },
     /// An old all-day draft that has only UTC instants. New code uses `AllDay`.
     LegacyAllDayUnknown {
         /// The start in UTC.
-        start: DateTime<Utc>,
+        #[serde(with = "instant::serde_wire")]
+        start: Timestamp,
         /// The end in UTC. The end is exclusive.
-        end: DateTime<Utc>,
+        #[serde(with = "instant::serde_wire")]
+        end: Timestamp,
     },
 }
 
 impl EventTimeInput {
     /// Builds a timed range. The end must come after the start.
-    pub fn timed(start: DateTime<Utc>, end: DateTime<Utc>) -> Result<Self, String> {
+    pub fn timed(start: Timestamp, end: Timestamp) -> Result<Self, String> {
         Self::Timed { start, end }.validated()
     }
 
     /// Builds an all-day range. The exclusive end date must come after the start date.
-    pub fn all_day(start_date: NaiveDate, end_date_exclusive: NaiveDate) -> Result<Self, String> {
+    pub fn all_day(start_date: Date, end_date_exclusive: Date) -> Result<Self, String> {
         Self::AllDay {
             start_date,
             end_date_exclusive,
@@ -52,10 +56,7 @@ impl EventTimeInput {
 
     /// Builds an all-day range from UTC instants of an old payload. The instants do not give the
     /// floating dates, so the range does not claim them.
-    pub fn legacy_all_day_unknown(
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-    ) -> Result<Self, String> {
+    pub fn legacy_all_day_unknown(start: Timestamp, end: Timestamp) -> Result<Self, String> {
         Self::LegacyAllDayUnknown { start, end }.validated()
     }
 
@@ -90,7 +91,7 @@ impl EventTimeInput {
     }
 
     /// Gives the instants of a valid timed range.
-    pub fn as_timed_range(&self) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    pub fn as_timed_range(&self) -> Option<(Timestamp, Timestamp)> {
         match self {
             Self::Timed { start, end } if end > start => Some((*start, *end)),
             _ => None,
@@ -98,7 +99,7 @@ impl EventTimeInput {
     }
 
     /// Gives the dates of a valid all-day range.
-    pub fn as_all_day_range(&self) -> Option<(NaiveDate, NaiveDate)> {
+    pub fn as_all_day_range(&self) -> Option<(Date, Date)> {
         match self {
             Self::AllDay {
                 start_date,
@@ -109,7 +110,7 @@ impl EventTimeInput {
     }
 
     /// Gives the instants of a valid legacy all-day range.
-    pub fn as_legacy_range(&self) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    pub fn as_legacy_range(&self) -> Option<(Timestamp, Timestamp)> {
         match self {
             Self::LegacyAllDayUnknown { start, end } if end > start => Some((*start, *end)),
             _ => None,
@@ -200,9 +201,9 @@ pub enum EventTimeMutation {
     /// Writes new floating dates into an all-day event.
     ReplaceAllDay {
         /// The first date of the all-day event.
-        start_date: NaiveDate,
+        start_date: Date,
         /// The date after the last day of the all-day event.
-        end_date_exclusive: NaiveDate,
+        end_date_exclusive: Date,
     },
     /// Writes the time of the draft, as the timed update always did.
     #[default]
@@ -241,7 +242,8 @@ pub struct EventMutationTarget {
     /// The calendar id that `EventKit` assigns.
     pub calendar_id: String,
     /// The start of the occurrence in UTC.
-    pub occurrence_start: DateTime<Utc>,
+    #[serde(with = "instant::serde_wire")]
+    pub occurrence_start: Timestamp,
 }
 
 impl DeleteEventRequest {
@@ -259,15 +261,17 @@ mod tests {
     use super::*;
     use crate::model::assert_wire_round_trip;
     use crate::model::{RecurrenceFrequency, RecurrenceRule};
-    use chrono::{Duration, TimeZone};
+    use crate::test_time::utc;
+    use jiff::tz::TimeZone;
+    use jiff::{SignedDuration, ToSpan as _, civil::date};
 
     #[test]
     fn update_request_round_trips_with_its_mutation_kinds() {
         let draft = EventDraft::new_in(
-            &Utc,
-            Utc.with_ymd_and_hms(2026, 9, 10, 8, 30, 0).unwrap(),
+            &TimeZone::UTC,
+            utc(2026, 9, 10, 8, 30, 0),
             "calendar-1".into(),
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            date(2026, 9, 10),
         );
         let request = UpdateEventRequest {
             event: draft.clone(),
@@ -299,7 +303,7 @@ mod tests {
             &EventMutationTarget {
                 provider_id: "provider-1".into(),
                 calendar_id: "calendar-1".into(),
-                occurrence_start: Utc.with_ymd_and_hms(2026, 9, 10, 8, 0, 0).unwrap(),
+                occurrence_start: utc(2026, 9, 10, 8, 0, 0),
             },
             serde_json::json!({
                 "providerId": "provider-1",
@@ -318,8 +322,8 @@ mod tests {
     #[test]
     fn all_day_time_mutation_uses_the_camel_case_keys_of_the_helper() {
         let mutation = EventTimeMutation::ReplaceAllDay {
-            start_date: NaiveDate::from_ymd_opt(2026, 3, 28).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+            start_date: date(2026, 3, 28),
+            end_date_exclusive: date(2026, 3, 31),
         };
         let wire = serde_json::to_value(&mutation).unwrap();
         assert_eq!(
@@ -363,7 +367,7 @@ mod tests {
     #[test]
     fn mutation_requests_require_scope_only_for_recurring_events() {
         let ordinary = UpdateEventRequest {
-            event: EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+            event: EventDraft::new("work".into(), date(2026, 12, 1)),
             alarm_mutation: AlarmMutation::Preserve,
             time_mutation: EventTimeMutation::ReplaceLegacy,
             recurrence_scope: None,
@@ -415,11 +419,7 @@ mod tests {
 
     #[test]
     fn all_day_event_time_input_round_trips_without_utc_instants() {
-        let time = EventTimeInput::all_day(
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        )
-        .unwrap();
+        let time = EventTimeInput::all_day(date(2026, 9, 10), date(2026, 9, 13)).unwrap();
         let encoded = serde_json::to_value(&time).unwrap();
         assert_eq!(
             encoded,
@@ -439,25 +439,25 @@ mod tests {
 
     #[test]
     fn event_time_input_rejects_empty_or_reversed_ranges() {
-        let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+        let date = date(2026, 9, 10);
         EventTimeInput::all_day(date, date).unwrap_err();
-        EventTimeInput::all_day(date + Duration::days(1), date).unwrap_err();
-        let instant: DateTime<Utc> = "2026-09-10T09:00:00Z".parse().unwrap();
+        EventTimeInput::all_day(date + 1.day(), date).unwrap_err();
+        let instant: Timestamp = "2026-09-10T09:00:00Z".parse().unwrap();
         EventTimeInput::timed(instant, instant).unwrap_err();
     }
 
     #[test]
     fn each_time_input_variant_answers_only_its_own_range_accessor() {
-        let start: DateTime<Utc> = "2026-10-25T00:00:00Z".parse().unwrap();
-        let end: DateTime<Utc> = "2026-10-26T00:00:00Z".parse().unwrap();
-        let date = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let start: Timestamp = "2026-10-25T00:00:00Z".parse().unwrap();
+        let end: Timestamp = "2026-10-26T00:00:00Z".parse().unwrap();
+        let date = date(2026, 10, 25);
         let legacy = EventTimeInput::legacy_all_day_unknown(start, end).unwrap();
         assert!(legacy.is_all_day());
         assert_eq!(legacy.as_legacy_range(), Some((start, end)));
         assert_eq!(legacy.as_timed_range(), None);
         assert_eq!(legacy.validate(), Ok(()));
 
-        let all_day = EventTimeInput::all_day(date, date + Duration::days(1)).unwrap();
+        let all_day = EventTimeInput::all_day(date, date + 1.day()).unwrap();
         assert_eq!(all_day.as_legacy_range(), None);
         assert_eq!(all_day.as_timed_range(), None);
         assert_eq!(all_day.validate(), Ok(()));
@@ -470,8 +470,8 @@ mod tests {
 
     #[test]
     fn time_input_built_without_its_constructor_still_fails_validation() {
-        let instant: DateTime<Utc> = "2026-03-29T01:00:00Z".parse().unwrap();
-        let date = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+        let instant: Timestamp = "2026-03-29T01:00:00Z".parse().unwrap();
+        let date = date(2026, 3, 29);
         let timed = EventTimeInput::Timed {
             start: instant,
             end: instant,
@@ -480,7 +480,7 @@ mod tests {
         assert_eq!(timed.as_timed_range(), None);
         let legacy = EventTimeInput::LegacyAllDayUnknown {
             start: instant,
-            end: instant - Duration::hours(1),
+            end: instant - SignedDuration::from_hours(1),
         };
         assert_eq!(legacy.validate(), Err("End must be after start".into()));
         assert_eq!(legacy.as_legacy_range(), None);

@@ -250,6 +250,7 @@ mod tests {
     use super::*;
     use crate::app::{Mode, QueryList, WorkerCommand, test_support::app_with_mock_events};
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use jiff::ToSpan as _;
 
     #[tokio::test]
     async fn command_palette_filters_actions_and_disables_event_mutations_without_selection() {
@@ -343,7 +344,7 @@ mod tests {
     async fn the_palette_runs_the_navigation_and_the_refresh_commands_as_their_keys() {
         let (mut app, _) = app_with_mock_events().await;
         let today = app.clock.today();
-        app.active_date = today + chrono::Duration::days(30);
+        app.active_date = today + 30.days();
         assert!(matches!(
             app.execute_palette(PaletteCommand::Today),
             Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))

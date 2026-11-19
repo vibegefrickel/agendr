@@ -17,13 +17,14 @@ use crate::{
         alarm_editor::AlarmEditorState,
         recurrence_editor::{RecurrenceEditorState, WeekdayCursor},
     },
+    layout::time_of_minute,
     model::{
         Attendee, Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
-        RecurrenceMutationScope, TimeZoneProvenance,
+        RecurrenceMutationScope, TimeZoneProvenance, local_time,
     },
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
 use draft::{TIMED_FORMAT, event_zone};
+use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date};
 use std::collections::BTreeSet;
 use tuilibr::text_field::TextField;
 
@@ -73,7 +74,7 @@ pub struct EventForm {
     /// The event ID of the opened event. It is `None` for a new event.
     pub id: Option<String>,
     pub(super) occurrence_id: Option<String>,
-    pub(super) occurrence_start: Option<DateTime<Utc>>,
+    pub(super) occurrence_start: Option<Timestamp>,
     pub(super) occurrence_calendar_id: Option<String>,
     /// The text of the title row.
     pub title: TextField,
@@ -138,8 +139,8 @@ pub struct EventForm {
 /// The trusted dates of an opened all-day event. An unchanged date text keeps them on save.
 #[derive(Debug, Clone)]
 pub(super) struct AllDayEditorState {
-    original_start: NaiveDate,
-    original_end_exclusive: NaiveDate,
+    original_start: Date,
+    original_end_exclusive: Date,
 }
 
 /// Gives the weekday selection of a weekly rule and the cursor on its first day.
@@ -167,38 +168,34 @@ impl EventForm {
     pub fn new(
         calendar_index: usize,
         calendars: &[CalendarInfo],
-        date: NaiveDate,
+        date: Date,
         start_minute: u16,
         duration_minutes: u16,
-        clock: Clock,
+        clock: &Clock,
     ) -> Self {
         let zone = clock.zone();
         let draft = EventDraft::new_in(
             &zone,
-            clock.zoned_now().with_timezone(&Utc),
+            clock.zoned_now().timestamp(),
             calendars[calendar_index].id.clone(),
             date,
         );
-        let start_local = date
-            .and_hms_opt(
-                u32::from((start_minute / 60).min(23)),
-                (start_minute % 60).into(),
-                0,
-            )
-            .and_then(|value| value.and_local_timezone(zone).single())
+        let start_local = time_of_minute((start_minute / 60).min(23) * 60 + start_minute % 60)
+            .and_then(|time| local_time::resolve(&zone, date.to_datetime(time)).single())
             .or_else(|| {
                 draft
                     .time
                     .as_timed_range()
-                    .map(|(start, _)| start.with_timezone(&zone))
+                    .map(|(start, _)| start.to_zoned_datetime(zone.clone()))
             })
             // `EventDraft::new_in` builds a timed draft. The current time only fills the type.
             .unwrap_or_else(|| clock.zoned_now());
-        let end_local = start_local + Duration::minutes(i64::from(duration_minutes.max(1)));
+        let end_local =
+            &start_local + SignedDuration::from_mins(i64::from(duration_minutes.max(1)));
         Self::blank(
             calendar_index,
-            start_local.format(TIMED_FORMAT).to_string(),
-            end_local.format(TIMED_FORMAT).to_string(),
+            start_local.strftime(TIMED_FORMAT).to_string(),
+            end_local.strftime(TIMED_FORMAT).to_string(),
             draft.time_zone,
         )
     }
@@ -243,7 +240,7 @@ impl EventForm {
     }
 
     /// Opens an edit form with the values of `event`.
-    pub fn from_event(event: &Event, calendars: &[CalendarInfo], clock: Clock) -> Self {
+    pub fn from_event(event: &Event, calendars: &[CalendarInfo], clock: &Clock) -> Self {
         let trusted_all_day = event.all_day_date_range();
         let (weekday_cursor, weekday_selection) = weekday_state(event);
         let (start, end) = time_text(event, trusted_all_day, clock);
@@ -273,7 +270,7 @@ impl EventForm {
             ),
             recurrence: RecurrenceEditorState::from_rules_in(
                 &event.recurrence,
-                event_zone(&event.time_zone, clock),
+                &event_zone(&event.time_zone, clock),
             ),
             weekday_cursor,
             weekday_selection,
@@ -307,7 +304,7 @@ impl EventForm {
     }
 
     /// Opens a create form with the values of `event`, without its identity and recurrence.
-    pub fn duplicate_from(event: &Event, calendars: &[CalendarInfo], clock: Clock) -> Self {
+    pub fn duplicate_from(event: &Event, calendars: &[CalendarInfo], clock: &Clock) -> Self {
         let mut form = Self::from_event(event, calendars, clock);
         form.editor_mode = EditorMode::Duplicate {
             source_id: event.id.clone(),
@@ -332,17 +329,17 @@ impl EventForm {
 /// inclusive end. Any other event shows its local times in the zone of the app clock.
 fn time_text(
     event: &Event,
-    all_day_dates: Option<(NaiveDate, NaiveDate)>,
-    clock: Clock,
+    all_day_dates: Option<(Date, Date)>,
+    clock: &Clock,
 ) -> (String, String) {
     let zone = clock.zone();
     let start = all_day_dates.map_or_else(
-        || timed_text(event.start, zone),
+        || timed_text(event.start, &zone),
         |(start, _)| start.to_string(),
     );
     let end = all_day_dates
-        .and_then(|(_, end)| end.checked_sub_signed(Duration::days(1)))
-        .map_or_else(|| timed_text(event.end, zone), |end| end.to_string());
+        .and_then(|(_, end)| end.checked_sub(1.day()).ok())
+        .map_or_else(|| timed_text(event.end, &zone), |end| end.to_string());
     (start, end)
 }
 

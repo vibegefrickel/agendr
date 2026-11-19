@@ -5,8 +5,8 @@
     reason = "clap shows the doc comments as help text, and backticks show in the terminal"
 )]
 
-use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand};
+use jiff::civil::Date;
 
 /// A keyboard-first macOS Calendar client for the terminal
 #[derive(Debug, Parser)]
@@ -52,16 +52,16 @@ pub(crate) enum Command {
 pub(crate) struct DebugEventsArgs {
     /// The local calendar day to examine
     #[arg(value_name = "YYYY-MM-DD", value_parser = parse_date)]
-    pub(crate) date: NaiveDate,
+    pub(crate) date: Date,
     /// Load the EventKit range again and save it in the cache
     #[arg(long)]
     pub(crate) refresh: bool,
     /// Start the EventKit range on this day (default: the examined day)
     #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
-    pub(crate) range_start: Option<NaiveDate>,
+    pub(crate) range_start: Option<Date>,
     /// End the EventKit range before this day (default: the next day)
     #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
-    pub(crate) range_end: Option<NaiveDate>,
+    pub(crate) range_end: Option<Date>,
     /// Use demo calendars instead of EventKit
     #[arg(long)]
     pub(crate) mock: bool,
@@ -108,26 +108,40 @@ impl Cli {
 }
 
 /// Lets clap give a date error that names the argument, as `--range-start` or `<YYYY-MM-DD>`.
-fn parse_date(value: &str) -> Result<NaiveDate, String> {
-    value
-        .parse()
+fn parse_date(value: &str) -> Result<Date, String> {
+    // The old parser took a space after the date. `strptime` takes one only before it.
+    Date::strptime("%Y-%m-%d", value.trim_end())
         .map_err(|error| format!("the date must use YYYY-MM-DD ({error})"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CacheAction, Cli, Command, ConfigAction, DebugEventsArgs};
-    use chrono::NaiveDate;
+    use super::{CacheAction, Cli, Command, ConfigAction, DebugEventsArgs, parse_date};
     use clap::{CommandFactory as _, Parser as _, error::ErrorKind};
+    use jiff::civil::date;
 
     /// Parses the arguments after the program name.
     fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
         Cli::try_parse_from(std::iter::once("agendr").chain(arguments.iter().copied()))
     }
 
-    /// The date of a test argument.
-    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    #[test]
+    fn a_date_argument_takes_the_forms_of_the_old_parser() {
+        // The old parser took these texts. Each one gives the same date.
+        for text in ["2026-11-19", " 2026-11-19", "2026-11-19 ", "+2026-11-19"] {
+            assert_eq!(parse_date(text), Ok(date(2026, 11, 19)), "{text:?}");
+        }
+        assert_eq!(parse_date("2026-1-9"), Ok(date(2026, 1, 9)));
+        // The old parser refused these texts. `jiff` reads some of them as a date.
+        for text in [
+            "20261119",
+            "2026-11-19T10:00",
+            "2026/11/19",
+            "2026-02-30",
+            "",
+        ] {
+            assert!(parse_date(text).is_err(), "{text:?}");
+        }
     }
 
     #[test]

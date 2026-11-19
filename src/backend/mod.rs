@@ -19,7 +19,7 @@ use crate::model::{
     SetCalendarColorResponse,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::sync::broadcast;
 
 /// The connection state of the helper, which the footer and the worker show and react to.
@@ -77,8 +77,8 @@ pub trait CalendarBackend: Send + Sync {
     /// Fetches the events in a UTC range from the calendars with the ids.
     async fn events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError>;
     /// Fetches with the dates of the request. The default uses only the instant range.

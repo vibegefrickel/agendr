@@ -1,4 +1,5 @@
 use super::*;
+use jiff::SignedDuration;
 
 #[test]
 fn prune_removes_events_outside_the_requested_window() {
@@ -28,17 +29,17 @@ fn prune_removes_events_outside_the_requested_window() {
 }
 
 /// Fills the cache with 200 events with long notes. The WAL stays below the auto-checkpoint.
-fn fill_with_large_events(cache: &Cache) -> (DateTime<Utc>, DateTime<Utc>) {
-    let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
-    let end = start + chrono::Duration::days(30);
+fn fill_with_large_events(cache: &Cache) -> (Timestamp, Timestamp) {
+    let start: Timestamp = "2026-08-01T00:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(30 * 24);
     let events = (0..200)
         .map(|index| Event {
             notes: "x".repeat(2000),
             ..event_between(
                 &format!("event-{index}"),
                 "Fixture",
-                start + chrono::Duration::hours(index),
-                start + chrono::Duration::hours(index + 1),
+                start + SignedDuration::from_hours(index),
+                start + SignedDuration::from_hours(index + 1),
             )
         })
         .collect::<Vec<_>>();
@@ -91,8 +92,8 @@ fn vacuum_shrinks_the_file_while_another_connection_stays_open() {
 #[test]
 fn prune_counts_the_removed_events_and_drops_outside_coverage() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
-    let day = chrono::Duration::days(1);
+    let start: Timestamp = "2026-08-01T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
     let events = (0..5)
         .map(|index| {
             let event_start = start + day * index;
@@ -100,7 +101,7 @@ fn prune_counts_the_removed_events_and_drops_outside_coverage() {
                 &format!("event-{index}"),
                 "Tag",
                 event_start,
-                event_start + chrono::Duration::hours(1),
+                event_start + SignedDuration::from_hours(1),
             )
         })
         .collect::<Vec<_>>();
@@ -124,8 +125,8 @@ fn prune_counts_the_removed_events_and_drops_outside_coverage() {
 #[test]
 fn prune_clips_a_fetched_range_that_crosses_the_window_edge() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
-    let day = chrono::Duration::days(1);
+    let start: Timestamp = "2026-08-01T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
     cache.replace_events(start, start + day * 5, &[]).unwrap();
     cache.prune_outside(start + day, start + day * 3).unwrap();
     assert!(

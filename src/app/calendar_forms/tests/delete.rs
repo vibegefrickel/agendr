@@ -10,7 +10,7 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
             calendars,
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
@@ -71,7 +71,7 @@ async fn calendar_delete_removes_metadata_and_uses_next_then_previous_selection(
             calendars: calendars.clone(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.selected_calendar = deleted_index;
@@ -92,7 +92,7 @@ async fn calendar_delete_removes_metadata_and_uses_next_then_previous_selection(
             .collect(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.mode(), Mode::CalendarManager);
     assert!(app.calendar_delete_confirmation().is_none());

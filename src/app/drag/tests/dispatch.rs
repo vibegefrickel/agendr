@@ -1,4 +1,5 @@
 use super::*;
+use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
@@ -35,7 +36,7 @@ async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
         draft
             .time
             .as_timed_range()
-            .map(|(start, _)| start.with_timezone(&ClockZone::Machine).hour()),
+            .map(|(start, _)| start.to_zoned_datetime(TimeZone::system()).hour()),
         Some(15)
     );
     assert_eq!(app.drag_session, DragSession::default());
@@ -103,7 +104,7 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
     all_day.calendar_id = "personal".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(start);
-    all_day.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    all_day.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(2 * 24));
     all_day.recurrence.clear();
     all_day.has_recurrence = false;
     app.snapshot.events = vec![all_day.clone()];
@@ -116,7 +117,7 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
                 rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
             },
             crate::hit_test::CalendarDayColumn {
-                date: start + Duration::days(1),
+                date: start + SignedDuration::from_hours(24),
                 rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
             },
         ],
@@ -154,8 +155,11 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
     else {
         panic!("all-day pointer move must use the existing typed update");
     };
-    assert_eq!(start_date, start + Duration::days(1));
-    assert_eq!(end_date_exclusive, start + Duration::days(3));
+    assert_eq!(start_date, start + SignedDuration::from_hours(24));
+    assert_eq!(
+        end_date_exclusive,
+        start + SignedDuration::from_hours(3 * 24)
+    );
 
     let (mut app, _) = app_with_mock_events().await;
     let event = snapshot_event(&app, "mock-standup");

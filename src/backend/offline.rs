@@ -8,7 +8,7 @@ use crate::model::{
     SetCalendarColorResponse,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::sync::broadcast;
 
 /// The backend when the helper cannot start. Each call fails with the reason.
@@ -76,8 +76,8 @@ impl CalendarBackend for OfflineBackend {
     }
     async fn events(
         &self,
-        _: DateTime<Utc>,
-        _: DateTime<Utc>,
+        _: Timestamp,
+        _: Timestamp,
         _: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         Err(self.error())
@@ -121,7 +121,7 @@ impl CalendarBackend for OfflineBackend {
 mod tests {
     use super::*;
     use crate::model::{FetchRequest, InstantRange};
-    use chrono::NaiveDate;
+    use jiff::civil::date;
 
     /// The reason text that each offline call must carry in its error.
     const REASON: &str = "helper not found: /missing/agendr-service";
@@ -145,10 +145,7 @@ mod tests {
 
     /// A draft that is valid, so that only the offline state can reject it.
     fn draft() -> EventDraft {
-        EventDraft::new(
-            "calendar-1".into(),
-            NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-        )
+        EventDraft::new("calendar-1".into(), date(2026, 3, 29))
     }
 
     #[tokio::test]

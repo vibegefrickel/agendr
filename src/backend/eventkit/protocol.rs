@@ -2,7 +2,7 @@
 
 use super::IPC_PROTOCOL_VERSION;
 use crate::backend::{BackendError, ProtocolError};
-use crate::model::{CalendarError, EventDraft};
+use crate::model::{CalendarError, EventDraft, instant};
 use serde_json::{Map, Value, json};
 
 /// One line from the helper: a store notification or the reply to a request.
@@ -108,7 +108,7 @@ fn draft_not_an_object() -> BackendError {
 pub(super) fn create_event_payload(event: &EventDraft) -> Result<Value, BackendError> {
     let time = match &event.time {
         crate::model::EventTimeInput::Timed { start, end } if end > start => {
-            json!({ "kind": "timed", "start": start, "end": end })
+            json!({ "kind": "timed", "start": instant::wire(*start), "end": instant::wire(*end) })
         }
         crate::model::EventTimeInput::AllDay {
             start_date,
@@ -148,8 +148,8 @@ pub(super) fn legacy_update_event_payload(event: &EventDraft) -> Result<Value, B
         serde_json::to_value(event).map_err(|error| BackendError::Invalid(error.to_string()))?;
     let object = payload.as_object_mut().ok_or_else(draft_not_an_object)?;
     object.remove("time");
-    object.insert("start".into(), json!(start));
-    object.insert("end".into(), json!(end));
+    object.insert("start".into(), json!(instant::wire(start)));
+    object.insert("end".into(), json!(instant::wire(end)));
     object.insert("allDay".into(), json!(all_day));
     Ok(payload)
 }

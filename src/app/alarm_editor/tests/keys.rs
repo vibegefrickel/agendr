@@ -218,7 +218,7 @@ fn enter_on_an_absolute_alarm_edits_its_date_and_time_in_the_event_zone() {
     assert_eq!(
         data.alarms,
         [EditableAlarm::Absolute {
-            date_time: Utc.with_ymd_and_hms(2026, 9, 2, 12, 30, 0).unwrap()
+            date_time: utc(2026, 9, 2, 12, 30, 0)
         }]
     );
     assert_eq!(data.interaction, AlarmInteraction::Browse);
@@ -277,7 +277,7 @@ fn an_invalid_absolute_input_names_the_field_and_keeps_the_step() {
 fn an_absolute_alarm_in_an_invalid_zone_does_not_open_the_input() {
     let mut state = AlarmEditorState::from_existing(&[Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()),
+        absolute_date: Some(utc(2026, 9, 1, 12, 0, 0)),
         is_editable: true,
     }]);
     assert_eq!(
@@ -293,8 +293,8 @@ fn an_absolute_alarm_in_an_invalid_zone_does_not_open_the_input() {
 
 #[test]
 fn an_ambiguous_absolute_time_takes_the_instant_that_the_user_picks() {
-    let first = Utc.with_ymd_and_hms(2026, 10, 25, 0, 30, 0).unwrap();
-    let second = Utc.with_ymd_and_hms(2026, 10, 25, 1, 30, 0).unwrap();
+    let first = utc(2026, 10, 25, 0, 30, 0);
+    let second = utc(2026, 10, 25, 1, 30, 0);
     for (choice, expected) in [('1', first), ('2', second)] {
         let mut state = ambiguous_absolute_in_berlin();
         assert_eq!(
@@ -323,7 +323,7 @@ fn an_ambiguous_absolute_time_takes_the_instant_that_the_user_picks() {
     assert_eq!(
         editable_data(&state).alarms,
         [EditableAlarm::Absolute {
-            date_time: Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()
+            date_time: utc(2026, 9, 1, 12, 0, 0)
         }]
     );
 }
@@ -375,7 +375,7 @@ fn a_save_during_an_open_step_or_with_a_later_offset_is_refused() {
 fn only_a_list_of_absolute_alarms_allows_the_all_day_actions() {
     let absolute = Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()),
+        absolute_date: Some(utc(2026, 9, 1, 12, 0, 0)),
         is_editable: true,
     };
     let allows =

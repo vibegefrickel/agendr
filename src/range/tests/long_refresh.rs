@@ -1,10 +1,9 @@
 use super::*;
-
 /// Copies the `EventKit` predicate limit: a span longer than four years loses its tail.
 /// A request that starts at or after `fail_from` fails.
 struct FourYearBackend {
     inner: MockBackend,
-    fail_from: DateTime<Utc>,
+    fail_from: Timestamp,
 }
 
 #[async_trait::async_trait]
@@ -60,8 +59,8 @@ impl CalendarBackend for FourYearBackend {
     }
     async fn events(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, crate::backend::BackendError> {
         if start >= self.fail_from {
@@ -69,7 +68,7 @@ impl CalendarBackend for FourYearBackend {
                 "chunk failure".into(),
             ));
         }
-        let end = end.min(start + chrono::Duration::days(4 * 365));
+        let end = end.min(start + SignedDuration::from_hours(24 * (4 * 365)));
         self.inner.events(start, end, calendar_ids).await
     }
     async fn create_event(
@@ -117,13 +116,13 @@ impl CalendarBackend for FourYearBackend {
 async fn a_long_refresh_keeps_the_events_after_year_four_and_records_only_fetched_chunks() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
-    let start: DateTime<Utc> = "2026-01-01T00:00:00Z".parse().unwrap();
-    let year = chrono::Duration::days(365);
+    let start: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+    let year = SignedDuration::from_hours(365 * 24);
     let inner = MockBackend::seeded();
     let mut late = two_days_of_events().await.remove(0);
     late.id = "year-five".into();
     late.start = start + year * 5;
-    late.end = late.start + chrono::Duration::hours(1);
+    late.end = late.start + SignedDuration::from_hours(1);
     inner.set_events_for_test(vec![late]);
     let succeeding = FourYearBackend {
         inner,

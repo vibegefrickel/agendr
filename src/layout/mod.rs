@@ -45,7 +45,12 @@ pub(crate) use years::{
     FIRST_YEAR, LAST_YEAR, YEARS_GRID_SIZE, YearsLayout, date_in_year, years_layout,
 };
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Timelike, Utc};
+use crate::model::{instant, local_time};
+use jiff::{
+    SignedDuration, Timestamp, ToSpan as _,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 
 /// The number of minutes in one day.
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
@@ -117,47 +122,43 @@ impl TimelineViewport {
 }
 
 /// Gives the first instant of `date` in `zone`, so that a DST gap at midnight does not lose the day.
-pub(crate) fn local_midnight_in<Zone: TimeZone>(zone: &Zone, date: NaiveDate) -> DateTime<Utc> {
-    let naive = date.and_time(NaiveTime::MIN);
+pub(crate) fn local_midnight_in(zone: &TimeZone, date: Date) -> Timestamp {
+    let midnight = date.to_datetime(Time::midnight());
     // A DST gap at midnight skips 00:00. The known gaps last one hour, so 01:00 is the first
     // instant of the day.
-    zone.from_local_datetime(&naive)
+    local_time::resolve(zone, midnight)
         .earliest()
-        .or_else(|| {
-            zone.from_local_datetime(&(naive + Duration::hours(1)))
-                .earliest()
-        })
-        .map_or_else(|| naive.and_utc(), |value| value.with_timezone(&Utc))
+        .or_else(|| local_time::resolve(zone, midnight + SignedDuration::from_hours(1)).earliest())
+        .map_or_else(|| instant::from_utc(midnight), |value| value.timestamp())
 }
 
 /// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not
 /// depend on the machine. The renderer lays out the all-day events on its own, so this gives
 /// `None` for them.
-pub fn item_for_day_in<Tz: TimeZone>(
-    zone: &Tz,
+pub fn item_for_day_in(
+    zone: &TimeZone,
     event_index: usize,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
     all_day: bool,
-    day: NaiveDate,
+    day: Date,
 ) -> Option<TimelineItem> {
     if all_day || end <= start {
         return None;
     }
     let day_start = local_midnight_in(zone, day);
-    let day_end = local_midnight_in(zone, day + Duration::days(1));
+    let day_end = local_midnight_in(zone, day + 1.day());
     if end <= day_start || start >= day_end {
         return None;
     }
-    let local_start = start.max(day_start).with_timezone(zone);
-    let local_end = end.min(day_end).with_timezone(zone);
+    let local_start = start.max(day_start).to_zoned_datetime(zone.clone());
+    let local_end = end.min(day_end).to_zoned_datetime(zone.clone());
     // After a DST gap at 00:00, the day starts at 01:00 local, not at minute 0.
-    let start_minute =
-        u16::try_from(local_start.hour() * 60 + local_start.minute()).unwrap_or(MINUTES_PER_DAY);
+    let start_minute = u16::try_from(minute_of_day(local_start.time())).unwrap_or(MINUTES_PER_DAY);
     let end_minute = if end >= day_end {
         MINUTES_PER_DAY
     } else {
-        u16::try_from(local_end.hour() * 60 + local_end.minute())
+        u16::try_from(minute_of_day(local_end.time()))
             .map_or(MINUTES_PER_DAY, |minute| minute.min(MINUTES_PER_DAY))
     };
     (end_minute > start_minute).then_some(TimelineItem {
@@ -165,6 +166,18 @@ pub fn item_for_day_in<Tz: TimeZone>(
         start_minute,
         end_minute,
     })
+}
+
+/// Gives the minutes after midnight of a time of day, so that a time maps to a grid row.
+pub(crate) fn minute_of_day(time: Time) -> i32 {
+    i32::from(time.hour()) * 60 + i32::from(time.minute())
+}
+
+/// Gives the time of day of a minute after midnight, or `None` from minute 1440 on.
+pub(crate) fn time_of_minute(minute: u16) -> Option<Time> {
+    let hour = i8::try_from(minute / 60).ok()?;
+    let minute = i8::try_from(minute % 60).ok()?;
+    Time::new(hour, minute, 0, 0).ok()
 }
 
 /// Assigns a column to each event. Events that only touch at their ends share a column. A group

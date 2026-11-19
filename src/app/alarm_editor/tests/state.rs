@@ -43,7 +43,7 @@ fn alarm_editor_preserves_unchanged_basic_alarms_and_protects_lossy_forms() {
 
     let absolute = Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc::now()),
+        absolute_date: Some(Timestamp::now()),
         is_editable: true,
     };
     assert!(!AlarmEditorState::from_existing(&[absolute]).is_protected());
@@ -67,7 +67,7 @@ fn all_day_relative_alarms_are_protected_while_explicit_absolute_is_allowed() {
     }
     let absolute = Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc::now()),
+        absolute_date: Some(Timestamp::now()),
         is_editable: true,
     };
     assert!(
@@ -86,7 +86,7 @@ fn all_day_relative_alarms_are_protected_while_explicit_absolute_is_allowed() {
 
 #[test]
 fn editable_alarm_round_trips_relative_absolute_and_safe_mixed_collections() {
-    let instant = Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap();
+    let instant = utc(2026, 9, 1, 12, 0, 0);
     let relative = Alarm {
         relative_seconds: Some(-900),
         absolute_date: None,
@@ -141,7 +141,7 @@ fn editable_alarm_round_trips_relative_absolute_and_safe_mixed_collections() {
 
 #[test]
 fn invalid_or_provider_marked_absolute_alarms_remain_protected() {
-    let instant = Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap();
+    let instant = utc(2026, 9, 1, 12, 0, 0);
     for alarm in [
         Alarm {
             relative_seconds: Some(-900),
@@ -165,8 +165,8 @@ fn invalid_or_provider_marked_absolute_alarms_remain_protected() {
 
 #[test]
 fn changed_absolute_alarm_materializes_replace_without_losing_the_instant() {
-    let first = Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap();
-    let second = Utc.with_ymd_and_hms(2026, 9, 2, 12, 0, 0).unwrap();
+    let first = utc(2026, 9, 1, 12, 0, 0);
+    let second = utc(2026, 9, 2, 12, 0, 0);
     let original = Alarm {
         relative_seconds: None,
         absolute_date: Some(first),
@@ -191,7 +191,7 @@ fn changed_absolute_alarm_materializes_replace_without_losing_the_instant() {
 fn absolute_structural_state_does_not_capture_form_navigation_or_escape() {
     let state = AlarmEditorState::from_existing(&[Alarm {
         relative_seconds: None,
-        absolute_date: Some(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap()),
+        absolute_date: Some(utc(2026, 9, 1, 12, 0, 0)),
         is_editable: true,
     }]);
     let mut state = state;
@@ -422,14 +422,14 @@ fn a_relative_offset_shows_in_its_largest_whole_unit() {
 
 #[test]
 fn the_zone_offset_of_an_unknown_zone_is_the_utc_offset() {
-    let instant = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    let instant = utc(2026, 7, 1, 12, 0, 0);
     assert_eq!(zone_offset(instant, "Mars/Olympus"), "+0000");
     assert_eq!(zone_offset(instant, "Europe/Berlin"), "+0200");
 }
 
 #[test]
 fn a_replacement_alarm_needs_exactly_one_of_an_offset_and_an_instant() {
-    let instant = Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap();
+    let instant = utc(2026, 9, 1, 12, 0, 0);
     let both = Alarm {
         relative_seconds: Some(-300),
         absolute_date: Some(instant),

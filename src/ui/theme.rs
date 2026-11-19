@@ -1,7 +1,7 @@
 //! The fixed palette. The color roles use the ANSI colors, so that the terminal theme sets the
 //! look. Only the weekend shade and the today shade are fixed colors.
 
-use chrono::{Datelike as _, NaiveDate, Weekday};
+use jiff::civil::{Date, Weekday};
 use ratatui::style::{Color, Modifier, Style};
 use tuilibr::frame;
 
@@ -72,8 +72,8 @@ pub(super) fn today_shade_style() -> Style {
 }
 
 /// Tells whether a date is a Saturday or a Sunday.
-pub(super) fn is_weekend(date: NaiveDate) -> bool {
-    matches!(date.weekday(), Weekday::Sat | Weekday::Sun)
+pub(super) fn is_weekend(date: Date) -> bool {
+    matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday)
 }
 
 /// The style of a selected row, the active date and the highlighted list item: the selection

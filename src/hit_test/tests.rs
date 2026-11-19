@@ -1,7 +1,7 @@
 use super::*;
 
-fn date(day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 9, day).unwrap()
+fn date(day: i8) -> Date {
+    jiff::civil::date(2026, 9, day)
 }
 
 fn timeline(columns: Vec<CalendarDayColumn>) -> TimelineHitGeometry {

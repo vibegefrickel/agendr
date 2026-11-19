@@ -1,4 +1,6 @@
-use crate::app::{Clock, ClockZone};
+use crate::app::Clock;
+use crate::model::local_time;
+use crate::test_time::berlin;
 use crate::ui::draw;
 use crate::{
     app::{App, Zoom},
@@ -9,8 +11,11 @@ use crate::{
     config::Config,
     model::{AuthorizationStatus, Snapshot},
 };
-use chrono::{DateTime, Duration, TimeZone};
-use chrono::{NaiveDate, NaiveDateTime, Utc};
+use jiff::{
+    SignedDuration, Timestamp, ToSpan as _,
+    civil::{Date, DateTime, date},
+    tz::TimeZone,
+};
 use ratatui::{
     Terminal,
     backend::TestBackend,
@@ -20,18 +25,17 @@ use ratatui::{
 
 /// Converts a local wall-clock text to a UTC instant in the zone of the renderer. The schedule
 /// of a fixture stays the same on every machine. No test changes the process time zone.
-pub(crate) fn fixture_local_utc(local: &str) -> DateTime<Utc> {
-    NaiveDateTime::parse_from_str(local, "%Y-%m-%d %H:%M")
-        .unwrap()
-        .and_local_timezone(ClockZone::Machine)
+pub(crate) fn fixture_local_utc(local: &str) -> Timestamp {
+    let local = DateTime::strptime("%Y-%m-%d %H:%M", local).unwrap();
+    local_time::resolve(&TimeZone::system(), local)
         .single()
         .unwrap()
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
 /// Gives the UTC instant of a local wall time on `day`.
-pub(crate) fn fixture_local_time(day: NaiveDate, time: &str) -> DateTime<Utc> {
-    fixture_local_utc(&format!("{} {time}", day.format("%Y-%m-%d")))
+pub(crate) fn fixture_local_time(day: Date, time: &str) -> Timestamp {
+    fixture_local_utc(&format!("{} {time}", day.strftime("%Y-%m-%d")))
 }
 
 /// Builds an app with `count` copies of one seeded event on one day, timed or all-day.
@@ -43,8 +47,8 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
     }
     let template = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -52,10 +56,7 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
         .into_iter()
         .find(|event| !event.all_day)
         .unwrap();
-    let date = template
-        .start
-        .with_timezone(&ClockZone::Machine)
-        .date_naive();
+    let date = template.start.to_zoned_datetime(TimeZone::system()).date();
     let events = (0..count)
         .map(|index| {
             let mut event: Event = template.clone();
@@ -64,7 +65,7 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
             if all_day {
                 event.all_day = true;
                 event.all_day_start_date = Some(date);
-                event.all_day_end_date_exclusive = Some(date + Duration::days(1));
+                event.all_day_end_date_exclusive = Some(date + 1.day());
             }
             event
         })
@@ -83,10 +84,8 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
 /// Gives the fixed clock of `dense_day_app`: noon of `date` in the zone of the machine. The
 /// seeded events of the day end before 9:30 or start at 13:00, so the now line never crosses
 /// a box edge at any time of the test run.
-fn dense_day_clock(date: NaiveDate) -> Clock {
-    let zone: chrono_tz::Tz = iana_time_zone::get_timezone().unwrap().parse().unwrap();
-    let noon = zone
-        .from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap())
+fn dense_day_clock(date: Date) -> Clock {
+    let noon = local_time::resolve(&TimeZone::system(), date.at(12, 0, 0, 0))
         .single()
         .unwrap();
     Clock::Fixed(noon)
@@ -104,7 +103,7 @@ pub(crate) fn pin_half_hour_rows(app: &mut App) {
 /// Builds the dense app of seven timed events with 27 August 2026 as the active date.
 pub(crate) async fn august_27_mixed_event_app() -> App {
     let mut app = dense_day_app(7, false).await;
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let day = date(2026, 8, 27);
     let schedule = [
         (
             "Maria Fieldstone-Vacation",
@@ -144,7 +143,7 @@ pub(crate) async fn august_27_mixed_event_app() -> App {
     all_day.title = "Sommerferien".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(day);
-    all_day.all_day_end_date_exclusive = Some(day + Duration::days(1));
+    all_day.all_day_end_date_exclusive = Some(day + 1.day());
     app.snapshot.events.push(all_day);
     app.active_date = day;
     app
@@ -226,24 +225,20 @@ impl std::io::Write for SharedBuffer {
 }
 
 /// The fixed date of the popup tests: a Wednesday in a month without DST changes.
-pub(crate) const FIXTURE_DAY: NaiveDate =
-    NaiveDate::from_ymd_opt(2026, 1, 14).expect("valid fixture date");
+pub(crate) const FIXTURE_DAY: Date = date(2026, 1, 14);
 
 /// Builds an Agenda app at 10:30 in Europe/Berlin on `FIXTURE_DAY` with the seeded calendars.
 /// `change` edits the seeded events first, so that each test keeps only the events it reads.
 pub(crate) async fn fixed_berlin_app(change: impl FnOnce(&mut Vec<Event>)) -> App {
-    use chrono::TimeZone as _;
-    let backend =
-        crate::backend::MockBackend::seeded_at_in(&chrono_tz::Europe::Berlin, FIXTURE_DAY);
-    let now = chrono_tz::Europe::Berlin
-        .from_local_datetime(&FIXTURE_DAY.and_hms_opt(10, 30, 0).unwrap())
+    let backend = crate::backend::MockBackend::seeded_at_in(&berlin(), FIXTURE_DAY);
+    let now = local_time::resolve(&berlin(), FIXTURE_DAY.at(10, 30, 0, 0))
         .single()
         .unwrap();
     let calendars = backend.calendars().await.unwrap();
     let mut events = backend
         .events(
-            now.to_utc() - Duration::days(7),
-            now.to_utc() + Duration::days(7),
+            now.timestamp() - SignedDuration::from_hours(7 * 24),
+            now.timestamp() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -253,9 +248,9 @@ pub(crate) async fn fixed_berlin_app(change: impl FnOnce(&mut Vec<Event>)) -> Ap
         calendars,
         events,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(now.to_utc()),
+        updated_at: Some(now.timestamp()),
     };
-    let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
+    let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now.clone()));
     app.zoom = Zoom::Agenda;
     app.apply_update(crate::app::WorkerUpdate::RangeLoaded(
         app.visible_range_request_id,

@@ -4,11 +4,11 @@ mod syntax;
 
 pub use syntax::{humanize_recurrence, parse_recurrence};
 
-use crate::{
-    app::ClockZone,
-    model::{RecurrenceFrequency, RecurrenceRule, weekday_code},
+use crate::model::{RecurrenceFrequency, RecurrenceRule, local_time, weekday_code};
+use jiff::{
+    civil::{Date, Weekday},
+    tz::TimeZone,
 };
-use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
 use tuilibr::text_field::TextField;
 
@@ -40,7 +40,7 @@ pub struct RecurrenceEditorData {
     /// The text of the end date field.
     pub end_date_buffer: TextField,
     /// The parsed end date for the summary. Only `to_rule` writes the end into the rule.
-    pub validated_end_date: Option<NaiveDate>,
+    pub validated_end_date: Option<Date>,
     /// The text of the occurrence count field.
     pub occurrence_count_buffer: TextField,
     /// The parsed count for the summary. Only `to_rule` writes the end into the rule.
@@ -96,11 +96,11 @@ impl fmt::Display for RecurrenceValidationError {
 impl RecurrenceEditorData {
     /// Reads the end date in UTC. Rules without an event zone use it.
     fn from_rule(rule: RecurrenceRule) -> Self {
-        Self::from_rule_in(rule, ClockZone::Named(chrono_tz::UTC))
+        Self::from_rule_in(rule, &TimeZone::UTC)
     }
 
     /// Reads the end date as a local date in `zone`, the same zone that the save uses.
-    fn from_rule_in(rule: RecurrenceRule, zone: ClockZone) -> Self {
+    fn from_rule_in(rule: RecurrenceRule, zone: &TimeZone) -> Self {
         let end_mode = match (&rule.end_date, rule.occurrence_count) {
             (None, None) => RecurrenceEndMode::Never,
             (Some(_), None) => RecurrenceEndMode::OnDate,
@@ -110,11 +110,15 @@ impl RecurrenceEditorData {
         Self {
             end_date_buffer: rule
                 .end_date
-                .map_or_default(|date| date.with_timezone(&zone).format("%Y-%m-%d").to_string())
+                .map_or_default(|date| {
+                    date.to_zoned_datetime(zone.clone())
+                        .strftime("%Y-%m-%d")
+                        .to_string()
+                })
                 .into(),
             validated_end_date: rule
                 .end_date
-                .map(|date| date.with_timezone(&zone).date_naive()),
+                .map(|date| date.to_zoned_datetime(zone.clone()).date()),
             occurrence_count_buffer: rule
                 .occurrence_count
                 .map_or_default(|value| value.to_string())
@@ -129,8 +133,8 @@ impl RecurrenceEditorData {
     /// the whole local day in that zone, so that an occurrence on that day stays.
     pub fn to_rule(
         &self,
-        event_start: NaiveDate,
-        zone: ClockZone,
+        event_start: Date,
+        zone: &TimeZone,
     ) -> Result<RecurrenceRule, RecurrenceValidationError> {
         let mut rule = self.rule.clone();
         if rule.interval == 0 {
@@ -151,14 +155,10 @@ impl RecurrenceEditorData {
                 if date < event_start {
                     return Err(RecurrenceValidationError::EndDateBeforeStart);
                 }
-                let end_of_day = date
-                    .and_hms_opt(23, 59, 59)
-                    .ok_or(RecurrenceValidationError::InvalidEndDate)?;
-                let end = zone
-                    .from_local_datetime(&end_of_day)
+                let end = local_time::resolve(zone, date.at(23, 59, 59, 0))
                     .latest()
                     .ok_or(RecurrenceValidationError::InvalidEndDate)?;
-                rule.end_date = Some(end.with_timezone(&Utc));
+                rule.end_date = Some(end.timestamp());
                 rule.occurrence_count = None;
             }
             RecurrenceEndMode::AfterOccurrences => {
@@ -204,7 +204,7 @@ impl RecurrenceEditorData {
     }
 
     /// Parses the end date text again after an edit.
-    pub(super) fn refresh_end_date_validation(&mut self, event_start: NaiveDate) {
+    pub(super) fn refresh_end_date_validation(&mut self, event_start: Date) {
         self.validated_end_date = (self.end_mode == RecurrenceEndMode::OnDate)
             .then(|| parse_recurrence_end_date(self.end_date_buffer.text()).ok())
             .flatten()
@@ -227,8 +227,8 @@ impl RecurrenceEditorData {
 }
 
 /// Parses the end date text of the form.
-fn parse_recurrence_end_date(text: &str) -> Result<NaiveDate, String> {
-    NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
+fn parse_recurrence_end_date(text: &str) -> Result<Date, String> {
+    Date::strptime("%Y-%m-%d", text.trim())
         .ok()
         .ok_or_else(|| "Repeat end date must use YYYY-MM-DD".into())
 }
@@ -282,16 +282,16 @@ impl WeekdayCursor {
         Self::ALL.into_iter().find(|day| day.code() == value)
     }
 
-    /// Gives the day of a chrono weekday.
-    pub(super) fn from_weekday(day: chrono::Weekday) -> Self {
+    /// Gives the day of a weekday.
+    pub(super) fn from_weekday(day: Weekday) -> Self {
         match day {
-            chrono::Weekday::Mon => Self::Monday,
-            chrono::Weekday::Tue => Self::Tuesday,
-            chrono::Weekday::Wed => Self::Wednesday,
-            chrono::Weekday::Thu => Self::Thursday,
-            chrono::Weekday::Fri => Self::Friday,
-            chrono::Weekday::Sat => Self::Saturday,
-            chrono::Weekday::Sun => Self::Sunday,
+            Weekday::Monday => Self::Monday,
+            Weekday::Tuesday => Self::Tuesday,
+            Weekday::Wednesday => Self::Wednesday,
+            Weekday::Thursday => Self::Thursday,
+            Weekday::Friday => Self::Friday,
+            Weekday::Saturday => Self::Saturday,
+            Weekday::Sunday => Self::Sunday,
         }
     }
 
@@ -310,7 +310,7 @@ impl RecurrenceEditorState {
     }
 
     /// Reads the rules with their end dates as local dates in the zone of the event.
-    pub fn from_rules_in(rules: &[RecurrenceRule], zone: ClockZone) -> Self {
+    pub fn from_rules_in(rules: &[RecurrenceRule], zone: &TimeZone) -> Self {
         match rules {
             [] => Self::None,
             [rule]
@@ -330,8 +330,8 @@ impl RecurrenceEditorState {
     /// Gives the rules of the save. Unsupported rules go back unchanged.
     pub fn to_rules(
         &self,
-        event_start: NaiveDate,
-        zone: ClockZone,
+        event_start: Date,
+        zone: &TimeZone,
     ) -> Result<Vec<RecurrenceRule>, RecurrenceValidationError> {
         match self {
             Self::None => Ok(vec![]),
@@ -352,7 +352,7 @@ impl RecurrenceEditorState {
                     data.validated_occurrence_count,
                 ) {
                     (RecurrenceEndMode::OnDate, Some(date), _) => {
-                        format!("{summary} Until {}", date.format("%-d %b %Y"))
+                        format!("{summary} Until {}", date.strftime("%-d %b %Y"))
                     }
                     (RecurrenceEndMode::AfterOccurrences, _, Some(count)) => {
                         format!("{summary} For {count} occurrences")
@@ -380,7 +380,7 @@ impl RecurrenceEditorState {
 
     /// Moves to the next repeat preset. A weekly preset repeats on the weekday of `event_date`.
     /// Unsupported rules stay.
-    pub(super) fn cycle_mode(&mut self, direction: i32, event_date: NaiveDate) {
+    pub(super) fn cycle_mode(&mut self, direction: i32, event_date: Date) {
         let modes = [
             None,
             Some(RecurrenceFrequency::Daily),

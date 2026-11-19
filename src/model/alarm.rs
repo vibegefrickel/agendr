@@ -1,4 +1,5 @@
-use chrono::{DateTime, Utc};
+use super::instant;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// An alarm of an event. agendr edits only relative alarms and keeps every other kind.
@@ -9,8 +10,8 @@ pub struct Alarm {
     #[serde(default)]
     pub relative_seconds: Option<i64>,
     /// The time of an absolute alarm in UTC.
-    #[serde(default)]
-    pub absolute_date: Option<DateTime<Utc>>,
+    #[serde(default, with = "instant::serde_wire::option")]
+    pub absolute_date: Option<Timestamp>,
     /// The helper sets this flag. An alarm from an older cache has no flag, and agendr then treats
     /// it as protected.
     #[serde(default)]
@@ -33,7 +34,7 @@ pub enum AlarmMutation {
 mod tests {
     use super::*;
     use crate::model::assert_wire_round_trip;
-    use chrono::TimeZone;
+    use crate::test_time::utc;
 
     #[test]
     fn alarms_round_trip_with_camel_case_fields() {
@@ -44,7 +45,7 @@ mod tests {
         };
         let absolute = Alarm {
             relative_seconds: None,
-            absolute_date: Some(Utc.with_ymd_and_hms(2026, 9, 10, 8, 0, 0).unwrap()),
+            absolute_date: Some(utc(2026, 9, 10, 8, 0, 0)),
             is_editable: false,
         };
         assert_wire_round_trip(

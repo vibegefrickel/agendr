@@ -340,7 +340,7 @@ mod tests {
             app.active_date,
             9 * 60,
             60,
-            app.clock,
+            &app.clock,
         );
         form.title = format!("{}ENDMARK", "x".repeat(100)).into();
         form.selected = 0;
@@ -357,7 +357,7 @@ mod tests {
         app.zoom = Zoom::Days(1);
         let event = app.snapshot.events[0].clone();
         let form =
-            crate::app::EventForm::duplicate_from(&event, &app.snapshot.calendars, app.clock);
+            crate::app::EventForm::duplicate_from(&event, &app.snapshot.calendars, &app.clock);
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -377,7 +377,7 @@ mod tests {
             app.active_date,
             9 * 60,
             60,
-            app.clock,
+            &app.clock,
         );
         form.selected = 1;
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
@@ -421,7 +421,7 @@ mod tests {
             attendee("Linus", "linus@example.com", InvitationStatus::Declined),
             you,
         ];
-        let form = crate::app::EventForm::from_event(&event, &app.snapshot.calendars, app.clock);
+        let form = crate::app::EventForm::from_event(&event, &app.snapshot.calendars, &app.clock);
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         app
     }
@@ -485,7 +485,7 @@ mod tests {
         let mut app = crate::ui::test_support::dense_day_app(1, false).await;
         app.zoom = Zoom::Days(1);
         let event = app.snapshot.events[0].clone();
-        let form = crate::app::EventForm::from_event(&event, &app.snapshot.calendars, app.clock);
+        let form = crate::app::EventForm::from_event(&event, &app.snapshot.calendars, &app.clock);
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let contents = crate::ui::test_support::buffer_rows(
             &crate::ui::test_support::render_buffer(&mut app, 120, 40),

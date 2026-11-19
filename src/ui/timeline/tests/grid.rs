@@ -1,4 +1,9 @@
 use super::*;
+use crate::model::local_time;
+use crate::test_time::berlin;
+use jiff::SignedDuration;
+use jiff::civil::date;
+use jiff::{Timestamp, tz::TimeZone};
 
 #[tokio::test]
 async fn weekend_columns_get_the_shade_from_the_header_to_the_last_grid_row() {
@@ -6,7 +11,7 @@ async fn weekend_columns_get_the_shade_from_the_header_to_the_last_grid_row() {
     app.zoom = Zoom::Days(7);
     // A Monday start puts the weekend into the last two columns. The week lies in the past, so
     // that no column gets the today shade.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+    app.active_date = date(2026, 3, 2);
     let area = Rect::new(0, 0, 120, 40);
     let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
         panic!("week geometry must be available");
@@ -63,7 +68,7 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
     for (week_start, first_day) in [("monday", (2026, 10, 31)), ("sunday", (2026, 11, 1))] {
         app.config.week_start = week_start.into();
         app.zoom = Zoom::Days(7);
-        app.active_date = NaiveDate::from_ymd_opt(first_day.0, first_day.1, first_day.2).unwrap();
+        app.active_date = date(first_day.0, first_day.1, first_day.2);
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(rendered(&terminal).contains("W45"), "{week_start}");
     }
@@ -76,13 +81,13 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
 fn week_navigation_rerenders_the_visible_seven_day_window() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.zoom = Zoom::Days(7);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
     // The day header row of the grid names the visible days. A status can hide the footer.
     let first_day = |app: &App| {
-        let start = app.view_range().0.with_timezone(&ClockZone::Machine);
-        format!("{} {}", start.format("%a"), start.day())
+        let start = app.view_range().0.to_zoned_datetime(TimeZone::system());
+        format!("{} {}", start.strftime("%a"), start.day())
     };
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let before = first_day(&app);
@@ -102,8 +107,8 @@ async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
     let calendars = backend.calendars().await.unwrap();
     let base = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -131,7 +136,7 @@ async fn timeline_caps_unrenderable_overlap_columns_to_the_terminal_width() {
         },
     );
     app.zoom = Zoom::Days(7);
-    app.active_date = base.start.with_timezone(&ClockZone::Machine).date_naive();
+    app.active_date = base.start.to_zoned_datetime(TimeZone::system()).date();
 
     let mut terminal = Terminal::new(TestBackend::new(160, 48)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -156,13 +161,11 @@ async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
     use crate::ui::test_support::{
         FIXTURE_DAY, find_in_buffer, fixed_berlin_app, press, render_buffer,
     };
-    use chrono::TimeZone as _;
-    let midnight = |date: NaiveDate| {
-        chrono_tz::Europe::Berlin
-            .from_local_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
+    let midnight = |date: Date| {
+        local_time::resolve(&berlin(), date.at(0, 0, 0, 0))
             .single()
             .unwrap()
-            .to_utc()
+            .timestamp()
     };
     let mut app = fixed_berlin_app(|events| {
         events
@@ -174,9 +177,9 @@ async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
             birthday.title = format!("Birthday {}", id.to_uppercase());
             birthday.all_day = true;
             birthday.all_day_start_date = Some(FIXTURE_DAY);
-            birthday.all_day_end_date_exclusive = FIXTURE_DAY.succ_opt();
+            birthday.all_day_end_date_exclusive = FIXTURE_DAY.tomorrow().ok();
             birthday.start = midnight(FIXTURE_DAY);
-            birthday.end = midnight(FIXTURE_DAY.succ_opt().unwrap());
+            birthday.end = midnight(FIXTURE_DAY.tomorrow().unwrap());
             events.push(birthday);
         }
     })

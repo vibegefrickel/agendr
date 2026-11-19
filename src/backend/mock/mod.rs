@@ -8,7 +8,7 @@ mod tests;
 use super::BackendState;
 use crate::channel::SendOrDrop as _;
 use crate::model::{CalendarInfo, Event, EventSpan, EventTimeInput, EventTimeMutation};
-use chrono::{Local, NaiveDate, TimeZone};
+use jiff::{ZonedDateTime, civil::Date, tz::TimeZone};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::broadcast;
 
@@ -40,17 +40,17 @@ impl Default for MockBackend {
 impl MockBackend {
     /// The demo data around the current local date.
     pub fn seeded() -> Self {
-        Self::seeded_at(Local::now().date_naive())
+        Self::seeded_at(ZonedDateTime::now().date())
     }
 
     /// Seeds the timed events around `today`, so snapshot tests do not depend on the date.
-    pub fn seeded_at(today: NaiveDate) -> Self {
-        Self::seeded_at_in(&Local, today)
+    pub fn seeded_at(today: Date) -> Self {
+        Self::seeded_at_in(&TimeZone::system(), today)
     }
 
     /// Seeds the timed events at wall-clock times of `zone`, so that a fixed app clock in the
     /// same zone shows the same hours on every machine.
-    pub fn seeded_at_in<Zone: TimeZone>(zone: &Zone, today: NaiveDate) -> Self {
+    pub fn seeded_at_in(zone: &TimeZone, today: Date) -> Self {
         Self::with_data(seed::seed_calendars(), seed::seed_events(zone, today))
     }
 

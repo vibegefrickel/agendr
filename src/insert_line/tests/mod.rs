@@ -1,7 +1,9 @@
 use super::*;
+use crate::model::instant;
+use crate::model::local_time;
 use crate::model::{CalendarPermissions, EventTimeInput};
-use chrono::{NaiveDateTime, NaiveTime, Utc};
-use chrono_tz::Europe::Berlin;
+use crate::test_time::berlin;
+use jiff::civil::{DateTime, Time, date};
 
 mod corpus;
 mod phrases;
@@ -39,17 +41,14 @@ fn calendars() -> Vec<CalendarInfo> {
 }
 
 /// 2026-11-05 is a Thursday.
-const DATE: NaiveDate = match NaiveDate::from_ymd_opt(2026, 11, 5) {
-    Some(date) => date,
-    None => panic!("the test date must be valid"),
-};
+const DATE: Date = date(2026, 11, 5);
 
-fn parse_on(input: &str, date: NaiveDate, calendars: &[CalendarInfo]) -> InsertLineParseResult {
+fn parse_on(input: &str, date: Date, calendars: &[CalendarInfo]) -> InsertLineParseResult {
     parse(
         input,
         InsertLineContext {
             date,
-            zone: ClockZone::Named(Berlin),
+            zone: &berlin(),
             event: Box::leak(Box::new(EventConfig::default())),
             calendars,
             default_calendar_id: None,
@@ -74,18 +73,18 @@ fn ready(input: &str) -> InsertLineDraft {
 }
 
 /// The local start and end of a timed draft, in Berlin.
-fn local_range(draft: &InsertLineDraft) -> (NaiveDateTime, NaiveDateTime) {
+fn local_range(draft: &InsertLineDraft) -> (DateTime, DateTime) {
     let EventTimeInput::Timed { start, end } = draft.time else {
         panic!("a timed draft: {draft:?}");
     };
     (
-        start.with_timezone(&Berlin).naive_local(),
-        end.with_timezone(&Berlin).naive_local(),
+        start.to_zoned_datetime(berlin()).datetime(),
+        end.to_zoned_datetime(berlin()).datetime(),
     )
 }
 
-fn local(time: &str) -> NaiveDateTime {
-    NaiveDateTime::parse_from_str(&format!("2026-11-05 {time}"), "%Y-%m-%d %H:%M").unwrap()
+fn local(time: &str) -> DateTime {
+    DateTime::strptime("%Y-%m-%d %H:%M", format!("2026-11-05 {time}")).unwrap()
 }
 
 /// The expected draft of a ready line. The time is the local start and end in Berlin on the
@@ -114,14 +113,14 @@ impl Line<'_> {
     fn draft(&self) -> InsertLineDraft {
         let utc = |time| {
             let local = if time == "24:00" {
-                DATE.succ_opt().unwrap().and_time(NaiveTime::MIN)
+                DATE.tomorrow().unwrap().to_datetime(Time::midnight())
             } else {
                 local(time)
             };
-            local
-                .and_local_timezone(Berlin)
+            local_time::resolve(&berlin(), local)
+                .single()
                 .unwrap()
-                .with_timezone(&Utc)
+                .timestamp()
         };
         let time = match self.time {
             Some((start, end)) => EventTimeInput::Timed {
@@ -130,7 +129,7 @@ impl Line<'_> {
             },
             None => EventTimeInput::AllDay {
                 start_date: DATE,
-                end_date_exclusive: DATE.succ_opt().unwrap(),
+                end_date_exclusive: DATE.tomorrow().unwrap(),
             },
         };
         InsertLineDraft {
@@ -212,14 +211,14 @@ fn a_start_without_an_end_uses_the_default_duration() {
         "23:30 Late call",
         InsertLineContext {
             date: DATE,
-            zone: ClockZone::Named(Berlin),
+            zone: &berlin(),
             event: &config,
             calendars: &calendars,
             default_calendar_id: None,
         },
     );
     let draft = result.draft.unwrap();
-    let next_day = NaiveDateTime::parse_from_str("2026-11-06 00:15", "%Y-%m-%d %H:%M").unwrap();
+    let next_day = DateTime::strptime("%Y-%m-%d %H:%M", "2026-11-06 00:15").unwrap();
     assert_eq!(local_range(&draft), (local("23:30"), next_day));
 }
 
@@ -231,7 +230,7 @@ fn a_line_without_a_time_is_an_all_day_event_on_the_date() {
         draft.time,
         EventTimeInput::AllDay {
             start_date: DATE,
-            end_date_exclusive: DATE.succ_opt().unwrap(),
+            end_date_exclusive: DATE.tomorrow().unwrap(),
         }
     );
     assert_eq!(
@@ -472,7 +471,7 @@ fn an_impossible_time_is_invalid() {
 
 #[test]
 fn a_range_can_end_at_midnight() {
-    let midnight = NaiveDateTime::parse_from_str("2026-11-06 00:00", "%Y-%m-%d %H:%M").unwrap();
+    let midnight = DateTime::strptime("%Y-%m-%d %H:%M", "2026-11-06 00:00").unwrap();
     for input in ["22-24 Party", "22:00-24:00 Party"] {
         assert_eq!(
             local_range(&ready(input)),
@@ -532,7 +531,7 @@ fn a_range_end_before_or_at_the_start_is_invalid() {
 
 #[test]
 fn a_time_in_the_dst_gap_is_invalid() {
-    let gap_day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+    let gap_day = date(2026, 3, 29);
     let warning = "“2:30” does not exist on Sun 29 Mar 2026 in this time zone";
     let result = parse_on("2:30 Run", gap_day, &calendars());
     assert_eq!(result.status, InsertLineStatus::Invalid);
@@ -544,7 +543,7 @@ fn a_time_in_the_dst_gap_is_invalid() {
 
 #[test]
 fn a_time_in_the_dst_overlap_takes_the_earlier_instant() {
-    let overlap_day = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+    let overlap_day = date(2026, 10, 25);
     let draft = parse_on("2:30 Run", overlap_day, &calendars())
         .draft
         .unwrap();
@@ -552,7 +551,7 @@ fn a_time_in_the_dst_overlap_takes_the_earlier_instant() {
         panic!("a timed draft");
     };
     // 02:30 in summer time (UTC+2) is 00:30 UTC.
-    assert_eq!(start.format("%H:%M").to_string(), "00:30");
+    assert_eq!(start.strftime("%H:%M").to_string(), "00:30");
 }
 
 #[test]
@@ -562,7 +561,7 @@ fn the_time_parses_in_the_zone_of_the_context() {
         "12:30 Lunch",
         InsertLineContext {
             date: DATE,
-            zone: ClockZone::Named(chrono_tz::Pacific::Kiritimati),
+            zone: &TimeZone::get("Pacific/Kiritimati").unwrap(),
             event: &EventConfig::default(),
             calendars: &calendars,
             default_calendar_id: None,
@@ -572,5 +571,5 @@ fn the_time_parses_in_the_zone_of_the_context() {
         panic!("a timed draft");
     };
     // Kiritimati is UTC+14, so 12:30 there is 22:30 UTC on the day before.
-    assert_eq!(start.to_rfc3339(), "2026-11-04T22:30:00+00:00");
+    assert_eq!(instant::rfc3339(start), "2026-11-04T22:30:00+00:00");
 }

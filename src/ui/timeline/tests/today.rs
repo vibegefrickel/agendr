@@ -1,13 +1,17 @@
 use super::events::{free_segments, now_line_texts, today_now_text};
 use super::*;
 use crate::hit_test::TimelineHitGeometry;
+use crate::test_time::berlin;
+use crate::test_time::zoned;
 use crate::ui::test_support::{FIXTURE_DAY, fixed_berlin_app, render_buffer};
+use jiff::SignedDuration;
+use jiff::ToSpan as _;
 use ratatui::buffer::Buffer;
 
 /// Draws a seven-day grid at 10:30 on `FIXTURE_DAY` with `active_date` selected. `change` edits
 /// the seeded events first.
 async fn week(
-    active_date: NaiveDate,
+    active_date: Date,
     change: impl FnOnce(&mut Vec<Event>),
 ) -> (Buffer, TimelineHitGeometry) {
     let mut app = fixed_berlin_app(change).await;
@@ -23,7 +27,7 @@ async fn week(
 }
 
 /// Draws a seven-day grid without events.
-async fn empty_week(active_date: NaiveDate) -> (Buffer, TimelineHitGeometry) {
+async fn empty_week(active_date: Date) -> (Buffer, TimelineHitGeometry) {
     week(active_date, Vec::clear).await
 }
 
@@ -100,16 +104,10 @@ fn standup_at_now(events: &mut Vec<Event>) {
         .iter_mut()
         .find(|event| event.title == "Team stand-up")
         .unwrap();
-    let length = standup.end - standup.start;
+    let length = standup.end.duration_since(standup.start);
     // A short title fits the narrow column of a seven-day grid.
     standup.title = "Standup".into();
-    standup.start = FIXTURE_DAY
-        .and_hms_opt(10, 30, 0)
-        .unwrap()
-        .and_local_timezone(chrono_tz::Europe::Berlin)
-        .single()
-        .unwrap()
-        .to_utc();
+    standup.start = zoned(&berlin(), FIXTURE_DAY.at(10, 30, 0, 0)).timestamp();
     standup.end = standup.start + length;
 }
 
@@ -256,7 +254,7 @@ async fn an_event_box_covers_the_thin_now_lines() {
 
 #[tokio::test]
 async fn a_week_without_today_has_no_shade_and_no_now_line() {
-    let (buffer, geometry) = empty_week(FIXTURE_DAY + Duration::days(14)).await;
+    let (buffer, geometry) = empty_week(FIXTURE_DAY + 14.days()).await;
     let area = geometry.timed_area;
     let rows = (area.y..area.y + area.height).map(|y| Rect::new(area.x, y, area.width, 1));
     let symbols = rows
@@ -295,7 +293,7 @@ async fn the_today_header_points_to_the_uppercase_name_with_or_without_the_selec
         ("▶ WED 14 ◀".to_owned(), palette().today)
     );
     // A day level starts at the selected day, so the day before puts today in the second column.
-    let (buffer, geometry) = empty_week(FIXTURE_DAY - Duration::days(1)).await;
+    let (buffer, geometry) = empty_week(FIXTURE_DAY - 1.day()).await;
     assert_eq!(
         today_header(&buffer, &geometry),
         ("▶ WED 14 ◀".to_owned(), palette().today)
@@ -341,11 +339,11 @@ fn the_now_text_centers_now_and_drops_it_in_a_narrow_column() {
 async fn the_selected_day_header_takes_the_accent() {
     let mut app = fixed_berlin_app(|_| {}).await;
     app.zoom = Zoom::Fortnight;
-    app.active_date += Duration::days(1);
+    app.active_date += SignedDuration::from_hours(24);
     let buffer = render_buffer(&mut app, 160, 40);
     let (x, y) = crate::ui::test_support::find_in_buffer(
         &buffer,
-        &app.active_date.format("▶ %a %-d").to_string(),
+        &app.active_date.strftime("▶ %a %-d").to_string(),
     )
     .expect("the selected day shows its marker");
     assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());

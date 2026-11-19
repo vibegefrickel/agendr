@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::recurrence_editor::RecurrenceEndMode;
+use crate::test_time::{berlin, zoned};
 
 #[tokio::test]
 async fn typing_and_backspace_edit_each_text_field_of_the_form() {
@@ -256,7 +257,7 @@ async fn the_repeat_end_rows_validate_the_typed_date_and_count() {
     }
     assert_eq!(
         repeat_data(&app).validated_end_date,
-        NaiveDate::from_ymd_opt(2026, 9, 11)
+        Date::new(2026, 9, 11).ok()
     );
 
     select_form_field(&mut app, FormField::RecurrenceEnds);
@@ -289,7 +290,7 @@ async fn the_repeat_end_date_counts_from_the_typed_start_or_else_from_today() {
         }
         assert_eq!(
             repeat_data(&app).validated_end_date,
-            accepted.then(|| NaiveDate::from_ymd_opt(2026, 9, 15).unwrap()),
+            accepted.then(|| date(2026, 9, 15)),
             "{start}"
         );
     }
@@ -432,11 +433,7 @@ fn a_form_key_without_an_open_form_does_nothing() {
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
-        Clock::Fixed(
-            chrono_tz::Europe::Berlin
-                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
-                .unwrap(),
-        ),
+        Clock::Fixed(zoned(&berlin(), date(2026, 9, 10).at(10, 0, 0, 0))),
     );
     let command = app.handle_form(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     assert!(command.is_none());
@@ -488,7 +485,7 @@ async fn an_alarm_editor_error_shows_in_the_status_line_and_keeps_the_form_clean
         .clone();
     event.alarms = vec![Alarm {
         relative_seconds: None,
-        absolute_date: Some(event.start - Duration::hours(1)),
+        absolute_date: Some(event.start - SignedDuration::from_hours(1)),
         is_editable: true,
     }];
     app.begin_edit_event(event);

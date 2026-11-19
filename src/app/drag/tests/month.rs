@@ -5,11 +5,11 @@ async fn a_month_click_on_an_event_in_another_cell_makes_it_selectable() {
     let (mut app, _) = app_with_mock_events().await;
     app.zoom = Zoom::Month;
     let event = snapshot_event(&app, "mock-review");
-    let date = event.start.with_timezone(&app.clock.zone()).date_naive();
+    let date = event.start.to_zoned_datetime(app.clock.zone()).date();
     app.active_date = if date.day() > 1 {
-        date - Duration::days(1)
+        date - 1.day()
     } else {
-        date + Duration::days(1)
+        date + 1.day()
     };
     let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
@@ -32,13 +32,13 @@ async fn a_month_click_on_an_event_in_another_cell_makes_it_selectable() {
 async fn a_month_click_on_a_padding_cell_asks_for_the_new_range_on_the_release() {
     let (mut app, _) = app_with_mock_events().await;
     // October 31, 2026 is a padding cell in the November grid.
-    let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+    let date = date(2026, 10, 31);
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.start = crate::ui::test_support::fixture_local_time(date, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(date, "11:00");
     let id = event.id.clone();
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    app.active_date = jiff::civil::date(2026, 11, 15);
     let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
@@ -48,10 +48,7 @@ async fn a_month_click_on_a_padding_cell_asks_for_the_new_range_on_the_release()
     let _ =
         app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
     // The press keeps the grid under the pointer. Only the release of a click moves it.
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 11, 15).unwrap()
-    );
+    assert_eq!(app.active_date, jiff::civil::date(2026, 11, 15));
     assert!(app.range_request_after_change(range_before).is_none());
     let _ =
         app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Release), Some(&geometry));
@@ -73,20 +70,16 @@ fn month_drag_to(app: &mut App, geometry: &CalendarHitGeometry, x: u16) -> Optio
 
 #[tokio::test]
 async fn a_month_drop_moves_a_timed_event_to_the_cell_date_with_its_time_and_duration() {
-    use chrono::TimeZone as _;
     let (mut app, geometry) = timed_month_app("mock-review").await;
-    let berlin = chrono_tz::Europe::Berlin;
-    let expected = berlin
-        .with_ymd_and_hms(2026, 10, 23, 9, 30, 0)
-        .unwrap()
-        .with_timezone(&Utc);
+    let berlin = berlin();
+    let expected = zoned(&berlin, date(2026, 10, 23).at(9, 30, 0, 0)).timestamp();
     assert_eq!(
         month_drag_to(&mut app, &geometry, 32),
         Some(UserAction::MoveEvent {
             event_id: "mock-review".into(),
             target: EventMoveTarget::Timed {
                 start: expected,
-                end: expected + Duration::minutes(75),
+                end: expected + SignedDuration::from_mins(75),
             },
         })
     );
@@ -94,14 +87,10 @@ async fn a_month_drop_moves_a_timed_event_to_the_cell_date_with_its_time_and_dur
 
 #[tokio::test]
 async fn a_month_drop_across_a_dst_change_keeps_the_wall_clock_time() {
-    use chrono::TimeZone as _;
     let (mut app, geometry) = timed_month_app("mock-review").await;
-    let berlin = chrono_tz::Europe::Berlin;
+    let berlin = berlin();
     // Berlin leaves summer time on 25 October. Five days of 24 hours land at 08:30 on 26 October.
-    let expected = berlin
-        .with_ymd_and_hms(2026, 10, 26, 9, 30, 0)
-        .unwrap()
-        .with_timezone(&Utc);
+    let expected = zoned(&berlin, date(2026, 10, 26).at(9, 30, 0, 0)).timestamp();
     let Some(UserAction::MoveEvent {
         target: EventMoveTarget::Timed { start, end },
         ..
@@ -110,7 +99,7 @@ async fn a_month_drop_across_a_dst_change_keeps_the_wall_clock_time() {
         panic!("a timed Month drop must give a timed move");
     };
     assert_eq!(start, expected);
-    assert_eq!(end - start, Duration::minutes(75));
+    assert_eq!(end - start, SignedDuration::from_mins(75));
 }
 
 #[tokio::test]
@@ -172,19 +161,15 @@ fn month_drag_from_the_second_day(
 
 #[tokio::test]
 async fn a_month_drop_of_a_timed_event_keeps_the_grabbed_day() {
-    use chrono::TimeZone as _;
     let (mut app, geometry) = two_day_month_app(false).await;
-    let expected = chrono_tz::Europe::Berlin
-        .with_ymd_and_hms(2026, 10, 23, 22, 0, 0)
-        .unwrap()
-        .with_timezone(&Utc);
+    let expected = zoned(&berlin(), date(2026, 10, 23).at(22, 0, 0, 0)).timestamp();
     assert_eq!(
         month_drag_from_the_second_day(&mut app, &geometry),
         Some(UserAction::MoveEvent {
             event_id: "mock-review".into(),
             target: EventMoveTarget::Timed {
                 start: expected,
-                end: expected + Duration::hours(4),
+                end: expected + SignedDuration::from_hours(4),
             },
         })
     );
@@ -198,8 +183,8 @@ async fn a_month_drop_of_an_all_day_event_keeps_the_grabbed_day() {
         Some(UserAction::MoveEvent {
             event_id: "mock-review".into(),
             target: EventMoveTarget::AllDay {
-                start_date: NaiveDate::from_ymd_opt(2026, 10, 23).unwrap(),
-                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                start_date: date(2026, 10, 23),
+                end_date_exclusive: date(2026, 10, 25),
             },
         })
     );
@@ -224,7 +209,7 @@ async fn a_month_press_on_an_unknown_event_restores_the_active_date() {
     assert_eq!(
         app.drag_session.press_target,
         Some(CalendarHitTarget::EmptyCalendarCell {
-            date: NaiveDate::from_ymd_opt(2026, 10, 23).unwrap(),
+            date: date(2026, 10, 23),
         })
     );
     assert_eq!(app.drag_session.grab_offset_days, 0);
@@ -234,13 +219,13 @@ async fn a_month_press_on_an_unknown_event_restores_the_active_date() {
 async fn a_month_click_on_a_padding_cell_clears_the_selection_of_a_removed_event() {
     let (mut app, _) = app_with_mock_events().await;
     // October 31, 2026 is a padding cell in the November grid.
-    let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+    let date = date(2026, 10, 31);
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.start = crate::ui::test_support::fixture_local_time(date, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(date, "11:00");
     let id = event.id.clone();
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    app.active_date = jiff::civil::date(2026, 11, 15);
     let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],

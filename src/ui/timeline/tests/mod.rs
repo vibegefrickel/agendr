@@ -5,7 +5,7 @@ use crate::ui::calendar_colors::calendar_color_of;
 use crate::ui::text::fit_label_lines;
 use crate::ui::theme::accent_style;
 use crate::{
-    app::{ClockZone, Zoom},
+    app::Zoom,
     backend::CalendarBackend,
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
@@ -16,7 +16,6 @@ use crate::{
         test_support::{august_27_mixed_event_app, dense_day_app, fixture_local_utc, rendered},
     },
 };
-use chrono::{Duration, NaiveDate, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend, style::Color};
 

@@ -1,4 +1,5 @@
 use super::*;
+use jiff::{ToSpan as _, civil::date};
 
 #[tokio::test]
 async fn undo_history_is_committed_only_after_provider_confirmation() {
@@ -13,8 +14,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(1),
-                end: event.end + Duration::hours(1),
+                start: event.start + SignedDuration::from_hours(1),
+                end: event.end + SignedDuration::from_hours(1),
             },
         })
         .expect("a movable event must produce an update");
@@ -30,8 +31,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
             event_id: event.id.clone(),
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },
@@ -80,8 +81,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
         effect: MutationEffect::Updated {
             event_id: event.id.clone(),
             before_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             after_interval: (event.start, event.end),
             recurrence_scope: None,
@@ -98,8 +99,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
     assert_eq!(
         draft.time.as_timed_range(),
         Some((
-            event.start + Duration::hours(1),
-            event.end + Duration::hours(1)
+            event.start + SignedDuration::from_hours(1),
+            event.end + SignedDuration::from_hours(1)
         ))
     );
     let session = dispatch_session(
@@ -118,8 +119,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
             event_id: event.id,
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },
@@ -142,8 +143,8 @@ async fn undo_history_preserves_all_day_dates_and_protected_alarms() {
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(1),
-                end: event.end + Duration::hours(1),
+                start: event.start + SignedDuration::from_hours(1),
+                end: event.end + SignedDuration::from_hours(1),
             },
         })
         .unwrap();
@@ -154,8 +155,8 @@ async fn undo_history_preserves_all_day_dates_and_protected_alarms() {
             event_id: event.id.clone(),
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },
@@ -170,12 +171,12 @@ async fn undo_history_preserves_all_day_dates_and_protected_alarms() {
 
     let (mut app, _) = app_with_mock_events().await;
     let mut all_day = snapshot_event(&app, "mock-review");
-    let all_day_start = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let all_day_start = date(2026, 9, 10);
     all_day.id = "undo-trusted-all-day".into();
     all_day.calendar_id = "personal".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(all_day_start);
-    all_day.all_day_end_date_exclusive = Some(all_day_start + Duration::days(2));
+    all_day.all_day_end_date_exclusive = Some(all_day_start + 2.days());
     app.snapshot.events.push(all_day.clone());
     let delete = EventMutation::Delete {
         event_id: all_day.id.clone(),
@@ -204,20 +205,20 @@ async fn undo_history_preserves_all_day_dates_and_protected_alarms() {
 
     let (mut app, _) = app_with_mock_events().await;
     let mut all_day = app.snapshot.events[0].clone();
-    let start_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let start_date = date(2026, 9, 10);
     all_day.id = "undo-all-day-move".into();
     all_day.calendar_id = "personal".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(start_date);
-    all_day.all_day_end_date_exclusive = Some(start_date + Duration::days(2));
+    all_day.all_day_end_date_exclusive = Some(start_date + 2.days());
     all_day.has_recurrence = false;
     all_day.recurrence.clear();
     app.snapshot.events = vec![all_day.clone()];
     let moved = App::reversible_event_draft(&all_day, Some(all_day.id.clone()), false)
         .unwrap()
         .draft;
-    let moved_start = start_date + Duration::days(3);
-    let moved_end = moved_start + Duration::days(2);
+    let moved_start = start_date + 3.days();
+    let moved_end = moved_start + SignedDuration::from_hours(2 * 24);
     let move_command = EventMutation::Update {
         event: moved,
         span: EventSpan::ThisEvent,
@@ -255,10 +256,7 @@ async fn undo_history_preserves_all_day_dates_and_protected_alarms() {
         undo_draft.time,
         EventTimeInput::LegacyAllDayUnknown { .. }
     ));
-    assert_eq!(
-        (undo_start, undo_end),
-        (start_date, start_date + Duration::days(2))
-    );
+    assert_eq!((undo_start, undo_end), (start_date, start_date + 2.days()));
 }
 
 #[tokio::test]
@@ -366,8 +364,8 @@ async fn undo_restores_the_exact_editable_alarm_collection() {
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(1),
-                end: event.end + Duration::hours(1),
+                start: event.start + SignedDuration::from_hours(1),
+                end: event.end + SignedDuration::from_hours(1),
             },
         })
         .unwrap();
@@ -378,8 +376,8 @@ async fn undo_restores_the_exact_editable_alarm_collection() {
             event_id: event.id,
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },

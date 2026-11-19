@@ -1,9 +1,10 @@
 use super::*;
+use jiff::civil::date;
 
 #[tokio::test]
 async fn one_row_timeline_events_keep_an_identifying_label() {
     let mut app = dense_day_app(2, false).await;
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let day = date(2026, 8, 27);
     app.snapshot.events[0].start = fixture_local_utc("2026-08-16 00:00");
     app.snapshot.events[0].end = fixture_local_utc("2026-08-31 23:59");
     app.snapshot.events[1].start = fixture_local_utc("2026-08-27 09:45");

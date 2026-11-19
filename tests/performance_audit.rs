@@ -21,7 +21,7 @@ use agendr::{
     },
     ui,
 };
-use chrono::{Duration, NaiveDate, Utc};
+use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::date, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use std::time::Instant;
 use tempfile::tempdir;
@@ -47,13 +47,14 @@ fn calendar() -> CalendarInfo {
 }
 
 fn events(count: usize) -> Vec<Event> {
-    let start_date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+    let start_date = date(2026, 9, 1);
     (0..count)
         .map(|index| {
-            let start = (start_date + Duration::days((index % 42) as i64))
-                .and_hms_opt((index % 24) as u32, 0, 0)
+            let start = (start_date + ((index % 42) as i64).days())
+                .at((index % 24) as i8, 0, 0, 0)
+                .to_zoned_datetime(TimeZone::UTC)
                 .unwrap()
-                .and_utc();
+                .timestamp();
             Event {
                 id: format!("audit-{index}"),
                 provider_id: Some(format!("audit-{index}")),
@@ -61,7 +62,7 @@ fn events(count: usize) -> Vec<Event> {
                 calendar_id: "audit".into(),
                 title: format!("Audit event {index}"),
                 start,
-                end: start + Duration::minutes(45),
+                end: start + SignedDuration::from_mins(45),
                 all_day: false,
                 all_day_start_date: None,
                 all_day_end_date_exclusive: None,
@@ -90,7 +91,7 @@ fn snapshot(events: Vec<Event>) -> Snapshot {
         calendars: vec![calendar()],
         events,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }
 }
 
@@ -155,7 +156,7 @@ fn measures_local_large_dataset_paths() {
     for count in [1_000, 10_000] {
         let events = events(count);
         let mut app = App::new(Config::default(), snapshot(events.clone()));
-        app.active_date = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
+        app.active_date = date(2026, 9, 15);
 
         elapsed(&format!("{count} visible month"), || {
             assert!(!app.visible_events().is_empty());
@@ -206,8 +207,8 @@ fn measures_local_large_dataset_paths() {
             cache.save_calendars(&[calendar()]).unwrap();
             cache
                 .replace_events(
-                    events.first().unwrap().start - Duration::days(1),
-                    events.last().unwrap().end + Duration::days(1),
+                    events.first().unwrap().start - SignedDuration::from_hours(24),
+                    events.last().unwrap().end + SignedDuration::from_hours(24),
                     &events,
                 )
                 .unwrap();

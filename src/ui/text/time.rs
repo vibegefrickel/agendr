@@ -1,25 +1,28 @@
 //! The text of dates and times.
 
-use crate::app::{App, ClockZone};
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
+use crate::app::App;
+use jiff::{
+    ToSpan as _, ZonedDateTime,
+    civil::{Date, Weekday},
+};
 
 /// Gives the ISO week of a row that starts on `first_day`. A row that starts on Sunday takes
 /// the week of its Monday, because the ISO week starts on Monday.
-pub(in crate::ui) fn iso_week_of_row(first_day: NaiveDate) -> u32 {
-    let anchor = if first_day.weekday() == Weekday::Sun {
-        first_day + Duration::days(1)
+pub(in crate::ui) fn iso_week_of_row(first_day: Date) -> u32 {
+    let anchor = if first_day.weekday() == Weekday::Sunday {
+        first_day + 1.day()
     } else {
         first_day
     };
-    anchor.iso_week().week()
+    u32::from(anchor.iso_week_date().week().unsigned_abs())
 }
 
 /// Formats a time of day in the 12-hour or the 24-hour form of the config.
-pub(in crate::ui) fn time_text(app: &App, time: &DateTime<ClockZone>) -> String {
+pub(in crate::ui) fn time_text(app: &App, time: &ZonedDateTime) -> String {
     if app.config.time_format.eq_ignore_ascii_case("12h") {
-        time.format("%-I:%M %p").to_string()
+        time.strftime("%-I:%M %p").to_string()
     } else {
-        time.format("%H:%M").to_string()
+        time.strftime("%H:%M").to_string()
     }
 }
 

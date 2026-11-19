@@ -1,4 +1,6 @@
 use super::*;
+use crate::test_time::utc;
+use jiff::{SignedDuration, Timestamp, ToSpan as _};
 
 #[tokio::test]
 async fn release_key_does_nothing() {
@@ -37,7 +39,7 @@ async fn ctrl_c_quits_the_application() {
 #[tokio::test]
 async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
     let mut app = app_on_fixed_day().await;
-    app.active_date = FIXED_DAY + Duration::days(10);
+    app.active_date = FIXED_DAY + 10.days();
 
     app.handle_key(key('g'));
     assert_eq!(app.pending_prefix, Some(KeyPrefix::G));
@@ -139,7 +141,7 @@ async fn the_date_keys_of_each_zoom_level_move_the_active_date() {
         );
         assert_eq!(
             app.active_date,
-            FIXED_DAY + Duration::days(days),
+            FIXED_DAY + SignedDuration::from_hours(24 * days),
             "{view:?} {pressed:?}"
         );
     }
@@ -182,14 +184,14 @@ async fn all_day_events_come_first_in_the_selection_order_of_a_day() {
     app.zoom = Zoom::Agenda;
     let (day_start, _) = app.view_range();
     // A timed event from the day before sorts by start before the all-day event, without the rule.
-    app.snapshot.events[0].start = day_start - Duration::hours(2);
-    app.snapshot.events[0].end = day_start + Duration::hours(1);
+    app.snapshot.events[0].start = day_start - SignedDuration::from_hours(2);
+    app.snapshot.events[0].end = day_start + SignedDuration::from_hours(1);
     let all_day = &mut app.snapshot.events[1];
     all_day.all_day = true;
     all_day.all_day_start_date = Some(FIXED_DAY);
-    all_day.all_day_end_date_exclusive = FIXED_DAY.succ_opt();
+    all_day.all_day_end_date_exclusive = FIXED_DAY.tomorrow().ok();
     all_day.start = day_start;
-    all_day.end = day_start + Duration::days(1);
+    all_day.end = day_start + SignedDuration::from_hours(24);
     let early_id = app.snapshot.events[0].id.clone();
     let visible = app.visible_events();
     let first_timed = visible.iter().position(|event| !event.all_day).unwrap();
@@ -203,7 +205,7 @@ async fn all_day_events_come_first_in_the_selection_order_of_a_day() {
 }
 
 /// Gives the new start and end of a timed event update.
-fn updated_times(command: Option<AppCommand>) -> (DateTime<Utc>, DateTime<Utc>) {
+fn updated_times(command: Option<AppCommand>) -> (Timestamp, Timestamp) {
     let Some(EventMutation::Update { event, .. }) = event_mutation(command) else {
         panic!("the key must update the event");
     };
@@ -216,7 +218,7 @@ fn updated_times(command: Option<AppCommand>) -> (DateTime<Utc>, DateTime<Utc>) 
 #[tokio::test]
 async fn move_and_resize_keys_change_the_selected_event_time() {
     // Architecture review is 13:00 to 14:00 in Berlin (11:00 to 12:00 UTC).
-    let utc = |day, hour, minute| Utc.with_ymd_and_hms(2026, 9, day, hour, minute, 0).unwrap();
+    let utc = |day, hour, minute| utc(2026, 9, day, hour, minute, 0);
     let alt = |character| KeyEvent::new(KeyCode::Char(character), KeyModifiers::ALT);
     let cases = [
         (alt('h'), (utc(9, 11, 0), utc(9, 12, 0))),

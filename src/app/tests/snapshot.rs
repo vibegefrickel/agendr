@@ -1,13 +1,14 @@
 use super::*;
 use crate::app::test_support::app_on_fixed_day;
+use jiff::{SignedDuration, civil::date};
 
 fn recurring_occurrences(source: &Event) -> Vec<Event> {
     (1..=5)
         .map(|index| {
             let mut event = source.clone();
             event.id = format!("A{index}");
-            event.start = source.start + Duration::days(i64::from(index - 1));
-            event.end = event.start + Duration::minutes(30);
+            event.start = source.start + SignedDuration::from_hours(24 * (i64::from(index - 1)));
+            event.end = event.start + SignedDuration::from_mins(30);
             event
         })
         .collect()
@@ -53,7 +54,7 @@ async fn mutation_response_identity_is_preferred_after_a_split_snapshot() {
         calendars: app.snapshot.calendars.clone(),
         events: refreshed,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.selected_event_ref().unwrap().id, "B3");
 }
@@ -69,7 +70,7 @@ async fn removed_recurring_selection_clears_the_focus() {
         calendars: app.snapshot.calendars.clone(),
         events: occurrences[..2].to_vec(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.selected_event_ref().is_none());
@@ -85,7 +86,7 @@ async fn empty_snapshot_clears_a_deleted_recurring_selection_safely() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert!(app.selected_event_ref().is_none());
     assert_eq!(app.selected_event, usize::MAX);
@@ -95,7 +96,7 @@ async fn empty_snapshot_clears_a_deleted_recurring_selection_safely() {
 fn backend_updates_do_not_reset_interaction_state() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2030, 10, 1).unwrap();
+    app.active_date = date(2030, 10, 1);
     app.selected_event = 3;
     app.timeline_start_minute = 600;
     open_search(&mut app, "planning");
@@ -104,10 +105,7 @@ fn backend_updates_do_not_reset_interaction_state() {
 
     assert_eq!(app.backend.state, BackendState::Restarting);
     assert_eq!(app.zoom, Zoom::Month);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2030, 10, 1).unwrap()
-    );
+    assert_eq!(app.active_date, date(2030, 10, 1));
     assert_eq!(app.selected_event, 3);
     assert_eq!(app.timeline_start_minute, 600);
     assert_eq!(app.query_list().unwrap().query.text(), "planning");
@@ -119,8 +117,8 @@ async fn snapshot_refresh_preserves_the_selected_event_id() {
     let calendars = backend.calendars().await.unwrap();
     let events = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -129,7 +127,7 @@ async fn snapshot_refresh_preserves_the_selected_event_id() {
         calendars,
         events: events.clone(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     };
     let mut app = App::new(Config::default(), snapshot);
     app.selected_event = 1;
@@ -141,7 +139,7 @@ async fn snapshot_refresh_preserves_the_selected_event_id() {
         calendars: app.snapshot.calendars.clone(),
         events: refreshed,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
 
     assert_eq!(app.selected_event_ref().unwrap().id, selected_id);
@@ -157,8 +155,8 @@ async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
     selected.id = "selected-to-remove".into();
     let mut neighbour = selected.clone();
     neighbour.id = "unrelated-neighbour".into();
-    neighbour.start += Duration::minutes(15);
-    neighbour.end += Duration::minutes(15);
+    neighbour.start += SignedDuration::from_mins(15);
+    neighbour.end += SignedDuration::from_mins(15);
     app.snapshot.events = vec![selected, neighbour.clone()];
     app.selected_event = 0;
     app.apply_update(WorkerUpdate::BackendState(BackendState::Restarting));
@@ -167,7 +165,7 @@ async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![neighbour],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert!(app.selected_event_ref().is_none());
     assert_ne!(app.selected_event, 0);
@@ -179,7 +177,7 @@ fn snapshot_with_calendars(app: &App, calendars: Vec<CalendarInfo>) -> Snapshot 
         calendars,
         events: app.snapshot.events.clone(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }
 }
 

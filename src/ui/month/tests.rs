@@ -13,6 +13,10 @@ use crate::{
     },
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{
+    SignedDuration,
+    civil::{Weekday, date},
+};
 use ratatui::{Terminal, backend::TestBackend, style::Color};
 use unicode_width::UnicodeWidthChar;
 
@@ -22,7 +26,7 @@ async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
     app.zoom = Zoom::Month;
     app.config.week_start = "sunday".into();
     // November 1, 2026 is a Sunday. Monday, November 2 is in ISO week 45.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    app.active_date = date(2026, 11, 15);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     // The status line holds the time of the system clock, so only the grid rows count.
@@ -93,7 +97,7 @@ async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
         &app,
         &app.snapshot.events[0]
             .start
-            .with_timezone(&ClockZone::Machine),
+            .to_zoned_datetime(TimeZone::system()),
     );
     assert!(
         rendered.contains(&format!("{prefix} Dense ev")),
@@ -138,7 +142,7 @@ async fn month_marks_multiday_continuations_without_repeating_titles() {
         event.title = "Conference".into();
         event.all_day = true;
         event.all_day_start_date = Some(start);
-        event.all_day_end_date_exclusive = Some(start + Duration::days(3));
+        event.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(3 * 24));
     }
     let event = &app.snapshot.events[0];
     assert_eq!(
@@ -146,12 +150,24 @@ async fn month_marks_multiday_continuations_without_repeating_titles() {
         "• Conference"
     );
     assert_eq!(
-        month_event_label(&app, event, start + Duration::days(1), false, 30),
+        month_event_label(
+            &app,
+            event,
+            start + SignedDuration::from_hours(24),
+            false,
+            30
+        ),
         "› Conference"
     );
     // A narrow cell keeps the bare marker.
     assert_eq!(
-        month_event_label(&app, event, start + Duration::days(1), false, 11),
+        month_event_label(
+            &app,
+            event,
+            start + SignedDuration::from_hours(24),
+            false,
+            11
+        ),
         "›"
     );
 
@@ -248,7 +264,7 @@ async fn month_tab_follows_the_display_order_of_the_active_cell() {
     let mut app = dense_day_app(3, false).await;
     app.zoom = Zoom::Month;
     let date = app.active_date;
-    let next = date + Duration::days(1);
+    let next = date + 1.day();
     // The month cell shows multi-day first, then all-day, then timed.
     {
         let event = &mut app.snapshot.events[0];
@@ -315,7 +331,7 @@ async fn month_tab_follows_the_display_order_of_the_active_cell() {
 fn month_renderer_marks_the_active_date_without_relying_on_color() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -339,7 +355,7 @@ async fn weekend_cells_get_the_shade_under_their_glyphs() {
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let buffer = terminal.backend().buffer();
-    let background_of = |weekday: chrono::Weekday| {
+    let background_of = |weekday: Weekday| {
         let cell = layout
             .cells
             .iter()
@@ -352,9 +368,9 @@ async fn weekend_cells_get_the_shade_under_their_glyphs() {
         let row = cell.content.y + cell.content.height - 1;
         buffer[(cell.content.x + 1, row)].style().bg
     };
-    assert_eq!(background_of(chrono::Weekday::Sat), weekend_style().bg);
-    assert_eq!(background_of(chrono::Weekday::Sun), weekend_style().bg);
-    assert_eq!(background_of(chrono::Weekday::Wed), Some(Color::Reset));
+    assert_eq!(background_of(Weekday::Saturday), weekend_style().bg);
+    assert_eq!(background_of(Weekday::Sunday), weekend_style().bg);
+    assert_eq!(background_of(Weekday::Wednesday), Some(Color::Reset));
 }
 
 #[tokio::test]
@@ -447,13 +463,13 @@ async fn a_timed_label_starts_with_the_time_and_an_all_day_label_with_a_bullet()
         &app,
         &app.snapshot.events[0]
             .start
-            .with_timezone(&app.clock.zone()),
+            .to_zoned_datetime(app.clock.zone()),
     );
     let label = month_event_label(&app, &app.snapshot.events[0], date, false, 30);
     assert_eq!(label, format!("{time} Stand-up"));
     app.snapshot.events[0].all_day = true;
     app.snapshot.events[0].all_day_start_date = Some(date);
-    app.snapshot.events[0].all_day_end_date_exclusive = Some(date + Duration::days(1));
+    app.snapshot.events[0].all_day_end_date_exclusive = Some(date + 1.day());
     let label = month_event_label(&app, &app.snapshot.events[0], date, false, 30);
     assert_eq!(label, "• Stand-up");
 }
@@ -525,7 +541,7 @@ async fn enter_in_an_overview_opens_the_seven_days_of_the_selected_day() {
     for zoom in [Zoom::Fortnight, Zoom::Month, Zoom::Year] {
         let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
         app.zoom = zoom;
-        let date = app.active_date + Duration::days(3);
+        let date = app.active_date + 3.days();
         app.active_date = date;
         crate::ui::test_support::press(&mut app, KeyCode::Enter);
         assert_eq!(app.zoom, Zoom::Days(7), "{zoom:?}");
@@ -565,7 +581,7 @@ async fn a_day_of_another_month_stays_empty() {
     let mut app = dense_day_app(0, false).await;
     app.config.week_start = "monday".into();
     // Sunday, November 1 ends a week that starts on Monday, October 26.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    app.active_date = date(2026, 11, 1);
     app.zoom = Zoom::Month;
     {
         let area = Rect::new(0, 0, 120, 40);
@@ -574,7 +590,7 @@ async fn a_day_of_another_month_stays_empty() {
         let cell = layout
             .cells
             .iter()
-            .find(|cell| cell.date == NaiveDate::from_ymd_opt(2026, 10, 27).unwrap())
+            .find(|cell| cell.date == date(2026, 10, 27))
             .unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -643,7 +659,7 @@ async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
     else {
         panic!("month geometry must be available");
     };
-    let cell_text = |date: NaiveDate| {
+    let cell_text = |date: Date| {
         let rect = geometry
             .cells
             .iter()
@@ -667,7 +683,7 @@ async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
     assert!(first.modifier.contains(Modifier::REVERSED));
     // The rest of the row keeps the grid line in its muted color.
     assert_eq!((last.symbol(), last.fg), ("─", palette().border_muted));
-    let (text, first, _) = cell_text(today + Duration::days(7));
+    let (text, first, _) = cell_text(today + 7.days());
     assert!(text.starts_with(" 21"), "{text:?}");
     assert_eq!(first.fg, palette().text);
 }
@@ -685,29 +701,36 @@ async fn a_month_without_room_for_the_grid_says_so() {
 
 #[test]
 fn a_timed_interval_that_ends_at_midnight_stays_on_its_day() {
-    let jan_14 = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let jan_14 = date(2026, 1, 14);
     let start = fixture_local_utc("2026-01-14 22:00");
     let midnight = fixture_local_utc("2026-01-15 00:00");
     assert_eq!(
-        timed_date_range(ClockZone::Machine, start, midnight),
-        (jan_14, jan_14 + Duration::days(1))
+        timed_date_range(&TimeZone::system(), start, midnight),
+        (jan_14, jan_14 + SignedDuration::from_hours(24))
     );
     // One minute after midnight reaches the next day.
     assert_eq!(
-        timed_date_range(ClockZone::Machine, start, midnight + Duration::minutes(1)),
-        (jan_14, jan_14 + Duration::days(2))
+        timed_date_range(
+            &TimeZone::system(),
+            start,
+            midnight + SignedDuration::from_mins(1)
+        ),
+        (jan_14, jan_14 + SignedDuration::from_hours(2 * 24))
     );
     // An empty interval at midnight stays on the day of its start.
     assert_eq!(
-        timed_date_range(ClockZone::Machine, midnight, midnight),
-        (jan_14 + Duration::days(1), jan_14 + Duration::days(2))
+        timed_date_range(&TimeZone::system(), midnight, midnight),
+        (
+            jan_14 + SignedDuration::from_hours(24),
+            jan_14 + SignedDuration::from_hours(2 * 24)
+        )
     );
 }
 
 #[test]
 fn a_grid_without_cells_paints_no_lines() {
     let layout = DayGridLayout {
-        start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        start: date(2026, 1, 1),
         title: Rect::default(),
         weekday_y: 0,
         week_number_column: Rect::default(),
@@ -725,11 +748,11 @@ fn a_grid_without_cells_paints_no_lines() {
 async fn the_selected_day_of_the_month_takes_the_accent() {
     let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
     app.zoom = Zoom::Month;
-    app.active_date += Duration::days(1);
+    app.active_date += SignedDuration::from_hours(24);
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
     let (x, y) = crate::ui::test_support::find_in_buffer(
         &buffer,
-        &app.active_date.format("▶ %-d").to_string(),
+        &app.active_date.strftime("▶ %-d").to_string(),
     )
     .expect("the selected day shows its marker");
     assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());

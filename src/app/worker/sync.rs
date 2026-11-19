@@ -5,7 +5,7 @@ use crate::{
     backend::CalendarBackend,
     cache::{Cache, DateRange},
     channel::SendOrDrop as _,
-    model::AuthorizationStatus,
+    model::{AuthorizationStatus, instant},
     range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
 };
 use std::sync::Arc;
@@ -126,8 +126,8 @@ async fn refresh_window(
     load_calendar_metadata(backend, updates).await;
     let DateRange { start, end } = window;
     tracing::debug!(
-        range_start = %start.to_rfc3339(),
-        range_end = %end.to_rfc3339(),
+        range_start = %instant::rfc3339(start),
+        range_end = %instant::rfc3339(end),
         fetched_ranges = "overridden",
         "cache refresh authoritative"
     );

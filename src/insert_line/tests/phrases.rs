@@ -1,7 +1,7 @@
 //! The German and English phrases of the insert line: one test per example and per rule.
 
 use super::{Line, assert_line, invalid, local, local_range, ready};
-use chrono::NaiveDateTime;
+use jiff::civil::DateTime;
 
 #[test]
 fn a_german_line_fills_the_time_the_location_and_the_notes() {
@@ -138,7 +138,7 @@ fn every_time_phrase_parses() {
 
 #[test]
 fn a_time_phrase_can_end_at_midnight() {
-    let midnight = NaiveDateTime::parse_from_str("2026-11-06 00:00", "%Y-%m-%d %H:%M").unwrap();
+    let midnight = DateTime::strptime("%Y-%m-%d %H:%M", "2026-11-06 00:00").unwrap();
     for input in ["Party von 22 bis 24", "Party from 22:00 to 24:00"] {
         let draft = ready(input);
         assert_eq!(draft.title, "Party", "{input}");

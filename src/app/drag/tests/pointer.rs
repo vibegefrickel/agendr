@@ -1,4 +1,5 @@
 use super::*;
+use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn a_click_on_a_writable_event_selects_it_and_shows_no_drop_error() {
@@ -70,7 +71,7 @@ async fn a_drop_keeps_the_grabbed_offset_inside_the_event() {
     else {
         panic!("a drag to another slot must produce a move intent");
     };
-    assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 12);
+    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 12);
 }
 
 #[tokio::test]
@@ -122,7 +123,7 @@ async fn pointer_press_move_release_only_produces_a_move_intent() {
     let EventMoveTarget::Timed { start, end } = target else {
         panic!("timed pointer target must preserve a timed move");
     };
-    assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 15);
+    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 15);
     assert_eq!(end - start, event.end - event.start);
     assert_eq!(app.snapshot.events, snapshot);
     assert_eq!(app.drag_session.state, DragState::Dropped);
@@ -160,7 +161,7 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
     all_day.calendar_id = "personal".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(start);
-    all_day.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    all_day.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(2 * 24));
     all_day.recurrence.clear();
     all_day.has_recurrence = false;
     app.snapshot.events = vec![all_day.clone()];
@@ -173,7 +174,7 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
                 rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
             },
             crate::hit_test::CalendarDayColumn {
-                date: start + Duration::days(1),
+                date: start + SignedDuration::from_hours(24),
                 rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
             },
         ],
@@ -207,8 +208,11 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
     else {
         panic!("all-day pointer release must preserve a calendar-date move intent");
     };
-    assert_eq!(start_date, start + Duration::days(1));
-    assert_eq!(end_date_exclusive, start + Duration::days(3));
+    assert_eq!(start_date, start + SignedDuration::from_hours(24));
+    assert_eq!(
+        end_date_exclusive,
+        start + SignedDuration::from_hours(3 * 24)
+    );
 }
 
 #[tokio::test]
@@ -274,7 +278,7 @@ async fn a_move_or_release_without_geometry_keeps_or_ends_the_session() {
 async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
     let (app, _) = timed_month_app("mock-review").await;
     let slot = |minute| CalendarHitTarget::TimedSlot {
-        date: NaiveDate::from_ymd_opt(2026, 10, 21).unwrap(),
+        date: date(2026, 10, 21),
         minute,
     };
     // The slot lies 30 minutes after the start, so a found event gives 30.
@@ -298,7 +302,7 @@ async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
 
     let (month_app, _) = two_day_month_app(false).await;
     let second_day = CalendarHitTarget::EmptyCalendarCell {
-        date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
+        date: date(2026, 10, 22),
     };
     assert_eq!(month_app.grab_offset_days("mock-review", &second_day), 1);
     assert_eq!(month_app.grab_offset_days("ghost", &second_day), 0);
@@ -308,15 +312,15 @@ async fn the_grab_offsets_are_zero_when_the_press_cannot_be_measured() {
 async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
     let (mut app, _) = timed_month_app("mock-review").await;
     app.zoom = Zoom::Days(7);
-    let first_day = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
+    let first_day = date(2026, 10, 21);
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.all_day = true;
     event.all_day_start_date = Some(first_day);
-    event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
+    event.all_day_end_date_exclusive = Some(first_day + 3.days());
     // Four columns of 20 cells for 21 to 24 October. The event fills the lane of 21 to 23 October.
     let columns = (0..4u16)
         .map(|index| crate::hit_test::CalendarDayColumn {
-            date: first_day + Duration::days(i64::from(index)),
+            date: first_day + SignedDuration::from_hours(24 * (i64::from(index))),
             rect: crate::hit_test::ScreenRect::new(10 + index * 20, 10, 20, 10),
         })
         .collect();
@@ -345,8 +349,8 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
         Some(UserAction::MoveEvent {
             event_id: "mock-review".into(),
             target: EventMoveTarget::AllDay {
-                start_date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
-                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                start_date: date(2026, 10, 22),
+                end_date_exclusive: date(2026, 10, 25),
             },
         })
     );
@@ -354,14 +358,14 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
 
 /// One week grid of the Fortnight: four columns from `first_day`, the all-day lane on row `top`.
 fn fortnight_grid(
-    first_day: NaiveDate,
+    first_day: Date,
     top: u16,
     event_id: Option<&str>,
 ) -> crate::hit_test::TimelineHitGeometry {
     crate::hit_test::TimelineHitGeometry {
         day_columns: (0..4u16)
             .map(|index| crate::hit_test::CalendarDayColumn {
-                date: first_day + Duration::days(i64::from(index)),
+                date: first_day + SignedDuration::from_hours(24 * (i64::from(index))),
                 rect: crate::hit_test::ScreenRect::new(10 + index * 20, top, 20, 5),
             })
             .collect(),
@@ -386,14 +390,14 @@ fn fortnight_grid(
 async fn a_fortnight_lane_drop_in_the_lower_grid_keeps_the_grabbed_day() {
     let (mut app, _) = timed_month_app("mock-review").await;
     app.zoom = Zoom::Fortnight;
-    let first_day = NaiveDate::from_ymd_opt(2026, 10, 21).unwrap();
+    let first_day = date(2026, 10, 21);
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.all_day = true;
     event.all_day_start_date = Some(first_day);
-    event.all_day_end_date_exclusive = Some(first_day + Duration::days(3));
+    event.all_day_end_date_exclusive = Some(first_day + 3.days());
     // The upper grid shows 14 to 17 October. The lower grid shows 21 to 24 October.
     let geometry = CalendarHitGeometry::Fortnight(vec![
-        fortnight_grid(first_day - Duration::days(7), 10, None),
+        fortnight_grid(first_day - 7.days(), 10, None),
         fortnight_grid(first_day, 20, Some("mock-review")),
     ]);
     // Press on 23 October in the lower lane. Release on 24 October.
@@ -407,8 +411,8 @@ async fn a_fortnight_lane_drop_in_the_lower_grid_keeps_the_grabbed_day() {
         Some(UserAction::MoveEvent {
             event_id: "mock-review".into(),
             target: EventMoveTarget::AllDay {
-                start_date: NaiveDate::from_ymd_opt(2026, 10, 22).unwrap(),
-                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
+                start_date: date(2026, 10, 22),
+                end_date_exclusive: date(2026, 10, 25),
             },
         })
     );

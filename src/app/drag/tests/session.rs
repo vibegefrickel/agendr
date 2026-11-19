@@ -1,4 +1,5 @@
 use super::*;
+use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn drag_session_previews_and_returns_a_timed_move_action_without_execution() {
@@ -11,7 +12,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
     assert_eq!(app.drag_session.state, DragState::Pressed);
 
     let target = CalendarHitTarget::TimedSlot {
-        date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
+        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
         minute: 15 * 60,
     };
     assert!(app.update_drag_preview(target));
@@ -22,7 +23,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
             proposed_start,
             proposed_end,
             ..
-        }) if proposed_start.with_timezone(&ClockZone::Machine).hour() == 15
+        }) if proposed_start.to_zoned_datetime(TimeZone::system()).hour() == 15
             && proposed_end - proposed_start == event.end - event.start
     ));
 
@@ -33,7 +34,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
     let EventMoveTarget::Timed { start, end } = target else {
         panic!("timed event must keep a timed move target");
     };
-    assert_eq!(start.with_timezone(&ClockZone::Machine).hour(), 15);
+    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 15);
     assert_eq!(end - start, event.end - event.start);
     assert_eq!(app.drag_session.state, DragState::Dropped);
 }
@@ -62,7 +63,7 @@ async fn drag_session_can_cancel_and_rejects_invalid_or_stale_drops() {
         },
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
+        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
         minute: 15 * 60,
     }));
     app.snapshot.events.clear();
@@ -79,7 +80,7 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
     event.calendar_id = "personal".into();
     event.all_day = true;
     event.all_day_start_date = Some(start);
-    event.all_day_end_date_exclusive = Some(start + Duration::days(3));
+    event.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(3 * 24));
     app.snapshot.events = vec![event];
     app.zoom = Zoom::Days(1);
     app.active_date = start;
@@ -89,7 +90,7 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
         CalendarHitTarget::ExistingEvent { event_id: event.id },
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
-        date: start + Duration::days(5),
+        date: start + SignedDuration::from_hours(5 * 24),
     }));
     assert!(matches!(
         app.drag_preview(),
@@ -97,8 +98,8 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
             proposed_start_date,
             proposed_end_date_exclusive,
             ..
-        }) if proposed_start_date == start + Duration::days(5)
-            && proposed_end_date_exclusive == start + Duration::days(8)
+        }) if proposed_start_date == start + SignedDuration::from_hours(5 * 24)
+            && proposed_end_date_exclusive == start + SignedDuration::from_hours(8 * 24)
     ));
 
     let Some(UserAction::MoveEvent {
@@ -112,8 +113,11 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
     else {
         panic!("trusted all-day preview must produce a calendar-date intent");
     };
-    assert_eq!(start_date, start + Duration::days(5));
-    assert_eq!(end_date_exclusive, start + Duration::days(8));
+    assert_eq!(start_date, start + SignedDuration::from_hours(5 * 24));
+    assert_eq!(
+        end_date_exclusive,
+        start + SignedDuration::from_hours(8 * 24)
+    );
 }
 
 #[tokio::test]
@@ -125,7 +129,7 @@ async fn a_preview_at_the_start_does_not_move_the_event() {
     event.calendar_id = "personal".into();
     event.all_day = true;
     event.all_day_start_date = Some(start);
-    event.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    event.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(2 * 24));
     app.snapshot.events = vec![event];
     app.zoom = Zoom::Days(1);
     app.active_date = start;
@@ -140,7 +144,7 @@ async fn a_preview_at_the_start_does_not_move_the_event() {
     assert!(!preview.moves_event());
     assert_eq!(preview.title(), app.snapshot.events[0].title);
     assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
-        date: start + Duration::days(1),
+        date: start + SignedDuration::from_hours(24),
     }));
     assert!(app.drag_preview().unwrap().moves_event());
 }
@@ -215,7 +219,7 @@ async fn a_drop_in_a_daylight_saving_gap_shows_the_local_time_error() {
     assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
     // Berlin skips 02:00 to 03:00 on 29 March 2026.
     let gap = CalendarHitTarget::TimedSlot {
-        date: NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
+        date: date(2026, 3, 29),
         minute: 2 * 60 + 30,
     };
     assert!(!app.update_drag_preview(gap));
@@ -233,7 +237,7 @@ async fn a_drop_before_the_first_representable_date_shows_the_range_error() {
     assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
     app.drag_session.grab_offset_minutes = 30;
     let first = CalendarHitTarget::TimedSlot {
-        date: NaiveDate::MIN,
+        date: Date::MIN,
         minute: 0,
     };
     assert!(!app.update_drag_preview(first));
@@ -248,7 +252,7 @@ async fn an_all_day_event_rejects_a_timed_slot_as_a_target() {
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.all_day = true;
     event.all_day_start_date = Some(day);
-    event.all_day_end_date_exclusive = Some(day + Duration::days(1));
+    event.all_day_end_date_exclusive = Some(day + 1.day());
     assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
     let slot = CalendarHitTarget::TimedSlot {
         date: day,
@@ -271,7 +275,7 @@ async fn the_preview_disappears_when_the_calendar_turns_read_only() {
     let event = snapshot_event(&app, "mock-review");
     assert!(app.start_drag_session(event.id.clone(), existing_event(&event.id)));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: event.start.with_timezone(&app.clock.zone()).date_naive(),
+        date: event.start.to_zoned_datetime(app.clock.zone()).date(),
         minute: 15 * 60,
     }));
     assert!(app.drag_preview().is_some());

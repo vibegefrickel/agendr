@@ -8,7 +8,7 @@ use agendr::{
     config::Config,
     hit_test::{CalendarHitGeometry, ScreenRect},
     layout::{PositionedItem, TimelineItem, item_for_day_in, layout_overlaps},
-    model::{Event as CalendarEvent, Snapshot},
+    model::{Event as CalendarEvent, Snapshot, instant},
     ui,
 };
 use anyhow::{Context, Result};
@@ -43,11 +43,11 @@ pub(super) fn print_local_layers(
     out: &mut impl Write,
     config: &Config,
     cache: &Cache,
-    day: DiagnosticDay,
+    day: &DiagnosticDay,
 ) -> Result<()> {
     let DiagnosticDay {
         date, start, end, ..
-    } = day;
+    } = *day;
     let snapshot = cache.load_snapshot().context("loading cached snapshot")?;
     let cache_rows = cache.events_intersecting_diagnostic_day(start, end, date, day.next_date)?;
     let snapshot_day = snapshot
@@ -55,7 +55,7 @@ pub(super) fn print_local_layers(
         .iter()
         .filter(|event| day.contains(event))
         .count();
-    let mut day_app = App::with_clock(config.clone(), snapshot.clone(), day.clock);
+    let mut day_app = App::with_clock(config.clone(), snapshot.clone(), day.clock.clone());
     day_app.zoom = Zoom::Days(1);
     day_app.active_date = date;
     let visible_day = day_app.visible_events();
@@ -85,13 +85,13 @@ pub(super) fn print_local_layers(
         out,
         &cache_rows,
         &day_app.snapshot.calendars,
-        day.clock.zone(),
+        &day.clock.zone(),
     )?;
     Ok(())
 }
 
 /// Places the timed events of the day view, as the timeline does.
-fn timed_day_items(day: DiagnosticDay, visible_day: &[&CalendarEvent]) -> Vec<TimelineItem> {
+fn timed_day_items(day: &DiagnosticDay, visible_day: &[&CalendarEvent]) -> Vec<TimelineItem> {
     visible_day
         .iter()
         .enumerate()
@@ -110,8 +110,8 @@ fn timed_day_items(day: DiagnosticDay, visible_day: &[&CalendarEvent]) -> Vec<Ti
 }
 
 /// Counts the agenda events on the day. The agenda filters on its own, so it has its own app.
-fn agenda_count(config: &Config, snapshot: Snapshot, day: DiagnosticDay) -> usize {
-    let mut agenda_app = App::with_clock(config.clone(), snapshot, day.clock);
+fn agenda_count(config: &Config, snapshot: Snapshot, day: &DiagnosticDay) -> usize {
+    let mut agenda_app = App::with_clock(config.clone(), snapshot, day.clock.clone());
     agenda_app.zoom = Zoom::Agenda;
     agenda_app.active_date = day.date;
     agenda_app
@@ -124,19 +124,19 @@ fn agenda_count(config: &Config, snapshot: Snapshot, day: DiagnosticDay) -> usiz
 /// Prints the table of layer counts, so that a lost event shows as a drop between two rows.
 fn print_layer_counts(
     out: &mut impl Write,
-    day: DiagnosticDay,
+    day: &DiagnosticDay,
     counts: &LayerCounts,
     missing_ranges: &[DateRange],
 ) -> io::Result<()> {
     let DiagnosticDay {
         date, start, end, ..
-    } = day;
+    } = *day;
     writeln!(out, "Event pipeline diagnostic: {date} (local day)")?;
     writeln!(
         out,
         "Local transport range: [{} , {})",
-        start.to_rfc3339(),
-        end.to_rfc3339()
+        instant::rfc3339(start),
+        instant::rfc3339(end)
     )?;
     writeln!(out, "\nLayer                         Count")?;
     writeln!(out, "-------------------------------------")?;
@@ -177,8 +177,8 @@ fn print_layer_counts(
         writeln!(
             out,
             "  missing [{} , {})",
-            range.start.to_rfc3339(),
-            range.end.to_rfc3339()
+            instant::rfc3339(range.start),
+            instant::rfc3339(range.end)
         )?;
     }
     Ok(())

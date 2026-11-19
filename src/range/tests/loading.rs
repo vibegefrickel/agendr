@@ -1,4 +1,8 @@
 use super::*;
+use crate::model::local_time;
+use crate::test_time::berlin;
+use jiff::civil::Date;
+use jiff::civil::date;
 
 #[tokio::test]
 async fn ensure_range_records_coverage_for_the_requested_interval() {
@@ -30,8 +34,8 @@ async fn trusted_all_day_fixture_survives_fetch_and_cache_despite_shifted_instan
         start: "2026-09-10T00:00:00Z".parse().unwrap(),
         end: "2026-09-11T00:00:00Z".parse().unwrap(),
         all_day_range: Some(CalendarDateRange {
-            start_date: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 11),
         }),
         reason: RangeReason::VisibleDay,
         priority: RangePriority::Critical,
@@ -44,10 +48,7 @@ async fn trusted_all_day_fixture_survives_fetch_and_cache_despite_shifted_instan
         .unwrap();
     assert_eq!(
         event.all_day_date_range(),
-        Some((
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 11),))
     );
     assert!(cache.range_is_fetched(request.start, request.end).unwrap());
 }
@@ -62,16 +63,16 @@ async fn authoritative_refresh_replaces_a_complete_but_stale_day_with_all_provid
         start: "2026-08-27T00:00:00Z".parse().unwrap(),
         end: "2026-08-28T00:00:00Z".parse().unwrap(),
         all_day_range: Some(CalendarDateRange {
-            start_date: chrono::NaiveDate::from_ymd_opt(2026, 8, 27).unwrap(),
-            end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 8, 28).unwrap(),
+            start_date: date(2026, 8, 27),
+            end_date_exclusive: date(2026, 8, 28),
         }),
         reason: RangeReason::VisibleDay,
         priority: RangePriority::Interactive,
     };
     let template = backend
         .events(
-            Utc::now() - chrono::Duration::days(7),
-            Utc::now() + chrono::Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -146,7 +147,7 @@ async fn covered_range_loads_from_the_cache_without_the_backend() {
 async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
-    let instant: DateTime<Utc> = "2030-03-01T00:00:00Z".parse().unwrap();
+    let instant: Timestamp = "2030-03-01T00:00:00Z".parse().unwrap();
     let offline = offline_loader(&cache, "offline");
     let snapshot = offline
         .ensure_range(request(instant, instant))
@@ -154,7 +155,7 @@ async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
         .unwrap();
     assert!(snapshot.events.is_empty());
     offline
-        .ensure_range(request(instant + chrono::Duration::days(1), instant))
+        .ensure_range(request(instant + SignedDuration::from_hours(24), instant))
         .await
         .unwrap();
     assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
@@ -164,8 +165,8 @@ async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
 async fn partial_coverage_fetches_only_the_gaps_and_merges_them() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
-    let day = chrono::Duration::days(1);
-    let start: DateTime<Utc> = "2030-03-01T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
+    let start: Timestamp = "2030-03-01T00:00:00Z".parse().unwrap();
     cache
         .replace_events(start + day, start + day * 2, &[])
         .unwrap();
@@ -182,32 +183,30 @@ async fn partial_coverage_fetches_only_the_gaps_and_merges_them() {
 
 #[tokio::test]
 async fn local_dst_day_is_covered_exactly_by_its_utc_bounds() {
-    let berlin = chrono_tz::Europe::Berlin;
-    let day = |date: chrono::NaiveDate| {
-        use chrono::TimeZone as _;
-        berlin
-            .from_local_datetime(&date.and_hms_opt(0, 0, 0).unwrap())
+    let berlin = berlin();
+    let day = |date: Date| {
+        local_time::resolve(&berlin, date.at(0, 0, 0, 0))
             .earliest()
             .unwrap()
-            .with_timezone(&Utc)
+            .timestamp()
     };
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
-    let (start, end) = (day(date), day(date.succ_opt().unwrap()));
-    assert_eq!(end - start, chrono::Duration::hours(25));
+    let date = date(2026, 10, 25);
+    let (start, end) = (day(date), day(date.tomorrow().unwrap()));
+    assert_eq!(end - start, SignedDuration::from_hours(25));
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     RangeLoader::new(Arc::new(MockBackend::seeded()), cache.clone())
         .ensure_range(RangeRequest {
             all_day_range: Some(CalendarDateRange {
                 start_date: date,
-                end_date_exclusive: date.succ_opt().unwrap(),
+                end_date_exclusive: date.tomorrow().unwrap(),
             }),
             ..request(start, end)
         })
         .await
         .unwrap();
     assert!(cache.range_is_fetched(start, end).unwrap());
-    let second = chrono::Duration::seconds(1);
+    let second = SignedDuration::from_secs(1);
     assert_eq!(
         cache.missing_ranges(start - second, end + second).unwrap(),
         [

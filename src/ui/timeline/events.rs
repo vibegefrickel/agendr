@@ -1,6 +1,6 @@
 use crate::{
-    app::{App, ClockZone},
-    layout::{TimelineLayout, TimelineRun},
+    app::App,
+    layout::{TimelineLayout, TimelineRun, minute_of_day},
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
@@ -8,7 +8,7 @@ use crate::{
         theme::{event_style, palette},
     },
 };
-use chrono::{DateTime, Timelike};
+use jiff::ZonedDateTime;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -188,16 +188,13 @@ pub(super) fn today_now_text(width: u16) -> String {
 /// If the grid shows today and the current time, gives the column of today and the row of the time.
 fn today_now_row(app: &App, layout: &TimelineLayout) -> Option<(usize, u16)> {
     let now = app.clock.zoned_now();
-    let today_index = layout
-        .days
-        .iter()
-        .position(|day| *day == now.date_naive())?;
+    let today_index = layout.days.iter().position(|day| *day == now.date())?;
     now_row(&now, layout).map(|row| (today_index, row))
 }
 
 /// If the viewport shows the current time, gives its grid row.
-fn now_row(now: &DateTime<ClockZone>, layout: &TimelineLayout) -> Option<u16> {
-    let minute = u16::try_from(now.hour() * 60 + now.minute()).unwrap_or(u16::MAX);
+fn now_row(now: &ZonedDateTime, layout: &TimelineLayout) -> Option<u16> {
+    let minute = u16::try_from(minute_of_day(now.time())).unwrap_or(u16::MAX);
     layout.viewport.row_for(minute)
 }
 
@@ -327,8 +324,8 @@ impl<'a> LabelFlow<'a> {
         let zone = app.clock.zone();
         let times = format!(
             "{}–{}",
-            time_text(app, &event.start.with_timezone(&zone)),
-            time_text(app, &event.end.with_timezone(&zone))
+            time_text(app, &event.start.to_zoned_datetime(zone.clone())),
+            time_text(app, &event.end.to_zoned_datetime(zone))
         );
         Self {
             event,

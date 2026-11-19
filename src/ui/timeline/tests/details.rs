@@ -4,6 +4,8 @@ use crate::layout::TimelineRun;
 use crate::ui::test_support::{
     FIXTURE_DAY, buffer_rows, find_in_buffer, fixed_berlin_app, press, render_buffer,
 };
+use jiff::SignedDuration;
+use jiff::ToSpan as _;
 
 /// Builds the app of the fixture day with only the stand-up, changed by `change`.
 async fn standup_app(change: impl FnOnce(&mut Event)) -> App {
@@ -143,7 +145,8 @@ async fn a_short_box_shows_the_title_and_the_times_only() {
 
 /// Draws the Day level of the stand-up from 09:00 to 12:00 in a 120 x 40 terminal.
 async fn draw_standup() -> ratatui::buffer::Buffer {
-    let mut app = standup_app(|standup| standup.end = standup.start + Duration::hours(3)).await;
+    let mut app =
+        standup_app(|standup| standup.end = standup.start + SignedDuration::from_hours(3)).await;
     app.zoom = Zoom::Days(1);
     app.selected_event = usize::MAX;
     render_buffer(&mut app, 120, 40)
@@ -172,9 +175,9 @@ async fn the_wide_part_of_an_overlapped_box_shows_the_details() {
         let mut overlap = events[0].clone();
         overlap.id = "overlap".into();
         overlap.title = "Overlap".into();
-        overlap.end = overlap.start + Duration::hours(1);
+        overlap.end = overlap.start + SignedDuration::from_hours(1);
         let standup = &mut events[0];
-        standup.end = standup.start + Duration::hours(3);
+        standup.end = standup.start + SignedDuration::from_hours(3);
         standup.location = "Augustusplatz 1\nLeipzig".into();
         events.push(overlap);
     })
@@ -198,12 +201,12 @@ async fn day_with_all_day_event() -> App {
         all_day.title = "Holiday".into();
         all_day.all_day = true;
         all_day.all_day_start_date = Some(FIXTURE_DAY);
-        all_day.all_day_end_date_exclusive = Some(FIXTURE_DAY + Duration::days(1));
+        all_day.all_day_end_date_exclusive = Some(FIXTURE_DAY + 1.day());
         let mut later = events[0].clone();
         later.id = "later".into();
         later.title = "Later".into();
-        later.start += Duration::hours(3);
-        later.end += Duration::hours(3);
+        later.start += SignedDuration::from_hours(3);
+        later.end += SignedDuration::from_hours(3);
         events[0].location = "Augustusplatz 1".into();
         events.extend([all_day, later]);
     })
@@ -256,8 +259,8 @@ async fn a_selected_timed_box_hides_the_details_of_the_boxes_of_other_days() {
         let mut next_day = events[0].clone();
         next_day.id = "next-day".into();
         next_day.title = "Next day".into();
-        next_day.start += Duration::days(1) + Duration::hours(5);
-        next_day.end += Duration::days(1) + Duration::hours(5);
+        next_day.start += SignedDuration::from_hours(24) + SignedDuration::from_hours(5);
+        next_day.end += SignedDuration::from_hours(24) + SignedDuration::from_hours(5);
         events.push(next_day);
     })
     .await;
@@ -275,14 +278,14 @@ async fn a_selected_box_in_one_fortnight_grid_keeps_the_details_in_the_other_gri
     // times. The selected event sits in week 2.
     let mut app = fixed_berlin_app(|events| {
         events.retain(|event| event.title == "Team stand-up");
-        events[0].end = events[0].start + Duration::hours(3);
+        events[0].end = events[0].start + SignedDuration::from_hours(3);
         let mut next_week = events[0].clone();
         next_week.id = "next-week".into();
         next_week.title = "Next week".into();
-        next_week.start += Duration::days(6);
-        next_week.end += Duration::days(6);
-        events[0].start += Duration::days(1);
-        events[0].end += Duration::days(1);
+        next_week.start += SignedDuration::from_hours(6 * 24);
+        next_week.end += SignedDuration::from_hours(6 * 24);
+        events[0].start += SignedDuration::from_hours(24);
+        events[0].end += SignedDuration::from_hours(24);
         events.push(next_week);
     })
     .await;
@@ -307,8 +310,8 @@ async fn a_selected_box_scrolled_out_of_view_still_hides_the_details_of_the_othe
         let mut early = events[0].clone();
         early.id = "early".into();
         early.title = "Early".into();
-        early.start -= Duration::hours(7);
-        early.end -= Duration::hours(7);
+        early.start -= SignedDuration::from_hours(7);
+        early.end -= SignedDuration::from_hours(7);
         events.push(early);
     })
     .await;

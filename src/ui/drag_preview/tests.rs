@@ -1,4 +1,4 @@
-use crate::app::{Clock, ClockZone};
+use crate::app::Clock;
 use crate::{
     app::{App, Zoom},
     backend::CalendarBackend,
@@ -7,7 +7,7 @@ use crate::{
     model::{AuthorizationStatus, Snapshot},
     ui::draw,
 };
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend};
 
 #[tokio::test]
@@ -28,8 +28,8 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
     let calendars = backend.calendars().await.unwrap();
     let events = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -59,7 +59,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
         },
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: event.start.with_timezone(&ClockZone::Machine).date_naive(),
+        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
         minute: 15 * 60,
     }));
 
@@ -98,8 +98,8 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     let start = Clock::System.today();
     let mut event = backend
         .events(
-            Utc::now() - Duration::days(7),
-            Utc::now() + Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -111,7 +111,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     event.calendar_id = "personal".into();
     event.all_day = true;
     event.all_day_start_date = Some(start);
-    event.all_day_end_date_exclusive = Some(start + Duration::days(2));
+    event.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(2 * 24));
     let mut app = App::new(
         Config::default(),
         Snapshot {
@@ -129,7 +129,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     ));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
-            date: start + Duration::days(4),
+            date: start + SignedDuration::from_hours(4 * 24),
         })
     );
 
@@ -143,11 +143,14 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
     assert!(rendered.contains("Drag preview"));
-    assert!(rendered.contains(&format!("From  [{start}, {})", start + Duration::days(2))));
+    assert!(rendered.contains(&format!(
+        "From  [{start}, {})",
+        start + SignedDuration::from_hours(2 * 24)
+    )));
     assert!(rendered.contains(&format!(
         "To    [{}, {})",
-        start + Duration::days(4),
-        start + Duration::days(6)
+        start + SignedDuration::from_hours(4 * 24),
+        start + SignedDuration::from_hours(6 * 24)
     )));
     assert!(!rendered.contains("UTC"));
 }
@@ -175,8 +178,8 @@ async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
     app.zoom = Zoom::Month;
     let start = app.snapshot.events[0]
         .start
-        .with_timezone(&app.clock.zone());
-    let date = start.date_naive() + Duration::days(2);
+        .to_zoned_datetime(app.clock.zone());
+    let date = start.date() + SignedDuration::from_hours(2 * 24);
     assert!(app.start_drag_session(
         "dense-0".into(),
         CalendarHitTarget::ExistingEvent {
@@ -193,8 +196,8 @@ async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
         .collect::<String>();
     let expected = format!(
         "Target  {} {}",
-        date.format("%a %-d %b"),
-        start.format("%H:%M")
+        date.strftime("%a %-d %b"),
+        start.strftime("%H:%M")
     );
     assert!(rendered.contains(&expected), "{rendered}");
 }
@@ -203,17 +206,17 @@ async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
 async fn a_month_target_names_the_new_start_and_not_the_grabbed_cell() {
     let app = crate::ui::test_support::dense_day_app(1, false).await;
     let start = app.snapshot.events[0].start;
-    let local = start.with_timezone(&app.clock.zone());
+    let local = start.to_zoned_datetime(app.clock.zone());
     // A grab on the second day of the event drops it one day before the cell.
     let target = CalendarHitTarget::EmptyCalendarCell {
-        date: local.date_naive() + Duration::days(1),
+        date: local.date() + SignedDuration::from_hours(24),
     };
     assert_eq!(
         super::timed_target_label(&app, &target, &start),
         format!(
             "Target  {} {}",
-            local.format("%a %-d %b"),
-            local.format("%H:%M")
+            local.strftime("%a %-d %b"),
+            local.strftime("%H:%M")
         )
     );
 }

@@ -10,7 +10,7 @@ async fn calendar_manager_preserves_calendar_selection_by_stable_id() {
             calendars: calendars.clone(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.selected_calendar = calendars
@@ -26,7 +26,7 @@ async fn calendar_manager_preserves_calendar_selection_by_stable_id() {
         calendars: refreshed,
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.snapshot.calendars[app.selected_calendar].id, "shared");
 
@@ -49,7 +49,7 @@ async fn calendar_manager_clears_removed_calendar_selection_safely() {
             calendars: calendars.clone(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.selected_calendar = calendars
@@ -64,7 +64,7 @@ async fn calendar_manager_clears_removed_calendar_selection_safely() {
             .collect(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert!(app.selected_calendar < app.snapshot.calendars.len());
     assert_eq!(
@@ -104,7 +104,7 @@ async fn calendar_delete_prevents_read_only_calendars_and_keeps_manager_usable_a
             calendars,
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
@@ -145,7 +145,7 @@ async fn a_late_calendar_reply_keeps_an_event_editor_open() {
             calendars: calendars.clone(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
@@ -169,7 +169,7 @@ async fn a_late_calendar_reply_keeps_a_reopened_form_of_the_same_kind() {
             calendars: calendars.clone(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.calendar_sources = vec![CalendarSource {
@@ -203,7 +203,7 @@ async fn a_late_calendar_delete_failure_keeps_an_event_editor_open() {
             calendars,
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.begin_new_form();

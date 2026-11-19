@@ -38,8 +38,8 @@ async fn pending_history_does_not_duplicate_and_new_successful_work_clears_redo(
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(1),
-                end: event.end + Duration::hours(1),
+                start: event.start + SignedDuration::from_hours(1),
+                end: event.end + SignedDuration::from_hours(1),
             },
         })
         .unwrap();
@@ -54,8 +54,8 @@ async fn pending_history_does_not_duplicate_and_new_successful_work_clears_redo(
             event_id: event.id.clone(),
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             recurrence_scope: None,
         },
@@ -69,8 +69,8 @@ async fn pending_history_does_not_duplicate_and_new_successful_work_clears_redo(
         effect: MutationEffect::Updated {
             event_id: event.id.clone(),
             before_interval: (
-                event.start + Duration::hours(1),
-                event.end + Duration::hours(1),
+                event.start + SignedDuration::from_hours(1),
+                event.end + SignedDuration::from_hours(1),
             ),
             after_interval: (event.start, event.end),
             recurrence_scope: None,
@@ -91,8 +91,8 @@ async fn pending_history_does_not_duplicate_and_new_successful_work_clears_redo(
         .execute_action(UserAction::MoveEvent {
             event_id: event.id.clone(),
             target: EventMoveTarget::Timed {
-                start: event.start + Duration::hours(2),
-                end: event.end + Duration::hours(2),
+                start: event.start + SignedDuration::from_hours(2),
+                end: event.end + SignedDuration::from_hours(2),
             },
         })
         .unwrap();
@@ -103,8 +103,8 @@ async fn pending_history_does_not_duplicate_and_new_successful_work_clears_redo(
             event_id: event.id,
             before_interval: (event.start, event.end),
             after_interval: (
-                event.start + Duration::hours(2),
-                event.end + Duration::hours(2),
+                event.start + SignedDuration::from_hours(2),
+                event.end + SignedDuration::from_hours(2),
             ),
             recurrence_scope: None,
         },

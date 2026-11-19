@@ -1,5 +1,7 @@
 //! Test helpers that the tests of several app modules share.
 
+use crate::model::local_time;
+use crate::test_time::berlin;
 use crate::{
     app::{
         App, AppCommand, CalendarDeleteConfirmation, CalendarDetailsForm, CalendarForm, Clock,
@@ -10,8 +12,8 @@ use crate::{
     layout::local_midnight_in,
     model::{AuthorizationStatus, Event, Snapshot},
 };
-use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date};
 
 pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend) {
     let backend = crate::backend::MockBackend::seeded();
@@ -19,39 +21,36 @@ pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend)
         calendars: backend.calendars().await.unwrap(),
         events: backend
             .events(
-                Utc::now() - Duration::days(7),
-                Utc::now() + Duration::days(7),
+                Timestamp::now() - SignedDuration::from_hours(7 * 24),
+                Timestamp::now() + SignedDuration::from_hours(7 * 24),
                 &[],
             )
             .await
             .unwrap(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     };
     (App::new(Config::default(), snapshot), backend)
 }
 
 /// The day of `app_on_fixed_day`. The mock all-day events also fall on this day.
-pub(super) const FIXED_DAY: NaiveDate = match NaiveDate::from_ymd_opt(2026, 9, 10) {
-    Some(date) => date,
-    None => panic!("the fixed day must be a valid date"),
-};
+pub(super) const FIXED_DAY: Date = jiff::civil::date(2026, 9, 10);
 
 /// Gives the mock events at the single-day zoom on `FIXED_DAY` at 10:00 in Europe/Berlin.
 /// The fixed clock makes a test independent of the time of the run.
 pub(super) async fn app_on_fixed_day() -> App {
-    let zone = chrono_tz::Europe::Berlin;
+    let zone = berlin();
     let backend = crate::backend::MockBackend::seeded_at_in(&zone, FIXED_DAY);
-    let start = local_midnight_in(&zone, FIXED_DAY - Duration::days(7));
-    let end = local_midnight_in(&zone, FIXED_DAY + Duration::days(7));
+    let start = local_midnight_in(&zone, FIXED_DAY - 7.days());
+    let end = local_midnight_in(&zone, FIXED_DAY + 7.days());
     let snapshot = Snapshot {
         calendars: backend.calendars().await.unwrap(),
         events: backend.events(start, end, &[]).await.unwrap(),
         authorization: AuthorizationStatus::FullAccess,
         updated_at: Some(start),
     };
-    let now = zone
-        .from_local_datetime(&FIXED_DAY.and_hms_opt(10, 0, 0).unwrap())
+    let now = local_time::resolve(&zone, FIXED_DAY.at(10, 0, 0, 0))
+        .single()
         .unwrap();
     let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
     app.zoom = crate::app::Zoom::Days(1);
@@ -61,7 +60,7 @@ pub(super) async fn app_on_fixed_day() -> App {
 
 pub(super) fn timeline_event(
     template: &Event,
-    day: NaiveDate,
+    day: Date,
     start: u16,
     end: u16,
     title: &str,
@@ -73,8 +72,8 @@ pub(super) fn timeline_event(
     event.all_day_start_date = None;
     event.all_day_end_date_exclusive = None;
     let midnight = local_midnight_in(&Clock::System.zone(), day);
-    event.start = midnight + Duration::minutes(i64::from(start));
-    event.end = midnight + Duration::minutes(i64::from(end));
+    event.start = midnight + SignedDuration::from_mins(i64::from(start));
+    event.end = midnight + SignedDuration::from_mins(i64::from(end));
     event
 }
 
@@ -125,19 +124,19 @@ pub(super) fn event_mutation(command: Option<AppCommand>) -> Option<EventMutatio
 /// Text edits of a form without the App, so that the form tests need no key events.
 impl EventForm {
     /// Types `character` at the cursor of the selected field, as the key handler does.
-    pub(super) fn push(&mut self, character: char, clock: Clock) {
+    pub(super) fn push(&mut self, character: char, clock: &Clock) {
         self.edit_selected(clock, |field| field.insert(character));
     }
 
     /// Deletes the character before the cursor of the selected field.
-    pub(super) fn backspace(&mut self, clock: Clock) {
+    pub(super) fn backspace(&mut self, clock: &Clock) {
         self.edit_selected(clock, tuilibr::text_field::TextField::delete_before);
     }
 
     /// Applies one edit to the selected field and runs the checks after a text change.
     fn edit_selected(
         &mut self,
-        clock: Clock,
+        clock: &Clock,
         edit: impl FnOnce(&mut tuilibr::text_field::TextField) -> bool,
     ) {
         if self.focused_text_field_mut().is_some_and(edit) {

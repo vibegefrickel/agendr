@@ -1,17 +1,17 @@
 //! The event selection: the visible events, the selected event and its moves.
 
 use crate::{
-    app::{AgendaAnchor, App, ClockZone, Modal, Zoom},
+    app::{AgendaAnchor, App, Modal, Zoom},
     model::Event,
 };
-use chrono::{Duration, NaiveDate};
+use jiff::{ToSpan as _, civil::Date, tz::TimeZone};
 use std::collections::HashSet;
 
 /// The active date and the selected event by identity, while the view changes. An index into
 /// the visible events does not survive another order or another visible range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SelectionContext {
-    pub(super) active_date: NaiveDate,
+    pub(super) active_date: Date,
     pub(super) selected_event_id: Option<String>,
 }
 
@@ -158,7 +158,7 @@ impl App {
     }
 
     /// Gives the events of one day cell in the order of the cell: multi-day, all-day, then timed.
-    pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
+    pub(crate) fn month_cell_events(&self, date: Date) -> Vec<&Event> {
         self.month_cell_indices_by_day(date, 1)
             .pop()
             .map_or_default(|indices| self.events_at(&indices))
@@ -168,11 +168,7 @@ impl App {
     /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`. The buckets
     /// hold indices into the snapshot events. One frame keeps them in `FrameView` without a
     /// borrow of the app.
-    pub(crate) fn month_cell_indices_by_day(
-        &self,
-        first: NaiveDate,
-        days: usize,
-    ) -> Vec<Vec<usize>> {
+    pub(crate) fn month_cell_indices_by_day(&self, first: Date, days: usize) -> Vec<Vec<usize>> {
         #[cfg(test)]
         super::frame::count_work(super::frame::FrameWork::MonthBuckets);
         let zone = self.clock.zone();
@@ -189,7 +185,7 @@ impl App {
                 continue;
             }
             let (start, end) = event.date_span_in(&zone);
-            let offset = |date: NaiveDate| (date - first).num_days();
+            let offset = |date: Date| i64::from((date - first).get_days());
             let from = usize::try_from(offset(start).max(0)).unwrap_or(0);
             let to = usize::try_from(offset(end) + 1).unwrap_or(0).min(days);
             for bucket in buckets.iter_mut().take(to).skip(from) {
@@ -201,7 +197,11 @@ impl App {
             .map(|mut events| {
                 events.sort_by_cached_key(|(_, event)| {
                     let event: &Event = event;
-                    (cell_event_kind(event, zone), event.start, event.id.as_str())
+                    (
+                        cell_event_kind(event, &zone),
+                        event.start,
+                        event.id.as_str(),
+                    )
                 });
                 events.into_iter().map(|(index, _)| index).collect()
             })
@@ -286,13 +286,13 @@ impl App {
 }
 
 /// Ranks an event for a day cell: 0 for multi-day, 1 for all-day, 2 for timed.
-fn cell_event_kind(event: &Event, zone: ClockZone) -> u8 {
+fn cell_event_kind(event: &Event, zone: &TimeZone) -> u8 {
     let multi_day = event
         .all_day_date_range()
-        .is_some_and(|(start, end)| end > start + Duration::days(1))
+        .is_some_and(|(start, end)| end > start + 1.day())
         || (!event.all_day
-            && event.start.with_timezone(&zone).date_naive()
-                != event.end.with_timezone(&zone).date_naive());
+            && event.start.to_zoned_datetime(zone.clone()).date()
+                != event.end.to_zoned_datetime(zone.clone()).date());
     match (multi_day, event.all_day) {
         (true, _) => 0,
         (false, true) => 1,
@@ -303,13 +303,14 @@ fn cell_event_kind(event: &Event, zone: ClockZone) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_time::{berlin, zoned};
     use crate::{
         app::Clock,
         backend::{CalendarBackend, MockBackend},
         config::Config,
         model::Snapshot,
     };
-    use chrono::TimeZone;
+    use jiff::civil::date;
 
     fn event(id: &str, calendar: &str, start: &str, end: &str, dates: Option<[&str; 2]>) -> Event {
         serde_json::from_value(serde_json::json!({
@@ -389,9 +390,7 @@ mod tests {
                 None,
             ),
         ];
-        let instant = chrono_tz::Europe::Berlin
-            .with_ymd_and_hms(2026, 1, 14, 10, 0, 0)
-            .unwrap();
+        let instant = zoned(&berlin(), date(2026, 1, 14).at(10, 0, 0, 0));
         App::with_clock(
             Config::default(),
             Snapshot {
@@ -410,7 +409,7 @@ mod tests {
     #[tokio::test]
     async fn a_day_cell_lists_multi_day_then_all_day_then_timed_events_of_enabled_calendars() {
         let app = app_with_events().await;
-        let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+        let date = date(2026, 1, 14);
         assert_eq!(
             ids(&app.month_cell_events(date)),
             [
@@ -427,7 +426,7 @@ mod tests {
     #[tokio::test]
     async fn day_buckets_hold_each_event_on_each_of_its_days_only() {
         let app = app_with_events().await;
-        let first = NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
+        let first = date(2026, 1, 12);
         let buckets = app.month_cell_indices_by_day(first, 5);
         let counts = buckets.iter().map(Vec::len).collect::<Vec<_>>();
         assert_eq!(counts, [0, 2, 6, 1, 0]);

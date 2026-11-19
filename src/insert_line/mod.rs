@@ -14,9 +14,9 @@ mod phrases;
 mod result;
 mod time;
 
-use crate::{app::ClockZone, config::EventConfig, model::CalendarInfo};
+use crate::{config::EventConfig, model::CalendarInfo};
 use calendar::calendar_id;
-use chrono::NaiveDate;
+use jiff::{civil::Date, tz::TimeZone};
 use lexer::{part_text, split};
 pub use result::{InsertLineDraft, InsertLineParseResult, InsertLineStatus};
 use result::{Problem, result};
@@ -26,9 +26,9 @@ use time::event_time;
 #[derive(Debug, Clone, Copy)]
 pub struct InsertLineContext<'a> {
     /// The active date. The new event goes on this date.
-    pub date: NaiveDate,
+    pub date: Date,
     /// The zone of the app clock. Times parse in this zone.
-    pub zone: ClockZone,
+    pub zone: &'a TimeZone,
     /// The defaults for the length and the start time of the new event.
     pub event: &'a EventConfig,
     /// The calendars that a name in the line can select.

@@ -67,7 +67,7 @@ fn calendar_create_selects_the_created_calendar_after_metadata_refresh() {
         calendars: vec![created],
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(app.mode(), Mode::CalendarManager);
     assert_eq!(

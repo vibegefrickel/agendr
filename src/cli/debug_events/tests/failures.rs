@@ -1,3 +1,4 @@
+use super::berlin;
 use super::{day_and_provider, diagnostic_cache, three_day_provider};
 use crate::cli::debug_events::local_layers::{
     TimelineRectangle, print_local_layers, print_timeline_rectangles,
@@ -21,8 +22,7 @@ use agendr::{
     },
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
-use chrono_tz::Europe::Berlin;
+use jiff::{SignedDuration, Timestamp};
 use std::{io, sync::Arc};
 use tokio::sync::broadcast;
 
@@ -72,8 +72,8 @@ impl CalendarBackend for FailingEventsBackend {
     }
     async fn events(
         &self,
-        _start: DateTime<Utc>,
-        _end: DateTime<Utc>,
+        _start: Timestamp,
+        _end: Timestamp,
         _calendar_ids: &[String],
     ) -> Result<Vec<CalendarEvent>, BackendError> {
         Err(BackendError::Unavailable("fetch failed".into()))
@@ -170,10 +170,10 @@ macro_rules! assert_each_write_failure_is_reported {
 async fn print_provider_layers_stops_when_the_event_fetch_fails() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let (day, provider) = day_and_provider(clock, date);
-    let backend = FailingEventsBackend(MockBackend::seeded_at_in(&Berlin, date));
+    let backend = FailingEventsBackend(MockBackend::seeded_at_in(&berlin(), date));
     let mut out = Vec::new();
 
-    let completed = print_provider_layers(&mut out, &backend, day, provider)
+    let completed = print_provider_layers(&mut out, &backend, &day, provider)
         .await
         .unwrap();
 
@@ -190,13 +190,13 @@ EventKit response              unavailable (calendar service is unavailable: fet
 #[tokio::test]
 async fn print_provider_layers_reports_each_failed_write() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
-    let (day, _) = day_and_provider(clock, date);
-    let provider = three_day_provider(clock, date);
-    let backend = MockBackend::seeded_at_in(&Berlin, date);
+    let (day, _) = day_and_provider(clock.clone(), date);
+    let provider = three_day_provider(&clock, date);
+    let backend = MockBackend::seeded_at_in(&berlin(), date);
 
     assert_each_write_failure_is_reported!(
         out,
-        print_provider_layers(out, &backend, day, provider)
+        print_provider_layers(out, &backend, &day, provider)
     );
 }
 
@@ -208,7 +208,7 @@ async fn print_provider_layers_reports_each_failed_write_of_an_unavailable_provi
 
     assert_each_write_failure_is_reported!(
         out,
-        print_provider_layers(out, &backend, day, provider)
+        print_provider_layers(out, &backend, &day, provider)
     );
 }
 
@@ -216,11 +216,11 @@ async fn print_provider_layers_reports_each_failed_write_of_an_unavailable_provi
 async fn print_provider_layers_reports_each_failed_write_after_a_failed_fetch() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let (day, provider) = day_and_provider(clock, date);
-    let backend = FailingEventsBackend(MockBackend::seeded_at_in(&Berlin, date));
+    let backend = FailingEventsBackend(MockBackend::seeded_at_in(&berlin(), date));
 
     assert_each_write_failure_is_reported!(
         out,
-        print_provider_layers(out, &backend, day, provider)
+        print_provider_layers(out, &backend, &day, provider)
     );
 }
 
@@ -233,8 +233,8 @@ async fn print_provider_identities_reports_each_failed_write_of_a_duplicate_list
         .find(|event| event.id == "mock-review")
         .unwrap();
     let mut moved = template.clone();
-    moved.start = template.start + Duration::hours(1);
-    moved.end = moved.start + Duration::hours(1);
+    moved.start = template.start + SignedDuration::from_hours(1);
+    moved.end = moved.start + SignedDuration::from_hours(1);
     let pair = [template.clone(), moved];
 
     assert_each_write_failure_is_reported!(
@@ -246,24 +246,24 @@ async fn print_provider_identities_reports_each_failed_write_of_a_duplicate_list
 #[tokio::test]
 async fn refresh_provider_range_reports_each_failed_write() {
     let (_dir, cache, _events, _calendars, clock, date) = diagnostic_cache().await;
-    let (day, _) = day_and_provider(clock, date);
-    let provider = three_day_provider(clock, date);
-    let backend: Arc<dyn CalendarBackend> = Arc::new(MockBackend::seeded_at_in(&Berlin, date));
+    let (day, _) = day_and_provider(clock.clone(), date);
+    let provider = three_day_provider(&clock, date);
+    let backend: Arc<dyn CalendarBackend> = Arc::new(MockBackend::seeded_at_in(&berlin(), date));
 
     assert_each_write_failure_is_reported!(
         out,
-        refresh_provider_range(out, Arc::clone(&backend), &cache, day, provider)
+        refresh_provider_range(out, Arc::clone(&backend), &cache, &day, provider)
     );
 }
 
 #[tokio::test]
 async fn print_local_layers_reports_each_failed_write() {
     let (_dir, cache, _events, _calendars, clock, date) = diagnostic_cache().await;
-    let (day, _) = day_and_provider(clock, date);
+    let (day, _) = day_and_provider(clock.clone(), date);
     let config = Config::default();
     assert_each_write_failure_is_reported!(
         out,
-        std::future::ready(print_local_layers(out, &config, &cache, day))
+        std::future::ready(print_local_layers(out, &config, &cache, &day))
     );
 }
 
@@ -272,11 +272,11 @@ async fn print_local_layers_reports_each_failed_write_of_a_missing_range() {
     let (_dir, _cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
-    let (day, _) = day_and_provider(clock, date);
+    let (day, _) = day_and_provider(clock.clone(), date);
     let config = Config::default();
     assert_each_write_failure_is_reported!(
         out,
-        std::future::ready(print_local_layers(out, &config, &cache, day))
+        std::future::ready(print_local_layers(out, &config, &cache, &day))
     );
 }
 
@@ -318,7 +318,7 @@ async fn run_debug_events_skips_the_refresh_when_the_provider_layers_fail() {
         ..Config::default()
     };
     let today = Clock::System.today();
-    let tomorrow = today.succ_opt().unwrap();
+    let tomorrow = today.tomorrow().unwrap();
     run_debug_events(&config, &cache, today, today, tomorrow, false, true)
         .await
         .unwrap();
@@ -330,7 +330,7 @@ async fn run_debug_events_with_the_mock_refreshes_the_day_only_on_request() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     let today = Clock::System.today();
-    let tomorrow = today.succ_opt().unwrap();
+    let tomorrow = today.tomorrow().unwrap();
     let config = Config::default();
     run_debug_events(&config, &cache, today, today, tomorrow, true, false)
         .await

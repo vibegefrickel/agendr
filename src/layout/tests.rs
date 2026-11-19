@@ -1,4 +1,6 @@
 use super::*;
+use crate::test_time::{berlin, santiago, utc};
+use jiff::civil::date;
 
 fn item(index: usize, start: u16, end: u16) -> TimelineItem {
     TimelineItem {
@@ -10,14 +12,15 @@ fn item(index: usize, start: u16, end: u16) -> TimelineItem {
 
 #[test]
 fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
-    let zone = chrono_tz::America::Santiago;
+    let zone = santiago();
     // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
-    let before = NaiveDate::from_ymd_opt(2024, 9, 7).unwrap();
-    let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
-    let local = |date: NaiveDate, hour| {
-        zone.from_local_datetime(&date.and_hms_opt(hour, 0, 0).unwrap())
+    let before = date(2024, 9, 7);
+    let change_day = date(2024, 9, 8);
+    let local = |date: Date, hour| {
+        local_time::resolve(&zone, date.at(hour, 0, 0, 0))
+            .single()
             .unwrap()
-            .with_timezone(&Utc)
+            .timestamp()
     };
     // 22:00 to 23:00 on the day before the gap.
     let evening = item_for_day_in(
@@ -53,23 +56,23 @@ fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
 
 #[test]
 fn local_midnight_in_a_dst_gap_uses_the_first_valid_hour() {
-    let zone = chrono_tz::America::Santiago;
+    let zone = santiago();
     // Chile starts DST at local midnight: 2024-09-08 00:00 does not exist.
-    let change_day = NaiveDate::from_ymd_opt(2024, 9, 8).unwrap();
+    let change_day = date(2024, 9, 8);
     assert!(
-        zone.from_local_datetime(&change_day.and_time(NaiveTime::MIN))
+        local_time::resolve(&zone, change_day.to_datetime(Time::midnight()))
             .earliest()
             .is_none()
     );
     // 01:00 local is UTC-3 on the change day.
     assert_eq!(
         local_midnight_in(&zone, change_day),
-        Utc.with_ymd_and_hms(2024, 9, 8, 4, 0, 0).unwrap()
+        utc(2024, 9, 8, 4, 0, 0)
     );
     // A normal day keeps 00:00 local (UTC-3 in the southern summer).
     assert_eq!(
-        local_midnight_in(&zone, NaiveDate::from_ymd_opt(2024, 12, 1).unwrap()),
-        Utc.with_ymd_and_hms(2024, 12, 1, 3, 0, 0).unwrap()
+        local_midnight_in(&zone, date(2024, 12, 1)),
+        utc(2024, 12, 1, 3, 0, 0)
     );
 }
 
@@ -107,18 +110,16 @@ fn viewport_clips_event_to_visible_rows() {
 
 #[test]
 fn clips_timed_events_across_midnight_for_each_day() {
-    let zone = chrono_tz::Europe::Berlin;
-    let day = NaiveDate::from_ymd_opt(2026, 9, 15).unwrap();
-    let start = zone
-        .from_local_datetime(&day.and_hms_opt(22, 0, 0).unwrap())
+    let zone = berlin();
+    let day = date(2026, 9, 15);
+    let start = local_time::resolve(&zone, day.at(22, 0, 0, 0))
         .single()
         .unwrap()
-        .with_timezone(&Utc);
-    let end = zone
-        .from_local_datetime(&(day + Duration::days(1)).and_hms_opt(2, 0, 0).unwrap())
+        .timestamp();
+    let end = local_time::resolve(&zone, (day + 1.day()).at(2, 0, 0, 0))
         .single()
         .unwrap()
-        .with_timezone(&Utc);
+        .timestamp();
     let item_for_day = |event_index, start, end, all_day, day| {
         item_for_day_in(&zone, event_index, start, end, all_day, day)
     };
@@ -133,13 +134,13 @@ fn clips_timed_events_across_midnight_for_each_day() {
         MINUTES_PER_DAY
     );
     assert_eq!(
-        item_for_day(1, start, end, false, day + Duration::days(1))
+        item_for_day(1, start, end, false, day + 1.day())
             .unwrap()
             .start_minute,
         0
     );
     assert_eq!(
-        item_for_day(1, start, end, false, day + Duration::days(1))
+        item_for_day(1, start, end, false, day + 1.day())
             .unwrap()
             .end_minute,
         2 * 60
@@ -148,28 +149,28 @@ fn clips_timed_events_across_midnight_for_each_day() {
 
 #[test]
 fn the_zone_decides_the_day_and_the_minutes_of_a_timed_item() {
-    let start: DateTime<Utc> = "2026-01-14T23:00:00Z".parse().unwrap();
-    let end = start + Duration::hours(2);
-    let day = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
-    let next = day + Duration::days(1);
-    let item = |zone: &chrono_tz::Tz, date| {
+    let start: Timestamp = "2026-01-14T23:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(2);
+    let day = date(2026, 1, 14);
+    let next = day + 1.day();
+    let item = |zone: &TimeZone, date| {
         item_for_day_in(zone, 3, start, end, false, date)
             .map(|item| (item.start_minute, item.end_minute))
     };
-    assert_eq!(item(&chrono_tz::UTC, day), Some((23 * 60, MINUTES_PER_DAY)));
-    assert_eq!(item(&chrono_tz::UTC, next), Some((0, 60)));
+    assert_eq!(item(&TimeZone::UTC, day), Some((23 * 60, MINUTES_PER_DAY)));
+    assert_eq!(item(&TimeZone::UTC, next), Some((0, 60)));
     // 23:00 UTC is 00:00 CET of the next day in Berlin.
-    assert_eq!(item(&chrono_tz::Europe::Berlin, day), None);
-    assert_eq!(item(&chrono_tz::Europe::Berlin, next), Some((0, 2 * 60)));
+    assert_eq!(item(&berlin(), day), None);
+    assert_eq!(item(&berlin(), next), Some((0, 2 * 60)));
 }
 
 #[test]
 fn a_timed_item_on_the_spring_dst_day_uses_the_wall_clock_minutes() {
-    let zone = chrono_tz::Europe::Berlin;
-    let day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
+    let zone = berlin();
+    let day = date(2026, 3, 29);
     // 01:00 CET is 00:00 UTC, and 04:00 CEST is 02:00 UTC.
-    let start: DateTime<Utc> = "2026-03-29T00:00:00Z".parse().unwrap();
-    let end: DateTime<Utc> = "2026-03-29T02:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-03-29T00:00:00Z".parse().unwrap();
+    let end: Timestamp = "2026-03-29T02:00:00Z".parse().unwrap();
     let item = item_for_day_in(&zone, 0, start, end, false, day).unwrap();
     assert_eq!((item.start_minute, item.end_minute), (60, 4 * 60));
 }
@@ -189,10 +190,10 @@ fn handles_nested_and_chained_overlaps() {
 
 #[test]
 fn all_day_and_empty_events_get_no_timeline_item() {
-    let day = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
-    let start: DateTime<Utc> = "2026-03-29T08:00:00Z".parse().unwrap();
-    let end = start + Duration::hours(1);
-    assert!(item_for_day_in(&Utc, 0, start, end, true, day).is_none());
-    assert!(item_for_day_in(&Utc, 0, start, start, false, day).is_none());
-    assert!(item_for_day_in(&Utc, 0, end, start, false, day).is_none());
+    let day = date(2026, 3, 29);
+    let start: Timestamp = "2026-03-29T08:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(1);
+    assert!(item_for_day_in(&TimeZone::UTC, 0, start, end, true, day).is_none());
+    assert!(item_for_day_in(&TimeZone::UTC, 0, start, start, false, day).is_none());
+    assert!(item_for_day_in(&TimeZone::UTC, 0, end, start, false, day).is_none());
 }

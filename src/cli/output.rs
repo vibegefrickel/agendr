@@ -15,7 +15,7 @@ struct StdoutClosed;
 pub(crate) struct CommandOutput<W>(W);
 
 impl CommandOutput<io::StdoutLock<'static>> {
-    /// Locks stdout once, for a synchronous command.
+    /// Locks stdout once, for a command that does not await.
     pub(crate) fn locked() -> Self {
         Self(io::stdout().lock())
     }

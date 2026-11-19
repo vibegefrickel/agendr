@@ -1,25 +1,25 @@
 use super::*;
 use crate::app::{Clock, EventForm, QueryList, VisibleRangeError, VisibleRangeState, Zoom};
 use crate::layout::FrameLayout;
+use crate::test_time;
 use crate::ui::{
     draw,
     test_support::{dense_day_app, fixed_berlin_app, rendered},
 };
-use chrono::{DateTime, TimeZone as _};
-use chrono_tz::Europe::Berlin;
+use jiff::{Timestamp, civil::date};
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Modifier};
 
 /// Gives a January 2026 instant in Europe/Berlin, the zone of the fixed fixture clock.
-fn berlin(day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-    Berlin
-        .with_ymd_and_hms(2026, 1, day, hour, minute, 0)
-        .single()
-        .unwrap()
-        .to_utc()
+fn berlin(day: i8, hour: i8, minute: i8) -> Timestamp {
+    test_time::zoned(
+        &test_time::berlin(),
+        date(2026, 1, day).at(hour, minute, 0, 0),
+    )
+    .timestamp()
 }
 
 /// Builds the app at Wed 14 Jan 2026 10:30 in Berlin with one timed event per title and start.
-async fn app_with_events(starts: &[(&str, DateTime<Utc>)]) -> App {
+async fn app_with_events(starts: &[(&str, Timestamp)]) -> App {
     let starts = starts
         .iter()
         .map(|(title, start)| ((*title).to_owned(), *start))
@@ -34,7 +34,7 @@ async fn app_with_events(starts: &[(&str, DateTime<Utc>)]) -> App {
                 event.id = format!("next-{index}");
                 event.title.clone_from(title);
                 event.start = *start;
-                event.end = *start + Duration::hours(1);
+                event.end = *start + SignedDuration::from_hours(1);
                 event
             })
             .collect();
@@ -169,10 +169,10 @@ async fn a_message_and_a_query_take_the_room_of_the_next_event() {
     let line = row(&footer_buffer(&app, 80), 0);
     assert!(line.contains(&format!(" {notice} ")), "{line:?}");
     // After 8 s, the notice expires and the next event comes back.
-    let Clock::Fixed(now) = app.clock else {
+    let Clock::Fixed(now) = app.clock.clone() else {
         panic!("the fixture has a fixed clock")
     };
-    app.clock = Clock::Fixed(now + Duration::seconds(8));
+    app.clock = Clock::Fixed(now + SignedDuration::from_secs(8));
     assert!(app.visible_message().is_none());
     assert_eq!(left_text(&app), next);
     let line = row(&footer_buffer(&app, 80), 0);
@@ -304,7 +304,7 @@ async fn the_sync_icon_is_green_while_all_is_well_and_red_on_a_failure() {
         request_id: 1,
         range: app.visible_range_request(),
         error: "offline".into(),
-        timestamp: Utc::now(),
+        timestamp: Timestamp::now(),
     });
     app.backend.syncing = true;
     assert_eq!(
@@ -356,7 +356,7 @@ async fn the_footer_has_no_border_and_clears_an_old_message() {
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     let mut terminal = Terminal::new(TestBackend::new(100, 24)).unwrap();
     app.set_error("A transient footer message");

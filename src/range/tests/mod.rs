@@ -1,3 +1,4 @@
+use jiff::{SignedDuration, Timestamp};
 mod loading;
 mod logging;
 mod long_refresh;
@@ -7,7 +8,7 @@ use crate::backend::MockBackend;
 use crate::model::Event;
 
 /// A range request for `[start, end)` without calendar-date intent.
-fn request(start: DateTime<Utc>, end: DateTime<Utc>) -> RangeRequest {
+fn request(start: Timestamp, end: Timestamp) -> RangeRequest {
     RangeRequest {
         id: 5,
         start,
@@ -30,8 +31,8 @@ fn offline_loader(cache: &Cache, reason: &str) -> RangeLoader {
 async fn two_days_of_events() -> Vec<Event> {
     let template = MockBackend::seeded()
         .events(
-            Utc::now() - chrono::Duration::days(7),
-            Utc::now() + chrono::Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -49,7 +50,7 @@ async fn two_days_of_events() -> Vec<Event> {
         "duplicate".clone_into(&mut event.id);
         title.clone_into(&mut event.title);
         event.start = start.parse().unwrap();
-        event.end = event.start + chrono::Duration::hours(1);
+        event.end = event.start + SignedDuration::from_hours(1);
         event
     })
     .collect()

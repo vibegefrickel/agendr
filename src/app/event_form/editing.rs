@@ -13,7 +13,7 @@ use crate::{
     },
     model::{Availability, CalendarInfo, RecurrenceFrequency},
 };
-use chrono::{Datelike, NaiveDate, NaiveDateTime};
+use jiff::civil::{Date, DateTime};
 use tuilibr::text_field::TextField;
 
 impl EventForm {
@@ -75,7 +75,7 @@ impl EventForm {
 
     /// Marks the form as changed after a text edit. The recurrence end rows check their text
     /// again.
-    pub(in crate::app) fn after_text_change(&mut self, clock: Clock) {
+    pub(in crate::app) fn after_text_change(&mut self, clock: &Clock) {
         self.dirty = true;
         let field = self.field();
         let event_start = self.start_date_or_today(clock);
@@ -104,16 +104,16 @@ impl EventForm {
 
     /// Gives the start date of the timed text in the zone of `clock`. If the text does not
     /// parse, gives today.
-    fn start_date_or_today(&self, clock: Clock) -> NaiveDate {
+    fn start_date_or_today(&self, clock: &Clock) -> Date {
         let zone = clock.zone();
-        parse_local(self.start.text(), zone).map_or_else(
+        parse_local(self.start.text(), &zone).map_or_else(
             |_| clock.today(),
-            |date| date.with_timezone(&zone).date_naive(),
+            |date| date.to_zoned_datetime(zone.clone()).date(),
         )
     }
 
     /// Changes the selected toggle by one step in `direction`. Text fields ignore it.
-    pub fn adjust(&mut self, direction: i32, calendars: &[CalendarInfo], clock: Clock) {
+    pub fn adjust(&mut self, direction: i32, calendars: &[CalendarInfo], clock: &Clock) {
         match self.field() {
             FormField::Calendar if !calendars.is_empty() => {
                 // Read-only calendars take no events, so the cycle skips them.
@@ -171,9 +171,9 @@ impl EventForm {
     }
 
     /// Moves to the next repeat preset. A weekly preset selects the weekday of the start date.
-    fn cycle_recurrence(&mut self, direction: i32, clock: Clock) {
-        let date = NaiveDateTime::parse_from_str(self.start.text(), TIMED_FORMAT)
-            .map_or_else(|_| clock.today(), |value| value.date());
+    fn cycle_recurrence(&mut self, direction: i32, clock: &Clock) {
+        let date = DateTime::strptime(TIMED_FORMAT, self.start.text())
+            .map_or_else(|_| clock.today(), DateTime::date);
         self.recurrence.cycle_mode(direction, date);
         if let RecurrenceEditorState::Structured(data) = &self.recurrence {
             if data.rule.frequency == RecurrenceFrequency::Weekly {
@@ -247,8 +247,8 @@ impl EventForm {
             self.start = start.into();
             self.end = end.into();
         } else if let (Ok(start), Ok(end)) = (
-            NaiveDate::parse_from_str(self.start.text().trim(), DATE_FORMAT),
-            NaiveDate::parse_from_str(self.end.text().trim(), DATE_FORMAT),
+            Date::strptime(DATE_FORMAT, self.start.text().trim()),
+            Date::strptime(DATE_FORMAT, self.end.text().trim()),
         ) {
             self.start = format!("{start} 09:00").into();
             self.end = format!("{end} 10:00").into();

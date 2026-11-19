@@ -4,18 +4,23 @@ use crate::model::{
     Alarm, Availability, CalendarInfo, CalendarPermissions, CalendarSource, Event,
     InvitationStatus, RecurrenceFrequency, RecurrenceRule, TimeZoneProvenance, weekday_code,
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use crate::model::{instant, local_time};
+use jiff::{
+    SignedDuration, Timestamp, ToSpan as _,
+    civil::{Date, DateTime, Time, date},
+    tz::TimeZone,
+};
 
 /// The fixed date of the all-day fixtures.
 // Const evaluation rejects an invalid date at build time.
-const SEP_10: NaiveDate = NaiveDate::from_ymd_opt(2026, 9, 10).expect("valid fixture date");
+const SEP_10: Date = date(2026, 9, 10);
 
 /// The seeded events: timed events around `today` and all-day events at a fixed date.
-pub(super) fn seed_events<Zone: TimeZone>(zone: &Zone, today: NaiveDate) -> Vec<Event> {
-    let timed = |id: &str, calendar: &str, title: &str, day: i64, hour: u32, minutes: i64| {
-        let date = today + Duration::days(day);
-        let naive = date.and_time(NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default());
-        timed_event(id, calendar, title, fixture_start(zone, naive), minutes)
+pub(super) fn seed_events(zone: &TimeZone, today: Date) -> Vec<Event> {
+    let timed = |id: &str, calendar: &str, title: &str, day: i64, hour: i8, minutes: i64| {
+        let date = today + day.days();
+        let local = date.to_datetime(Time::new(hour, 0, 0, 0).unwrap_or_default());
+        timed_event(id, calendar, title, fixture_start(zone, local), minutes)
     };
     let mut events = vec![
         weekly_standup(
@@ -32,7 +37,7 @@ pub(super) fn seed_events<Zone: TimeZone>(zone: &Zone, today: NaiveDate) -> Vec<
 }
 
 /// Adds the alarm, the location and the weekly rule that the form tests read.
-fn weekly_standup(mut standup: Event, today: NaiveDate) -> Event {
+fn weekly_standup(mut standup: Event, today: Date) -> Event {
     standup.location = "Video call".into();
     standup.alarms = vec![Alarm {
         relative_seconds: Some(-900),
@@ -56,35 +61,33 @@ fn all_day_events() -> Vec<Event> {
         "mock-all-day-shifted",
         "Timezone-shifted all-day fixture",
         SEP_10,
-        SEP_10 + Duration::days(1),
+        SEP_10 + 1.day(),
         true,
     );
     // The instants contradict the trusted dates. Thus the dates, not the instants, must decide
     // the fetch and the view membership of all-day events.
-    shifted_all_day.start = (SEP_10 - Duration::days(1))
-        .and_time(NaiveTime::MIN)
-        .and_utc();
-    shifted_all_day.end = SEP_10.and_time(NaiveTime::MIN).and_utc();
+    shifted_all_day.start = instant::from_utc((SEP_10 - 1.day()).to_datetime(Time::midnight()));
+    shifted_all_day.end = instant::from_utc(SEP_10.to_datetime(Time::midnight()));
     vec![
         all_day_event(
             "mock-all-day-one",
             "All-day fixture",
             SEP_10,
-            SEP_10 + Duration::days(1),
+            SEP_10 + 1.day(),
             true,
         ),
         all_day_event(
             "mock-all-day-multi",
             "Multi-day fixture",
             SEP_10,
-            SEP_10 + Duration::days(3),
+            SEP_10 + 3.days(),
             true,
         ),
         all_day_event(
             "mock-all-day-legacy",
             "Legacy all-day fixture",
-            SEP_10 + Duration::days(5),
-            SEP_10 + Duration::days(6),
+            SEP_10 + 5.days(),
+            SEP_10 + 6.days(),
             false,
         ),
         shifted_all_day,
@@ -92,7 +95,7 @@ fn all_day_events() -> Vec<Event> {
 }
 
 /// A timed event in the machine zone without alarms, attendees or recurrence.
-fn timed_event(id: &str, calendar: &str, title: &str, start: DateTime<Utc>, minutes: i64) -> Event {
+fn timed_event(id: &str, calendar: &str, title: &str, start: Timestamp, minutes: i64) -> Event {
     Event {
         id: id.into(),
         provider_id: Some(id.into()),
@@ -100,14 +103,14 @@ fn timed_event(id: &str, calendar: &str, title: &str, start: DateTime<Utc>, minu
         calendar_id: calendar.into(),
         title: title.into(),
         start,
-        end: start + Duration::minutes(minutes),
+        end: start + SignedDuration::from_mins(minutes),
         all_day: false,
         all_day_start_date: None,
         all_day_end_date_exclusive: None,
         location: String::new(),
         notes: String::new(),
         url: String::new(),
-        time_zone: iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into()),
+        time_zone: local_time::zone_name(&TimeZone::system()),
         time_zone_provenance: TimeZoneProvenance::ExplicitEvent,
         availability: Availability::Busy,
         organizer: None,
@@ -124,8 +127,8 @@ fn timed_event(id: &str, calendar: &str, title: &str, start: DateTime<Utc>, minu
 fn all_day_event(
     id: &str,
     title: &str,
-    start: NaiveDate,
-    end_exclusive: NaiveDate,
+    start: Date,
+    end_exclusive: Date,
     trusted_dates: bool,
 ) -> Event {
     Event {
@@ -134,8 +137,8 @@ fn all_day_event(
         series_id: None,
         calendar_id: "personal".into(),
         title: title.into(),
-        start: start.and_time(NaiveTime::MIN).and_utc(),
-        end: end_exclusive.and_time(NaiveTime::MIN).and_utc(),
+        start: instant::from_utc(start.to_datetime(Time::midnight())),
+        end: instant::from_utc(end_exclusive.to_datetime(Time::midnight())),
         all_day: true,
         all_day_start_date: trusted_dates.then_some(start),
         all_day_end_date_exclusive: trusted_dates.then_some(end_exclusive),
@@ -156,11 +159,11 @@ fn all_day_event(
 }
 
 /// Takes the time zone as a parameter, so tests can use a DST gap or overlap.
-pub(super) fn fixture_start<Zone: TimeZone>(zone: &Zone, naive: NaiveDateTime) -> DateTime<Utc> {
+pub(super) fn fixture_start(zone: &TimeZone, local: DateTime) -> Timestamp {
     // The fixture hours avoid DST changes. A skipped or doubled local time falls back to UTC.
-    zone.from_local_datetime(&naive)
+    local_time::resolve(zone, local)
         .single()
-        .map_or_else(|| naive.and_utc(), |local| local.with_timezone(&Utc))
+        .map_or_else(|| instant::from_utc(local), |local| local.timestamp())
 }
 
 /// The seeded calendars: writable, read-only and metadata-locked fixtures.

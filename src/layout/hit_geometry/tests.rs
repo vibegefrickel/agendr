@@ -2,7 +2,7 @@ use super::*;
 use crate::app::Modal;
 use crate::hit_test::CalendarHitTarget;
 use crate::ui::test_support::{dense_day_app, fixture_local_time};
-use chrono::{Duration, NaiveDate};
+use jiff::{ToSpan as _, civil::date};
 
 #[tokio::test]
 async fn a_grid_that_shows_the_too_small_message_has_no_mouse_targets() {
@@ -38,7 +38,7 @@ async fn all_day_events_stay_out_of_timed_overlap_geometry() {
     all_day.title = "Vacation".into();
     all_day.all_day = true;
     all_day.all_day_start_date = Some(app.active_date);
-    all_day.all_day_end_date_exclusive = Some(app.active_date + Duration::days(1));
+    all_day.all_day_end_date_exclusive = Some(app.active_date + 1.day());
     app.snapshot.events.push(all_day);
     app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
@@ -76,7 +76,7 @@ async fn all_day_events_stay_out_of_timed_overlap_geometry() {
 #[tokio::test]
 async fn day_timeline_assigns_geometry_to_every_event_in_a_dense_schedule() {
     let mut app = dense_day_app(10, false).await;
-    let day = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let day = date(2026, 8, 27);
     // The schedule holds local wall-clock times from 08:00 to 18:00. The fixture derives the
     // provider instants through the local zone of the renderer, so a machine in the UTC zone
     // sees the same local schedule. At most two events overlap, so every event fits in the day
@@ -153,7 +153,7 @@ async fn the_fortnight_gives_one_time_grid_geometry_for_each_week() {
     assert_eq!(upper.viewport, lower.viewport);
     assert_eq!(
         lower.day_columns[0].date,
-        upper.day_columns[0].date + Duration::days(7)
+        upper.day_columns[0].date + 7.days()
     );
     assert!(lower.timed_area.y > upper.timed_area.y + upper.timed_area.height);
     let column = lower.day_columns[2];

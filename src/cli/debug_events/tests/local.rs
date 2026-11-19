@@ -9,14 +9,14 @@ use agendr::{
     hit_test::ScreenRect,
     model::{AuthorizationStatus, Snapshot},
 };
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 #[tokio::test]
 async fn diagnostic_day_contains_timed_and_all_day_events() {
     let (_dir, _cache, events, _calendars, clock, date) = diagnostic_cache().await;
     let zone = clock.zone();
     let (start, end) = day_range_in(&zone, date).unwrap();
-    let next_date = date.succ_opt().unwrap();
+    let next_date = date.tomorrow().unwrap();
     let day = DiagnosticDay {
         clock,
         date,
@@ -46,8 +46,8 @@ async fn diagnostic_day_contains_timed_and_all_day_events() {
     assert_eq!(event_kind(legacy), "legacy-all-day");
 
     let mut outside = timed.clone();
-    outside.start = end + Duration::hours(1);
-    outside.end = outside.start + Duration::hours(1);
+    outside.start = end + SignedDuration::from_hours(1);
+    outside.end = outside.start + SignedDuration::from_hours(1);
     assert!(!day.contains(&outside));
 }
 
@@ -56,7 +56,7 @@ async fn print_local_layers_reports_the_count_of_every_layer() {
     let (_dir, cache, _events, _calendars, clock, date) = diagnostic_cache().await;
     let (day, _) = day_and_provider(clock, date);
     let mut out = Vec::new();
-    print_local_layers(&mut out, &Config::default(), &cache, day).unwrap();
+    print_local_layers(&mut out, &Config::default(), &cache, &day).unwrap();
     let text = String::from_utf8(out).unwrap();
 
     // The renderer draws a timed event as one segment per 15-minute row. The three timed events
@@ -101,7 +101,7 @@ async fn print_local_layers_lists_the_missing_range_of_an_empty_cache() {
     let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     let (day, _) = day_and_provider(clock, date);
     let mut out = Vec::new();
-    print_local_layers(&mut out, &Config::default(), &cache, day).unwrap();
+    print_local_layers(&mut out, &Config::default(), &cache, &day).unwrap();
     let text = String::from_utf8(out).unwrap();
 
     let expected = "Cache rows (direct SQLite)     0
@@ -167,7 +167,7 @@ async fn renderer_rectangles_returns_empty_when_view_is_not_day() {
         calendars: vec![],
         events,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     };
     let mut app = App::with_clock(Config::default(), snapshot, clock);
     app.zoom = Zoom::Days(7);

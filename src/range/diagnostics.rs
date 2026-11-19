@@ -1,7 +1,8 @@
 //! The debug logs of the range loader. They never change the coverage or the cache.
 
 use crate::model::Event;
-use chrono::{DateTime, Utc};
+use crate::model::instant;
+use jiff::Timestamp;
 use std::sync::atomic::AtomicU64;
 use tracing::Level;
 
@@ -16,8 +17,8 @@ pub(super) const IDENTITY: &str = "agendr::range::identity";
 /// One fetched gap, so that the pipeline and identity logs share their facts.
 pub(super) struct GapDiagnostics<'a> {
     pub(super) trace: u64,
-    pub(super) start: DateTime<Utc>,
-    pub(super) end: DateTime<Utc>,
+    pub(super) start: Timestamp,
+    pub(super) end: Timestamp,
     pub(super) events: &'a [Event],
     pub(super) cache_before: Option<usize>,
 }
@@ -36,8 +37,8 @@ pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Opt
             target: PIPELINE,
             trace = gap.trace,
             phase,
-            requested_start = %gap.start.to_rfc3339(),
-            requested_end = %gap.end.to_rfc3339(),
+            requested_start = %instant::rfc3339(gap.start),
+            requested_end = %instant::rfc3339(gap.end),
             backend_events = gap.events.len(),
             backend_unique_ids = unique,
             recurring_events = gap.events.iter().filter(|event| event.has_recurrence).count(),
@@ -49,7 +50,7 @@ pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Opt
         );
     }
     for event in gap.events {
-        tracing::trace_span!(target: PIPELINE, "pipeline", date = %event.start.date_naive())
+        tracing::trace_span!(target: PIPELINE, "pipeline", date = %instant::utc_datetime(event.start).date())
             .in_scope(|| {
                 tracing::trace!(
                     target: PIPELINE,
@@ -59,7 +60,7 @@ pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Opt
                     id = %event.id,
                     provider_id = event.provider_id.as_deref().unwrap_or("unavailable"),
                     series_id = event.series_id.as_deref().unwrap_or("unavailable"),
-                    start = %event.start.to_rfc3339(),
+                    start = %instant::rfc3339(event.start),
                     calendar_id = %event.calendar_id,
                     "pipeline event"
                 );
@@ -85,8 +86,8 @@ pub(super) fn cache_identity_log(
     tracing::debug!(
         target: IDENTITY,
         phase,
-        range_start = %gap.start.to_rfc3339(),
-        range_end = %gap.end.to_rfc3339(),
+        range_start = %instant::rfc3339(gap.start),
+        range_end = %instant::rfc3339(gap.end),
         incoming_events = gap.events.len(),
         unique_ids = by_id.len(),
         "identity gap"
@@ -97,8 +98,8 @@ pub(super) fn cache_identity_log(
             tracing::trace!(
                 target: IDENTITY,
                 id,
-                start = %event.start.to_rfc3339(),
-                end = %event.end.to_rfc3339(),
+                start = %instant::rfc3339(event.start),
+                end = %instant::rfc3339(event.end),
                 provider_id = event.provider_id.as_deref().unwrap_or("unavailable"),
                 series_id = event.series_id.as_deref().unwrap_or("unavailable"),
                 calendar = %event.calendar_id,

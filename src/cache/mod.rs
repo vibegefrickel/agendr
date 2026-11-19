@@ -9,7 +9,7 @@ mod schema;
 pub use recovery::CacheRecovery;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
@@ -42,9 +42,9 @@ pub struct CacheStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateRange {
     /// The start of the interval. The interval includes it.
-    pub start: DateTime<Utc>,
+    pub start: Timestamp,
     /// The end of the interval. The interval does not include it.
-    pub end: DateTime<Utc>,
+    pub end: Timestamp,
 }
 
 impl Cache {

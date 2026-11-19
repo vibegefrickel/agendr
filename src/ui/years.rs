@@ -8,7 +8,6 @@ use crate::{
     app::App,
     layout::{FIRST_YEAR, LAST_YEAR, YearsLayout},
 };
-use chrono::Datelike;
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -43,8 +42,8 @@ pub(super) fn draw_years(
             .alignment(Alignment::Center),
         layout.title,
     );
-    let this_year = app.clock.today().year();
-    let selected = app.active_date.year();
+    let this_year = i32::from(app.clock.today().year());
+    let selected = i32::from(app.active_date.year());
     for cell in &layout.cells {
         let style = year_style(cell.year, this_year, selected);
         frame.render_widget(
@@ -69,8 +68,9 @@ fn year_style(year: i32, this_year: i32, selected: i32) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_time::{berlin, zoned};
     use crate::{app::Clock, config::Config, layout::years_layout, model::Snapshot};
-    use chrono::{NaiveDate, TimeZone as _};
+    use jiff::{civil::Date, civil::date};
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer};
 
     fn drawn(app: &App, width: u16, height: u16) -> Buffer {
@@ -91,10 +91,8 @@ mod tests {
     }
 
     /// Builds an app whose fixed clock says 5 November 2026 and whose selected day is `date`.
-    fn app_on(date: NaiveDate) -> App {
-        let now = chrono_tz::Europe::Berlin
-            .with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-            .unwrap();
+    fn app_on(date: Date) -> App {
+        let now = zoned(&berlin(), jiff::civil::date(2026, 11, 5).at(12, 0, 0, 0));
         let mut app = App::with_clock(Config::default(), Snapshot::default(), Clock::Fixed(now));
         app.active_date = date;
         app
@@ -109,7 +107,7 @@ mod tests {
 
     #[test]
     fn the_buffer_shows_the_title_and_one_decade_per_row() {
-        let app = app_on(NaiveDate::from_ymd_opt(1981, 3, 2).unwrap());
+        let app = app_on(date(1981, 3, 2));
         let buffer = drawn(&app, 100, 34);
         let layout = years_layout(buffer.area).unwrap();
         let title = row_text(&buffer, layout.title.y);
@@ -124,7 +122,7 @@ mod tests {
 
     #[test]
     fn the_selected_year_and_the_current_year_are_marked() {
-        let app = app_on(NaiveDate::from_ymd_opt(1981, 3, 2).unwrap());
+        let app = app_on(date(1981, 3, 2));
         let buffer = drawn(&app, 100, 34);
         assert_eq!(style_of(&buffer, 1981).bg, Some(tuilibr::frame::accent()));
         assert_eq!(style_of(&buffer, 2026).fg, today_style().fg);
@@ -140,14 +138,14 @@ mod tests {
 
     #[test]
     fn the_current_year_keeps_the_today_style_when_it_is_selected() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
+        let app = app_on(date(2026, 11, 5));
         let buffer = drawn(&app, 100, 34);
         assert_eq!(style_of(&buffer, 2026).fg, today_style().fg);
     }
 
     #[test]
     fn a_small_area_draws_inside_the_area_only() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
+        let app = app_on(date(2026, 11, 5));
         let buffer = drawn(&app, 40, 12);
         assert!((0..12).any(|y| row_text(&buffer, y).contains("too small")));
     }

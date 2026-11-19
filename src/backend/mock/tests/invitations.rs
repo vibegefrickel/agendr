@@ -1,9 +1,10 @@
 use super::*;
+use jiff::{SignedDuration, civil::date};
 
 #[tokio::test]
 async fn invitation_responses_set_the_matching_status_and_notify_once() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
     draft.title = "Invitation".into();
     let created = backend.create_event(draft).await.unwrap();
     let mut changes = backend.subscribe_changes();
@@ -20,9 +21,9 @@ async fn invitation_responses_set_the_matching_status_and_notify_once() {
 
         assert_eq!(changes.try_recv(), Ok(()));
         assert!(changes.try_recv().is_err());
-        let start = created.start - Duration::hours(1);
+        let start = created.start - SignedDuration::from_hours(1);
         let events = backend
-            .events(start, created.end + Duration::hours(1), &[])
+            .events(start, created.end + SignedDuration::from_hours(1), &[])
             .await
             .unwrap();
         let stored = events.iter().find(|event| event.id == created.id).unwrap();
@@ -50,7 +51,7 @@ async fn invitation_response_for_an_unknown_event_reports_not_found_without_a_no
 #[tokio::test]
 async fn created_attendees_start_as_pending_required_persons() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
     draft.title = "Attendees".into();
     draft.attendees = vec!["anna@example.com".into(), "ben@example.com".into()];
 

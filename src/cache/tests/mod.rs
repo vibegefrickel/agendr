@@ -1,3 +1,5 @@
+use crate::model::local_time;
+use jiff::civil::Date;
 mod calendars;
 mod coverage;
 mod maintenance;
@@ -12,7 +14,7 @@ use crate::model::{
     AuthorizationStatus, Availability, CalendarInfo, Event, InvitationStatus, RecurrenceFrequency,
     RecurrenceRule, TimeZoneProvenance,
 };
-use chrono::NaiveDate;
+use jiff::tz::TimeZone;
 
 fn event(title: &str) -> Event {
     Event {
@@ -50,22 +52,17 @@ fn temporary_cache() -> (tempfile::TempDir, Cache) {
 }
 
 /// Gives the UTC bounds of one local calendar day in `time_zone`.
-fn local_day<Tz: chrono::TimeZone>(
-    time_zone: &Tz,
-    date: NaiveDate,
-) -> (DateTime<Utc>, DateTime<Utc>) {
-    let midnight = |day: NaiveDate| {
-        time_zone
-            .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
-            .earliest()
+fn local_day(time_zone: &TimeZone, date: Date) -> (Timestamp, Timestamp) {
+    let midnight = |day: Date| {
+        local_time::start_of_day(time_zone, day)
             .unwrap()
-            .with_timezone(&Utc)
+            .timestamp()
     };
-    (midnight(date), midnight(date.succ_opt().unwrap()))
+    (midnight(date), midnight(date.tomorrow().unwrap()))
 }
 
 /// Builds an event with its own ID between two UTC instants.
-fn event_between(id: &str, title: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Event {
+fn event_between(id: &str, title: &str, start: Timestamp, end: Timestamp) -> Event {
     Event {
         id: id.into(),
         start,

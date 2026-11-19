@@ -1,10 +1,10 @@
 //! The search query, the ranking of the search results and the date jump.
 
 use crate::{
-    app::{App, ClockZone, Modal, QueryList},
+    app::{App, Modal, QueryList},
     model::Event,
 };
-use chrono::{Datelike, Duration, NaiveDate};
+use jiff::{ToSpan as _, civil::Date, tz::TimeZone};
 
 impl App {
     /// Gives the results for the query of the open search, or no results without a search.
@@ -94,16 +94,16 @@ impl App {
         let zone = self.clock.zone();
         let events = &self.snapshot.events;
         let mut indices = (0..events.len())
-            .filter(|index| self.matches_search_query(&events[*index], &query, zone))
+            .filter(|index| self.matches_search_query(&events[*index], &query, &zone))
             .collect::<Vec<_>>();
         indices.sort_by_cached_key(|index| {
-            search_rank(&events[*index], &query, self.active_date, zone)
+            search_rank(&events[*index], &query, self.active_date, &zone)
         });
         indices
     }
 
     /// Tells whether `event` passes every filter and holds every word of `query`.
-    fn matches_search_query(&self, event: &Event, query: &SearchQuery, zone: ClockZone) -> bool {
+    fn matches_search_query(&self, event: &Event, query: &SearchQuery, zone: &TimeZone) -> bool {
         query
             .calendar
             .as_ref()
@@ -120,7 +120,7 @@ impl App {
                 event,
                 query.from,
                 query.to,
-                event.display_start_date_in(&zone),
+                event.display_start_date_in(zone),
             )
             && query.attendee.as_ref().is_none_or(|filter| {
                 let attendee_text = normalized_search_text(
@@ -155,18 +155,16 @@ impl App {
 }
 
 /// Takes `today` from the caller, so that `App::clock` fixes the relative dates and the year.
-pub fn parse_date_jump_on(input: &str, today: NaiveDate) -> Option<NaiveDate> {
+pub fn parse_date_jump_on(input: &str, today: Date) -> Option<Date> {
     let value = input.trim();
     match value.to_ascii_lowercase().as_str() {
         "today" => Some(today),
-        "tomorrow" => Some(today + Duration::days(1)),
-        "yesterday" => Some(today - Duration::days(1)),
-        _ => NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        "tomorrow" => Some(today + 1.day()),
+        "yesterday" => Some(today - 1.day()),
+        _ => Date::strptime("%Y-%m-%d", value)
             .ok()
-            .or_else(|| NaiveDate::parse_from_str(value, "%d.%m.%Y").ok())
-            .or_else(|| {
-                NaiveDate::parse_from_str(&format!("{value} {}", today.year()), "%b %d %Y").ok()
-            }),
+            .or_else(|| Date::strptime("%d.%m.%Y", value).ok())
+            .or_else(|| Date::strptime("%b %d %Y", format!("{value} {}", today.year())).ok()),
     }
 }
 
@@ -186,9 +184,9 @@ pub struct SearchQuery {
     /// The `/all-day:` filter. `Some(true)` keeps only all-day events.
     pub all_day: Option<bool>,
     /// The `/from:` filter. The first date that an event can touch.
-    pub from: Option<NaiveDate>,
+    pub from: Option<Date>,
     /// The `/to:` filter. The last date that an event can touch.
-    pub to: Option<NaiveDate>,
+    pub to: Option<Date>,
 }
 
 impl SearchQuery {
@@ -215,9 +213,9 @@ impl SearchQuery {
             } else if let Some(value) = lower.strip_prefix("/all-day:") {
                 query.all_day = parse_search_bool(value);
             } else if let Some(value) = token.strip_prefix("/from:") {
-                query.from = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok();
+                query.from = Date::strptime("%Y-%m-%d", value).ok();
             } else if let Some(value) = token.strip_prefix("/to:") {
-                query.to = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok();
+                query.to = Date::strptime("%Y-%m-%d", value).ok();
             } else if !token.starts_with('/') {
                 query.terms.push(lower);
             }
@@ -262,10 +260,10 @@ fn normalized_search_text(value: &str) -> String {
 fn search_rank(
     event: &Event,
     query: &SearchQuery,
-    active_date: NaiveDate,
-    zone: ClockZone,
-) -> (u8, i64, NaiveDate, String) {
-    let start_date = event.display_start_date_in(&zone);
+    active_date: Date,
+    zone: &TimeZone,
+) -> (u8, i64, Date, String) {
+    let start_date = event.display_start_date_in(zone);
     let text = query.terms.join(" ");
     let title = normalized_search_text(&event.title);
     let field_rank = if text.is_empty() {
@@ -281,7 +279,7 @@ fn search_rank(
     };
     (
         field_rank,
-        (start_date - active_date).num_days().abs(),
+        i64::from((start_date - active_date).get_days()).abs(),
         start_date,
         event.id.clone(),
     )
@@ -313,14 +311,14 @@ fn search_tokens(input: &str) -> Vec<String> {
 /// trusted all-day event matches each date that it covers, without a time zone.
 fn event_matches_search_dates(
     event: &Event,
-    from: Option<NaiveDate>,
-    to: Option<NaiveDate>,
-    legacy_start_date: NaiveDate,
+    from: Option<Date>,
+    to: Option<Date>,
+    legacy_start_date: Date,
 ) -> bool {
     if let Some((start, end_exclusive)) = event.all_day_date_range() {
         return match (from, to) {
             (Some(from), Some(to)) => {
-                let query_end_exclusive = to.checked_add_signed(Duration::days(1)).unwrap_or(to);
+                let query_end_exclusive = to.checked_add(1.day()).ok().unwrap_or(to);
                 start < query_end_exclusive && end_exclusive > from
             }
             (Some(from), None) => end_exclusive > from,

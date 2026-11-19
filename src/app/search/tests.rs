@@ -1,25 +1,24 @@
 use super::*;
+use crate::test_time::{berlin, zoned};
 use crate::{
     app::{Clock, WorkerUpdate, Zoom, test_support::open_search},
     backend::CalendarBackend,
     config::Config,
     model::{CalendarInfo, Snapshot},
 };
-use chrono::{TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::civil::date;
 
 #[test]
 fn a_date_jump_reads_today_from_the_app_clock() {
-    let end_of_year = chrono_tz::Europe::Berlin
-        .with_ymd_and_hms(2026, 12, 31, 23, 30, 0)
-        .unwrap();
+    let end_of_year = zoned(&berlin(), date(2026, 12, 31).at(23, 30, 0, 0));
     let app = App::with_clock(
         Config::default(),
         Snapshot::default(),
         Clock::Fixed(end_of_year),
     );
     let today = app.clock.today();
-    let date = |year, month, day| NaiveDate::from_ymd_opt(year, month, day);
+    let date = |year, month, day| Date::new(year, month, day).ok();
     assert_eq!(parse_date_jump_on(" Today ", today), date(2026, 12, 31));
     assert_eq!(parse_date_jump_on("tomorrow", today), date(2027, 1, 1));
     assert_eq!(parse_date_jump_on("yesterday", today), date(2026, 12, 30));
@@ -56,7 +55,7 @@ async fn trusted_all_day_search_and_defaults_never_use_compatibility_start() {
     app.handle_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(
         app.active_date,
-        NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+        date(2026, 9, 10),
         "search navigation must use the trusted floating start date"
     );
     assert_eq!(
@@ -71,7 +70,7 @@ async fn trusted_all_day_search_and_defaults_never_use_compatibility_start() {
     );
 
     app.zoom = Zoom::Days(1);
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     assert_eq!(app.suggested_start_minute(), 9 * 60);
 }
 
@@ -154,7 +153,7 @@ async fn offline_search_filters_and_ranks_cached_events_deterministically() {
             ..Snapshot::default()
         },
     );
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
 
     open_search(&mut app, "planning");
     assert_eq!(
@@ -197,24 +196,24 @@ fn trusted_all_day_search_filters_use_date_coverage_not_legacy_start() {
         "recurrence": [{"frequency": "weekly", "interval": 1}],
     }))
     .unwrap();
-    let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
+    let date = |day| date(2026, 9, day);
     assert!(event_matches_search_dates(
         &event,
         Some(date(10)),
         Some(date(12)),
-        event.display_start_date_in(&Utc),
+        event.display_start_date_in(&TimeZone::UTC),
     ));
     assert!(event_matches_search_dates(
         &event,
         Some(date(12)),
         Some(date(12)),
-        event.display_start_date_in(&Utc),
+        event.display_start_date_in(&TimeZone::UTC),
     ));
     assert!(!event_matches_search_dates(
         &event,
         Some(date(13)),
         Some(date(13)),
-        event.display_start_date_in(&Utc),
+        event.display_start_date_in(&TimeZone::UTC),
     ));
     assert!(event.has_recurrence);
 }
@@ -399,7 +398,7 @@ async fn a_removed_selected_event_leaves_the_clamped_row() {
 async fn a_query_edit_selects_the_first_row_of_the_new_ranking() {
     let backend = crate::backend::MockBackend::seeded();
     let calendars = backend.calendars().await.unwrap();
-    let event = |id: &str, title: &str, day: u32| -> Event {
+    let event = |id: &str, title: &str, day: i8| -> Event {
         serde_json::from_value(serde_json::json!({
             "id": id,
             "calendarId": "personal",
@@ -417,7 +416,7 @@ async fn a_query_edit_selects_the_first_row_of_the_new_ranking() {
             ..Snapshot::default()
         },
     );
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     open_search(&mut app, "lu");
     assert_eq!(app.search_results()[0].id, "near");
     for character in "nch".chars() {
@@ -475,8 +474,8 @@ fn a_trusted_all_day_event_matches_an_open_ended_date_filter_by_its_date_coverag
         "allDayEndDateExclusive": "2026-09-13",
     }))
     .unwrap();
-    let date = |day| NaiveDate::from_ymd_opt(2026, 9, day).unwrap();
-    let legacy_start = event.display_start_date_in(&Utc);
+    let date = |day| date(2026, 9, day);
+    let legacy_start = event.display_start_date_in(&TimeZone::UTC);
     assert!(event_matches_search_dates(
         &event,
         Some(date(12)),

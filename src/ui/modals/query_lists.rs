@@ -53,21 +53,21 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
 /// Builds one result row: the start, the title, a repeat mark and the calendar.
 fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'static> {
     let when = if let Some((start, end_exclusive)) = event.all_day_date_range() {
-        let inclusive_end = end_exclusive.pred_opt().unwrap_or(start);
+        let inclusive_end = end_exclusive.yesterday().unwrap_or(start);
         if start == inclusive_end {
-            format!("{} · all-day", start.format("%Y-%m-%d"))
+            format!("{} · all-day", start.strftime("%Y-%m-%d"))
         } else {
             format!(
                 "{}–{} · all-day",
-                start.format("%Y-%m-%d"),
-                inclusive_end.format("%Y-%m-%d")
+                start.strftime("%Y-%m-%d"),
+                inclusive_end.strftime("%Y-%m-%d")
             )
         }
     } else {
         event
             .start
-            .with_timezone(&app.clock.zone())
-            .format(if app.config.time_format.eq_ignore_ascii_case("12h") {
+            .to_zoned_datetime(app.clock.zone())
+            .strftime(if app.config.time_format.eq_ignore_ascii_case("12h") {
                 "%Y-%m-%d %I:%M %p"
             } else {
                 "%Y-%m-%d %H:%M"
@@ -199,6 +199,7 @@ mod tests {
         app::{Modal, QueryList},
         ui::draw,
     };
+    use jiff::SignedDuration;
     use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
     #[test]
@@ -215,7 +216,7 @@ mod tests {
         app.config.time_format = "12h".into();
         let start = crate::ui::test_support::fixture_local_time(app.active_date, "14:30");
         app.snapshot.events[0].start = start;
-        app.snapshot.events[0].end = start + chrono::Duration::hours(1);
+        app.snapshot.events[0].end = start + SignedDuration::from_hours(1);
         app.enter_modal(Modal::Search(QueryList {
             query: "dense".into(),
             ..QueryList::default()

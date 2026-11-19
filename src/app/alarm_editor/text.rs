@@ -1,15 +1,21 @@
 //! The text forms of alarms: the alarm list syntax, the duration labels and absolute times.
 
 use super::AlarmValidationError;
-use crate::model::Alarm;
-use chrono::{DateTime, LocalResult, NaiveDate, NaiveTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use crate::model::{
+    Alarm, instant,
+    local_time::{self, LocalInstants},
+};
+use jiff::{
+    Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 
 /// The local time of an absolute alarm, or both instants of an ambiguous local time.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum AbsoluteResolution {
-    Single(DateTime<Utc>),
-    Ambiguous(DateTime<Utc>, DateTime<Utc>),
+    Single(Timestamp),
+    Ambiguous(Timestamp, Timestamp),
 }
 
 /// Parses an alarm list such as `5m, 1h, @2026-09-01T09:00:00Z`. `none` or no text gives no
@@ -22,12 +28,11 @@ pub fn parse_alarms(text: &str) -> Result<Vec<Alarm>, String> {
         .map(|item| {
             let item = item.trim();
             if let Some(date) = item.strip_prefix('@') {
-                let absolute = DateTime::parse_from_rfc3339(date)
-                    .ok()
+                let absolute = instant::parse_rfc3339(date)
                     .ok_or_else(|| format!("Invalid absolute alert: {item}"))?;
                 return Ok(Alarm {
                     relative_seconds: None,
-                    absolute_date: Some(absolute.with_timezone(&Utc)),
+                    absolute_date: Some(absolute),
                     is_editable: true,
                 });
             }
@@ -103,13 +108,17 @@ pub(super) fn relative_alarm_label(relative_seconds: i64) -> String {
 
 /// Gives the label of an absolute alarm in the zone of the event. If the zone is not valid,
 /// the label uses UTC.
-pub(super) fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -> String {
+pub(super) fn format_absolute_alarm(date_time: Timestamp, time_zone: &str) -> String {
     let rendered = alarm_time_zone(time_zone).map_or_else(
-        |_| date_time.format("%-d %b %Y, %H:%M UTC").to_string(),
+        |_| {
+            instant::utc_datetime(date_time)
+                .strftime("%-d %b %Y, %H:%M UTC")
+                .to_string()
+        },
         |zone| {
             date_time
-                .with_timezone(&zone)
-                .format("%-d %b %Y, %H:%M")
+                .to_zoned_datetime(zone)
+                .strftime("%-d %b %Y, %H:%M")
                 .to_string()
         },
     );
@@ -119,29 +128,34 @@ pub(super) fn format_absolute_alarm(date_time: DateTime<Utc>, time_zone: &str) -
 /// Gives the UTC offset of `date_time` in `time_zone`, so that the two choices of an ambiguous
 /// local time differ. An absolute alarm needs a named zone to show a local time. An unknown
 /// zone gives the UTC offset.
-pub(super) fn zone_offset(date_time: DateTime<Utc>, time_zone: &str) -> String {
+pub(super) fn zone_offset(date_time: Timestamp, time_zone: &str) -> String {
     alarm_time_zone(time_zone).map_or_else(
-        |_| date_time.format("%z").to_string(),
-        |zone| date_time.with_timezone(&zone).format("%z").to_string(),
+        |_| {
+            date_time
+                .to_zoned_datetime(TimeZone::UTC)
+                .strftime("%z")
+                .to_string()
+        },
+        |zone| date_time.to_zoned_datetime(zone).strftime("%z").to_string(),
     )
 }
 
-fn alarm_time_zone(name: &str) -> Result<Tz, AlarmValidationError> {
-    name.parse::<Tz>()
+fn alarm_time_zone(name: &str) -> Result<TimeZone, AlarmValidationError> {
+    TimeZone::get(name)
         .ok()
         .ok_or(AlarmValidationError::InvalidTimeZone)
 }
 
 /// Gives the date text and the time text of an absolute alarm in the zone of the event.
 pub(super) fn absolute_edit_buffers(
-    date_time: DateTime<Utc>,
+    date_time: Timestamp,
     time_zone: &str,
 ) -> Result<(String, String), AlarmValidationError> {
     let zone = alarm_time_zone(time_zone)?;
-    let local = date_time.with_timezone(&zone);
+    let local = date_time.to_zoned_datetime(zone);
     Ok((
-        local.format("%Y-%m-%d").to_string(),
-        local.format("%H:%M").to_string(),
+        local.strftime("%Y-%m-%d").to_string(),
+        local.strftime("%H:%M").to_string(),
     ))
 }
 
@@ -152,19 +166,19 @@ pub(super) fn resolve_absolute_alarm(
     time_buffer: &str,
     time_zone: &str,
 ) -> Result<AbsoluteResolution, AlarmValidationError> {
-    let date = NaiveDate::parse_from_str(date_buffer.trim(), "%Y-%m-%d")
+    let date = Date::strptime("%Y-%m-%d", date_buffer.trim())
         .ok()
         .ok_or(AlarmValidationError::InvalidDate)?;
-    let time = NaiveTime::parse_from_str(time_buffer.trim(), "%H:%M")
+    let time = Time::strptime("%H:%M", time_buffer.trim())
         .ok()
         .ok_or(AlarmValidationError::InvalidTime)?;
     let zone = alarm_time_zone(time_zone)?;
-    match zone.from_local_datetime(&date.and_time(time)) {
-        LocalResult::Single(value) => Ok(AbsoluteResolution::Single(value.with_timezone(&Utc))),
-        LocalResult::None => Err(AlarmValidationError::NonexistentLocalTime),
-        LocalResult::Ambiguous(first, second) => Ok(AbsoluteResolution::Ambiguous(
-            first.with_timezone(&Utc),
-            second.with_timezone(&Utc),
+    match local_time::resolve(&zone, date.to_datetime(time)) {
+        LocalInstants::Single(value) => Ok(AbsoluteResolution::Single(value.timestamp())),
+        LocalInstants::None => Err(AlarmValidationError::NonexistentLocalTime),
+        LocalInstants::Ambiguous(first, second) => Ok(AbsoluteResolution::Ambiguous(
+            first.timestamp(),
+            second.timestamp(),
         )),
     }
 }

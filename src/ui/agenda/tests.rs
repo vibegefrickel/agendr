@@ -10,26 +10,27 @@ use crate::{
         },
     },
 };
+use jiff::{ToSpan as _, civil::date};
 use ratatui::{Terminal, backend::TestBackend};
 
 #[tokio::test]
 async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus() {
-    let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+    let today = date(2026, 10, 1);
     let mut app = dense_day_app(30, false).await;
     for (index, event) in app.snapshot.events.iter_mut().enumerate() {
-        event.start =
-            fixture_local_utc("2026-10-01 09:00") + Duration::days(i64::try_from(index).unwrap());
-        event.end = event.start + Duration::hours(1);
+        event.start = fixture_local_utc("2026-10-01 09:00")
+            + SignedDuration::from_hours(24 * i64::try_from(index).unwrap());
+        event.end = event.start + SignedDuration::from_hours(1);
         event.title = format!("October appointment {index}");
     }
     // A continuation belongs to Today's first section without changing ID.
-    app.snapshot.events[0].start -= Duration::days(2);
+    app.snapshot.events[0].start -= SignedDuration::from_hours(2 * 24);
     app.zoom = Zoom::Agenda;
     let area = Rect::new(0, 0, 120, 20);
     // The one-day Agenda of the start date shows its own event, or none.
     for (initial, selected) in [
-        (today - Duration::days(30), None),
-        (today + Duration::days(19), Some("dense-19")),
+        (today - 30.days(), None),
+        (today + 19.days(), Some("dense-19")),
     ] {
         app.active_date = initial;
         app.selected_event = selected.map_or(usize::MAX, |id| {
@@ -62,7 +63,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
     // Even a Today occurrence must not scroll away from the first section.
     for event in &mut app.snapshot.events {
         event.start = fixture_local_utc("2026-10-01 09:00");
-        event.end = event.start + Duration::hours(1);
+        event.end = event.start + SignedDuration::from_hours(1);
     }
     app.selected_event = 29;
     app.go_to_today_at(today);
@@ -74,8 +75,8 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
 async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_cache() {
     let mut app = dense_day_app(1, false).await;
     let template = app.snapshot.events[0].clone();
-    let anchor = NaiveDate::from_ymd_opt(2026, 9, 28).unwrap();
-    let tomorrow = anchor.succ_opt().unwrap();
+    let anchor = date(2026, 9, 28);
+    let tomorrow = anchor.tomorrow().unwrap();
     let specifications = [
         (
             "span",
@@ -171,10 +172,10 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     }
     let visible = app.visible_events();
     let rows = agenda_event_rows(
-        app.clock.zone(),
+        &app.clock.zone(),
         &visible,
         anchor,
-        tomorrow.succ_opt().unwrap(),
+        tomorrow.tomorrow().unwrap(),
     );
     let tuesday_ids = rows
         .iter()
@@ -272,14 +273,14 @@ async fn the_time_range_shows_arrows_for_a_multi_day_event() {
     let mut event = app.snapshot.events[0].clone();
     event.start = fixture_local_time(date, "09:00");
     event.end = fixture_local_time(date, "10:30");
-    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–10:30");
-    event.start = fixture_local_time(date - Duration::days(1), "22:00");
-    assert_eq!(time_range_text(&app, &event, date, zone), "↑–10:30");
+    assert_eq!(time_range_text(&app, &event, date, &zone), "09:00–10:30");
+    event.start = fixture_local_time(date - 1.day(), "22:00");
+    assert_eq!(time_range_text(&app, &event, date, &zone), "↑–10:30");
     event.start = fixture_local_time(date, "09:00");
-    event.end = fixture_local_time(date + Duration::days(1), "08:00");
-    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–↓");
-    event.end = fixture_local_time(date + Duration::days(1), "00:00");
-    assert_eq!(time_range_text(&app, &event, date, zone), "09:00–00:00");
+    event.end = fixture_local_time(date + 1.day(), "08:00");
+    assert_eq!(time_range_text(&app, &event, date, &zone), "09:00–↓");
+    event.end = fixture_local_time(date + 1.day(), "00:00");
+    assert_eq!(time_range_text(&app, &event, date, &zone), "09:00–00:00");
 }
 
 #[tokio::test]
@@ -294,9 +295,9 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     let all_day = &mut app.snapshot.events[1];
     all_day.all_day = true;
     all_day.all_day_start_date = Some(date);
-    all_day.all_day_end_date_exclusive = date.succ_opt();
+    all_day.all_day_end_date_exclusive = date.tomorrow().ok();
     all_day.start = fixture_local_time(date, "00:00");
-    all_day.end = fixture_local_time(date.succ_opt().unwrap(), "00:00");
+    all_day.end = fixture_local_time(date.tomorrow().unwrap(), "00:00");
     all_day.title = "Holiday".to_owned();
     // The all-day event is the first visible event, so the timed event is the second.
     app.selected_event = 1;
@@ -333,7 +334,7 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     };
     assert!((list_left..list_left + 80).all(|column| row_is_reversed(marker_row, column)));
     assert!(!row_is_reversed(marker_row - 1, list_left + 5));
-    assert!(output.contains(&date.format("%A, %B %-d").to_string()));
+    assert!(output.contains(&date.strftime("%A, %B %-d").to_string()));
 }
 
 #[tokio::test]
@@ -367,7 +368,7 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
         .unwrap();
     let output = rendered(&terminal);
     let lines = crate::ui::test_support::buffer_rows(terminal.backend().buffer());
-    let label = date.format("%A, %B %-d").to_string();
+    let label = date.strftime("%A, %B %-d").to_string();
     let header = lines.iter().position(|line| line.contains(&label)).unwrap();
     // The drawn label can start with the TODAY block, so the test reads it from the row. The
     // trim removes the leading space of the block, so the test adds it back.
@@ -416,7 +417,7 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
 async fn a_day_without_events_shows_no_events_and_its_date() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Agenda;
-    app.active_date = NaiveDate::from_ymd_opt(2030, 1, 2).unwrap();
+    app.active_date = date(2030, 1, 2);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
@@ -480,7 +481,7 @@ async fn the_detail_joins_the_lines_of_an_address_with_a_comma() {
 
 #[test]
 fn a_one_row_area_shows_no_empty_state() {
-    let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let date = date(2026, 1, 14);
     let mut terminal = Terminal::new(TestBackend::new(30, 1)).unwrap();
     terminal
         .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 1), date, date))
@@ -495,17 +496,14 @@ fn a_one_row_area_shows_no_empty_state() {
 
 #[test]
 fn the_day_label_names_tomorrow_and_a_later_day_by_its_date() {
-    let today = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
-    let text = |date: NaiveDate| {
+    let today = date(2026, 1, 14);
+    let text = |date: Date| {
         day_label(date, today, Style::default())
             .iter()
             .map(|span| span.content.as_ref())
             .collect::<String>()
     };
-    assert_eq!(
-        text(today + Duration::days(1)),
-        "Tomorrow, Thursday, January 15"
-    );
-    assert_eq!(text(today + Duration::days(2)), "Friday, January 16");
-    assert_eq!(text(today - Duration::days(1)), "Tuesday, January 13");
+    assert_eq!(text(today + 1.day()), "Tomorrow, Thursday, January 15");
+    assert_eq!(text(today + 2.days()), "Friday, January 16");
+    assert_eq!(text(today - 1.day()), "Tuesday, January 13");
 }

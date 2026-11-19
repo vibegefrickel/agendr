@@ -1,4 +1,5 @@
 use super::*;
+use jiff::{SignedDuration, ToSpan as _, civil::date};
 
 #[tokio::test]
 async fn a_timed_range_maps_to_the_grid_rows_of_its_day() {
@@ -23,8 +24,10 @@ async fn an_all_day_range_maps_to_the_first_lane_of_its_shown_days() {
     let layout = TimelineLayout::new(&app, Rect::new(0, 3, 120, 33), &events).unwrap();
     let last = layout.days.len() - 1;
     // The range starts on the last shown day and runs past the view. Only that day shows it.
-    let rects =
-        layout.all_day_range_rects(layout.days[last], layout.days[last] + Duration::days(3));
+    let rects = layout.all_day_range_rects(
+        layout.days[last],
+        layout.days[last] + SignedDuration::from_hours(3 * 24),
+    );
     assert_eq!(rects, [layout.all_day_lane(last, 0)]);
     let rects = layout.all_day_range_rects(layout.days[1], layout.days[3]);
     assert_eq!(
@@ -113,18 +116,18 @@ async fn the_fortnight_stacks_the_week_of_the_active_date_above_the_next_week() 
     let mut app = crate::ui::test_support::dense_day_app(0, false).await;
     app.config.week_start = "monday".into();
     // Thursday, November 5, 2026 is in the week that starts on Monday, November 2.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    app.active_date = date(2026, 11, 5);
     app.zoom = Zoom::Fortnight;
     let grids = TimelineLayout::grids(&app, Rect::new(0, 3, 120, 33), &[]).unwrap();
-    let monday = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
-    let week = |start: NaiveDate| {
+    let monday = date(2026, 11, 2);
+    let week = |start: Date| {
         (0..7)
-            .map(|offset| start + Duration::days(offset))
+            .map(|offset| start + SignedDuration::from_hours(24 * offset))
             .collect::<Vec<_>>()
     };
     assert_eq!(grids.len(), 2);
     assert_eq!(grids[0].days, week(monday));
-    assert_eq!(grids[1].days, week(monday + Duration::days(7)));
+    assert_eq!(grids[1].days, week(monday + 7.days()));
     assert_eq!(grids[0].inner, Rect::new(1, 3, 118, 16));
     assert_eq!(grids[1].inner, Rect::new(1, 20, 118, 16));
     assert_eq!(grids[0].day_header(0).y, 3);

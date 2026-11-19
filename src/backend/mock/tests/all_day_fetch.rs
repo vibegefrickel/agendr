@@ -1,23 +1,24 @@
 use super::*;
+use crate::model::local_time;
+use crate::test_time::{santiago, utc};
+use jiff::{civil::date, tz::TimeZone};
 
 #[test]
 fn fixture_start_falls_back_to_utc_in_a_dst_gap_or_overlap() {
-    let zone = chrono_tz::America::Santiago;
-    let at = |year, month, day, hour| {
-        NaiveDate::from_ymd_opt(year, month, day)
-            .unwrap()
-            .and_hms_opt(hour, 0, 0)
-            .unwrap()
-    };
+    let zone = santiago();
+    let at = |year, month, day, hour| date(year, month, day).at(hour, 0, 0, 0);
     // 2024-09-08 00:00 is in the DST gap. 2024-04-06 23:00 occurs twice.
-    for naive in [at(2024, 9, 8, 0), at(2024, 4, 6, 23)] {
-        assert!(zone.from_local_datetime(&naive).single().is_none());
-        assert_eq!(fixture_start(&zone, naive), naive.and_utc());
+    for local in [at(2024, 9, 8, 0), at(2024, 4, 6, 23)] {
+        assert!(local_time::resolve(&zone, local).single().is_none());
+        assert_eq!(
+            fixture_start(&zone, local),
+            local.to_zoned_datetime(TimeZone::UTC).unwrap().timestamp()
+        );
     }
     // A normal hour converts from local time (UTC-3 in the southern summer).
     assert_eq!(
         fixture_start(&zone, at(2024, 12, 1, 9)),
-        Utc.with_ymd_and_hms(2024, 12, 1, 12, 0, 0).unwrap()
+        utc(2024, 12, 1, 12, 0, 0)
     );
 }
 
@@ -38,10 +39,7 @@ async fn exposes_trusted_and_legacy_all_day_fixture_metadata() {
         .unwrap();
     assert_eq!(
         one_day.all_day_date_range(),
-        Some((
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 11),))
     );
     let multi_day = events
         .iter()
@@ -49,10 +47,7 @@ async fn exposes_trusted_and_legacy_all_day_fixture_metadata() {
         .unwrap();
     assert_eq!(
         multi_day.all_day_date_range(),
-        Some((
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 13),))
     );
     assert_eq!(
         events
@@ -113,8 +108,8 @@ async fn all_day_fetch_uses_the_requested_calendar_dates() {
             end: "2026-09-11T22:00:00Z".parse().unwrap(),
         },
         all_day_range: Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 12).unwrap(),
+            start_date: date(2026, 9, 11),
+            end_date_exclusive: date(2026, 9, 12),
         }),
     };
     let ids = MockBackend::seeded()

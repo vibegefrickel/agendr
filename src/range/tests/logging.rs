@@ -1,5 +1,4 @@
 use super::*;
-
 /// Collects the log text of a test subscriber.
 struct CapturedWriter(Arc<std::sync::Mutex<Vec<u8>>>);
 
@@ -101,8 +100,8 @@ async fn the_counts_come_at_debug_and_the_titles_only_at_trace() {
 #[tokio::test]
 async fn a_date_directive_alone_logs_the_events_of_both_load_phases() {
     let backend = Arc::new(MockBackend::seeded());
-    let start = Utc::now() - chrono::Duration::days(7);
-    let end = Utc::now() + chrono::Duration::days(7);
+    let start = Timestamp::now() - SignedDuration::from_hours(7 * 24);
+    let end = Timestamp::now() + SignedDuration::from_hours(7 * 24);
     let selected = backend
         .events(start, end, &[])
         .await
@@ -115,7 +114,7 @@ async fn a_date_directive_alone_logs_the_events_of_both_load_phases() {
     let loader = RangeLoader::new(backend, cache);
     let (subscriber, buffer) = capturing_subscriber(&format!(
         "agendr::range[pipeline{{date={}}}]=trace",
-        selected.start.date_naive()
+        crate::model::instant::utc_datetime(selected.start).date()
     ));
     // The test runtime has one thread, so the default subscriber covers each `await`.
     let guard = tracing::subscriber::set_default(subscriber);
@@ -151,8 +150,8 @@ async fn debug_log_counts_the_cache_before_and_after_a_gap() {
     let guard = tracing::subscriber::set_default(subscriber);
     loader
         .refresh_range(request(
-            Utc::now() - chrono::Duration::days(7),
-            Utc::now() + chrono::Duration::days(7),
+            Timestamp::now() - SignedDuration::from_hours(7 * 24),
+            Timestamp::now() + SignedDuration::from_hours(7 * 24),
         ))
         .await
         .unwrap();

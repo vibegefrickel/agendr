@@ -38,7 +38,7 @@ pub use calendar_forms::{
     CalendarAttribute, CalendarDeleteConfirmation, CalendarDetailsForm, CalendarDetailsRow,
     CalendarForm, CalendarFormField, CalendarManagerFocus, CalendarTextForm,
 };
-pub use clock::{Clock, ClockOffset, ClockZone};
+pub use clock::Clock;
 pub use dispatch::AppCommand;
 pub use drag::{DragPreview, DragSession, DragState, EventMoveTarget};
 pub use event_form::{
@@ -69,7 +69,7 @@ use crate::{
     model::{CalendarCapabilities, CalendarInfo, CalendarSource, Snapshot},
     range::RangeRequest,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{Timestamp, civil::Date};
 
 /// Who owns the first rows of the Agenda viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -97,12 +97,12 @@ pub struct BackendStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InteractionContext {
     source_zoom: Zoom,
-    source_active_date: NaiveDate,
+    source_active_date: Date,
     occurrence_id: String,
-    occurrence_local_date: NaiveDate,
+    occurrence_local_date: Date,
     provider_id: Option<String>,
     calendar_id: String,
-    canonical_occurrence_start: DateTime<Utc>,
+    canonical_occurrence_start: Timestamp,
 }
 
 /// The load state of the visible range. It is separate from the sync state. The cached events
@@ -127,7 +127,7 @@ pub struct VisibleRangeError {
     /// The text of the error.
     pub error: String,
     /// The time of the failure in UTC.
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
 }
 
 /// The state of the UI. The handlers change it, and the renderer only reads it.
@@ -140,10 +140,10 @@ pub struct App {
     /// The source of the current time for the keys and the renderer.
     pub clock: Clock,
     /// The day that the views show or select.
-    pub active_date: NaiveDate,
+    pub active_date: Date,
     /// The first day of the shown Fortnight. When the active date leaves the shown 14 days, the
     /// start moves. Else it stays. `None` aligns the next Fortnight to the week of the active date.
-    pub(crate) fortnight_start: Option<NaiveDate>,
+    pub(crate) fortnight_start: Option<Date>,
     /// The zoom level of the calendar view.
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
@@ -225,7 +225,7 @@ impl App {
         app
     }
 
-    fn new_at(config: Config, snapshot: Snapshot, active_date: NaiveDate) -> Self {
+    fn new_at(config: Config, snapshot: Snapshot, active_date: Date) -> Self {
         let timeline_start_minute = config.timeline.day_start_minute();
         Self {
             config,
@@ -272,7 +272,7 @@ impl App {
     }
 
     #[cfg(test)]
-    pub(crate) fn new_for_test(config: Config, snapshot: Snapshot, active_date: NaiveDate) -> Self {
+    pub(crate) fn new_for_test(config: Config, snapshot: Snapshot, active_date: Date) -> Self {
         Self::new_at(config, snapshot, active_date)
     }
 

@@ -5,6 +5,8 @@ use crate::{
     input::{PointerButton, PointerPosition},
     range::RangeReason,
 };
+use jiff::civil::Time;
+use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
 
 /// Gives an app without events on `FIXED_DAY` at the start zoom.
 fn zoom_app() -> App {
@@ -14,7 +16,7 @@ fn zoom_app() -> App {
 }
 
 /// Presses a key. If the key loads a range, gives the visible range of the request.
-fn press_range(app: &mut App, character: char) -> Option<(NaiveDate, NaiveDate)> {
+fn press_range(app: &mut App, character: char) -> Option<(Date, Date)> {
     match app.handle_key(key(character)) {
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) => request
             .all_day_range
@@ -33,14 +35,14 @@ fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
     let mut app = zoom_app();
     assert_eq!(
         press_range(&mut app, '+'),
-        Some((FIXED_DAY, FIXED_DAY + Duration::days(9)))
+        Some((FIXED_DAY, FIXED_DAY + 9.days()))
     );
     assert_eq!(app.zoom, Zoom::Days(9));
     assert!(press_range(&mut app, '=').is_some());
     assert_eq!(app.zoom, Zoom::Days(11));
     assert_eq!(
         press_range(&mut app, '-'),
-        Some((FIXED_DAY, FIXED_DAY + Duration::days(9)))
+        Some((FIXED_DAY, FIXED_DAY + 9.days()))
     );
     assert_eq!(app.zoom, Zoom::Days(9));
     assert_eq!(app.active_date, FIXED_DAY);
@@ -170,7 +172,7 @@ fn each_level_requests_its_own_range_and_reason() {
             request.all_day_range,
             Some(CalendarDateRange {
                 start_date: FIXED_DAY,
-                end_date_exclusive: FIXED_DAY + Duration::days(days),
+                end_date_exclusive: FIXED_DAY + SignedDuration::from_hours(24 * days),
             }),
             "{zoom:?}"
         );
@@ -180,17 +182,17 @@ fn each_level_requests_its_own_range_and_reason() {
     // The Fortnight starts at the Monday of the active date, a Thursday.
     app.zoom = Zoom::Fortnight;
     let request = app.visible_range_request();
-    let monday = FIXED_DAY - Duration::days(3);
+    let monday = FIXED_DAY - 3.days();
     assert_eq!(
         request.all_day_range,
         Some(CalendarDateRange {
             start_date: monday,
-            end_date_exclusive: monday + Duration::days(14),
+            end_date_exclusive: monday + 14.days(),
         })
     );
     assert_eq!(request.reason, RangeReason::VisibleMonth);
     app.config.week_start = "sunday".into();
-    assert_eq!(app.view_date_range().0, monday - Duration::days(1));
+    assert_eq!(app.view_date_range().0, monday - 1.day());
     app.config.week_start = "monday".into();
 
     // The Year asks for the month of the active date.
@@ -199,8 +201,8 @@ fn each_level_requests_its_own_range_and_reason() {
     assert_eq!(
         request.all_day_range,
         Some(CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+            start_date: date(2026, 9, 1),
+            end_date_exclusive: date(2026, 10, 1),
         })
     );
     assert_eq!(request.reason, RangeReason::VisibleMonth);
@@ -221,7 +223,7 @@ fn the_period_keys_move_by_a_month_or_a_year_on_the_calendar_levels() {
         let (year, month, day) = expected;
         assert_eq!(
             app.active_date,
-            NaiveDate::from_ymd_opt(year, month, day).unwrap(),
+            date(year, month, day),
             "{zoom:?} {character}"
         );
     }
@@ -242,7 +244,7 @@ fn enter_in_the_year_zooms_to_seven_days_from_the_active_date() {
 /// Gives the IDs of the events of `day` in the order of the time grid. The all-day lanes come
 /// first, then the timed events, each group by start. It reads the snapshot, not
 /// `visible_events()`.
-fn drawn_day_events(app: &App, day: NaiveDate) -> Vec<String> {
+fn drawn_day_events(app: &App, day: Date) -> Vec<String> {
     let zone = app.clock.zone();
     let (mut all_day, mut timed): (Vec<&Event>, Vec<&Event>) = app
         .snapshot
@@ -273,16 +275,20 @@ fn add_timed_event_before_all_day(app: &mut App) {
         .expect("the fixture needs a timed event on the day")
         .clone();
     early.id = "early-timed".into();
-    early.start = local_midnight_in(&zone, FIXED_DAY) + Duration::minutes(30);
-    early.end = early.start + Duration::minutes(15);
+    early.start = local_midnight_in(&zone, FIXED_DAY) + SignedDuration::from_mins(30);
+    early.end = early.start + SignedDuration::from_mins(15);
     let mut all_day_count = 0;
     for event in &mut app.snapshot.events {
         if event.all_day && event.occurs_on_in(&zone, FIXED_DAY) {
             let date = event
                 .all_day_start_date
                 .expect("an all-day event has a date");
-            event.start = date.and_time(chrono::NaiveTime::MIN).and_utc();
-            event.end = event.start + Duration::days(1);
+            event.start = date
+                .to_datetime(Time::midnight())
+                .to_zoned_datetime(TimeZone::UTC)
+                .unwrap()
+                .timestamp();
+            event.end = event.start + SignedDuration::from_hours(24);
             assert!(early.start < event.start, "{event:?}");
             all_day_count += 1;
         }
@@ -397,7 +403,7 @@ fn j_and_k_in_the_year_move_to_the_day_below_and_above_on_the_screen() {
     let mut app = zoom_app();
     app.fit_zoom_to_frame(120, 40);
     app.zoom = Zoom::Year;
-    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    let date = |month, day| date(2026, month, day);
     app.active_date = date(1, 25);
     // The last Sunday of January has no row below in its block. The day below on the screen is
     // the first Sunday of April, the block under January. A week later is 1 February.
@@ -412,15 +418,12 @@ fn j_in_the_year_goes_on_in_the_next_year_in_the_same_column() {
     let mut app = zoom_app();
     app.fit_zoom_to_frame(120, 40);
     app.zoom = Zoom::Year;
-    let last_sunday = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+    let last_sunday = date(2026, 12, 27);
     app.active_date = last_sunday;
     // December is the last block of its column. The next year goes on at the top of that
     // column, in March.
     assert!(app.handle_key(key('j')).is_some());
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2027, 3, 7).unwrap()
-    );
+    assert_eq!(app.active_date, date(2027, 3, 7));
     assert!(app.handle_key(key('k')).is_some());
     assert_eq!(app.active_date, last_sunday);
 }
@@ -430,7 +433,7 @@ fn h_and_l_in_the_year_follow_the_reading_order_of_the_screen() {
     let mut app = zoom_app();
     app.fit_zoom_to_frame(120, 40);
     app.zoom = Zoom::Year;
-    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    let date = |month, day| date(2026, month, day);
     app.active_date = date(1, 4);
     // Sunday 4 January ends the first row of January. The cell right of it is the first row of
     // February, which holds only 1 February. The next day, 5 January, starts the next row.
@@ -441,10 +444,7 @@ fn h_and_l_in_the_year_follow_the_reading_order_of_the_screen() {
     // At the first day of the year, h goes on at the last cell of the previous year.
     app.active_date = date(1, 1);
     assert!(app.handle_key(key('h')).is_some());
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2025, 12, 31).unwrap()
-    );
+    assert_eq!(app.active_date, jiff::civil::date(2025, 12, 31));
     assert!(app.handle_key(key('l')).is_some());
     assert_eq!(app.active_date, date(1, 1));
 }
@@ -453,19 +453,16 @@ fn h_and_l_in_the_year_follow_the_reading_order_of_the_screen() {
 fn j_in_the_year_moves_by_a_week_before_the_first_frame() {
     let mut app = zoom_app();
     app.zoom = Zoom::Year;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 1, 25).unwrap();
+    app.active_date = date(2026, 1, 25);
     assert!(app.handle_key(key('j')).is_some());
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 2, 1).unwrap()
-    );
+    assert_eq!(app.active_date, date(2026, 2, 1));
 }
 
 #[test]
 fn the_years_keys_move_by_a_year_along_a_row_and_by_a_decade_across_the_rows() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    let date = |year| NaiveDate::from_ymd_opt(year, 11, 8).unwrap();
+    let date = |year| date(year, 11, 8);
     app.active_date = date(1985);
     let steps = [
         (key('l'), 1986),
@@ -490,17 +487,14 @@ fn the_years_keys_move_by_a_year_along_a_row_and_by_a_decade_across_the_rows() {
 fn the_years_keys_stop_at_1970_and_2069_and_keep_a_leap_day_in_range() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    app.active_date = NaiveDate::from_ymd_opt(1975, 6, 1).unwrap();
+    app.active_date = date(1975, 6, 1);
     app.handle_key(key('k'));
     assert_eq!(app.active_date.year(), 1970);
     app.handle_key(key('h'));
     assert_eq!(app.active_date.year(), 1970);
-    app.active_date = NaiveDate::from_ymd_opt(2064, 2, 29).unwrap();
+    app.active_date = date(2064, 2, 29);
     app.handle_key(key('j'));
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2069, 2, 28).unwrap()
-    );
+    assert_eq!(app.active_date, date(2069, 2, 28));
     app.handle_key(key('l'));
     assert_eq!(app.active_date.year(), 2069);
 }
@@ -511,14 +505,14 @@ fn a_zoom_out_to_the_years_moves_a_year_outside_the_grid_to_the_nearest_edge() {
         let mut app = zoom_app();
         app.fit_zoom_to_frame(160, 50);
         app.zoom = Zoom::Year;
-        app.active_date = NaiveDate::from_ymd_opt(year, 3, 5).unwrap();
+        app.active_date = date(year, 3, 5);
         let Some((start, _)) = press_range(&mut app, '+') else {
             panic!("+ loads the range of the Years");
         };
         assert_eq!(app.zoom, Zoom::Years);
-        let date = NaiveDate::from_ymd_opt(clamped, 3, 5).unwrap();
+        let date = date(clamped, 3, 5);
         assert_eq!(app.active_date, date, "{year}");
-        assert_eq!(start, NaiveDate::from_ymd_opt(clamped, 3, 1).unwrap());
+        assert_eq!(start, jiff::civil::date(clamped, 3, 1));
     }
 }
 
@@ -526,12 +520,9 @@ fn a_zoom_out_to_the_years_moves_a_year_outside_the_grid_to_the_nearest_edge() {
 fn a_date_jump_in_the_years_stays_in_the_grid() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    let jumped = NaiveDate::from_ymd_opt(2100, 2, 28).unwrap();
+    let jumped = date(2100, 2, 28);
     assert!(app.execute_action(UserAction::GoToDate(jumped)).is_some());
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2069, 2, 28).unwrap()
-    );
+    assert_eq!(app.active_date, date(2069, 2, 28));
     // Outside the Years, the date jump keeps every year.
     app.zoom = Zoom::Year;
     app.execute_action(UserAction::GoToDate(jumped));
@@ -542,25 +533,19 @@ fn a_date_jump_in_the_years_stays_in_the_grid() {
 fn the_period_move_of_the_years_moves_a_decade_and_stops_at_the_grid_edge() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    app.active_date = NaiveDate::from_ymd_opt(2065, 6, 1).unwrap();
+    app.active_date = date(2065, 6, 1);
     app.navigate_period(-1);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2055, 6, 1).unwrap()
-    );
+    assert_eq!(app.active_date, date(2055, 6, 1));
     app.navigate_period(1);
     app.navigate_period(1);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2069, 6, 1).unwrap()
-    );
+    assert_eq!(app.active_date, date(2069, 6, 1));
 }
 
 #[test]
 fn a_click_on_a_years_cell_hits_the_drawn_cell() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+    app.active_date = date(2026, 11, 8);
     let area = ratatui::layout::Rect::new(0, 0, 120, 40);
     let content = crate::layout::FrameLayout::new(area).body;
     let cell = crate::layout::years_layout(content)
@@ -577,30 +562,24 @@ fn a_click_on_a_years_cell_hits_the_drawn_cell() {
     );
     assert_eq!(action, None);
     assert_eq!(app.zoom, Zoom::Year);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(1981, 11, 8).unwrap()
-    );
+    assert_eq!(app.active_date, date(1981, 11, 8));
 }
 
 #[test]
 fn enter_in_the_years_opens_the_year_of_the_selected_year_on_the_same_day() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    app.active_date = NaiveDate::from_ymd_opt(1981, 9, 10).unwrap();
+    app.active_date = date(1981, 9, 10);
     let Some(AppCommand::Worker(WorkerCommand::EnsureRange(request))) =
         app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
     else {
         panic!("Enter loads the range of the Year");
     };
     assert_eq!(app.zoom, Zoom::Year);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(1981, 9, 10).unwrap()
-    );
+    assert_eq!(app.active_date, date(1981, 9, 10));
     assert_eq!(
         request.all_day_range.map(|range| range.start_date),
-        NaiveDate::from_ymd_opt(1981, 9, 1)
+        Date::new(1981, 9, 1).ok()
     );
     // `-` also steps back to the Year.
     app.zoom = Zoom::Years;
@@ -612,7 +591,7 @@ fn enter_in_the_years_opens_the_year_of_the_selected_year_on_the_same_day() {
 fn a_click_on_a_years_cell_opens_the_year_of_its_date() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    let target = NaiveDate::from_ymd_opt(1981, 9, 10).unwrap();
+    let target = date(1981, 9, 10);
     let geometry = CalendarHitGeometry::Years(YearHitGeometry {
         cells: vec![CalendarMonthCell {
             date: target,
@@ -638,7 +617,7 @@ fn a_click_on_a_years_cell_opens_the_year_of_its_date() {
 fn a_click_on_a_year_cell_selects_its_date_and_loads_its_month() {
     let mut app = zoom_app();
     app.zoom = Zoom::Year;
-    let target = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+    let target = date(2026, 12, 24);
     let geometry = CalendarHitGeometry::Year(YearHitGeometry {
         cells: vec![CalendarMonthCell {
             date: target,
@@ -674,7 +653,7 @@ fn pointer_at(x: u16, y: u16, action: PointerAction) -> PointerEvent {
 async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u16)) {
     let mut app = app_on_fixed_day().await;
     let template = app.snapshot.events[0].clone();
-    let wednesday = FIXED_DAY + Duration::days(6);
+    let wednesday = FIXED_DAY + 6.days();
     let mut event = timeline_event(&template, wednesday, 10 * 60, 11 * 60, "second-row");
     event.id = "second-row".into();
     app.snapshot.events.push(event);
@@ -700,7 +679,7 @@ fn fortnight_grids(geometry: &CalendarHitGeometry) -> &[TimelineHitGeometry] {
 }
 
 /// Gives the point of the 14:00 row in the day column of `date`.
-fn slot_point(grid: &TimelineHitGeometry, date: NaiveDate) -> (u16, u16) {
+fn slot_point(grid: &TimelineHitGeometry, date: Date) -> (u16, u16) {
     let column = grid
         .day_columns
         .iter()
@@ -715,7 +694,7 @@ async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids
     let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
     let area = ratatui::layout::Rect::new(0, 0, 160, 50);
     let range = app.view_date_range();
-    let wednesday = FIXED_DAY + Duration::days(6);
+    let wednesday = FIXED_DAY + 6.days();
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
     // The day of the lower grid becomes the active date at once, because no grid moves.
     assert_eq!(app.active_date, wednesday);
@@ -732,7 +711,7 @@ async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids
 #[tokio::test]
 async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointer() {
     let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
-    let friday = FIXED_DAY + Duration::days(8);
+    let friday = FIXED_DAY + 8.days();
     let (target_x, target_y) = slot_point(&fortnight_grids(&geometry)[1], friday);
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
     app.handle_pointer_with_hit_test(
@@ -743,7 +722,7 @@ async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointe
         panic!("the drag shows a timed preview");
     };
     assert_eq!(
-        proposed_start.with_timezone(&app.clock.zone()).date_naive(),
+        proposed_start.to_zoned_datetime(app.clock.zone()).date(),
         friday
     );
     // A drop applies no deferred date.
@@ -753,7 +732,7 @@ async fn a_fortnight_drag_from_the_second_row_lands_on_the_cell_under_the_pointe
     );
     assert!(matches!(action, Some(UserAction::MoveEvent { .. })));
     // The press selected the day of the dragged event, and the drop keeps it.
-    assert_eq!(app.active_date, FIXED_DAY + Duration::days(6));
+    assert_eq!(app.active_date, FIXED_DAY + 6.days());
 }
 
 #[tokio::test]
@@ -772,7 +751,7 @@ async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
         .iter()
         .find(|region| region.event_id == "upper")
         .unwrap();
-    let tuesday = FIXED_DAY + Duration::days(5);
+    let tuesday = FIXED_DAY + 5.days();
     let (target_x, target_y) = slot_point(&grids[1], tuesday);
     app.handle_pointer_with_hit_test(
         pointer_at(region.rect.x, region.rect.y, PointerAction::Press),
@@ -785,12 +764,9 @@ async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
     let Some(DragPreview::Timed { proposed_start, .. }) = app.drag_preview() else {
         panic!("the drag shows a timed preview");
     };
-    let start = proposed_start.with_timezone(&app.clock.zone());
-    assert_eq!(start.date_naive(), tuesday);
-    assert_eq!(
-        start.time(),
-        chrono::NaiveTime::from_hms_opt(14, 0, 0).unwrap()
-    );
+    let start = proposed_start.to_zoned_datetime(app.clock.zone());
+    assert_eq!(start.date(), tuesday);
+    assert_eq!(start.time(), Time::new(14, 0, 0, 0).unwrap());
     let action = app.handle_pointer_with_hit_test(
         pointer_at(target_x, target_y, PointerAction::Release),
         Some(&geometry),
@@ -899,7 +875,11 @@ fn the_year_minimum_size_is_the_smallest_size_that_gives_a_year_layout() {
     let app = zoom_app();
     let (columns, rows) = Zoom::Year.minimum_size();
     let layout = |columns, rows| {
-        crate::layout::year_layout_for(&app, FIXED_DAY.year(), content_with_inner(columns, rows))
+        crate::layout::year_layout_for(
+            &app,
+            i32::from(FIXED_DAY.year()),
+            content_with_inner(columns, rows),
+        )
     };
     assert!(layout(columns, rows).is_some());
     assert!(layout(columns, rows - 1).is_none());

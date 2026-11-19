@@ -8,8 +8,7 @@ use super::super::text::time_text;
 use super::super::theme::palette;
 use crate::app::{App, Modal, Mode, PaletteCommand, VisibleStatus};
 use crate::model::Event;
-
-use chrono::{Duration, Utc};
+use jiff::SignedDuration;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -44,7 +43,7 @@ fn bar_view(app: &App) -> BarView {
         middle: middle_texts(app),
         right: vec![
             app.zoom.name().to_ascii_uppercase(),
-            now.format("%a %-d %b").to_string(),
+            now.strftime("%a %-d %b").to_string(),
         ],
         time: time_text(app, &now),
         icons: vec![sync_icon(app)],
@@ -106,11 +105,11 @@ fn mode_view(mode: Mode) -> ModeView {
 /// Gives the next event as the left part: its weekday if it is not today, its time and title.
 fn next_event_span(app: &App) -> Option<Span<'static>> {
     let event = next_event(app)?;
-    let start = event.start.with_timezone(&app.clock.zone());
-    let day = if start.date_naive() == app.clock.today() {
+    let start = event.start.to_zoned_datetime(app.clock.zone());
+    let day = if start.date() == app.clock.today() {
         String::new()
     } else {
-        format!("{} ", start.format("%a"))
+        format!("{} ", start.strftime("%a"))
     };
     Some(Span::raw(format!(
         " NEXT: {day}{} {} ",
@@ -154,8 +153,8 @@ fn status_text(status: VisibleStatus<'_>) -> BarText {
 /// Finds the first timed event of an enabled calendar that starts after now, within 7 days.
 /// An all-day event has no start time, so it is never the next event.
 fn next_event(app: &App) -> Option<&Event> {
-    let now = app.clock.zoned_now().with_timezone(&Utc);
-    let end = now + Duration::days(NEXT_EVENT_DAYS);
+    let now = app.clock.zoned_now().timestamp();
+    let end = now + SignedDuration::from_hours(NEXT_EVENT_DAYS * 24);
     app.snapshot
         .events
         .iter()
@@ -188,8 +187,8 @@ fn sync_text(app: &App) -> &'static str {
     if app.backend.syncing {
         "↻ Syncing…"
     } else if let Some(updated) = app.snapshot.updated_at {
-        let age = app.clock.zoned_now().signed_duration_since(updated);
-        if age.num_minutes() < 1 {
+        let age = app.clock.zoned_now().timestamp().duration_since(updated);
+        if age.as_mins() < 1 {
             "✓ Updated now"
         } else {
             "✓ Cached"

@@ -1,20 +1,20 @@
 use super::*;
+use crate::test_time::zoned;
+use crate::test_time::{berlin, utc};
+use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
 
 #[test]
 fn a_fixed_clock_sets_the_start_date_and_the_today_key() {
-    let date = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
-    let instant = chrono_tz::Europe::Berlin
-        .from_local_datetime(&date.and_hms_opt(10, 30, 0).unwrap())
-        .single()
-        .unwrap();
+    let date = date(2026, 1, 14);
+    let instant = zoned(&berlin(), date.at(10, 30, 0, 0));
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
-        Clock::Fixed(instant),
+        Clock::Fixed(instant.clone()),
     );
     assert_eq!(app.active_date, date);
     assert_eq!(app.clock.zoned_now(), instant);
-    app.active_date = date + Duration::days(40);
+    app.active_date = date + 40.days();
     app.handle_key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
     assert_eq!(app.active_date, date);
     assert_eq!(Clock::default(), Clock::System);
@@ -24,8 +24,8 @@ fn a_fixed_clock_sets_the_start_date_and_the_today_key() {
 async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_form() {
     // 12:00 UTC is 02:00 on 1 November in Kiritimati (UTC+14) and 01:00 on 31 October in
     // Pago Pago (UTC-11). At most one of the two zones is the zone of the machine.
-    let instant = Utc.with_ymd_and_hms(2026, 10, 31, 12, 0, 0).unwrap();
-    let date = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+    let instant = utc(2026, 10, 31, 12, 0, 0);
+    let date = |month, day| date(2026, month, day);
     // 09:30 to 11:30 UTC crosses midnight in both zones, on other dates in each zone.
     let event: Event = serde_json::from_value(serde_json::json!({
         "id": "late-call",
@@ -45,17 +45,18 @@ async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_f
     }
     let cases = [
         (
-            chrono_tz::Pacific::Kiritimati,
+            TimeZone::get("Pacific/Kiritimati").unwrap(),
             date(11, 1),
             [date(10, 31), date(11, 1)],
         ),
         (
-            chrono_tz::Pacific::Pago_Pago,
+            TimeZone::get("Pacific/Pago_Pago").unwrap(),
             date(10, 31),
             [date(10, 30), date(10, 31)],
         ),
     ];
     for (zone, today, event_days) in cases {
+        let name = zone.iana_name().unwrap().to_owned();
         let snapshot = Snapshot {
             calendars: calendars.clone(),
             events: vec![event.clone()],
@@ -64,30 +65,30 @@ async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_f
         let mut app = App::with_clock(
             Config::default(),
             snapshot,
-            Clock::Fixed(instant.with_timezone(&zone)),
+            Clock::Fixed(instant.to_zoned_datetime(zone)),
         );
-        assert_eq!(app.clock.today(), today, "{zone}");
-        assert_eq!(app.active_date, today, "{zone}");
+        assert_eq!(app.clock.today(), today, "{name}");
+        assert_eq!(app.active_date, today, "{name}");
         let zone_of_app = app.clock.zone();
         let shown_on = |day| event.occurs_on_in(&zone_of_app, day);
-        assert!(!shown_on(event_days[0] - Duration::days(1)), "{zone}");
-        assert!(shown_on(event_days[0]) && shown_on(event_days[1]), "{zone}");
-        assert!(!shown_on(event_days[1] + Duration::days(1)), "{zone}");
-        assert_eq!(app.month_cell_events(event_days[1]).len(), 1, "{zone}");
+        assert!(!shown_on(event_days[0] - 1.day()), "{name}");
+        assert!(shown_on(event_days[0]) && shown_on(event_days[1]), "{name}");
+        assert!(!shown_on(event_days[1] + 1.day()), "{name}");
+        assert_eq!(app.month_cell_events(event_days[1]).len(), 1, "{name}");
 
         // The form takes its start from `suggested_start_minute` and its zone name from the
         // draft of `EventDraft::new_in`. The model test
         // `draft_today_starts_at_the_next_hour_after_the_given_instant` covers the `now` argument.
         app.begin_new_form();
-        let clock = app.clock;
+        let clock = app.clock.clone();
         let form = app.event_form_mut().unwrap();
         form.title = "Draft".into();
-        assert_eq!(form.time_zone.text(), zone.name(), "{zone}");
-        let (draft, _, _) = form.to_draft(&calendars, clock).unwrap();
+        assert_eq!(form.time_zone.text(), name, "{name}");
+        let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
         let (start, _) = draft.time.as_timed_range().unwrap();
         assert_eq!(
             start, instant,
-            "{zone}: a new form starts at the current hour"
+            "{name}: a new form starts at the current hour"
         );
     }
 }
@@ -95,14 +96,14 @@ async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_f
 #[tokio::test]
 async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation() {
     let (mut app, _) = app_with_mock_events().await;
-    let today = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+    let today = date(2026, 10, 1);
     let mut future = app.snapshot.events[0].clone();
     future.all_day = false;
-    future.start = local_midnight_in(&ClockZone::Machine, today + Duration::days(20));
-    future.end = future.start + Duration::hours(1);
+    future.start = local_midnight_in(&TimeZone::system(), today + 20.days());
+    future.end = future.start + SignedDuration::from_hours(1);
     app.snapshot.events = vec![future];
     app.zoom = Zoom::Agenda;
-    for initial in [today - Duration::days(30), today + Duration::days(19)] {
+    for initial in [today - 30.days(), today + 19.days()] {
         app.active_date = initial;
         app.selected_event = 0;
         assert!(matches!(
@@ -117,8 +118,8 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
     // The one-day Agenda selects only an event of today.
     let mut on_today = app.snapshot.events[0].clone();
     on_today.id = "today".into();
-    on_today.start = local_midnight_in(&ClockZone::Machine, today) + Duration::hours(9);
-    on_today.end = on_today.start + Duration::hours(1);
+    on_today.start = local_midnight_in(&TimeZone::system(), today) + SignedDuration::from_hours(9);
+    on_today.end = on_today.start + SignedDuration::from_hours(1);
     app.snapshot.events.push(on_today);
     app.handle_key_at(key('j'), today);
     assert_eq!(app.agenda_anchor, AgendaAnchor::Selection);
@@ -128,16 +129,19 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
 #[tokio::test]
 async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity() {
     let (mut app, _) = app_with_mock_events().await;
-    let today = NaiveDate::from_ymd_opt(2026, 9, 28).unwrap();
-    let historical = today - Duration::days(40);
+    let today = date(2026, 9, 28);
+    let historical = today - 40.days();
     let mut past = app.snapshot.events[0].clone();
     past.id = "past".into();
     past.all_day = false;
-    past.start = local_midnight_in(&ClockZone::Machine, historical);
-    past.end = local_midnight_in(&ClockZone::Machine, historical + Duration::days(1));
+    past.start = local_midnight_in(&TimeZone::system(), historical);
+    past.end = local_midnight_in(
+        &TimeZone::system(),
+        historical + SignedDuration::from_hours(24),
+    );
     let mut ongoing = past.clone();
     ongoing.id = "ongoing".into();
-    ongoing.end = local_midnight_in(&ClockZone::Machine, today + Duration::days(2));
+    ongoing.end = local_midnight_in(&TimeZone::system(), today + 2.days());
     app.snapshot.events = vec![past, ongoing];
     for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
         app.zoom = view;

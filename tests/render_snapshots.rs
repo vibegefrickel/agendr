@@ -14,23 +14,28 @@ use agendr::backend::{BackendState, CalendarBackend as _, MockBackend};
 use agendr::config::Config;
 use agendr::hit_test::CalendarHitTarget;
 use agendr::model::{Attendee, AuthorizationStatus, Event, InvitationStatus, Snapshot};
-use chrono::{DateTime, Duration, NaiveDate, TimeZone as _};
-use chrono_tz::{Europe::Berlin, Tz};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{
+    SignedDuration, ToSpan as _, ZonedDateTime,
+    civil::{Date, date},
+    tz::TimeZone,
+};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
 /// The fixed date of the fixture: a Wednesday in a month without DST changes.
-const TODAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 1, 14).expect("valid fixture date");
+const TODAY: Date = date(2026, 1, 14);
 
 /// The terminal sizes of the level snapshots. A level renders only at the sizes that it fits.
 const SIZES: [(u16, u16); 4] = [(80, 24), (120, 40), (200, 50), (40, 12)];
 
+/// Gives the zone of the fixture clock.
+fn berlin() -> TimeZone {
+    TimeZone::get("Europe/Berlin").unwrap()
+}
+
 /// The fixed instant of the fixture clock, 10:30 in Europe/Berlin on `TODAY`.
-fn fixture_now() -> DateTime<Tz> {
-    Berlin
-        .from_local_datetime(&TODAY.and_hms_opt(10, 30, 0).unwrap())
-        .single()
-        .unwrap()
+fn fixture_now() -> ZonedDateTime {
+    TODAY.at(10, 30, 0, 0).to_zoned_datetime(berlin()).unwrap()
 }
 
 /// Gives a deterministic time zone name to fixture data, in place of the zone of the machine.
@@ -40,7 +45,7 @@ fn with_fixed_zone(mut event: Event) -> Event {
 }
 
 /// Builds an all-day event with trusted dates, which no time zone can move.
-fn all_day(template: &Event, id: &str, title: &str, start: NaiveDate, days: i64) -> Event {
+fn all_day(template: &Event, id: &str, title: &str, start: Date, days: i64) -> Event {
     let mut event = template.clone();
     id.clone_into(&mut event.id);
     event.provider_id = Some(id.to_owned());
@@ -48,16 +53,19 @@ fn all_day(template: &Event, id: &str, title: &str, start: NaiveDate, days: i64)
     "personal".clone_into(&mut event.calendar_id);
     event.all_day = true;
     event.all_day_start_date = Some(start);
-    event.all_day_end_date_exclusive = Some(start + Duration::days(days));
-    event.start = start.and_hms_opt(0, 0, 0).unwrap().and_utc();
-    event.end = (start + Duration::days(days))
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc();
+    let end = start + days.days();
+    event.all_day_end_date_exclusive = Some(end);
+    event.start = utc_midnight(start);
+    event.end = utc_midnight(end);
     event.recurrence = vec![];
     event.has_recurrence = false;
     event.alarms = vec![];
     event
+}
+
+/// Gives midnight UTC of `date`, the instant form of an all-day date.
+fn utc_midnight(date: Date) -> jiff::Timestamp {
+    date.to_zoned_datetime(TimeZone::UTC).unwrap().timestamp()
 }
 
 /// Loads the calendars and events of `backend` into a snapshot that is two minutes old.
@@ -65,11 +73,15 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let now = fixture_now().to_utc();
+    let now = fixture_now().timestamp();
     let (calendars, events) = runtime.block_on(async {
         let calendars = backend.calendars().await.unwrap();
         let events = backend
-            .events(now - Duration::days(60), now + Duration::days(60), &[])
+            .events(
+                now - SignedDuration::from_hours(60 * 24),
+                now + SignedDuration::from_hours(60 * 24),
+                &[],
+            )
             .await
             .unwrap();
         (calendars, events)
@@ -80,14 +92,14 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
             &template,
             "fixture-conference",
             "Conference",
-            TODAY - Duration::days(1),
+            TODAY - 1.day(),
             3,
         ));
         events.push(all_day(
             &template,
             "fixture-offsite",
             "Company offsite",
-            TODAY + Duration::days(7),
+            TODAY + 7.days(),
             1,
         ));
     }
@@ -95,13 +107,13 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
         calendars,
         events,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(now - Duration::minutes(2)),
+        updated_at: Some(now - SignedDuration::from_mins(2)),
     }
 }
 
 /// Builds a connected app with the mock events, the fixed clock and `zoom`.
 fn fixture(zoom: Zoom) -> App {
-    let backend = MockBackend::seeded_at_in(&Berlin, TODAY);
+    let backend = MockBackend::seeded_at_in(&berlin(), TODAY);
     let mut app = App::with_clock(
         Config::default(),
         snapshot_of(&backend, true),
@@ -577,7 +589,7 @@ fn drag_preview() {
         CalendarHitTarget::ExistingEvent { event_id }
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: TODAY + Duration::days(1),
+        date: TODAY + 1.day(),
         minute: 15 * 60,
     }));
     let screen = render(&mut app, 120, 40);
@@ -594,7 +606,7 @@ fn drag_all_day_days7() {
         CalendarHitTarget::ExistingEvent { event_id }
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
-        date: TODAY + Duration::days(1),
+        date: TODAY + 1.day(),
     }));
     insta::assert_snapshot!("drag_all_day_days7_120x40", render(&mut app, 120, 40));
 }
@@ -609,7 +621,7 @@ fn drag_month() {
     ));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
-            date: TODAY + Duration::days(9),
+            date: TODAY + 9.days(),
         })
     );
     insta::assert_snapshot!("drag_month_120x40", render(&mut app, 120, 40));
@@ -625,7 +637,7 @@ fn drag_timed_month() {
     ));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
-            date: TODAY + Duration::days(8),
+            date: TODAY + 8.days(),
         })
     );
     insta::assert_snapshot!("drag_timed_month_120x40", render(&mut app, 120, 40));

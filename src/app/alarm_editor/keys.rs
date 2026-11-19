@@ -9,8 +9,8 @@ use super::{
     },
 };
 use crate::app::text_input::{TextKey, text_key};
-use chrono::{DateTime, Utc};
 use crossterm::event::{KeyCode, KeyEvent};
+use jiff::Timestamp;
 use tuilibr::text_field::TextField;
 
 /// The result of a key: `None` for a key that the form handles, else whether the alarms
@@ -211,7 +211,7 @@ impl EditableAlarmData {
     }
 
     /// Gives the selected alarm the instant `date_time` and goes back to the list.
-    fn set_selected_absolute(&mut self, date_time: DateTime<Utc>) {
+    fn set_selected_absolute(&mut self, date_time: Timestamp) {
         self.alarms[self.selected] = EditableAlarm::Absolute { date_time };
         self.interaction = AlarmInteraction::Browse;
     }

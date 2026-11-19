@@ -4,7 +4,7 @@
 //! Those actions go through `UserAction`.
 
 use crate::layout::TimelineViewport;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 /// A terminal-space rectangle. Right and bottom edges are exclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,7 @@ impl ScreenRect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalendarDayColumn {
     /// The local calendar date of the column.
-    pub date: NaiveDate,
+    pub date: Date,
     /// The bounds of the column on the screen.
     pub rect: ScreenRect,
 }
@@ -52,7 +52,7 @@ pub struct CalendarDayColumn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CalendarMonthCell {
     /// The local calendar date of the cell.
-    pub date: NaiveDate,
+    pub date: Date,
     /// The bounds of the cell on the screen.
     pub rect: ScreenRect,
 }
@@ -74,7 +74,7 @@ pub enum CalendarHitTarget {
     /// The point lies on a day cell without an event.
     EmptyCalendarCell {
         /// The local calendar date of the cell.
-        date: NaiveDate,
+        date: Date,
     },
     /// The point lies on an event.
     ExistingEvent {
@@ -84,12 +84,12 @@ pub enum CalendarHitTarget {
     /// The point lies in the all-day lanes of a day.
     AllDayRow {
         /// The local calendar date of the column.
-        date: NaiveDate,
+        date: Date,
     },
     /// The point lies in a time slot of a day column.
     TimedSlot {
         /// The local calendar date of the column.
-        date: NaiveDate,
+        date: Date,
         /// The minute of the day where the slot starts.
         minute: u16,
     },
@@ -219,7 +219,7 @@ impl CalendarHitGeometry {
 
     /// Gives the date of the day under a point: a Month cell or a Fortnight day column. On these
     /// levels the keys act on the active date only. The other levels give no date.
-    pub fn day_cell_date(&self, x: u16, y: u16) -> Option<NaiveDate> {
+    pub fn day_cell_date(&self, x: u16, y: u16) -> Option<Date> {
         match (self, self.drop_hit_test(x, y)) {
             (Self::Month(_), CalendarHitTarget::EmptyCalendarCell { date })
             | (

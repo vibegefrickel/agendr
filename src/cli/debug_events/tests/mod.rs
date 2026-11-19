@@ -1,11 +1,15 @@
 use super::{DiagnosticDay, ProviderRange, day_range_in};
+use agendr::model::local_time;
 use agendr::{
     app::Clock,
     backend::{CalendarBackend, MockBackend},
     model::{AuthorizationStatus, CalendarInfo, Event as CalendarEvent},
 };
-use chrono::{Duration, NaiveDate, TimeZone, Utc};
-use chrono_tz::Europe::Berlin;
+use jiff::{Timestamp, tz::TimeZone};
+use jiff::{
+    ToSpan as _,
+    civil::{Date, date},
+};
 
 mod day_range;
 mod event_line;
@@ -19,19 +23,18 @@ async fn diagnostic_cache() -> (
     Vec<CalendarEvent>,
     Vec<CalendarInfo>,
     Clock,
-    NaiveDate,
+    Date,
 ) {
-    let zone = &Berlin;
-    let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
-    let instant = zone
-        .from_local_datetime(&date.and_hms_opt(10, 0, 0).unwrap())
+    let zone = &berlin();
+    let date = date(2026, 9, 10);
+    let instant = local_time::resolve(zone, date.at(10, 0, 0, 0))
         .single()
         .unwrap();
-    let clock = Clock::Fixed(instant);
+    let clock = Clock::Fixed(instant.clone());
     let backend = MockBackend::seeded_at_in(zone, date);
     let calendars = backend.calendars().await.unwrap();
-    let start = Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap();
-    let end = Utc.with_ymd_and_hms(2026, 9, 30, 0, 0, 0).unwrap();
+    let start = utc(2026, 9, 1, 0, 0, 0);
+    let end = utc(2026, 9, 30, 0, 0, 0);
     let events = backend.events(start, end, &[]).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
@@ -44,9 +47,9 @@ async fn diagnostic_cache() -> (
 }
 
 /// Gives the diagnosed day and a provider range of that one day.
-fn day_and_provider(clock: Clock, date: NaiveDate) -> (DiagnosticDay, ProviderRange) {
+fn day_and_provider(clock: Clock, date: Date) -> (DiagnosticDay, ProviderRange) {
     let (start, end) = day_range_in(&clock.zone(), date).unwrap();
-    let next_date = date.succ_opt().unwrap();
+    let next_date = date.tomorrow().unwrap();
     let day = DiagnosticDay {
         clock,
         date,
@@ -64,8 +67,8 @@ fn day_and_provider(clock: Clock, date: NaiveDate) -> (DiagnosticDay, ProviderRa
 }
 
 /// Gives a provider range of three days from `date`, wider than the diagnosed day.
-fn three_day_provider(clock: Clock, date: NaiveDate) -> ProviderRange {
-    let end_date = date + Duration::days(3);
+fn three_day_provider(clock: &Clock, date: Date) -> ProviderRange {
+    let end_date = date + 3.days();
     let zone = clock.zone();
     ProviderRange {
         start_date: date,
@@ -98,4 +101,23 @@ const EVENTS_ON_THE_DAY: [&str; 6] = [
 fn sorted(mut ids: Vec<&str>) -> Vec<&str> {
     ids.sort_unstable();
     ids
+}
+
+/// Gives the zone of the fixed clock of the tests.
+fn berlin() -> TimeZone {
+    TimeZone::get("Europe/Berlin").unwrap()
+}
+
+/// Gives a zone with a DST gap at midnight, so that a day can start at 01:00.
+fn santiago() -> TimeZone {
+    TimeZone::get("America/Santiago").unwrap()
+}
+
+/// Gives the instant of a UTC date and time.
+fn utc(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Timestamp {
+    date(year, month, day)
+        .at(hour, minute, second, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }

@@ -8,8 +8,8 @@ use crate::{
         DeleteCalendarRequest, DeleteCalendarResponse, Snapshot,
     },
 };
-use chrono::Utc;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::Timestamp;
 
 mod create;
 mod delete;
@@ -27,7 +27,7 @@ async fn app_with_calendar_data() -> App {
             calendars: backend.calendars().await.unwrap(),
             events: vec![],
             authorization: AuthorizationStatus::FullAccess,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(Timestamp::now()),
         },
     );
     app.apply_update(WorkerUpdate::CalendarCapabilities(

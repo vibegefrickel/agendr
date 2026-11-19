@@ -4,7 +4,7 @@ use crate::{
     app::{App, DragPreview},
     hit_test::CalendarHitTarget,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -91,12 +91,12 @@ fn preview_lines(app: &App, preview: &DragPreview) -> Vec<Line<'static>> {
             current_target,
             ..
         } => {
-            let range = |start: &DateTime<Utc>, end: &DateTime<Utc>| {
-                let start = start.with_timezone(&app.clock.zone());
-                let end = end.with_timezone(&app.clock.zone());
+            let range = |start: &Timestamp, end: &Timestamp| {
+                let start = start.to_zoned_datetime(app.clock.zone());
+                let end = end.to_zoned_datetime(app.clock.zone());
                 format!(
                     "{} {}–{}",
-                    start.format("%a %-d %b"),
+                    start.strftime("%a %-d %b"),
                     time_text(app, &start),
                     time_text(app, &end),
                 )
@@ -133,14 +133,14 @@ fn preview_lines(app: &App, preview: &DragPreview) -> Vec<Line<'static>> {
 
 /// Names the target of a timed drag. A Month cell has no time, and a grab on a later day moves
 /// the start away from the cell, so the label names the new start.
-fn timed_target_label(app: &App, target: &CalendarHitTarget, start: &DateTime<Utc>) -> String {
+fn timed_target_label(app: &App, target: &CalendarHitTarget, start: &Timestamp) -> String {
     if !matches!(target, CalendarHitTarget::EmptyCalendarCell { .. }) {
         return drag_target_label(app, target);
     }
-    let start = start.with_timezone(&app.clock.zone());
+    let start = start.to_zoned_datetime(app.clock.zone());
     format!(
         "Target  {} {}",
-        start.format("%a %-d %b"),
+        start.strftime("%a %-d %b"),
         time_text(app, &start)
     )
 }
@@ -150,7 +150,7 @@ fn drag_target_label(app: &App, target: &CalendarHitTarget) -> String {
     match target {
         CalendarHitTarget::TimedSlot { date, minute } => format!(
             "Target  {} {:02}:{:02}",
-            date.format("%a %-d %b"),
+            date.strftime("%a %-d %b"),
             minute / 60,
             minute % 60
         ),

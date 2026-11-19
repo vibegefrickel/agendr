@@ -1,11 +1,9 @@
 use super::*;
+use jiff::civil::date;
 
 #[test]
 fn typed_timed_create_payload_contains_only_instant_time_fields() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
     draft.time = crate::model::EventTimeInput::timed(
         "2026-09-10T09:00:00Z".parse().unwrap(),
         "2026-09-10T10:00:00Z".parse().unwrap(),
@@ -21,15 +19,9 @@ fn typed_timed_create_payload_contains_only_instant_time_fields() {
 
 #[test]
 fn typed_all_day_create_payload_carries_only_floating_dates() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-    );
-    draft.time = crate::model::EventTimeInput::all_day(
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-    )
-    .unwrap();
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
+    draft.time =
+        crate::model::EventTimeInput::all_day(date(2026, 9, 10), date(2026, 9, 13)).unwrap();
     let payload = create_event_payload(&draft).unwrap();
     assert_eq!(
         payload["time"],
@@ -45,11 +37,8 @@ fn typed_all_day_create_payload_carries_only_floating_dates() {
 
 #[test]
 fn invalid_or_legacy_create_time_does_not_produce_an_ipc_payload() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-    );
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
+    let date = date(2026, 9, 10);
     draft.time = crate::model::EventTimeInput::AllDay {
         start_date: date,
         end_date_exclusive: date,
@@ -71,10 +60,7 @@ fn invalid_or_legacy_create_time_does_not_produce_an_ipc_payload() {
 
 #[test]
 fn create_payload_rejects_a_zero_length_timed_event() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 3, 29));
     let instant = "2026-03-29T01:00:00Z".parse().unwrap();
     draft.time = crate::model::EventTimeInput::Timed {
         start: instant,
@@ -88,13 +74,10 @@ fn create_payload_rejects_a_zero_length_timed_event() {
 
 #[test]
 fn legacy_update_payload_flattens_the_time_into_start_end_and_all_day() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 10, 25));
     "Zeitumstellung ⏰".clone_into(&mut draft.title);
-    let start: DateTime<Utc> = "2026-10-25T00:30:00Z".parse().unwrap();
-    let end: DateTime<Utc> = "2026-10-25T02:30:00Z".parse().unwrap();
+    let start: Timestamp = "2026-10-25T00:30:00Z".parse().unwrap();
+    let end: Timestamp = "2026-10-25T02:30:00Z".parse().unwrap();
     draft.time = crate::model::EventTimeInput::Timed { start, end };
     let payload = legacy_update_event_payload(&draft).unwrap();
     assert!(payload.get("time").is_none(), "{payload}");
@@ -112,13 +95,10 @@ fn legacy_update_payload_flattens_the_time_into_start_end_and_all_day() {
 
 #[test]
 fn legacy_update_payload_rejects_a_typed_all_day_time() {
-    let mut draft = EventDraft::new(
-        "work".into(),
-        chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-    );
+    let mut draft = EventDraft::new("work".into(), date(2026, 3, 29));
     draft.time = crate::model::EventTimeInput::AllDay {
-        start_date: chrono::NaiveDate::from_ymd_opt(2026, 3, 29).unwrap(),
-        end_date_exclusive: chrono::NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+        start_date: date(2026, 3, 29),
+        end_date_exclusive: date(2026, 3, 30),
     };
     assert!(matches!(
         legacy_update_event_payload(&draft),

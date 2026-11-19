@@ -1,13 +1,23 @@
 use super::*;
+use crate::test_time::utc;
+use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::date, tz::TimeZone};
 
 #[tokio::test]
 async fn weekly_stand_up_stores_the_weekday_code_that_the_form_reads() {
     // 2026-01-14 is a Wednesday.
-    let today = NaiveDate::from_ymd_opt(2026, 1, 14).unwrap();
+    let today = date(2026, 1, 14);
     let backend = MockBackend::seeded_at(today);
-    let start = today.and_hms_opt(0, 0, 0).unwrap().and_utc();
+    let start = today
+        .at(0, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let events = backend
-        .events(start - Duration::days(1), start + Duration::days(2), &[])
+        .events(
+            start - SignedDuration::from_hours(24),
+            start + SignedDuration::from_hours(2 * 24),
+            &[],
+        )
         .await
         .unwrap();
     let standup = events
@@ -20,14 +30,14 @@ async fn weekly_stand_up_stores_the_weekday_code_that_the_form_reads() {
 #[tokio::test]
 async fn supports_crud_without_eventkit() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), Local::now().date_naive());
+    let mut draft = EventDraft::new("work".into(), ZonedDateTime::now().date());
     draft.title = "Test event".into();
     let created = backend.create_event(draft).await.unwrap();
     assert!(
         backend
             .events(
-                created.start - Duration::hours(1),
-                created.end + Duration::hours(1),
+                created.start - SignedDuration::from_hours(1),
+                created.end + SignedDuration::from_hours(1),
                 &[]
             )
             .await
@@ -52,37 +62,30 @@ async fn supports_crud_without_eventkit() {
 #[tokio::test]
 async fn creates_all_day_events_from_floating_dates_without_utc_input() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
     draft.title = "All-day test".into();
-    draft.time = EventTimeInput::all_day(
-        NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-        NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-    )
-    .unwrap();
+    draft.time = EventTimeInput::all_day(date(2026, 9, 10), date(2026, 9, 13)).unwrap();
     let created = backend.create_event(draft).await.unwrap();
     assert_eq!(
         backend.last_created_time(),
         Some(EventTimeInput::AllDay {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 13),
         })
     );
     assert_eq!(
         created.all_day_date_range(),
-        Some((
-            NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 9, 13).unwrap(),
-        ))
+        Some((date(2026, 9, 10), date(2026, 9, 13),))
     );
 }
 
 #[tokio::test]
 async fn preserves_future_event_span_for_recurring_mutation_requests() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), Local::now().date_naive());
+    let mut draft = EventDraft::new("work".into(), ZonedDateTime::now().date());
     draft.title = "Recurring test".into();
     let created = backend.create_event(draft).await.unwrap();
-    let mut update = EventDraft::new("work".into(), Local::now().date_naive());
+    let mut update = EventDraft::new("work".into(), ZonedDateTime::now().date());
     update.id = Some(created.id);
     update.title = "Recurring test updated".into();
     backend
@@ -100,8 +103,8 @@ async fn preserves_future_event_span_for_recurring_mutation_requests() {
 #[tokio::test]
 async fn recurring_all_day_mutation_scopes_preserve_trusted_date_identity() {
     let backend = MockBackend::seeded();
-    let start = NaiveDate::from_ymd_opt(2026, 3, 28).unwrap();
-    let end = NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+    let start = date(2026, 3, 28);
+    let end = date(2026, 3, 31);
     let mut draft = EventDraft::new("personal".into(), start);
     draft.title = "Recurring all-day".into();
     draft.time = EventTimeInput::all_day(start, end).unwrap();
@@ -139,8 +142,8 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
     let backend = MockBackend::seeded();
     let event = backend
         .events(
-            Utc::now() - Duration::days(1),
-            Utc::now() + Duration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() + SignedDuration::from_hours(24),
             &[],
         )
         .await
@@ -148,7 +151,7 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
         .into_iter()
         .find(|event| event.id == "mock-standup")
         .unwrap();
-    let mut draft = EventDraft::new(event.calendar_id.clone(), Local::now().date_naive());
+    let mut draft = EventDraft::new(event.calendar_id.clone(), ZonedDateTime::now().date());
     draft.id = Some(event.id.clone());
     draft.title = "Renamed stand-up".into();
     draft.time = EventTimeInput::timed(event.start, event.end).unwrap();
@@ -168,7 +171,7 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
 #[tokio::test]
 async fn update_of_an_unknown_event_reports_not_found() {
     let backend = MockBackend::seeded();
-    let mut update = EventDraft::new("work".into(), NaiveDate::from_ymd_opt(2026, 9, 10).unwrap());
+    let mut update = EventDraft::new("work".into(), date(2026, 9, 10));
     update.id = Some("no-such-event".into());
 
     let error = backend
@@ -190,15 +193,15 @@ async fn update_of_an_unknown_event_reports_not_found() {
 #[tokio::test]
 async fn a_legacy_all_day_update_stores_the_instants_without_floating_dates() {
     let backend = MockBackend::seeded();
-    let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let date = date(2026, 9, 10);
     let mut draft = EventDraft::new("work".into(), date);
     draft.title = "Timed".into();
     let created = backend.create_event(draft).await.unwrap();
     let mut update = EventDraft::new("work".into(), date);
     update.id = created.provider_id.clone();
     update.title = "Legacy all-day".into();
-    let start = Utc.with_ymd_and_hms(2026, 9, 10, 0, 0, 0).unwrap();
-    let end = Utc.with_ymd_and_hms(2026, 9, 11, 0, 0, 0).unwrap();
+    let start = utc(2026, 9, 10, 0, 0, 0);
+    let end = utc(2026, 9, 11, 0, 0, 0);
     update.time = EventTimeInput::LegacyAllDayUnknown { start, end };
 
     let updated = backend
@@ -231,7 +234,7 @@ async fn a_change_notification_reaches_a_subscriber() {
 #[tokio::test]
 async fn an_update_records_its_time_mutation() {
     let backend = MockBackend::seeded();
-    let date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let date = date(2026, 9, 10);
     let mut draft = EventDraft::new("work".into(), date);
     draft.title = "Mutation".into();
     let created = backend.create_event(draft.clone()).await.unwrap();

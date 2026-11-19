@@ -5,6 +5,8 @@ mod alarm;
 mod calendar;
 mod draft;
 mod event;
+pub mod instant;
+pub mod local_time;
 mod mutation;
 mod recurrence;
 
@@ -15,7 +17,7 @@ pub use calendar::{
     DeleteCalendarResponse, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
     SetCalendarColorResponse, parse_hex_color,
 };
-pub use draft::{EventDraft, NamedTimeZone};
+pub use draft::EventDraft;
 pub use event::{
     Attendee, Availability, Event, InvitationResponse, InvitationStatus, TimeZoneProvenance,
 };
@@ -25,7 +27,7 @@ pub use mutation::{
 };
 pub use recurrence::{RecurrenceFrequency, RecurrenceRule, weekday_code};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
 /// A half-open UTC interval. The helper fetches timed events in this interval.
@@ -33,9 +35,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct InstantRange {
     /// The start of the interval in UTC, inclusive.
-    pub start: DateTime<Utc>,
+    #[serde(with = "instant::serde_wire")]
+    pub start: Timestamp,
     /// The end of the interval in UTC, exclusive.
-    pub end: DateTime<Utc>,
+    #[serde(with = "instant::serde_wire")]
+    pub end: Timestamp,
 }
 
 /// A half-open interval of calendar dates for floating all-day events. The dates have no time
@@ -44,9 +48,9 @@ pub struct InstantRange {
 #[serde(rename_all = "camelCase")]
 pub struct CalendarDateRange {
     /// The first date of the range, inclusive.
-    pub start_date: NaiveDate,
+    pub start_date: Date,
     /// The day after the last date of the range.
-    pub end_date_exclusive: NaiveDate,
+    pub end_date_exclusive: Date,
 }
 
 /// One fetch from the helper. Timed events use `instant_range`. `all_day_range` carries the
@@ -88,7 +92,7 @@ pub struct Snapshot {
     /// The permission state of the helper.
     pub authorization: AuthorizationStatus,
     /// The time of the last update in UTC. It is `None` before the first update.
-    pub updated_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<Timestamp>,
 }
 
 impl Default for Snapshot {
@@ -115,6 +119,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date;
 
     #[test]
     fn authorization_status_round_trips_as_camel_case() {
@@ -136,8 +141,8 @@ mod tests {
             end: "2026-09-11T00:00:00Z".parse().unwrap(),
         };
         let all_day_range = CalendarDateRange {
-            start_date: NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            end_date_exclusive: NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+            start_date: date(2026, 9, 10),
+            end_date_exclusive: date(2026, 9, 11),
         };
         let combined = FetchRequest {
             instant_range,
@@ -184,8 +189,8 @@ mod tests {
                 end: "1970-01-01T00:00:01Z".parse().unwrap(),
             },
             all_day_range: Some(CalendarDateRange {
-                start_date: NaiveDate::from_ymd_opt(2026, 3, 28).unwrap(),
-                end_date_exclusive: NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+                start_date: date(2026, 3, 28),
+                end_date_exclusive: date(2026, 3, 31),
             }),
         };
         assert_eq!(

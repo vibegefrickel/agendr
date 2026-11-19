@@ -14,4 +14,6 @@ pub mod layout;
 pub mod model;
 pub mod range;
 pub mod terminal_input;
+#[cfg(test)]
+mod test_time;
 pub mod ui;

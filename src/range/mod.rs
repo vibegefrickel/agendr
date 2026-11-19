@@ -11,10 +11,10 @@ use crate::{
     cache::{Cache, DateRange},
     model::{CalendarDateRange, FetchRequest, InstantRange, Snapshot},
 };
-use chrono::{DateTime, Utc};
 use diagnostics::{
     GapDiagnostics, IDENTITY, PIPELINE, PIPELINE_TRACE_SEQUENCE, cache_identity_log, pipeline_log,
 };
+use jiff::{SignedDuration, Timestamp};
 use std::sync::{Arc, atomic::Ordering};
 use tracing::Level;
 
@@ -58,9 +58,9 @@ pub struct RangeRequest {
     /// The id of the request. The worker sends it back in its updates.
     pub id: u64,
     /// The start of the range in UTC.
-    pub start: DateTime<Utc>,
+    pub start: Timestamp,
     /// The end of the range in UTC. The range excludes it.
-    pub end: DateTime<Utc>,
+    pub end: Timestamp,
     /// The calendar dates that a visible all-day row needs. The coverage uses only the UTC
     /// interval.
     pub all_day_range: Option<CalendarDateRange>,
@@ -218,7 +218,7 @@ const MAX_FETCH_DAYS: i64 = 3 * 365;
 /// Splits a gap into requests below the `EventKit` limit, so that each chunk records its own
 /// coverage only after the backend returned it.
 fn fetch_chunks(gap: DateRange) -> impl Iterator<Item = DateRange> {
-    let span = chrono::Duration::days(MAX_FETCH_DAYS);
+    let span = SignedDuration::from_hours(MAX_FETCH_DAYS * 24);
     std::iter::successors(Some(gap.start), move |&start| {
         Some(start + span).filter(|&next| next < gap.end)
     })

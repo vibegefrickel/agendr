@@ -6,14 +6,14 @@ use crate::{
     app::{App, Zoom},
     model::Event,
 };
-use chrono::{Datelike, Duration, NaiveDate};
+use jiff::{ToSpan as _, civil::Date};
 use ratatui::layout::{Constraint, Layout, Rect};
 
 /// One cell of the month grid.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MonthCellLayout {
     /// The local calendar date of the cell.
-    pub(crate) date: NaiveDate,
+    pub(crate) date: Date,
     /// The full cell, with its top and left grid edge.
     pub(crate) rect: Rect,
     /// The cell without its grid edges: the date header row, then the event rows.
@@ -38,7 +38,7 @@ impl MonthCellLayout {
 /// The day grid: rows of seven day cells from a start date.
 #[derive(Debug)]
 pub(crate) struct DayGridLayout {
-    pub(crate) start: NaiveDate,
+    pub(crate) start: Date,
     /// The first row: the name of the shown month.
     pub(crate) title: Rect,
     /// The row of the weekday names, under the title.
@@ -53,11 +53,7 @@ pub(crate) struct DayGridLayout {
 impl DayGridLayout {
     /// Gives the first event row of each cell in a date range, so that a drag ghost covers a row
     /// of the cell that answers the drop. A cell without an event row gets no ghost.
-    pub(crate) fn range_rects(
-        &self,
-        start_date: NaiveDate,
-        end_date_exclusive: NaiveDate,
-    ) -> Vec<Rect> {
+    pub(crate) fn range_rects(&self, start_date: Date, end_date_exclusive: Date) -> Vec<Rect> {
         self.cells
             .iter()
             .filter(|cell| cell.in_month && (start_date..end_date_exclusive).contains(&cell.date))
@@ -111,7 +107,7 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
     }
     let start = app.month_grid_start();
     let first = app.active_month_start();
-    let rows = u16::try_from((app.month_grid_end() - start).num_days() / 7).unwrap_or(6);
+    let rows = u16::try_from(i64::from((app.month_grid_end() - start).get_days()) / 7).unwrap_or(6);
     let inner = content_inner(area);
     // The title, the weekday names and the bottom grid edge take three rows.
     if inner.width < 28 || inner.height < rows + 3 {
@@ -133,7 +129,7 @@ pub(crate) fn day_grid_layout(app: &App, area: Rect) -> Option<DayGridLayout> {
                 columns[column + 1].width,
                 row_height,
             );
-            let date = start + Duration::days(cell_index.into());
+            let date = start + i64::from(cell_index).days();
             MonthCellLayout {
                 date,
                 rect,
@@ -175,6 +171,7 @@ pub(crate) fn month_row_budget(event_count: usize, content_height: u16) -> (usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date;
 
     #[test]
     fn the_row_budget_keeps_the_last_row_for_the_overflow() {
@@ -186,9 +183,9 @@ mod tests {
 
     #[test]
     fn a_date_range_maps_to_the_first_event_row_of_its_cells() {
-        let date = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+        let date = date(2026, 10, 1);
         let cell = |offset: u16, height| MonthCellLayout {
-            date: date + Duration::days(offset.into()),
+            date: date + i64::from(offset).days(),
             rect: Rect::new(10 + offset * 12, 5, 12, height + 1),
             content: Rect::new(11 + offset * 12, 6, 11, height),
             in_month: true,
@@ -203,7 +200,7 @@ mod tests {
         };
         // The third cell holds only its date header, so it gets no ghost row.
         assert_eq!(
-            layout.range_rects(date + Duration::days(1), date + Duration::days(3)),
+            layout.range_rects(date + 1.day(), date + 3.days()),
             [layout.cells[1].event_row(0)]
         );
         assert!(layout.range_rects(date, date).is_empty());
@@ -212,7 +209,7 @@ mod tests {
     #[test]
     fn an_event_row_starts_below_the_date_header() {
         let cell = MonthCellLayout {
-            date: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+            date: date(2026, 10, 1),
             rect: Rect::new(10, 5, 12, 6),
             content: Rect::new(11, 6, 11, 5),
             in_month: true,

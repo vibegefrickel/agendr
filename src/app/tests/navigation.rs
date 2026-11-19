@@ -1,9 +1,11 @@
 use super::*;
+use crate::test_time::{berlin, zoned};
+use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
 
 #[test]
 fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    let start = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let start = date(2026, 9, 10);
     app.zoom = Zoom::Days(7);
     app.active_date = start;
 
@@ -11,12 +13,12 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
     else {
         panic!("daily navigation must request the newly visible range");
     };
-    assert_eq!(app.active_date, start + Duration::days(1));
+    assert_eq!(app.active_date, start + SignedDuration::from_hours(24));
     assert_eq!(
         request.all_day_range,
         Some(CalendarDateRange {
-            start_date: start + Duration::days(1),
-            end_date_exclusive: start + Duration::days(8),
+            start_date: start + SignedDuration::from_hours(24),
+            end_date_exclusive: start + SignedDuration::from_hours(8 * 24),
         })
     );
 
@@ -25,7 +27,7 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
     app.apply_update(WorkerUpdate::RangeStarted(request.id));
     app.apply_update(WorkerUpdate::Snapshot(Snapshot::default()));
     app.apply_update(WorkerUpdate::RangeLoaded(request.id));
-    assert_eq!(app.active_date, start + Duration::days(1));
+    assert_eq!(app.active_date, start + SignedDuration::from_hours(24));
     assert_eq!(app.visible_range_state, VisibleRangeState::Ready);
 
     let Some(AppCommand::Worker(WorkerCommand::EnsureRange(previous))) = app.handle_key(key('h'))
@@ -37,7 +39,7 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
         previous.all_day_range,
         Some(CalendarDateRange {
             start_date: start,
-            end_date_exclusive: start + Duration::days(7),
+            end_date_exclusive: start + SignedDuration::from_hours(7 * 24),
         })
     );
 
@@ -46,7 +48,7 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
     else {
         panic!("right arrow must use daily navigation");
     };
-    assert_eq!(app.active_date, start + Duration::days(1));
+    assert_eq!(app.active_date, start + SignedDuration::from_hours(24));
     assert_eq!(next.all_day_range, request.all_day_range);
 
     assert!(matches!(
@@ -56,23 +58,20 @@ fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date(
     assert_eq!(app.active_date, start);
 
     app.zoom = Zoom::Month;
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+    app.active_date = date(2026, 9, 30);
     let september = app.visible_range_request().all_day_range;
     let Some(AppCommand::Worker(WorkerCommand::EnsureRange(october))) = app.handle_key(key('l'))
     else {
         panic!("month-boundary navigation must request the new month window");
     };
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 10, 1).unwrap()
-    );
+    assert_eq!(app.active_date, date(2026, 10, 1));
     assert_ne!(october.all_day_range, september);
 }
 
 #[test]
 fn month_navigation_uses_days_horizontally_and_weeks_vertically() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    let start = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let start = date(2026, 9, 10);
     app.zoom = Zoom::Month;
     app.active_date = start;
     app.selected_event = 3;
@@ -81,7 +80,7 @@ fn month_navigation_uses_days_horizontally_and_weeks_vertically() {
         app.handle_key(key('h')),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
-    assert_eq!(app.active_date, start - Duration::days(1));
+    assert_eq!(app.active_date, start - SignedDuration::from_hours(24));
     assert!(app.selected_event_ref().is_none());
     assert!(matches!(
         app.handle_key(key('l')),
@@ -93,7 +92,7 @@ fn month_navigation_uses_days_horizontally_and_weeks_vertically() {
         app.handle_key(key('j')),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
-    assert_eq!(app.active_date, start + Duration::days(7));
+    assert_eq!(app.active_date, start + SignedDuration::from_hours(7 * 24));
     assert!(matches!(
         app.handle_key(key('k')),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
@@ -104,7 +103,7 @@ fn month_navigation_uses_days_horizontally_and_weeks_vertically() {
         app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
-    assert_eq!(app.active_date, start + Duration::days(7));
+    assert_eq!(app.active_date, start + SignedDuration::from_hours(7 * 24));
     assert!(matches!(
         app.handle_key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
@@ -117,9 +116,9 @@ async fn day_navigation_keeps_j_and_k_as_event_selection() {
     let (mut app, _) = app_with_mock_events().await;
     let mut second = app.snapshot.events[0].clone();
     second.id = "day-selection-second".into();
-    second.start += Duration::minutes(1);
-    second.end += Duration::minutes(1);
-    app.active_date = second.start.with_timezone(&ClockZone::Machine).date_naive();
+    second.start += SignedDuration::from_mins(1);
+    second.end += SignedDuration::from_mins(1);
+    app.active_date = second.start.to_zoned_datetime(TimeZone::system()).date();
     app.zoom = Zoom::Days(1);
     app.snapshot.events.push(second);
     app.selected_event = 0;
@@ -143,11 +142,11 @@ async fn month_tab_cycles_events_on_the_active_date_for_the_editor_and_actions()
     first.recurrence.clear();
     let mut second = first.clone();
     second.id = "month-event-second".into();
-    second.start += Duration::hours(1);
-    second.end += Duration::hours(1);
+    second.start += SignedDuration::from_hours(1);
+    second.end += SignedDuration::from_hours(1);
     app.snapshot.events = vec![first.clone(), second.clone()];
     app.zoom = Zoom::Month;
-    app.active_date = first.start.with_timezone(&ClockZone::Machine).date_naive();
+    app.active_date = first.start.to_zoned_datetime(TimeZone::system()).date();
     app.selected_event = usize::MAX;
 
     assert!(
@@ -189,13 +188,13 @@ async fn month_tab_cycles_events_on_the_active_date_for_the_editor_and_actions()
 #[tokio::test]
 async fn cross_view_switches_preserve_the_concrete_occurrence_and_date() {
     let (mut app, _) = app_with_mock_events().await;
-    let day = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let day = date(2026, 9, 10);
     let template = app.snapshot.events[0].clone();
     let mut selected = timeline_event(&template, day, 9 * 60, 10 * 60, "selected");
     selected.id = "occurrence-selected".into();
     selected.provider_id = Some("shared-provider-shape".into());
     selected.series_id = Some("shared-series".into());
-    let mut other = timeline_event(&template, day + Duration::days(2), 9 * 60, 10 * 60, "other");
+    let mut other = timeline_event(&template, day + 2.days(), 9 * 60, 10 * 60, "other");
     other.id = "occurrence-other".into();
     other.provider_id = Some("shared-provider-shape".into());
     other.series_id = Some("shared-series".into());
@@ -237,31 +236,25 @@ async fn cross_view_switches_preserve_the_concrete_occurrence_and_date() {
 #[tokio::test]
 async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
     let (seed, _) = app_with_mock_events().await;
-    let today = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    let today = date(2026, 8, 27);
     let mut long_running = seed.snapshot.events[0].clone();
     long_running.id = "long-running-occurrence".into();
     long_running.title = "July through September".into();
     long_running.all_day = false;
     long_running.all_day_start_date = None;
     long_running.all_day_end_date_exclusive = None;
-    long_running.start = local_midnight_in(
-        &ClockZone::Machine,
-        NaiveDate::from_ymd_opt(2026, 7, 20).unwrap(),
-    );
-    long_running.end = local_midnight_in(
-        &ClockZone::Machine,
-        NaiveDate::from_ymd_opt(2026, 9, 2).unwrap(),
-    );
+    long_running.start = local_midnight_in(&TimeZone::system(), date(2026, 7, 20));
+    long_running.end = local_midnight_in(&TimeZone::system(), date(2026, 9, 2));
     let mut other = long_running.clone();
     other.id = "august-neighbour".into();
-    other.start = local_midnight_in(&ClockZone::Machine, today) + Duration::hours(9);
-    other.end = other.start + Duration::hours(1);
+    other.start = local_midnight_in(&TimeZone::system(), today) + SignedDuration::from_hours(9);
+    other.end = other.start + SignedDuration::from_hours(1);
 
     let snapshot = Snapshot {
         calendars: seed.snapshot.calendars,
         events: vec![long_running.clone(), other.clone()],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     };
     let mut app = App::new_for_test(Config::default(), snapshot, today);
     assert_eq!(
@@ -302,7 +295,7 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![other],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
+        updated_at: Some(Timestamp::now()),
     }));
     assert_eq!(
         app.active_date, today,
@@ -323,7 +316,7 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
 #[tokio::test]
 async fn month_hidden_selection_and_pointer_hit_restore_the_same_event_in_day() {
     let (mut app, _) = app_with_mock_events().await;
-    let day = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    let day = date(2026, 9, 10);
     let template = app.snapshot.events[0].clone();
     app.snapshot.events = (0..10)
         .map(|index| {
@@ -392,45 +385,35 @@ fn month_period_move_keeps_the_date_when_the_month_is_out_of_range() {
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
-        Clock::Fixed(
-            chrono_tz::Europe::Berlin
-                .with_ymd_and_hms(2026, 9, 10, 10, 0, 0)
-                .unwrap(),
-        ),
+        Clock::Fixed(zoned(&berlin(), date(2026, 9, 10).at(10, 0, 0, 0))),
     );
     app.zoom = Zoom::Month;
 
-    app.active_date = NaiveDate::MAX;
+    app.active_date = Date::MAX;
     app.navigate_period(1);
-    assert_eq!(app.active_date, NaiveDate::MAX);
+    assert_eq!(app.active_date, Date::MAX);
 
-    app.active_date = NaiveDate::MIN;
+    app.active_date = Date::MIN;
     app.navigate_period(-1);
-    assert_eq!(app.active_date, NaiveDate::MIN);
+    assert_eq!(app.active_date, Date::MIN);
 
     // In range, the same move changes the date by one month.
-    app.active_date = NaiveDate::from_ymd_opt(2026, 9, 10).unwrap();
+    app.active_date = date(2026, 9, 10);
     app.navigate_period(-1);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 8, 10).unwrap()
-    );
+    assert_eq!(app.active_date, date(2026, 8, 10));
     app.navigate_period(1);
     app.navigate_period(1);
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 10, 10).unwrap()
-    );
+    assert_eq!(app.active_date, date(2026, 10, 10));
 }
 
 /// The Monday of the week of `FORTNIGHT_DAY`, the first day of its Fortnight.
-const FORTNIGHT_MONDAY: NaiveDate = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+const FORTNIGHT_MONDAY: Date = date(2026, 11, 2);
 
 /// Gives a Fortnight app on Thursday, November 5, 2026, with Monday as the week start.
 fn fortnight_app() -> App {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.config.week_start = "monday".into();
-    app.active_date = FORTNIGHT_MONDAY + Duration::days(3);
+    app.active_date = FORTNIGHT_MONDAY + 3.days();
     app.set_zoom(Zoom::Fortnight);
     app
 }
@@ -441,39 +424,33 @@ fn the_fortnight_keeps_its_start_while_the_date_stays_in_its_two_weeks() {
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
     // `j` moves the date into the lower grid, and the grids stay.
     app.handle_key(key('j'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(10));
+    assert_eq!(app.active_date, FORTNIGHT_MONDAY + 10.days());
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
     for _ in 0..3 {
         app.handle_key(key('l'));
     }
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(13));
+    assert_eq!(app.active_date, FORTNIGHT_MONDAY + 13.days());
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
     // A click on a day of the lower grid moves no grid either.
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(8));
+    app.select_date(FORTNIGHT_MONDAY + 8.days());
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
 }
 
 #[test]
 fn the_fortnight_moves_by_one_week_when_the_date_leaves_it_by_less_than_a_week() {
     let mut app = fortnight_app();
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(13));
+    app.select_date(FORTNIGHT_MONDAY + 13.days());
     // Below the lower grid: the lower week becomes the upper week.
     app.handle_key(key('l'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(14));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY + Duration::days(7)
-    );
+    assert_eq!(app.active_date, FORTNIGHT_MONDAY + 14.days());
+    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY + 7.days());
     // Above the upper grid: the upper week becomes the lower week.
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(7));
+    app.select_date(FORTNIGHT_MONDAY + 7.days());
     app.handle_key(key('k'));
     assert_eq!(app.active_date, FORTNIGHT_MONDAY);
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
     app.handle_key(key('h'));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY - Duration::days(7)
-    );
+    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY - 7.days());
 }
 
 #[test]
@@ -481,56 +458,37 @@ fn the_fortnight_aligns_to_the_week_of_a_date_farther_away() {
     let mut app = App::with_clock(
         Config::default(),
         Snapshot::default(),
-        Clock::Fixed(
-            chrono_tz::Europe::Berlin
-                .with_ymd_and_hms(2026, 12, 18, 10, 0, 0)
-                .unwrap(),
-        ),
+        Clock::Fixed(zoned(&berlin(), date(2026, 12, 18).at(10, 0, 0, 0))),
     );
     app.config.week_start = "monday".into();
-    app.active_date = FORTNIGHT_MONDAY + Duration::days(3);
+    app.active_date = FORTNIGHT_MONDAY + 3.days();
     app.set_zoom(Zoom::Fortnight);
     // Friday, December 18 lies weeks after the Fortnight: it starts on Monday, December 14.
     app.go_to_today_at(app.clock.today());
-    assert_eq!(
-        app.view_date_range().0,
-        NaiveDate::from_ymd_opt(2026, 12, 14).unwrap()
-    );
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(1));
+    assert_eq!(app.view_date_range().0, date(2026, 12, 14));
+    app.select_date(FORTNIGHT_MONDAY + 1.day());
     assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY);
     // A zoom into the Fortnight from a level far away aligns to the week of the date too.
     app.set_zoom(Zoom::Month);
-    app.active_date = NaiveDate::from_ymd_opt(2027, 3, 3).unwrap();
+    app.active_date = date(2027, 3, 3);
     app.set_zoom(Zoom::Fortnight);
-    assert_eq!(
-        app.view_date_range().0,
-        NaiveDate::from_ymd_opt(2027, 3, 1).unwrap()
-    );
+    assert_eq!(app.view_date_range().0, date(2027, 3, 1));
     // A new week start realigns a stored start.
     app.config.week_start = "sunday".into();
-    assert_eq!(
-        app.view_date_range().0,
-        NaiveDate::from_ymd_opt(2027, 2, 28).unwrap()
-    );
+    assert_eq!(app.view_date_range().0, date(2027, 2, 28));
 }
 
 #[test]
 fn h_and_l_move_the_fortnight_by_its_fourteen_days_and_keep_the_grid_of_the_date() {
     let mut app = fortnight_app();
-    app.select_date(FORTNIGHT_MONDAY + Duration::days(10));
+    app.select_date(FORTNIGHT_MONDAY + 10.days());
     app.handle_key(key('L'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY + Duration::days(24));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY + Duration::days(14)
-    );
+    assert_eq!(app.active_date, FORTNIGHT_MONDAY + 24.days());
+    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY + 14.days());
     app.handle_key(key('H'));
     app.handle_key(key('H'));
-    assert_eq!(app.active_date, FORTNIGHT_MONDAY - Duration::days(4));
-    assert_eq!(
-        app.view_date_range().0,
-        FORTNIGHT_MONDAY - Duration::days(14)
-    );
+    assert_eq!(app.active_date, FORTNIGHT_MONDAY - 4.days());
+    assert_eq!(app.view_date_range().0, FORTNIGHT_MONDAY - 14.days());
 }
 
 #[test]
@@ -566,9 +524,9 @@ fn the_month_range_holds_the_week_rows_that_the_grid_draws() {
     // Thursday, and August 2026 on a Saturday. The week starts on Monday.
     let cases = [((2027, 2, 10), 4), ((2026, 1, 10), 5), ((2026, 8, 10), 6)];
     for ((year, month, day), rows) in cases {
-        app.active_date = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+        app.active_date = date(year, month, day);
         let (start, end) = app.view_date_range();
-        assert_eq!((end - start).num_days(), rows * 7, "{month}");
+        assert_eq!(i64::from((end - start).get_days()), rows * 7, "{month}");
         let layout =
             crate::layout::day_grid_layout(&app, ratatui::layout::Rect::new(0, 0, 120, 40))
                 .unwrap();
@@ -577,6 +535,9 @@ fn the_month_range_holds_the_week_rows_that_the_grid_draws() {
             rows * 7,
             "{month}"
         );
-        assert_eq!(layout.cells.last().unwrap().date, end - Duration::days(1));
+        assert_eq!(
+            layout.cells.last().unwrap().date,
+            end - SignedDuration::from_hours(24)
+        );
     }
 }

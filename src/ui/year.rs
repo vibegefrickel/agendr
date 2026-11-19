@@ -11,7 +11,7 @@ use crate::{
     app::App,
     layout::{YearLayout, YearMonthBlock},
 };
-use chrono::{Datelike, NaiveDate, Weekday};
+use jiff::civil::{Date, Weekday};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -29,13 +29,13 @@ pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, layout: Option<&YearLa
         draw_empty(
             frame,
             inner,
-            &app.active_date.format("%Y").to_string(),
+            &app.active_date.strftime("%Y").to_string(),
             "The terminal is too small for the Year level",
         );
         return;
     };
     // The year sits in a block on top, as the month name does in the Month.
-    let title = format!(" {} ", app.active_date.format("%Y"));
+    let title = format!(" {} ", app.active_date.strftime("%Y"));
     frame.render_widget(
         Paragraph::new(Span::styled(title, title_block_style())).alignment(Alignment::Center),
         layout.title,
@@ -63,13 +63,13 @@ fn weekday_row(layout: &YearLayout) -> Line<'static> {
 /// Gives the two-letter name of a weekday.
 fn weekday_label(weekday: Weekday) -> &'static str {
     match weekday {
-        Weekday::Mon => "Mo",
-        Weekday::Tue => "Tu",
-        Weekday::Wed => "We",
-        Weekday::Thu => "Th",
-        Weekday::Fri => "Fr",
-        Weekday::Sat => "Sa",
-        Weekday::Sun => "Su",
+        Weekday::Monday => "Mo",
+        Weekday::Tuesday => "Tu",
+        Weekday::Wednesday => "We",
+        Weekday::Thursday => "Th",
+        Weekday::Friday => "Fr",
+        Weekday::Saturday => "Sa",
+        Weekday::Sunday => "Su",
     }
 }
 
@@ -79,14 +79,14 @@ fn draw_month(
     app: &App,
     month: &YearMonthBlock,
     weekdays: &Line<'static>,
-    today: NaiveDate,
+    today: Date,
 ) {
     let title_style = if month.first_day.month() == app.active_date.month() {
         emphasis_style()
     } else {
         Style::default()
     };
-    let title = month.first_day.format("%B").to_string();
+    let title = month.first_day.strftime("%B").to_string();
     frame.render_widget(
         Paragraph::new(Span::styled(title, title_style)),
         month.title,
@@ -101,7 +101,7 @@ fn draw_month(
 
 /// Gives the style of a day: today wins over the selection, as in the time grid header, and a
 /// weekend day gets the shade.
-fn day_style(date: NaiveDate, today: NaiveDate, selected: NaiveDate) -> Style {
+fn day_style(date: Date, today: Date, selected: Date) -> Style {
     if date == today {
         today_style()
     } else if date == selected {
@@ -116,8 +116,9 @@ fn day_style(date: NaiveDate, today: NaiveDate, selected: NaiveDate) -> Style {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_time::{berlin, zoned};
     use crate::{app::Clock, config::Config, layout::year_layout, model::Snapshot};
-    use chrono::TimeZone as _;
+    use jiff::civil::date;
     use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Color};
 
     fn drawn(app: &App, width: u16, height: u16) -> Buffer {
@@ -138,10 +139,8 @@ mod tests {
     }
 
     /// Builds an app whose fixed clock says 5 November 2026 and whose selected day is `date`.
-    fn app_on(date: NaiveDate) -> App {
-        let now = chrono_tz::Europe::Berlin
-            .with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
-            .unwrap();
+    fn app_on(date: Date) -> App {
+        let now = zoned(&berlin(), jiff::civil::date(2026, 11, 5).at(12, 0, 0, 0));
         let mut app = App::with_clock(Config::default(), Snapshot::default(), Clock::Fixed(now));
         app.active_date = date;
         app
@@ -149,7 +148,7 @@ mod tests {
 
     #[test]
     fn the_buffer_shows_the_titles_the_weekdays_and_the_day_numbers() {
-        let date = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let date = date(2026, 11, 5);
         let app = app_on(date);
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
@@ -163,7 +162,7 @@ mod tests {
 
     #[test]
     fn the_year_sits_in_a_title_block_above_the_months() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
+        let app = app_on(date(2026, 11, 5));
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
         let row = row_text(&buffer, layout.title.y);
@@ -179,11 +178,11 @@ mod tests {
 
     #[test]
     fn the_selected_day_and_the_selected_month_title_are_marked() {
-        let date = NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
+        let date = date(2026, 11, 10);
         let app = app_on(date);
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
-        let cell_of = |day: NaiveDate| {
+        let cell_of = |day: Date| {
             layout
                 .cells()
                 .find(|cell| cell.date == day)
@@ -191,7 +190,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(cell_of(date).add_modifier, selection_style().add_modifier);
-        let other = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        let other = jiff::civil::date(2026, 11, 6);
         assert_eq!(cell_of(other).add_modifier, Style::default().add_modifier);
         let title_style = |index: usize| {
             let title = layout.months[index].title;
@@ -203,18 +202,15 @@ mod tests {
 
     #[test]
     fn today_uses_the_today_style_when_it_is_not_selected() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 10).unwrap());
+        let app = app_on(date(2026, 11, 10));
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
-        let style_of = |day: u32| {
-            let date = NaiveDate::from_ymd_opt(2026, 11, day).unwrap();
+        let style_of = |day: i8| {
+            let date = date(2026, 11, day);
             let cell = layout.cells().find(|cell| cell.date == date).unwrap();
             buffer[(cell.rect.x, cell.rect.y)].style()
         };
-        assert_eq!(
-            app.clock.today(),
-            NaiveDate::from_ymd_opt(2026, 11, 5).unwrap()
-        );
+        assert_eq!(app.clock.today(), date(2026, 11, 5));
         assert_eq!(style_of(5).add_modifier, today_style().add_modifier);
         assert_eq!(style_of(5).fg, today_style().fg);
         assert_eq!(style_of(6).add_modifier, Style::default().add_modifier);
@@ -222,7 +218,7 @@ mod tests {
 
     #[test]
     fn today_keeps_the_today_style_when_it_is_selected() {
-        let today = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+        let today = date(2026, 11, 5);
         let app = app_on(today);
         assert_eq!(app.clock.today(), today);
         let buffer = drawn(&app, 120, 40);
@@ -235,11 +231,11 @@ mod tests {
 
     #[test]
     fn a_weekend_day_gets_the_shade_and_a_weekday_keeps_the_terminal_background() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 10).unwrap());
+        let app = app_on(date(2026, 11, 10));
         let buffer = drawn(&app, 120, 40);
         let layout = year_layout(&app, Rect::new(0, 0, 120, 40)).unwrap();
-        let background_of = |day: u32| {
-            let date = NaiveDate::from_ymd_opt(2026, 11, day).unwrap();
+        let background_of = |day: i8| {
+            let date = date(2026, 11, day);
             let cell = layout.cells().find(|cell| cell.date == date).unwrap();
             buffer[(cell.rect.x, cell.rect.y)].style().bg
         };
@@ -253,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_small_area_draws_inside_the_area_only() {
-        let app = app_on(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap());
+        let app = app_on(date(2026, 11, 5));
         let buffer = drawn(&app, 40, 12);
         assert!((0..12).any(|y| row_text(&buffer, y).contains("too small")));
     }

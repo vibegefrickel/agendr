@@ -1,7 +1,7 @@
 //! `config.toml`: the defaults, the file location and the validation.
 
 use anyhow::{Context, Result};
-use chrono::Timelike;
+use jiff::civil::Time;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -79,8 +79,8 @@ impl TimelineConfig {
 
 /// Parses "HH:MM" into the minute of the day.
 pub fn clock_minute(value: &str) -> Option<u16> {
-    let time = chrono::NaiveTime::parse_from_str(value, "%H:%M").ok()?;
-    u16::try_from(time.hour() * 60 + time.minute()).ok()
+    let time = Time::strptime("%H:%M", value).ok()?;
+    u16::try_from(i32::from(time.hour()) * 60 + i32::from(time.minute())).ok()
 }
 
 /// The days before and after today that the cache keeps.
@@ -248,8 +248,7 @@ impl Config {
             self.event.move_step_minutes > 0,
             "event.move_step_minutes must be greater than zero"
         );
-        let valid_time =
-            chrono::NaiveTime::parse_from_str(&self.event.default_start_time, "%H:%M").is_ok();
+        let valid_time = Time::strptime("%H:%M", &self.event.default_start_time).is_ok();
         anyhow::ensure!(valid_time, "event.default_start_time must use HH:MM");
         let day_start = clock_minute(&self.timeline.day_start);
         anyhow::ensure!(day_start.is_some(), "timeline.day_start must use HH:MM");

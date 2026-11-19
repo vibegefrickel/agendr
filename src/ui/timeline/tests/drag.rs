@@ -1,4 +1,5 @@
 use super::*;
+use jiff::SignedDuration;
 
 #[tokio::test]
 async fn an_all_day_drag_paints_the_ghost_on_the_target_lane() {
@@ -50,7 +51,7 @@ async fn an_all_day_drag_back_to_the_start_paints_no_ghost() {
         &mut app,
         "dense-0",
         CalendarHitTarget::AllDayRow {
-            date: start + Duration::days(1),
+            date: start + SignedDuration::from_hours(24),
         },
     );
     assert!(rendered_text(&mut app).contains('▷'));
@@ -60,14 +61,13 @@ async fn an_all_day_drag_back_to_the_start_paints_no_ghost() {
 
 #[tokio::test]
 async fn a_timed_drag_back_to_the_start_paints_no_ghost() {
-    use chrono::Timelike as _;
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Days(1);
     crate::ui::test_support::pin_half_hour_rows(&mut app);
     let event = app.snapshot.events[0].clone();
-    let local = event.start.with_timezone(&app.clock.zone());
-    let minute = u16::try_from(local.hour() * 60 + local.minute()).unwrap();
-    let date = local.date_naive();
+    let local = event.start.to_zoned_datetime(app.clock.zone());
+    let minute = u16::try_from(crate::layout::minute_of_day(local.time())).unwrap();
+    let date = local.date();
     drag_to(
         &mut app,
         &event.id,

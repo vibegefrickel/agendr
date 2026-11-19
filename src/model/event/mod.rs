@@ -1,4 +1,9 @@
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use super::instant;
+use jiff::{
+    Timestamp, ToSpan as _,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{Alarm, CalendarInfo, RecurrenceRule};
@@ -119,9 +124,11 @@ pub struct Event {
     /// The title as the user wrote it. It can be empty.
     pub title: String,
     /// The start in UTC.
-    pub start: DateTime<Utc>,
+    #[serde(with = "instant::serde_wire")]
+    pub start: Timestamp,
     /// The end in UTC. The end is exclusive.
-    pub end: DateTime<Utc>,
+    #[serde(with = "instant::serde_wire")]
+    pub end: Timestamp,
     /// Is true if the event lasts whole days.
     #[serde(default)]
     pub all_day: bool,
@@ -129,10 +136,10 @@ pub struct Event {
     /// so that older cached payloads stay readable. Never compute a missing value from the UTC
     /// instants: the helper can interpret a floating date in another time zone.
     #[serde(default)]
-    pub all_day_start_date: Option<NaiveDate>,
+    pub all_day_start_date: Option<Date>,
     /// The day after the last day of an all-day event, without a time zone.
     #[serde(default)]
-    pub all_day_end_date_exclusive: Option<NaiveDate>,
+    pub all_day_end_date_exclusive: Option<Date>,
     /// The location text. It can have several lines.
     #[serde(default)]
     pub location: String,
@@ -219,14 +226,14 @@ impl Event {
 
     /// Gives the all-day dates only if the payload holds a valid date range. It never falls back
     /// to `start` and `end`, because these instants lose the floating date of `EventKit`.
-    pub fn all_day_date_range(&self) -> Option<(NaiveDate, NaiveDate)> {
+    pub fn all_day_date_range(&self) -> Option<(Date, Date)> {
         let (start, end) = (self.all_day_start_date?, self.all_day_end_date_exclusive?);
         (self.all_day && end > start).then_some((start, end))
     }
 
     /// Tells if the all-day dates overlap the half-open date interval. Without valid all-day
     /// dates the answer is `false`, and the caller uses the instants.
-    pub fn all_day_intersects_dates(&self, start: NaiveDate, end_exclusive: NaiveDate) -> bool {
+    pub fn all_day_intersects_dates(&self, start: Date, end_exclusive: Date) -> bool {
         self.all_day_date_range()
             .is_some_and(|(event_start, event_end)| {
                 event_start < end_exclusive && event_end > start
@@ -236,33 +243,33 @@ impl Event {
     /// Gives the start date in `zone` for read-only grouping, so that tests and a
     /// fixed clock do not depend on the machine. Valid all-day dates never go through `zone` or
     /// `time_zone`.
-    pub fn display_start_date_in<Tz: TimeZone>(&self, zone: &Tz) -> NaiveDate {
+    pub fn display_start_date_in(&self, zone: &TimeZone) -> Date {
         self.all_day_date_range().map_or_else(
-            || self.start.with_timezone(zone).date_naive(),
+            || self.start.to_zoned_datetime(zone.clone()).date(),
             |(start, _)| start,
         )
     }
 
     /// Gives the first and the last local date on which the event shows. Both dates are inclusive.
-    pub fn date_span_in<Tz: TimeZone>(&self, zone: &Tz) -> (NaiveDate, NaiveDate) {
+    pub fn date_span_in(&self, zone: &TimeZone) -> (Date, Date) {
         if let Some((start, end_exclusive)) = self.all_day_date_range() {
-            return (start, end_exclusive - Duration::days(1));
+            return (start, end_exclusive - 1.day());
         }
         // Timed events and old all-day payloads without dates use the instants.
-        let local_start = self.start.with_timezone(zone).date_naive();
-        let local_end = self.end.with_timezone(zone);
+        let local_start = self.start.to_zoned_datetime(zone.clone()).date();
+        let local_end = self.end.to_zoned_datetime(zone.clone());
         // An event that ends at 00:00 does not show on the day that starts there.
         // A zero-length event at 00:00 shows on its day.
-        let last_date = if self.end > self.start && local_end.time() == NaiveTime::MIN {
-            local_end.date_naive() - Duration::days(1)
+        let last_date = if self.end > self.start && local_end.time() == Time::midnight() {
+            local_end.date() - 1.day()
         } else {
-            local_end.date_naive()
+            local_end.date()
         };
         (local_start, last_date)
     }
 
     /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.
-    pub fn occurs_on_in<Tz: TimeZone>(&self, zone: &Tz, date: NaiveDate) -> bool {
+    pub fn occurs_on_in(&self, zone: &TimeZone, date: Date) -> bool {
         let (first, last) = self.date_span_in(zone);
         first <= date && date <= last
     }

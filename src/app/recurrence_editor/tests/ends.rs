@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_time::{berlin, utc};
 
 #[test]
 fn recurrence_end_fields_follow_structured_state_and_keep_cursor_valid() {
@@ -20,7 +21,7 @@ fn recurrence_end_fields_follow_structured_state_and_keep_cursor_valid() {
         Clock::System.today(),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     );
     let rule = RecurrenceRule {
         frequency: RecurrenceFrequency::Weekly,
@@ -145,7 +146,7 @@ fn changing_ends_marks_the_form_dirty_but_navigation_does_not() {
         app.active_date,
         9 * 60,
         60,
-        app.clock,
+        &app.clock,
     );
     form.recurrence =
         RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
@@ -206,10 +207,10 @@ fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
     let mut form = EventForm::new(
         0,
         &[calendar],
-        NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+        date(2026, 12, 1),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     );
     form.recurrence =
         RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
@@ -230,7 +231,7 @@ fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
         .unwrap();
 
     for character in "2026-12-".chars() {
-        form.push(character, Clock::System);
+        form.push(character, &Clock::System);
     }
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
@@ -240,15 +241,12 @@ fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
     assert_eq!(data.rule.end_date, None);
 
     for character in "31".chars() {
-        form.push(character, Clock::System);
+        form.push(character, &Clock::System);
     }
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
-    assert_eq!(
-        data.validated_end_date,
-        Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
-    );
+    assert_eq!(data.validated_end_date, Some(date(2026, 12, 31)));
     assert_eq!(data.rule.end_date, None);
     assert_eq!(form.value(&[]), "2026-12-31");
     assert!(form.recurrence.summary().contains("Until 31 Dec 2026"));
@@ -271,10 +269,10 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
     let mut form = EventForm::new(
         0,
         std::slice::from_ref(&calendar),
-        NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+        date(2026, 12, 1),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     );
     form.title = "Planning".into();
     form.recurrence =
@@ -296,7 +294,7 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
         .unwrap();
 
     for character in "2026-02-30".chars() {
-        form.push(character, Clock::System);
+        form.push(character, &Clock::System);
     }
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
@@ -305,17 +303,17 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
     assert_eq!(data.end_date_buffer.text(), "2026-02-30");
 
     for _ in 0..10 {
-        form.backspace(Clock::System);
+        form.backspace(&Clock::System);
     }
     for character in "2026-11-30".chars() {
-        form.push(character, Clock::System);
+        form.push(character, &Clock::System);
     }
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
     assert_eq!(data.validated_end_date, None);
     assert_eq!(data.end_date_buffer.text(), "2026-11-30");
-    form.to_draft(&[calendar], Clock::System).unwrap_err();
+    form.to_draft(&[calendar], &Clock::System).unwrap_err();
 }
 
 #[test]
@@ -329,7 +327,7 @@ fn switching_end_modes_preserves_the_end_date_buffer() {
     });
     data.end_mode = RecurrenceEndMode::OnDate;
     data.end_date_buffer = "2026-12-31".into();
-    data.refresh_end_date_validation(NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+    data.refresh_end_date_validation(date(2026, 12, 1));
 
     data.cycle_end_mode(1);
     assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
@@ -338,10 +336,7 @@ fn switching_end_modes_preserves_the_end_date_buffer() {
     data.cycle_end_mode(1);
     assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
     assert_eq!(data.end_date_buffer.text(), "2026-12-31");
-    assert_eq!(
-        data.validated_end_date,
-        Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
-    );
+    assert_eq!(data.validated_end_date, Some(date(2026, 12, 31)));
 }
 
 #[test]
@@ -364,7 +359,7 @@ fn occurrence_buffer_validates_without_mutating_the_recurrence_rule() {
         Clock::System.today(),
         9 * 60,
         60,
-        Clock::System,
+        &Clock::System,
     );
     form.recurrence =
         RecurrenceEditorState::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {
@@ -384,14 +379,14 @@ fn occurrence_buffer_validates_without_mutating_the_recurrence_rule() {
         .position(|field| *field == FormField::RecurrenceOccurrences)
         .unwrap();
 
-    form.push('1', Clock::System);
+    form.push('1', &Clock::System);
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
     assert_eq!(data.validated_occurrence_count, Some(1));
     assert_eq!(data.rule.occurrence_count, None);
 
-    form.push('0', Clock::System);
+    form.push('0', &Clock::System);
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
@@ -423,7 +418,7 @@ fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
             Clock::System.today(),
             9 * 60,
             60,
-            Clock::System,
+            &Clock::System,
         );
         form.title = "Planning".into();
         form.recurrence =
@@ -444,14 +439,14 @@ fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
             .position(|field| *field == FormField::RecurrenceOccurrences)
             .unwrap();
         for character in value.chars() {
-            form.push(character, Clock::System);
+            form.push(character, &Clock::System);
         }
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
         };
         assert_eq!(data.occurrence_count_buffer.text(), value);
         assert_eq!(data.validated_occurrence_count, None);
-        form.to_draft(std::slice::from_ref(&calendar), Clock::System)
+        form.to_draft(std::slice::from_ref(&calendar), &Clock::System)
             .unwrap_err();
     }
 }
@@ -479,16 +474,16 @@ fn switching_end_modes_preserves_the_occurrence_buffer() {
 
 #[test]
 fn an_until_date_keeps_the_occurrence_on_that_local_day() {
-    let berlin = chrono_tz::Europe::Berlin;
-    let rule = saved_until_rule(berlin, "2026-11-10");
-    let last_occurrence = berlin.with_ymd_and_hms(2026, 11, 10, 9, 0, 0).unwrap();
-    assert!(rule.end_date.unwrap() >= last_occurrence);
-    let next_day = berlin.with_ymd_and_hms(2026, 11, 11, 0, 0, 0).unwrap();
-    assert!(rule.end_date.unwrap() < next_day);
+    let berlin = berlin();
+    let rule = saved_until_rule(&berlin, "2026-11-10");
+    let last_occurrence = zoned(&berlin, date(2026, 11, 10).at(9, 0, 0, 0));
+    assert!(rule.end_date.unwrap() >= last_occurrence.timestamp());
+    let next_day = zoned(&berlin, date(2026, 11, 11).at(0, 0, 0, 0));
+    assert!(rule.end_date.unwrap() < next_day.timestamp());
 
     // A zone west of UTC reads the same date back, so that a second save keeps the end.
-    let los_angeles = chrono_tz::America::Los_Angeles;
-    let rule = saved_until_rule(los_angeles, "2026-11-10");
+    let los_angeles = TimeZone::get("America/Los_Angeles").unwrap();
+    let rule = saved_until_rule(&los_angeles, "2026-11-10");
     let event: crate::model::Event = serde_json::from_value(serde_json::json!({
         "id": "repeating",
         "calendarId": "work",
@@ -500,8 +495,8 @@ fn an_until_date_keeps_the_occurrence_on_that_local_day() {
         "recurrence": [rule],
     }))
     .unwrap();
-    let clock = Clock::Fixed(los_angeles.with_ymd_and_hms(2026, 11, 3, 8, 0, 0).unwrap());
-    let form = EventForm::from_event(&event, &[], clock);
+    let clock = Clock::Fixed(zoned(&los_angeles, date(2026, 11, 3).at(8, 0, 0, 0)));
+    let form = EventForm::from_event(&event, &[], &clock);
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         panic!("a daily rule must open in the structured editor");
     };
@@ -511,10 +506,10 @@ fn an_until_date_keeps_the_occurrence_on_that_local_day() {
 #[test]
 fn a_rule_with_a_date_and_a_count_loads_as_an_invalid_end() {
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
-    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
+    rule.end_date = Some(utc(2026, 12, 24, 10, 0, 0));
     rule.occurrence_count = Some(3);
     let RecurrenceEditorState::Structured(data) =
-        RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE)
+        RecurrenceEditorState::from_rules_in(&[rule], &UTC_ZONE)
     else {
         panic!("a rule with two ends is structured");
     };
@@ -526,19 +521,19 @@ fn a_rule_with_a_date_and_a_count_loads_as_an_invalid_end() {
 #[test]
 fn summary_appends_the_end_only_when_it_is_valid() {
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
-    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
-    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
+    rule.end_date = Some(utc(2026, 12, 24, 10, 0, 0));
+    let state = RecurrenceEditorState::from_rules_in(&[rule], &UTC_ZONE);
     assert_eq!(state.summary(), "Repeats every day Until 24 Dec 2026");
 
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.occurrence_count = Some(4);
-    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], &UTC_ZONE);
     assert_eq!(state.summary(), "Repeats every day For 4 occurrences");
 
     // A count of 0 is not valid: the summary shows no end.
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
     rule.occurrence_count = Some(0);
-    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], &UTC_ZONE);
     let RecurrenceEditorState::Structured(data) = &state else {
         panic!("a rule with a zero count is structured");
     };
@@ -548,9 +543,9 @@ fn summary_appends_the_end_only_when_it_is_valid() {
 
     // A rule with two ends is not valid: the summary shows no end.
     let mut rule = plain_rule(RecurrenceFrequency::Daily, 1, &[]);
-    rule.end_date = Some(Utc.with_ymd_and_hms(2026, 12, 24, 10, 0, 0).unwrap());
+    rule.end_date = Some(utc(2026, 12, 24, 10, 0, 0));
     rule.occurrence_count = Some(4);
-    let state = RecurrenceEditorState::from_rules_in(&[rule], UTC_ZONE);
+    let state = RecurrenceEditorState::from_rules_in(&[rule], &UTC_ZONE);
     let RecurrenceEditorState::Structured(data) = &state else {
         panic!("a rule with two ends is structured");
     };
@@ -561,28 +556,25 @@ fn summary_appends_the_end_only_when_it_is_valid() {
 #[test]
 fn an_end_date_on_a_day_that_the_zone_skips_is_rejected() {
     // Samoa skipped 2011-12-30 at the date line. 23:59:59 does not exist on that day.
-    let apia = ClockZone::Named(chrono_tz::Pacific::Apia);
-    let start = NaiveDate::from_ymd_opt(2011, 12, 1).unwrap();
+    let apia = TimeZone::get("Pacific/Apia").unwrap();
+    let start = date(2011, 12, 1);
     let mut data = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
     data.end_mode = RecurrenceEndMode::OnDate;
     data.end_date_buffer = "2011-12-30".into();
     assert_eq!(
-        data.to_rule(start, apia),
+        data.to_rule(start, &apia),
         Err(RecurrenceValidationError::InvalidEndDate)
     );
     data.end_date_buffer = "2011-12-31".into();
-    data.to_rule(start, apia).unwrap();
+    data.to_rule(start, &apia).unwrap();
 }
 
 #[test]
 fn an_end_date_covers_the_end_of_the_local_day() {
-    let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let start = date(2026, 12, 1);
     let mut data = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 1, &[]));
     data.end_mode = RecurrenceEndMode::OnDate;
     data.end_date_buffer = "2026-12-24".into();
-    let rule = data.to_rule(start, UTC_ZONE).unwrap();
-    assert_eq!(
-        rule.end_date,
-        Some(Utc.with_ymd_and_hms(2026, 12, 24, 23, 59, 59).unwrap())
-    );
+    let rule = data.to_rule(start, &UTC_ZONE).unwrap();
+    assert_eq!(rule.end_date, Some(utc(2026, 12, 24, 23, 59, 59)));
 }

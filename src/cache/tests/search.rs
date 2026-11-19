@@ -1,4 +1,6 @@
 use super::*;
+use crate::model::instant;
+use jiff::SignedDuration;
 
 #[test]
 fn search_with_a_zero_limit_or_an_empty_query_finds_nothing() {
@@ -19,12 +21,12 @@ fn search_with_a_zero_limit_or_an_empty_query_finds_nothing() {
 #[test]
 fn search_matches_every_word_without_case_also_for_umlauts() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-21T09:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-08-21T09:00:00Z".parse().unwrap();
     let mut greeting = event_between(
         "greeting",
         "Grüße an JÜRGEN 🎂",
         start,
-        start + chrono::Duration::hours(1),
+        start + SignedDuration::from_hours(1),
     );
     greeting.attendees = vec![crate::model::Attendee {
         name: "Örs".into(),
@@ -34,11 +36,15 @@ fn search_matches_every_word_without_case_also_for_umlauts() {
     let other = event_between(
         "other",
         "Grüße an Anna",
-        start + chrono::Duration::hours(2),
-        start + chrono::Duration::hours(3),
+        start + SignedDuration::from_hours(2),
+        start + SignedDuration::from_hours(3),
     );
     cache
-        .replace_events(start, start + chrono::Duration::days(1), &[greeting, other])
+        .replace_events(
+            start,
+            start + SignedDuration::from_hours(24),
+            &[greeting, other],
+        )
         .unwrap();
     let ids = |query: &str| {
         cache
@@ -59,12 +65,12 @@ fn search_matches_every_word_without_case_also_for_umlauts() {
 #[test]
 fn search_finds_the_events_of_a_calendar_by_its_current_title() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-21T09:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-08-21T09:00:00Z".parse().unwrap();
     let in_team = event_between(
         "in-team",
         "Standup",
         start,
-        start + chrono::Duration::hours(1),
+        start + SignedDuration::from_hours(1),
     );
     let elsewhere = Event {
         calendar_id: "cal-2".into(),
@@ -72,7 +78,7 @@ fn search_finds_the_events_of_a_calendar_by_its_current_title() {
             "elsewhere",
             "Standup",
             start,
-            start + chrono::Duration::hours(2),
+            start + SignedDuration::from_hours(2),
         )
     };
     cache
@@ -84,7 +90,7 @@ fn search_finds_the_events_of_a_calendar_by_its_current_title() {
     cache
         .replace_events(
             start,
-            start + chrono::Duration::days(1),
+            start + SignedDuration::from_hours(24),
             &[in_team, elsewhere],
         )
         .unwrap();
@@ -126,8 +132,8 @@ fn a_v3_row_without_the_calendar_title_in_its_search_text_matches_the_calendar()
                 row.id,
                 row.calendar_id,
                 row.title,
-                row.start.to_rfc3339(),
-                row.end.to_rfc3339(),
+                instant::rfc3339(row.start),
+                instant::rfc3339(row.end),
                 "review berlin migration plan ",
                 serde_json::to_string(&row).unwrap()
             ],

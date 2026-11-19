@@ -14,6 +14,7 @@
 mod common;
 
 use common::pty::{FIRST_FRAME_TITLE, Session, mouse_report, poll_until, render_screen};
+use jiff::{ToSpan as _, ZonedDateTime, tz::TimeZone};
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
@@ -69,8 +70,8 @@ for line in sys.stdin:
 
 #[tokio::test]
 async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
-    let today = chrono::Local::now().date_naive();
-    let next_month = today.checked_add_months(chrono::Months::new(1)).unwrap();
+    let today = ZonedDateTime::now().date();
+    let next_month = today.checked_add(1.month()).unwrap();
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
@@ -78,7 +79,7 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     // The right edge of the status bar names the zoom level. The Month title names the month of
     // the selected day.
     session.press(b"++++", " MONTH  ").await;
-    let title = next_month.format("%B %Y").to_string().to_uppercase();
+    let title = next_month.strftime("%B %Y").to_string().to_uppercase();
     session.press(b"L", &title).await;
     // The next steps reach the Year and the Years, and the zoom stops there.
     session.press(b"+", "Mo Tu We Th Fr Sa Su").await;
@@ -161,9 +162,9 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
 
 #[tokio::test]
 async fn tui_opens_and_cancels_the_insert_line_in_a_pseudo_terminal() {
-    let today = chrono::Local::now().date_naive();
+    let today = ZonedDateTime::now().date();
     let mut session = Session::start_mock().await;
-    let title = format!("New event on {}", today.format("%A, %-d %B %Y"));
+    let title = format!("New event on {}", today.strftime("%A, %-d %B %Y"));
     session.press(b"i", &title).await;
     session.press(b"Lunch", "> Lunch").await;
     session.press_until_gone(b"\x1b", &title).await;
@@ -306,8 +307,8 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
 
 #[tokio::test]
 async fn tui_inserts_an_event_through_a_pseudo_terminal() {
-    let selected_day = chrono::Local::now().date_naive();
-    let expected_start = selected_day.and_hms_opt(14, 0, 0).unwrap();
+    let selected_day = ZonedDateTime::now().date();
+    let expected_start = selected_day.at(14, 0, 0, 0);
     let mut session = Session::start_mock().await;
     session.press(b"a", "New event on").await;
     session
@@ -320,7 +321,7 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
     session
         .wait_for_cache("the inserted event in the cache", |snapshot| {
             snapshot.events.iter().any(|event| {
-                let local_start = event.start.with_timezone(&chrono::Local).naive_local();
+                let local_start = event.start.to_zoned_datetime(TimeZone::system()).datetime();
                 event.title == "PTY insert"
                     && event.location == "Room"
                     && event.notes == "note"
@@ -337,9 +338,9 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_terminal() {
     // A new event starts today, and agendr drops an end date before the start.
-    let end_date = chrono::Local::now()
-        .date_naive()
-        .checked_add_months(chrono::Months::new(12))
+    let end_date = ZonedDateTime::now()
+        .date()
+        .checked_add(12.months())
         .unwrap();
     let mut session = Session::start_mock().await;
     // A new event has no recurrence. Tab to Repeat and choose Daily. Pass Interval to Ends,
@@ -350,8 +351,8 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
         .await;
     session
         .press(
-            format!("\t{}", end_date.format("%Y-%m-%d")).as_bytes(),
-            &format!("Repeats every day Until {}", end_date.format("%-d %b %Y")),
+            format!("\t{}", end_date.strftime("%Y-%m-%d")).as_bytes(),
+            &format!("Repeats every day Until {}", end_date.strftime("%-d %b %Y")),
         )
         .await;
     // Return to Ends. Select After occurrences and enter a valid count.
@@ -500,7 +501,7 @@ async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
         .await;
     // Four rows of 30 minutes each at this terminal size.
     let after = start_of_review(&session.cached_snapshot()).unwrap();
-    assert_eq!((after - before).num_minutes(), 120);
+    assert_eq!(after.duration_since(before).as_mins(), 120);
     let status = session.quit(b"q").await;
     assert!(status.success());
 }

@@ -1,11 +1,13 @@
 use super::*;
+use crate::test_time::berlin;
+use jiff::{SignedDuration, civil::date};
 
 #[test]
 fn records_successfully_fetched_empty_ranges() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let start: DateTime<Utc> = "2028-09-01T00:00:00Z".parse().unwrap();
-    let end: DateTime<Utc> = "2028-10-01T00:00:00Z".parse().unwrap();
+    let start: Timestamp = "2028-09-01T00:00:00Z".parse().unwrap();
+    let end: Timestamp = "2028-10-01T00:00:00Z".parse().unwrap();
     cache.replace_events(start, end, &[]).unwrap();
     assert!(cache.range_is_fetched(start, end).unwrap());
     assert_eq!(cache.stats().unwrap().fetched_range_count, 1);
@@ -34,10 +36,10 @@ fn authoritative_refresh_preserves_an_overlapping_multiday_event() {
 fn coverage_detects_gaps_and_merges_adjacent_fetches() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let first_start: DateTime<Utc> = "2028-09-01T00:00:00Z".parse().unwrap();
-    let first_end: DateTime<Utc> = "2028-09-10T00:00:00Z".parse().unwrap();
-    let second_start: DateTime<Utc> = "2028-09-20T00:00:00Z".parse().unwrap();
-    let second_end: DateTime<Utc> = "2028-10-01T00:00:00Z".parse().unwrap();
+    let first_start: Timestamp = "2028-09-01T00:00:00Z".parse().unwrap();
+    let first_end: Timestamp = "2028-09-10T00:00:00Z".parse().unwrap();
+    let second_start: Timestamp = "2028-09-20T00:00:00Z".parse().unwrap();
+    let second_end: Timestamp = "2028-10-01T00:00:00Z".parse().unwrap();
     cache.replace_events(first_start, first_end, &[]).unwrap();
     cache.replace_events(second_start, second_end, &[]).unwrap();
     assert!(!cache.range_is_fetched(first_start, second_end).unwrap());
@@ -50,13 +52,13 @@ fn coverage_detects_gaps_and_merges_adjacent_fetches() {
 fn fetched_ranges_from_clips_loaded_coverage_without_filling_gaps() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let first_start: DateTime<Utc> = "2026-09-01T00:00:00Z".parse().unwrap();
-    let first_end: DateTime<Utc> = "2026-09-10T00:00:00Z".parse().unwrap();
-    let second_start: DateTime<Utc> = "2026-09-20T00:00:00Z".parse().unwrap();
-    let second_end: DateTime<Utc> = "2026-10-01T00:00:00Z".parse().unwrap();
+    let first_start: Timestamp = "2026-09-01T00:00:00Z".parse().unwrap();
+    let first_end: Timestamp = "2026-09-10T00:00:00Z".parse().unwrap();
+    let second_start: Timestamp = "2026-09-20T00:00:00Z".parse().unwrap();
+    let second_end: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
     cache.replace_events(first_start, first_end, &[]).unwrap();
     cache.replace_events(second_start, second_end, &[]).unwrap();
-    let affected: DateTime<Utc> = "2026-09-05T00:00:00Z".parse().unwrap();
+    let affected: Timestamp = "2026-09-05T00:00:00Z".parse().unwrap();
     assert_eq!(
         cache.fetched_ranges_from(affected).unwrap(),
         vec![
@@ -77,8 +79,8 @@ fn fetched_ranges_from_clips_loaded_coverage_without_filling_gaps() {
 fn returns_only_the_missing_gap_for_partially_covered_range() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let requested_start: DateTime<Utc> = "2028-09-01T00:00:00Z".parse().unwrap();
-    let requested_end: DateTime<Utc> = "2028-10-01T00:00:00Z".parse().unwrap();
+    let requested_start: Timestamp = "2028-09-01T00:00:00Z".parse().unwrap();
+    let requested_end: Timestamp = "2028-10-01T00:00:00Z".parse().unwrap();
     cache
         .replace_events(
             requested_start,
@@ -103,20 +105,20 @@ fn returns_only_the_missing_gap_for_partially_covered_range() {
 #[test]
 fn empty_or_reversed_ranges_are_never_fetched_and_never_missing() {
     let (_dir, cache) = temporary_cache();
-    let instant: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
+    let instant: Timestamp = "2026-08-21T00:00:00Z".parse().unwrap();
     cache
-        .replace_events(instant, instant + chrono::Duration::days(1), &[])
+        .replace_events(instant, instant + SignedDuration::from_hours(24), &[])
         .unwrap();
     assert!(!cache.range_is_fetched(instant, instant).unwrap());
     assert!(
         !cache
-            .range_is_fetched(instant + chrono::Duration::hours(1), instant)
+            .range_is_fetched(instant + SignedDuration::from_hours(1), instant)
             .unwrap()
     );
     assert!(cache.missing_ranges(instant, instant).unwrap().is_empty());
     assert!(
         cache
-            .missing_ranges(instant + chrono::Duration::hours(1), instant)
+            .missing_ranges(instant + SignedDuration::from_hours(1), instant)
             .unwrap()
             .is_empty()
     );
@@ -125,11 +127,11 @@ fn empty_or_reversed_ranges_are_never_fetched_and_never_missing() {
 #[test]
 fn coverage_is_half_open_at_both_ends() {
     let (_dir, cache) = temporary_cache();
-    let start: DateTime<Utc> = "2026-08-21T00:00:00Z".parse().unwrap();
-    let end = start + chrono::Duration::days(1);
+    let start: Timestamp = "2026-08-21T00:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(24);
     cache.replace_events(start, end, &[]).unwrap();
     assert!(cache.range_is_fetched(start, end).unwrap());
-    let second = chrono::Duration::seconds(1);
+    let second = SignedDuration::from_secs(1);
     assert!(!cache.range_is_fetched(start - second, end).unwrap());
     assert!(!cache.range_is_fetched(start, end + second).unwrap());
     assert_eq!(
@@ -156,25 +158,25 @@ fn coverage_is_half_open_at_both_ends() {
 
 #[test]
 fn local_dst_days_are_covered_by_their_23_and_25_hour_utc_bounds() {
-    let berlin = chrono_tz::Europe::Berlin;
+    let berlin = berlin();
     let (_dir, cache) = temporary_cache();
-    let spring = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 3, 29).unwrap());
-    let autumn = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 10, 25).unwrap());
-    assert_eq!(spring.1 - spring.0, chrono::Duration::hours(23));
-    assert_eq!(autumn.1 - autumn.0, chrono::Duration::hours(25));
+    let spring = local_day(&berlin, date(2026, 3, 29));
+    let autumn = local_day(&berlin, date(2026, 10, 25));
+    assert_eq!(spring.1 - spring.0, SignedDuration::from_hours(23));
+    assert_eq!(autumn.1 - autumn.0, SignedDuration::from_hours(25));
     // 02:30 CET exists only after the clocks go back, at 01:30 UTC.
-    let repeated: DateTime<Utc> = "2026-10-25T01:30:00Z".parse().unwrap();
+    let repeated: Timestamp = "2026-10-25T01:30:00Z".parse().unwrap();
     let late = event_between(
         "repeated-hour",
         "Zweites 02:30",
         repeated,
-        repeated + chrono::Duration::minutes(30),
+        repeated + SignedDuration::from_mins(30),
     );
     cache.replace_events(autumn.0, autumn.1, &[late]).unwrap();
     cache.replace_events(spring.0, spring.1, &[]).unwrap();
     assert!(cache.range_is_fetched(autumn.0, autumn.1).unwrap());
     assert!(cache.range_is_fetched(spring.0, spring.1).unwrap());
-    let previous = local_day(&berlin, NaiveDate::from_ymd_opt(2026, 10, 24).unwrap());
+    let previous = local_day(&berlin, date(2026, 10, 24));
     assert_eq!(previous.1, autumn.0);
     assert_eq!(
         cache.missing_ranges(previous.0, autumn.1).unwrap(),
@@ -188,8 +190,8 @@ fn local_dst_days_are_covered_by_their_23_and_25_hour_utc_bounds() {
             .events_intersecting_diagnostic_day(
                 autumn.0,
                 autumn.1,
-                NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(),
-                NaiveDate::from_ymd_opt(2026, 10, 26).unwrap(),
+                date(2026, 10, 25),
+                date(2026, 10, 26),
             )
             .unwrap()
             .len(),

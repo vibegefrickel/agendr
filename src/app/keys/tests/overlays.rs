@@ -1,4 +1,5 @@
 use super::*;
+use jiff::{ToSpan as _, civil::date};
 
 #[test]
 fn help_is_modal_scrollable_and_does_not_leak_normal_mode_actions() {
@@ -149,7 +150,7 @@ async fn search_modal_edits_the_query_and_moves_the_selection() {
 #[tokio::test]
 async fn search_enter_selects_the_result_in_the_agenda() {
     let mut app = app_on_fixed_day().await;
-    app.active_date = FIXED_DAY + Duration::days(20);
+    app.active_date = FIXED_DAY + 20.days();
     type_search(&mut app, "zzz");
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
@@ -315,10 +316,7 @@ async fn date_jump_modal_accepts_and_rejects_dates() {
         app.handle_key(press(KeyCode::Enter)),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
-    assert_eq!(
-        app.active_date,
-        NaiveDate::from_ymd_opt(2026, 9, 11).unwrap()
-    );
+    assert_eq!(app.active_date, date(2026, 9, 11));
     assert_eq!(app.mode(), Mode::Normal);
 }
 

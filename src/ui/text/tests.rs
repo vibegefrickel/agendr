@@ -1,3 +1,4 @@
+use crate::test_time::zoned;
 use crate::{
     app::Zoom,
     ui::{
@@ -5,7 +6,7 @@ use crate::{
         test_support::{august_27_mixed_event_app, fixture_local_utc, rendered},
     },
 };
-use chrono::NaiveDate;
+use jiff::civil::date;
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line};
 
 #[test]
@@ -139,7 +140,7 @@ async fn the_status_bar_never_names_the_start_of_a_long_event() {
         .unwrap();
     long_event.start = fixture_local_utc("2026-07-20 00:00");
     long_event.end = fixture_local_utc("2026-09-02 23:59");
-    app.active_date = NaiveDate::from_ymd_opt(2026, 8, 27).unwrap();
+    app.active_date = date(2026, 8, 27);
 
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     for zoom in [Zoom::Agenda, Zoom::Month] {
@@ -195,18 +196,17 @@ fn the_shared_styles_keep_their_colors_and_modifiers() {
 fn the_12h_format_names_noon_and_midnight_with_12() {
     use super::{hour_text, time_text};
     use crate::{app::App, config::Config, model::Snapshot};
-    use chrono::TimeZone as _;
     let config = Config {
         time_format: "12h".into(),
         ..Config::default()
     };
-    let date = NaiveDate::from_ymd_opt(2026, 11, 9).unwrap();
+    let date = date(2026, 11, 9);
     let app = App::new_for_test(config, Snapshot::default(), date);
     assert_eq!(hour_text(&app, 0), "12 AM");
     assert_eq!(hour_text(&app, 12), "12 PM");
     assert_eq!(hour_text(&app, 13), " 1 PM");
     let zone = app.clock.zone();
-    let time = zone.with_ymd_and_hms(2026, 11, 9, 14, 5, 0).unwrap();
+    let time = zoned(&zone, jiff::civil::date(2026, 11, 9).at(14, 5, 0, 0));
     assert_eq!(time_text(&app, &time), "2:05 PM");
     let app = App::new_for_test(Config::default(), Snapshot::default(), date);
     assert_eq!(hour_text(&app, 13), "13:00");
@@ -216,9 +216,9 @@ fn the_12h_format_names_noon_and_midnight_with_12() {
 #[test]
 fn a_week_row_from_sunday_takes_the_iso_week_of_its_monday() {
     use super::iso_week_of_row;
-    let sunday = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+    let sunday = date(2026, 11, 8);
     assert_eq!(iso_week_of_row(sunday), 46);
-    assert_eq!(iso_week_of_row(sunday.pred_opt().unwrap()), 45);
+    assert_eq!(iso_week_of_row(sunday.yesterday().unwrap()), 45);
 }
 
 #[test]

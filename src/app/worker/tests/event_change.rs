@@ -13,8 +13,8 @@ async fn eventkit_change_refreshes_a_complete_but_stale_cache_range() {
     let backend = Arc::new(crate::backend::MockBackend::seeded());
     let template = backend
         .events(
-            Utc::now() - Duration::days(1),
-            Utc::now() + Duration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() + SignedDuration::from_hours(24),
             &[],
         )
         .await
@@ -26,8 +26,8 @@ async fn eventkit_change_refreshes_a_complete_but_stale_cache_range() {
         .map(|index| {
             let mut event = template.clone();
             event.id = format!("change-refresh-{index}");
-            event.start = Utc::now() + Duration::minutes(10 + i64::from(index) * 30);
-            event.end = event.start + Duration::minutes(20);
+            event.start = Timestamp::now() + SignedDuration::from_mins(10 + i64::from(index) * 30);
+            event.end = event.start + SignedDuration::from_mins(20);
             event
         })
         .collect::<Vec<_>>();
@@ -199,13 +199,13 @@ async fn a_failed_create_or_update_sends_the_backend_error_with_its_session() {
 }
 
 /// Gives an update of the cached `event` to the new time `start` and one hour.
-fn moved_update(event: &Event, start: DateTime<Utc>, occurrence: bool) -> EventMutation {
+fn moved_update(event: &Event, start: Timestamp, occurrence: bool) -> EventMutation {
     let mut draft = new_draft(&event.title);
     draft.id.clone_from(&event.provider_id);
     draft.occurrence_id = occurrence.then(|| event.id.clone());
     draft.time = crate::model::EventTimeInput::Timed {
         start,
-        end: start + Duration::hours(1),
+        end: start + SignedDuration::from_hours(1),
     };
     EventMutation::Update {
         event: draft,
@@ -228,12 +228,12 @@ async fn an_update_names_the_cached_slot_that_the_event_leaves_and_its_new_slot(
             7,
             false,
             (
-                review.start + Duration::hours(3),
-                review.end + Duration::hours(3),
+                review.start + SignedDuration::from_hours(3),
+                review.end + SignedDuration::from_hours(3),
             ),
         ),
     ] {
-        let start = review.start + Duration::hours(if occurrence { 2 } else { 3 });
+        let start = review.start + SignedDuration::from_hours(if occurrence { 2 } else { 3 });
         drain_updates(&mut receiver);
         worker
             .mutate_event(session, moved_update(&review, start, occurrence))
@@ -247,7 +247,7 @@ async fn an_update_names_the_cached_slot_that_the_event_leaves_and_its_new_slot(
             &MutationEffect::Updated {
                 event_id: "mock-review".into(),
                 before_interval: before,
-                after_interval: (start, start + Duration::hours(1)),
+                after_interval: (start, start + SignedDuration::from_hours(1)),
                 recurrence_scope: Some(RecurrenceMutationScope::ThisEvent),
             }
         );
@@ -366,19 +366,23 @@ async fn a_delete_without_a_provider_target_or_with_a_provider_error_fails() {
 }
 
 /// Gives a cache with two loaded segments from `start`: four days, a one-day gap and one day.
-fn cache_with_two_segments(start: DateTime<Utc>) -> (Cache, tempfile::TempDir) {
+fn cache_with_two_segments(start: Timestamp) -> (Cache, tempfile::TempDir) {
     let (cache, directory) = temp_cache();
     cache
-        .replace_events(start, start + Duration::days(4), &[])
+        .replace_events(start, start + SignedDuration::from_hours(4 * 24), &[])
         .unwrap();
     cache
-        .replace_events(start + Duration::days(5), start + Duration::days(6), &[])
+        .replace_events(
+            start + SignedDuration::from_hours(5 * 24),
+            start + SignedDuration::from_hours(6 * 24),
+            &[],
+        )
         .unwrap();
     (cache, directory)
 }
 
 /// Gives the loaded ranges of `cache` as pairs.
-fn loaded_ranges(cache: &Cache, from: DateTime<Utc>) -> Vec<Interval> {
+fn loaded_ranges(cache: &Cache, from: Timestamp) -> Vec<Interval> {
     cache
         .fetched_ranges_from(from)
         .unwrap()
@@ -390,12 +394,12 @@ fn loaded_ranges(cache: &Cache, from: DateTime<Utc>) -> Vec<Interval> {
 #[tokio::test]
 async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
     // The mock holds no event in 2030, so each refresh loads an empty range.
-    let start: DateTime<Utc> = "2030-01-07T00:00:00Z".parse().unwrap();
+    let start: Timestamp = "2030-01-07T00:00:00Z".parse().unwrap();
     let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
     // The deleted occurrence ends 11 hours before the gap. A 24-hour margin reaches into it.
     let interval = (
-        start + Duration::days(3) + Duration::hours(12),
-        start + Duration::days(3) + Duration::hours(13),
+        start + SignedDuration::from_hours(3 * 24) + SignedDuration::from_hours(12),
+        start + SignedDuration::from_hours(3 * 24) + SignedDuration::from_hours(13),
     );
     // The cache still holds the deleted occurrence. Each refresh must remove it.
     let mut stale = event_in_three_years(&crate::backend::MockBackend::seeded()).await;
@@ -405,15 +409,21 @@ async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
         (
             Some(RecurrenceMutationScope::FutureEvents),
             vec![
-                (start, start + Duration::days(4)),
-                (start + Duration::days(5), start + Duration::days(6)),
+                (start, start + SignedDuration::from_hours(4 * 24)),
+                (
+                    start + SignedDuration::from_hours(5 * 24),
+                    start + SignedDuration::from_hours(6 * 24),
+                ),
             ],
         ),
         (
             Some(RecurrenceMutationScope::ThisEvent),
             vec![
-                (start, interval.1 + Duration::hours(24)),
-                (start + Duration::days(5), start + Duration::days(6)),
+                (start, interval.1 + SignedDuration::from_hours(24)),
+                (
+                    start + SignedDuration::from_hours(5 * 24),
+                    start + SignedDuration::from_hours(6 * 24),
+                ),
             ],
         ),
     ] {
@@ -421,7 +431,7 @@ async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
         cache
             .replace_events(
                 start,
-                start + Duration::days(4),
+                start + SignedDuration::from_hours(4 * 24),
                 std::slice::from_ref(&stale),
             )
             .unwrap();
@@ -433,7 +443,7 @@ async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
         };
         refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
         assert_eq!(
-            loaded_ranges(&cache, start - Duration::days(10)),
+            loaded_ranges(&cache, start - SignedDuration::from_hours(10 * 24)),
             expected,
             "{scope:?}"
         );
@@ -452,14 +462,14 @@ async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
 
 #[tokio::test]
 async fn a_future_events_refresh_without_readable_coverage_reports_it_and_loads_nothing() {
-    let start: DateTime<Utc> = "2026-09-10T00:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-09-10T00:00:00Z".parse().unwrap();
     let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
     let (cache, directory) = cache_with_two_segments(start);
     drop_cache_table(&directory, "fetched_ranges");
     let (updates, mut receiver) = mpsc::unbounded_channel();
     let effect = MutationEffect::Deleted {
         event_id: "deleted".into(),
-        interval: (start, start + Duration::hours(1)),
+        interval: (start, start + SignedDuration::from_hours(1)),
         recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
     };
     refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
@@ -474,7 +484,7 @@ async fn a_future_events_refresh_without_readable_coverage_reports_it_and_loads_
 
 #[tokio::test]
 async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
-    let start: DateTime<Utc> = "2026-09-10T08:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-09-10T08:00:00Z".parse().unwrap();
     let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
         fail_events: true,
         ..FailingMetadataBackend::new(false)
@@ -483,10 +493,10 @@ async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
     let (updates, mut receiver) = mpsc::unbounded_channel();
     let effect = MutationEffect::Updated {
         event_id: "moved".into(),
-        before_interval: (start, start + Duration::hours(1)),
+        before_interval: (start, start + SignedDuration::from_hours(1)),
         after_interval: (
-            start + Duration::days(2),
-            start + Duration::days(2) + Duration::hours(1),
+            start + SignedDuration::from_hours(2 * 24),
+            start + SignedDuration::from_hours(2 * 24) + SignedDuration::from_hours(1),
         ),
         recurrence_scope: None,
     };
@@ -498,19 +508,22 @@ async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
 
 #[tokio::test]
 async fn a_future_events_delete_without_later_coverage_refreshes_its_slot_with_the_margin() {
-    let start: DateTime<Utc> = "2030-01-07T00:00:00Z".parse().unwrap();
+    let start: Timestamp = "2030-01-07T00:00:00Z".parse().unwrap();
     let backend: Arc<dyn CalendarBackend> = Arc::new(crate::backend::MockBackend::seeded());
     let (cache, _directory) = temp_cache();
     let (updates, mut receiver) = mpsc::unbounded_channel();
     let effect = MutationEffect::Deleted {
         event_id: "deleted".into(),
-        interval: (start, start + Duration::hours(1)),
+        interval: (start, start + SignedDuration::from_hours(1)),
         recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
     };
     refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
     assert_eq!(
-        loaded_ranges(&cache, start - Duration::days(10)),
-        [(start - Duration::hours(24), start + Duration::hours(25))]
+        loaded_ranges(&cache, start - SignedDuration::from_hours(10 * 24)),
+        [(
+            start - SignedDuration::from_hours(24),
+            start + SignedDuration::from_hours(25)
+        )]
     );
     assert_eq!(describe(&drain_updates(&mut receiver)), ["Snapshot([])"]);
 }

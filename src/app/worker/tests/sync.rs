@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::instant;
 
 /// Views a range outside a one-day window and waits for `ticks` periodic refreshes. Then it
 /// deletes the event in the store and waits until the snapshot drops it.
@@ -17,8 +18,8 @@ async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
     );
     wait_for_snapshot(&mut updates, |_| true, "initial snapshot must load").await;
     let (start, end) = (
-        late.start - Duration::days(1),
-        late.start + Duration::days(1),
+        late.start - SignedDuration::from_hours(24),
+        late.start + SignedDuration::from_hours(24),
     );
     commands.send_or_drop(WorkerCommand::EnsureRange(RangeRequest {
         id: 1,
@@ -68,8 +69,8 @@ async fn startup_forgets_the_coverage_outside_the_cache_window() {
     let late = event_in_three_years(&backend).await;
     let (cache, _directory) = temp_cache();
     let (start, end) = (
-        late.start - Duration::days(1),
-        late.start + Duration::days(1),
+        late.start - SignedDuration::from_hours(24),
+        late.start + SignedDuration::from_hours(24),
     );
     cache.replace_events(start, end, &[late]).unwrap();
     let (commands, mut updates) = spawn_worker(
@@ -95,8 +96,8 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
     let calendars = backend.calendars().await.unwrap();
     let mut source = backend
         .events(
-            Utc::now() - Duration::days(1),
-            Utc::now() + Duration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
+            Timestamp::now() + SignedDuration::from_hours(24),
             &[],
         )
         .await
@@ -105,17 +106,18 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
         .find(|event| event.id == "mock-standup")
         .unwrap();
     let start = source.start;
-    let start_date = start.date_naive();
+    let start_date = instant::utc_datetime(start).date();
     source.all_day = true;
     source.all_day_start_date = Some(start_date);
-    source.all_day_end_date_exclusive = Some(start_date + Duration::days(1));
+    source.all_day_end_date_exclusive = Some(start_date + 1.day());
     let occurrence = |id: &str, day: i64| {
         let mut event = source.clone();
         event.id = id.into();
-        event.start = start + Duration::days(day);
-        event.end = event.start + Duration::days(1);
-        event.all_day_start_date = Some(start_date + Duration::days(day));
-        event.all_day_end_date_exclusive = Some(start_date + Duration::days(day + 1));
+        event.start = start + SignedDuration::from_hours(24 * day);
+        event.end = event.start + SignedDuration::from_hours(24);
+        event.all_day_start_date = Some(start_date + SignedDuration::from_hours(24 * day));
+        event.all_day_end_date_exclusive =
+            Some(start_date + SignedDuration::from_hours(24 * (day + 1)));
         event
     };
     let original = [0, 1, 2, 3, 5]
@@ -137,12 +139,16 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
     // Two loaded segments with a one-day gap. The second segment shows that a FutureEvents
     // refresh covers the ranges after the occurrence and does not load the gap.
     cache
-        .replace_events(start, start + Duration::days(4), &original[..4])
+        .replace_events(
+            start,
+            start + SignedDuration::from_hours(4 * 24),
+            &original[..4],
+        )
         .unwrap();
     cache
         .replace_events(
-            start + Duration::days(5),
-            start + Duration::days(6),
+            start + SignedDuration::from_hours(5 * 24),
+            start + SignedDuration::from_hours(6 * 24),
             &original[4..],
         )
         .unwrap();
@@ -151,8 +157,8 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
         event_id: "B3".into(),
         before_interval: (original[2].start, original[2].end),
         after_interval: (
-            start + Duration::days(2),
-            start + Duration::days(2) + Duration::minutes(30),
+            start + SignedDuration::from_hours(2 * 24),
+            start + SignedDuration::from_hours(2 * 24) + SignedDuration::from_mins(30),
         ),
         recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
     };
@@ -179,7 +185,10 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
     );
     assert!(
         !cache
-            .range_is_fetched(start + Duration::days(4), start + Duration::days(5))
+            .range_is_fetched(
+                start + SignedDuration::from_hours(4 * 24),
+                start + SignedDuration::from_hours(5 * 24)
+            )
             .unwrap()
     );
 }
@@ -336,11 +345,11 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
     });
     let (cache, _directory) = temp_cache();
     let (updates, mut receiver) = mpsc::unbounded_channel();
-    let start: DateTime<Utc> = "2026-09-10T08:00:00Z".parse().unwrap();
+    let start: Timestamp = "2026-09-10T08:00:00Z".parse().unwrap();
     let request = RangeRequest {
         id: 7,
         start,
-        end: start + Duration::days(1),
+        end: start + SignedDuration::from_hours(24),
         all_day_range: None,
         reason: RangeReason::VisibleDay,
         priority: RangePriority::Interactive,

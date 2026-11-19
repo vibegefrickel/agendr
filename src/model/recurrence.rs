@@ -1,4 +1,5 @@
-use chrono::{DateTime, Utc};
+use super::instant;
+use jiff::{Timestamp, civil::Weekday};
 use serde::{Deserialize, Serialize};
 
 /// The period of a recurrence rule.
@@ -31,7 +32,8 @@ pub struct RecurrenceRule {
     /// The total number of occurrences. `None` means no count limit.
     pub occurrence_count: Option<u32>,
     /// The end of the rule in UTC. `None` means no end date.
-    pub end_date: Option<DateTime<Utc>>,
+    #[serde(default, with = "instant::serde_wire::option")]
+    pub end_date: Option<Timestamp>,
 }
 
 /// A rule without an interval repeats every period.
@@ -40,15 +42,15 @@ fn one() -> u32 {
 }
 
 /// Gives the iCalendar code (`MO` to `SU`) that `RecurrenceRule::days_of_week` holds.
-pub fn weekday_code(day: chrono::Weekday) -> &'static str {
+pub fn weekday_code(day: Weekday) -> &'static str {
     match day {
-        chrono::Weekday::Mon => "MO",
-        chrono::Weekday::Tue => "TU",
-        chrono::Weekday::Wed => "WE",
-        chrono::Weekday::Thu => "TH",
-        chrono::Weekday::Fri => "FR",
-        chrono::Weekday::Sat => "SA",
-        chrono::Weekday::Sun => "SU",
+        Weekday::Monday => "MO",
+        Weekday::Tuesday => "TU",
+        Weekday::Wednesday => "WE",
+        Weekday::Thursday => "TH",
+        Weekday::Friday => "FR",
+        Weekday::Saturday => "SA",
+        Weekday::Sunday => "SU",
     }
 }
 
@@ -56,7 +58,7 @@ pub fn weekday_code(day: chrono::Weekday) -> &'static str {
 mod tests {
     use super::*;
     use crate::model::assert_wire_round_trip;
-    use chrono::TimeZone;
+    use crate::test_time::utc;
 
     #[test]
     fn recurrence_rule_round_trips_with_camel_case_fields() {
@@ -65,7 +67,7 @@ mod tests {
             interval: 2,
             days_of_week: vec!["MO".into(), "TH".into()],
             occurrence_count: None,
-            end_date: Some(Utc.with_ymd_and_hms(2026, 12, 31, 23, 0, 0).unwrap()),
+            end_date: Some(utc(2026, 12, 31, 23, 0, 0)),
         };
         assert_wire_round_trip(
             &rule,
@@ -94,7 +96,7 @@ mod tests {
 
     #[test]
     fn weekday_code_gives_the_icalendar_code_of_each_day() {
-        let days = std::iter::successors(Some(chrono::Weekday::Mon), |day| Some(day.succ()))
+        let days = std::iter::successors(Some(Weekday::Monday), |day| Some(day.next()))
             .take(7)
             .map(weekday_code)
             .collect::<Vec<_>>();
