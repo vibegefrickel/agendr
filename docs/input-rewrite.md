@@ -74,9 +74,9 @@ shows the error. If no editor command exists, the status line says so.
 ## The insert line grammar
 
 The parser (`src/insert_line/`) reads one line. The words of the line go into the title, the
-time, the location, the notes and the calendar. The phrases below start a part. A part runs to
-the next phrase or to the end of the line. The symbol markers `@` (location) and `/` (notes)
-stay. A phrase can stand anywhere in the line, not only at the start.
+time, the location, the notes, the calendar, the days and the repeat. The phrases below start a
+part. A part runs to the next phrase or to the end of the line. The symbol markers `@`
+(location) and `/` (notes) stay. A phrase can stand anywhere in the line, not only at the start.
 
 | Part | German | English | Symbol |
 | --- | --- | --- | --- |
@@ -84,6 +84,9 @@ stay. A phrase can stand anywhere in the line, not only at the start.
 | location | `im X`, `in X`, `bei X` | `at X`, `in X` | `@ X` |
 | notes | `(X)` | `(X)` | `/ X` |
 | calendar | `im Kalender X`, `in Kalender X` | `in calendar X` | — |
+| days | `3 Tage`, `für 3 Tage`, `2 Wochen`, `für 2 Wochen` | `3 days`, `for 3 days`, `2 weeks`, `for 2 weeks` | — |
+| repeat | `täglich`, `jeden Tag`, `wöchentlich`, `jede Woche`, `monatlich`, `jeden Monat`, `jährlich`, `jedes Jahr`, `alle N Tage/Wochen/Monate/Jahre`, `jeden Mo`, `jeden Mo und Do`, `jeden Mo, Mi und Fr`, `montags`, `jeden zweiten Tag`, `jede zweite Woche`, `werktags`, `Mo-Fr` | `daily`, `every day`, `weekly`, `every week`, `monthly`, `every month`, `yearly`, `every year`, `every N days/weeks/months/years`, `every Mon`, `every Mon and Thu`, `on Mondays`, `every other day`, `every other week`, `weekdays`, `Mon-Fri` | — |
+| repeat end | `N mal`, `Nx` after a repeat | `N times`, `Nx` after a repeat | — |
 
 Rules:
 
@@ -92,7 +95,8 @@ Rules:
   event is all-day. A start without an end uses `event.default_duration_minutes`.
 - `von X bis Y` and `from X to Y` need both ends. `von 3` alone is title text. `X bis Y` and
   `X to Y` without `von` or `from` are a time only when both shapes have a colon or `Uhr`.
-  `Bring 2 to 3 bottles` is a title. A bare hour such as `9` is a time only as the first word.
+  `Bring 2 to 3 bottles` is a title. A bare hour such as `9` is a time only as the first word
+  or directly after a repeat at the start (see below).
 - The bare words `Kalender X` and `calendar X` do not start the calendar. `Kalender kaufen` is a
   title. (Decision of 19 November 2026 after the pre-review.)
 - `/` notes run to the end of the line. A phrase inside them is text. `(...)` notes end at the
@@ -109,17 +113,61 @@ Rules:
   location.
 - The parser never fails on free text. If no phrase matches, the whole line is the title. The
   user fixes the fields in the editor.
+- A days phrase without a time gives an all-day event over N days, with N from 1 to 366. A
+  phrase in weeks counts 7 days per week, with the same limit. With a time, the days phrase
+  stays text in the title at its place. A number out of range stays text. (Decision of
+  19 November 2026.)
+- A repeat phrase works with a time and without one. A repeat and a days phrase in one line both
+  apply.
+- `jeden`, `jede`, `jedes` and `every` start a repeat only before a weekday, a unit or a number
+  with a unit. `alle` starts a repeat only before a number. The German short weekday names need
+  a capital first letter. One phrase uses one language. `montags` stands alone. The English
+  plural needs `on`.
+- A weekly repeat without listed days repeats on the weekday of the selected day. If a weekday
+  list does not contain the selected weekday, the event starts on the first listed day after it.
+  EventKit always keeps the start as an occurrence, so this rule prevents an extra occurrence on
+  an unlisted day.
+- A count (`N mal`, `N times`, `Nx`) counts only directly after a repeat phrase. Elsewhere it
+  stays text. An interval or a count of 0 stays text.
+- The repeat, the days and a count come before the time, so `3 Tage Urlaub` and `5 mal Kaffee`
+  have no time.
+- `zweite`, `zweiten` and `other` after a lead give the interval 2. `werktags`, `weekdays`,
+  `Mo-Fr` and `Mon-Fri` give a weekly repeat on Monday to Friday.
+- A repeat word without a lead is a repeat only at the end of its part. The end of a part is the
+  end of the line, a marker, a parenthesis, `mit`, `with` or a phrase. In the calendar part,
+  only a repeat with a lead (`jeden`, `jede`, `jedes`, `alle`, `every`) runs, and it ends the
+  calendar name. (Decision of 19 November 2026 after the pre-review.)
+- An all-day event is at most as long as the period of its repeat times the interval (1, 7, 28
+  or 365 days). With a weekday list, the limit is the smallest gap between two listed days. This
+  gap includes the gap from the last day to the first day of the next repeat. A longer event
+  makes the line Invalid with the warning "An event of N days cannot repeat P". The reason is
+  that EventKit refuses it with `EKErrorDurationGreaterThanRecurrence`.
+- Directly after a repeat at the start of the line, a bare hour is a time: `täglich 9 Laufen` is
+  daily at 9:00. Elsewhere, a bare hour stays text. (Decisions of 19 November 2026 after the
+  first review.)
 
 Examples, all on the selected day:
 
-| Line | Time | Title | Location | Notes | Calendar |
-| --- | --- | --- | --- | --- | --- |
-| `von 12 bis 14 mit Heino Mittagessen im Sonstworestaurant (bring Bargeld mit)` | 12:00–14:00 | mit Heino Mittagessen | Sonstworestaurant | bring Bargeld mit | default |
-| `Zahnarzt um 9 im Kalender Antje` | 9:00–10:00 | Zahnarzt | — | — | Antje |
-| `Lunch with Ada at 12:30 at Cafe Nord` | 12:30–13:30 | Lunch with Ada | Cafe Nord | — | default |
-| `Urlaub` | all-day | Urlaub | — | — | default |
-| `14-16 Stand-up @ Room 3 / Bring the slides` | 14:00–16:00 | Stand-up | Room 3 | Bring the slides | default |
-| `morgen Frühstück in calendar Work` | all-day | morgen Frühstück | — | — | Work |
+| Line | Time | Title | Location | Notes | Calendar | Repeat |
+| --- | --- | --- | --- | --- | --- | --- |
+| `von 12 bis 14 mit Heino Mittagessen im Sonstworestaurant (bring Bargeld mit)` | 12:00–14:00 | mit Heino Mittagessen | Sonstworestaurant | bring Bargeld mit | default | — |
+| `Zahnarzt um 9 im Kalender Antje` | 9:00–10:00 | Zahnarzt | — | — | Antje | — |
+| `Lunch with Ada at 12:30 at Cafe Nord` | 12:30–13:30 | Lunch with Ada | Cafe Nord | — | default | — |
+| `Urlaub` | all-day | Urlaub | — | — | default | — |
+| `14-16 Stand-up @ Room 3 / Bring the slides` | 14:00–16:00 | Stand-up | Room 3 | Bring the slides | default | — |
+| `morgen Frühstück in calendar Work` | all-day | morgen Frühstück | — | — | Work | — |
+| `Yoga um 18 jeden Mo und Do im Kalender Antje` | 18:00–19:00 | Yoga | — | — | Antje | weekly on MO, TH |
+| `Urlaub 3 Tage in Kalender Familie` | all-day, 3 days | Urlaub | — | — | Familie | — |
+| `Messe 2 days at Hall B` | all-day, 2 days | Messe | Hall B | — | default | — |
+| `Kurs alle 2 Wochen 5 mal` | all-day | Kurs | — | — | default | every 2 weeks, 5 times |
+| `Urlaub jährlich für 2 Wochen` | all-day, 14 days | Urlaub | — | — | default | yearly |
+| `täglich 9 Laufen` | 9:00–10:00 | Laufen | — | — | default | daily |
+| `Standup werktags` | all-day | Standup | — | — | default | weekly on MO to FR |
+| `Daily Standup um 9` | 9:00–10:00 | Daily Standup | — | — | default | — |
+| `Standup um 9 daily` | 9:00–10:00 | Standup | — | — | default | daily |
+| `Plan im Kalender Antje jeden Mo` | all-day | Plan | — | — | Antje | weekly on MO |
+| `Plan täglich mit Ada` | all-day | Plan mit Ada | — | — | default | daily |
+| `Alle Jahre wieder` | all-day | Alle Jahre wieder | — | — | default | — |
 
 ## The default calendar
 

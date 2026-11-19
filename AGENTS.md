@@ -99,16 +99,21 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `close_all_modals` and `reset_modals_to` change the stack. `App::mode()` reads the top of it.
   `Modal::CalendarManager` holds the pane with the key focus (`CalendarManagerFocus`): the list
   or the details form.
+- **The confirm modals have no box.** `DiscardConfirm`, `Delete`, `RecurringScope` and
+  `CalendarDeleteConfirm` ask one question. `App::question()` gives their `Question`. The
+  omnibox row under the bar shows it (`OmniboxView::Question`). A handler reads its key through
+  `App::question_choice`.
 - **One path from the UI to the worker.** A handler returns an `AppCommand`. `App::dispatch`
   gives an event mutation its session and its undo record and returns the `WorkerCommand`.
   `main.rs` sends only what `dispatch` returns. Two changed calendar rows are one command:
   `Ctrl-S` in the details pane sends `WorkerCommand::Sequence` with one
   `CalendarTextForm::to_command` result per changed row.
 - **The status line has one writer.** Use `set_notice`, `set_error` and `clear_status`
-  (`src/app/status.rs`). The status bar reads `visible_message()` for its middle and
-  `backend_status()` for its icon, and neither has a rule of its own.
+  (`src/app/status.rs`). The omnibox reads `visible_message()` for its status text, and the
+  status bar reads `backend_status()` for its icon. Neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
-  (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
+  (`src/layout/`) compute every rect once. `FrameLayout` gives the body, the bar row and the
+  omnibox row. `sync_timeline_viewport` returns the `FrameView`
   of the frame (`src/app/frame.rs`). It holds the visible events, the time grids with the
   painted runs of each day, and the Month day grid with its cell buckets. It also holds the
   Year and the Years layouts, the drag preview and the Calendar Manager panes
@@ -132,7 +137,10 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
   `tuilibr::text_field::edit_for_key` and `TextField::apply`. `focused_text_field`
   (`src/app/text_input.rs`) is the one list of the inputs. The viewport sync gives the field
-  width from `frame::text_field_width` to `App::scroll_text_into_view`. The draw goes through
+  width from `frame::text_field_width`, or from `omnibox_input_width` for the insert line, the
+  date jump, the search and the palette, to `App::scroll_text_into_view`. The four typed lines
+  draw through `tuilibr::frame::draw_omnibox`. A right text of the omnibox gives way when it
+  leaves the typed text fewer than 12 columns. The other fields draw through
   `frame::draw_text_field` with `Rows::One`, and the Notes field of the editor with
   `Rows::Wrapped` in three rows. The returned position sets the terminal cursor.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
@@ -216,9 +224,10 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&berlin(), date)` with a
     `jiff::tz::TimeZone`. After an intended visual change, run `just snapshots` and
-    read the `.snap` diff. A refactor must keep every snapshot unchanged. The fixture
-    `dense_day_app` (`src/ui/test_support.rs`) uses a fixed clock at noon of its day in the zone
-    of the machine, so no test reads the real clock.
+    read the `.snap` diff. A refactor must keep every snapshot unchanged. The snapshots of the
+    questions are `*_question_120x40`. They replace the old `*_confirm` and `*_scope` names.
+    The fixture `dense_day_app` (`src/ui/test_support.rs`) uses a fixed clock at noon of its day
+    in the zone of the machine, so no test reads the real clock.
   - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). If no helper build exists,
     it skips. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
@@ -260,6 +269,7 @@ src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to
 src/app/keys/           key dispatch per mode and the normal mode; overlays.rs (Help, search, palette,
                        date jump)
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
+src/app/question.rs    Question: the text and the answers of the confirm modals; the omnibox and the handlers read it
 src/app/drag/           the drag types: pointer.rs (press, move, release), session.rs (start, preview,
                        drop, checks), target.rs (the move target of a drop), wheel.rs
 src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
@@ -270,7 +280,7 @@ src/app/search.rs      search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/text_input.rs  the mode-key precedence of the text fields, the Ctrl-G editor request and the focused field list
 src/app/calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and
-                       its save), handlers.rs (the list keys, the create and the delete forms), changes.rs (the
+                       its save), handlers.rs (the list keys, the create form and the delete question), changes.rs (the
                        worker results of calendar changes)
 src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
                        draft.rs (draft and time mutation), handlers.rs (keys, save, open),
@@ -291,15 +301,16 @@ src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/years.rs        the Years level: the years from 1970 to 2069 as a year selector
 src/ui/drag_preview.rs the drag preview box above the grids
-src/ui/chrome.rs       chrome/status_bar.rs fills the BarView of the tuilibr status bar
+src/ui/chrome/         status_bar/ fills the BarView of the tuilibr status bar; omnibox/ picks the OmniboxView of the last row
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane boxes: the list and the details),
-                       forms.rs (the create and the delete popups)
-src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help.
+                       forms.rs (the create popup)
+src/ui/modals/         one file per popup: query_lists (the result lists of the search and the palette, at the bottom
+                       of the body), form (form/view.rs: the read-only VIEW), help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
 src/ui/text/            shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
                        widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
-src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds) and footer
+src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds), the bar and the omnibox
 src/layout/calendar_manager.rs  CalendarManagerLayout: the two pane boxes, their inner areas (tuilibr pane_inner plus
                        padding) and the list rows of one frame
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, runs.rs
@@ -312,7 +323,8 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/insert_line/        the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
+src/insert_line/        the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, days.rs (the days
+                       phrase), repeat.rs (the repeat and the count), result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
@@ -359,8 +371,9 @@ docs/todo.md           the open work
   - Without `stty cols rows`, the terminal is 0x0, and agendr draws no text.
   - End each write that contains Esc with the Esc. Wait for its result before the next write.
     If the next key follows at once, crossterm reads Esc and that key as Alt-key.
-  - Do not use footer text as a signal. A backend state such as SYNCING replaces the footer,
-    and a status stays for only 8 s.
+  - Do not use a notice or the right edge of the bar as a signal. A notice stays for only 8 s.
+    A backend state changes only the icon at the right edge of the bar. The mode block
+    (` INSERT `) and the typed text of the omnibox (`+Lunch`) are stable signals.
   - After a save, the worker sends the success update before it saves the cache. Wait for the
     changed list or grid, or poll the cache (`Session::wait_for_cache`).
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.

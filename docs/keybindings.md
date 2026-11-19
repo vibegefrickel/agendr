@@ -83,8 +83,8 @@ the selected event. To reach an event under it, use `Tab` or `j` and `k`.
 
 The time step is `event.move_step_minutes` in the config. `J` and `K` need a timed event that
 does not repeat. For a recurring event, `e`, `d`, `Alt-h`, `Alt-l`, `Alt-j` and `Alt-k` first
-ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `Esc`
-cancels. agendr cannot change a whole series at once.
+ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `q` or
+`Esc` cancels. agendr cannot change a whole series at once.
 
 ### Event editor
 
@@ -141,7 +141,8 @@ protected and keeps them unchanged on save.
 
 ## Command palette
 
-Press `:` to search and run an action. The actions are:
+Press `:` to search and run an action. The query shows in the omnibox after `:`, and the list of
+the actions shows in a box right above the bar. The actions are:
 
 - create or insert an event,
 - edit, duplicate or delete the selected event,
@@ -152,11 +153,14 @@ Press `:` to search and run an action. The actions are:
 - refresh,
 - open the Calendar Manager.
 
-An event action opens the same editor, scope question and confirmation as its key. An entry that needs a selected writable event stays visible but
+An event action opens the same editor, scope question and delete question as its key. An entry that needs a selected writable event stays visible but
 disabled, with a reason.
 
 If an action has a key, its palette row shows the key. A disabled row shows its reason and does
 nothing on `Enter`.
+
+The palette entry Go to date opens the line `Go to date: ` in the omnibox, with the accepted
+forms at the right edge.
 
 ## In-app Help and the bottom bar
 
@@ -165,26 +169,43 @@ arrows to scroll, and `PageUp` / `PageDown` to move a page. `Home` / `End` jump 
 the end. `?`, `Esc` or `q` return. The Help lists every key. Each popup shows its main keys as a
 short hint at the bottom right of its box.
 
-The bottom bar has one row and no border, like the status line of vim. It is the shared bar of
-tuilibr, so it looks like the bar of schnattr. It has a ground across the width. It shows, from
-left to right:
+The bottom of the screen has two rows and no border, like vim. The first row is the status bar
+of tuilibr, as in schnattr. It has a ground across the width. It shows, from left to right:
 
-- the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `EDIT`, `VIEW`, `HELP`,
-  `CALENDARS` or `CONFIRM`, one letter below 80 columns,
+- the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `EDIT`, `VIEW`, `HELP` or
+  `CALENDARS`, one letter below 80 columns,
 - `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
-- in the middle, the typed query of the palette, the search or the date jump, then a notice or
-  an error,
 - at the right the zoom level (`FORTNIGHT`), the date and the time,
 - at the right edge the sync state, green, or a range or backend state, red on a failure.
 
-While a notice, an error or a query shows, the next event gives its room to the middle. If the
-bar is short, the zoom and the date go first. The next event gives way to the time and the
-sync state.
+If the bar is short, the zoom and the date go first. The next event gives way to the time and
+the sync state.
+
+The row under the bar is the omnibox. It shows the first of these items:
+
+- a question with its answers,
+- the typed line of the insert line, the date jump, the search or the palette, with the cursor,
+- a notice in gray or an error in red.
+
+If no item applies, the omnibox stays empty. On a narrow row, the text at the right edge of a
+typed line gives way to the typed text.
 
 An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. The date
 jump of the palette returns to the palette. `Esc` in the editor returns to the view with the
 event selected. If the editor has changes, `Esc` asks first, and `Esc` in that question returns
 to the editor.
+
+## Questions
+
+A question has no box. It shows in the omnibox under the bar, with its keys. The view above it
+stays visible. `Enter` answers no question.
+
+| Question | Keys |
+| --- | --- |
+| Discard the changes of the editor | `y` or `Y` saves. `n` or `N` discards. `Esc` returns to the editor |
+| Delete an event | `y` deletes. `n`, `N`, `q` and `Esc` keep the event |
+| The scope of a recurring event | `1` is this occurrence. `2` is this and all future occurrences. `q` and `Esc` cancel |
+| Delete a calendar | `y` deletes. `n`, `q` and `Esc` keep the calendar |
 
 ## Calendar Manager
 
@@ -273,17 +294,20 @@ The mode keys that win:
 
 ## Insert line (INSERT mode)
 
-`i` or `a` opens one input line for the selected day. The popup shows only the line. The line
-never holds a date. The grammar is:
+`i` or `a` opens one input line for the selected day in the omnibox, after the prompt `+`. The
+right edge names the day, for example `Wed 14 Jan`. The line has no popup. The line never holds
+a date. The grammar is:
 
 ```
-title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in calendar name]  [/ notes to the end]
+title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in calendar name]
+       [N Tage|N Wochen|für N Tage|N days|N weeks|for N days]  [repeat [N mal|N times|Nx]]
+       [/ notes to the end]
 ```
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Open the full editor with the parsed values. If the line has a problem, the status line shows it |
-| `Ctrl-S` | Save the event on the selected day without the editor. If the line has a problem, nothing saves and the status line shows it |
+| `Enter` | Open the full editor with the parsed values. If the line has a problem, the omnibox shows it |
+| `Ctrl-S` | Save the event and its repeat on the selected day without the editor. If the line has a problem, nothing saves and the omnibox shows it |
 | `Esc` | Cancel |
 
 The text keys of the section "Text fields" work in the line, so `Ctrl-E` moves the cursor to the
@@ -298,7 +322,8 @@ Times: `um 9`, `at 9:30`, `9 Uhr`, `9:30`, `12-14`, `9:30–11`, `von 12 bis 14`
 `from` need an end, so `Geschenk von 3 Kollegen` stays text. Without `von`, `from`, `um` or `at`,
 `bis` and `to` need a colon or `Uhr` at one end, or the start as the first word of the line. So
 `12 bis 14 Meeting` is a time, and `Bring 2 to 3 bottles` stays text. A bare hour such as `9` is a
-time only as the first word of the line, so `Raum 3` stays text. Before a clock shape, `at`
+time only as the first word of the line or directly after a repeat at the start, so `Raum 3`
+stays text. Before a clock shape, `at`
 starts a time. Before another word, `at` starts a location. A line without a time creates an
 all-day event. A start without an end uses `event.default_duration_minutes`. A range can end at
 `24:00`.
@@ -314,11 +339,58 @@ started stays text. The calendar name matches a part of a calendar title, and an
 wins. Without a calendar name, the event goes into the macOS default calendar. A timed event
 gets the default alarm of the full editor.
 
+Days: `3 Tage`, `für 3 Tage`, `3 days` and `for 3 days` create an all-day event from the
+selected day over that number of days, from 1 to 366. `2 Wochen`, `für 2 Wochen`, `2 weeks` and
+`for 2 weeks` count 7 days per week. `0 Tage`, `367 Tage` and `53 Wochen` stay text. With a time,
+the days phrase stays text in the title, so `Workshop 3 Tage um 9` is a timed event with the
+title `Workshop 3 Tage`.
+
+Repeats: `täglich`, `jeden Tag`, `daily` and `every day` repeat daily. `wöchentlich`,
+`jede Woche`, `weekly` and `every week` repeat weekly on the weekday of the selected day.
+`monatlich`, `jeden Monat`, `monthly` and `every month` repeat monthly. `jährlich`, `jedes Jahr`,
+`yearly` and `every year` repeat yearly. `alle 2 Tage`, `alle 2 Wochen`, `alle 2 Monate`,
+`alle 2 Jahre` and `every 2 days` to `every 2 years` set an interval. `jeden zweiten Tag`,
+`jede zweite Woche`, `jeden zweiten Monat`, `jedes zweite Jahr` and `every other day` to
+`every other year` set the interval 2. `werktags`, `weekdays`, `on weekdays`, `Mo-Fr` and
+`Mon-Fri` repeat weekly on Monday to Friday. `jeden Mo`, `jeden Montag`, `jeden Mo und Do`,
+`jeden Mo, Mi und Fr`, `montags`, `every Mon`, `every Monday and Thursday` and `on Mondays`
+repeat weekly on those days.
+
+The German weekdays are `Montag` to `Sonntag` and `Mo` to `So` with a capital first letter. The
+English weekdays are `Monday` to `Sunday` and `Mon` to `Sun`. One phrase uses one language, so
+`every so often` stays text. `jeden`, `jede`, `jedes` and `every` start a repeat only before a
+weekday, a unit or a number with a unit, so `Party für jeden` stays a title. `alle` starts a
+repeat only before a number, so `Alle Jahre wieder` stays a title. The German short names `Mo`
+to `So` need a capital first letter, so `alle so müde` and `jeden do` stay text.
+
+A repeat word without a lead (`daily`, `täglich`, `montags`, `werktags`, `Mo-Fr` and the others)
+is a repeat only at the end of its part. The end of a part is the end of the line, a marker, a
+parenthesis, `mit`, `with` or another phrase. So `Daily Standup um 9` is a title,
+`Standup um 9 daily` repeats daily, and `Plan täglich mit Ada` repeats daily with the title
+`Plan mit Ada`. In the calendar name, a repeat word without a lead is text
+(`im Kalender Daily`). A repeat with a lead ends the name (`im Kalender Antje jeden Mo`).
+
+If the selected day is not a listed weekday, the event starts on the next listed day. A repeat
+works with a time and without one, and together with a days phrase. Directly after a repeat at
+the start of the line, a bare hour is a time, so `täglich 9 Laufen` is daily at 9:00. Elsewhere,
+a bare hour stays text.
+
+An all-day event must not be longer than the period of its repeat, times the interval. The
+period is 1 day for daily, 7 days for weekly, 28 days for monthly and 365 days for yearly. With
+a weekday list, the limit is the smallest gap between two listed days: 3 days for
+`jeden Mo und Do`, 1 day for `werktags`. A longer event, such as `Urlaub 3 Tage täglich`, is
+invalid. Then `Ctrl-S` saves nothing and shows "An event of 3 days cannot repeat daily".
+`Enter` opens the editor with both values.
+
+Counts: `5 mal`, `5 times` and `5x` directly after a repeat end the repeat after that number of
+occurrences. Elsewhere they stay text, so `2x Kaffee` is a title.
+
 ## Search filters
 
-`/` searches the cached events and loads nothing from EventKit while you type. The text matches
-the title, the notes, the location, the attendees and the calendar title, without regard to
-case. The filters are `/calendar:<id or title>`, `/location:Munich`, `/attendee:Ada`,
-`/from:2026-09-01`, `/to:2026-09-30`, `/all-day:true|false` and `/recurring:true|false`. Quote
-a value with spaces, for example `/attendee:"Ada Lovelace" planning`. `Enter` jumps to the
-event.
+`/` searches the cached events and loads nothing from EventKit while you type. The query shows
+in the omnibox after `/`, with the count of the results at the right edge. The results show in a
+box right above the bar. The text matches the title, the notes, the location, the attendees and
+the calendar title, without regard to case. The filters are `/calendar:<id or title>`,
+`/location:Munich`, `/attendee:Ada`, `/from:2026-09-01`, `/to:2026-09-30`, `/all-day:true|false`
+and `/recurring:true|false`. Quote a value with spaces, for example
+`/attendee:"Ada Lovelace" planning`. `Enter` jumps to the event.
