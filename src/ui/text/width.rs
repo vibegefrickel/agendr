@@ -8,25 +8,17 @@ pub(in crate::ui) fn display_width(text: &str) -> usize {
     UnicodeWidthStr::width(text)
 }
 
-/// Gives the longest start of `text` that is at most `limit` columns wide. If `from_end` is set,
-/// it gives the longest end. It measures each candidate as a string, so that an emoji sequence
-/// keeps its width.
-fn fitting_part(text: &str, limit: usize, from_end: bool) -> &str {
-    let part = |boundary: usize| {
-        if from_end {
-            text.get(boundary..)
-        } else {
-            text.get(..boundary)
-        }
-        .unwrap_or_default()
-    };
-    let starts = text.char_indices().map(|(index, _)| index);
-    let (mut fitting, candidates) = if from_end {
-        (text.len(), starts.rev().collect::<Vec<_>>())
-    } else {
-        (0, starts.skip(1).chain([text.len()]).collect())
-    };
-    for boundary in candidates {
+/// Gives the longest start of `text` that is at most `limit` columns wide. It measures each
+/// candidate as a string, so that an emoji sequence keeps its width.
+fn fitting_part(text: &str, limit: usize) -> &str {
+    let part = |boundary: usize| text.get(..boundary).unwrap_or_default();
+    let mut fitting = 0;
+    for boundary in text
+        .char_indices()
+        .map(|(index, _)| index)
+        .skip(1)
+        .chain([text.len()])
+    {
         if display_width(part(boundary)) > limit {
             break;
         }
@@ -47,23 +39,8 @@ pub(in crate::ui) fn truncate_display_width(text: &str, max_width: usize) -> Str
         return "…".into();
     }
     // A trailing joiner binds the ellipsis to the emoji.
-    let start = fitting_part(text, max_width - 1, false).trim_end_matches('\u{200d}');
+    let start = fitting_part(text, max_width - 1).trim_end_matches('\u{200d}');
     format!("{start}…")
-}
-
-/// Gives the part of an edited value that fits `width` columns. The edit happens at the end,
-/// so a long value shows its last line and drops the start. A `↵` marks earlier lines.
-pub(in crate::ui) fn tail_display_width(value: &str, width: u16) -> String {
-    let line = value.rsplit('\n').next().unwrap_or_default();
-    let marker = if line.len() < value.len() { "↵" } else { "" };
-    let width = usize::from(width).saturating_sub(display_width(marker));
-    if display_width(line) <= width {
-        return format!("{marker}{line}");
-    }
-    if width == 0 {
-        return marker.to_owned();
-    }
-    format!("{marker}…{}", fitting_part(line, width - 1, true))
 }
 
 /// Cuts a timeline label to `width` columns. A selection or bullet marker stays visible, because
@@ -229,7 +206,7 @@ fn split_word(word: &str, room: usize, empty_line: bool) -> Option<(String, &str
         return None;
     }
     // A one-column line has no room for the `-`, so it takes one character.
-    let head = fitting_part(word, room.saturating_sub(1).max(1), false);
+    let head = fitting_part(word, room.saturating_sub(1).max(1));
     let head = if head.is_empty() {
         word.chars()
             .next()

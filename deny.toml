@@ -24,6 +24,9 @@ allow = [
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    # The picture module of tuilibr: image, exr, lebe and kamadak-exif.
+    "BSD-2-Clause",
+    "BSD-3-Clause",
     "Zlib",
     "BSL-1.0",
     "Unlicense",
@@ -38,6 +41,8 @@ private = { ignore = true }
 # Several versions of one crate give a warning, not an error.
 multiple-versions = "warn"
 wildcards = "deny"
+# The path dependency `tuilibr` has no version. The rule still denies a wildcard from a registry.
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

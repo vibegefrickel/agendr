@@ -2,9 +2,10 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
- W03  ┌ Event ──────────────────────────────────────────────────────────┐       
- all-d│                                                                 │       
-      │ Title:          Architecture review                             │       
+ W03                                  ▶ WED 14 ◀                                
+ all-d┌ Event ──────────────────────────────────────────────────────────┐       
+      │                                                                 │       
+ 04:00│ Title:          Architecture review                             │       
  05:00│ Calendar:       Work                                            │       
  06:00│ Start:          2026-01-14 13:00                                │       
  07:00│ End:            2026-01-14 14:00                                │       
@@ -24,5 +25,4 @@ expression: "render(&mut app, 80, 24)"
  21:00│                                                                 │       
  22:00│                                                                 │       
  23:00└─────────────────────────────────────────────────────────────────┘       
- VIEW  NEXT: 13:00 Architecture review        DAY · Wed 14 Jan 10:30 · ✓ Cached 
-Calendar “Work” is read-only
+ VIEW       Calendar “Work” is read-only       DAY  Wed 14 Jan  10:30  ✓ Cached

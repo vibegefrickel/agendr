@@ -133,12 +133,12 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
     let mut app = dense_day_app(1, false).await;
     let area = Rect::new(0, 0, 160, 50);
     for (zoom, text) in [
-        (Zoom::Agenda, " AGENDA · "),
-        (Zoom::Days(3), " 3-DAY · "),
-        (Zoom::Fortnight, " FORTNIGHT · "),
-        (Zoom::Month, " MONTH · "),
-        (Zoom::Year, " YEAR · "),
-        (Zoom::Years, " YEARS · "),
+        (Zoom::Agenda, " AGENDA  "),
+        (Zoom::Days(3), " 3-DAY  "),
+        (Zoom::Fortnight, " FORTNIGHT  "),
+        (Zoom::Month, " MONTH  "),
+        (Zoom::Year, " YEAR  "),
+        (Zoom::Years, " YEARS  "),
     ] {
         app.zoom = zoom;
         sync_timeline_viewport(&mut app, area);

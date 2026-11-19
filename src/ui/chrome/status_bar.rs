@@ -1,64 +1,54 @@
-//! The footer as the status line and the command line of vim. The status bar holds the mode
-//! block, the middle groups (the selected day, the next event and the status text while the
-//! message line cannot show it) and at the right edge the zoom, the date with the time and the
-//! sync text. The message line under it shows the typed query or the status text.
+//! The footer: one status bar in the shape of the vim status line, drawn by
+//! `tuilibr::frame::draw_bar`. The mode block, the next event at the left, the status text and
+//! the typed query in the middle, the zoom, the date and the time at the right, and the sync
+//! state at the right edge.
 
 use super::super::modals::PALETTE_KEY;
-use super::super::text::{display_width, tail_display_width, time_text, truncate_display_width};
+use super::super::text::time_text;
 use super::super::theme::palette;
 use crate::app::{App, Modal, Mode, PaletteCommand, VisibleStatus};
 use crate::model::Event;
 
-use chrono::{Datelike as _, Duration, Utc};
+use chrono::{Duration, Utc};
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Clear, Paragraph},
+    style::{Color, Style},
+    text::Span,
+    widgets::Clear,
 };
+use tuilibr::frame::{BarText, BarView, ModeView, draw_bar};
 
-/// Separates the groups of the middle and of the right edge.
-const SEPARATOR: &str = " · ";
-/// The prompt of the message line before a typed query.
-const PROMPT: &str = "❯ ";
-/// Below this width, the mode block shows only the first letter of the mode.
-const NARROW_BELOW: u16 = 60;
 /// The days after now in which the status bar looks for the next event.
 const NEXT_EVENT_DAYS: i64 = 7;
 
-/// Draws the status bar over its ground and the message line without a ground under it.
+/// Draws the status bar through the shared frame, so that agendr has the bar of the other apps.
 pub(in crate::ui) fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
     // The texts change length often. The clear removes the glyphs of a longer text.
     frame.render_widget(Clear, area);
-    let bar = Rect {
-        height: area.height.min(1),
-        ..area
-    };
-    frame.render_widget(
-        Paragraph::new(status_bar(app, area.width)).style(ground()),
-        bar,
-    );
-    if area.height > 1 {
-        let message = Rect {
-            y: area.y + 1,
-            height: 1,
-            ..area
-        };
-        frame.render_widget(Paragraph::new(message_line(app, area.width)), message);
+    // The bar has no mouse target, so the areas of the left parts stay unused.
+    draw_bar(frame, bar_view(app), area, 0);
+}
+
+/// Fills the view of the bar from the app state once per draw.
+fn bar_view(app: &App) -> BarView {
+    let now = app.clock.zoned_now();
+    BarView {
+        mode: mode_view(app.mode()),
+        left: next_event_span(app)
+            // The bar fits the left part before the middle, so the next event gives its room to
+            // a message for its 8 s and to an open query.
+            .filter(|_| app.visible_message().is_none() && query_echo(app).is_none())
+            .into_iter()
+            .collect(),
+        middle: middle_texts(app),
+        right: vec![
+            app.zoom.name().to_ascii_uppercase(),
+            now.format("%a %-d %b").to_string(),
+        ],
+        time: time_text(app, &now),
+        icons: vec![sync_icon(app)],
     }
-}
-
-/// The ground of the status bar: ANSI black, which a theme sets one step above the background,
-/// with ANSI white, the secondary text. The bright black is not usable, because most themes
-/// dim text with it and the contrast of a text on it is too low.
-fn ground() -> Style {
-    Style::default().fg(Color::Gray).bg(Color::Black)
-}
-
-/// The style of the right edge: ANSI bright white, the main text color of the theme.
-fn right_style() -> Style {
-    Style::default().fg(Color::White)
 }
 
 /// Names the mode in the vim style. The Calendar Manager modes share the sidebar name.
@@ -111,71 +101,59 @@ fn mode_color(mode: Mode) -> Color {
     }
 }
 
-/// Gives the mode block: the terminal background on the mode color, one space on each side,
-/// and only the first letter on a narrow screen.
-fn mode_block(mode: Mode, width: u16) -> Span<'static> {
+/// Gives the mode block with its full name, its first letter for a narrow bar and its color.
+fn mode_view(mode: Mode) -> ModeView {
     let name = mode_name(mode);
-    let text = if width < NARROW_BELOW {
-        format!(" {} ", name.chars().next().unwrap_or(' '))
+    ModeView {
+        name: name.to_owned(),
+        short_name: name.chars().take(1).collect(),
+        color: mode_color(mode),
+    }
+}
+
+/// Gives the next event as the left part: its weekday if it is not today, its time and title.
+fn next_event_span(app: &App) -> Option<Span<'static>> {
+    let event = next_event(app)?;
+    let start = event.start.with_timezone(&app.clock.zone());
+    let day = if start.date_naive() == app.clock.today() {
+        String::new()
     } else {
-        format!(" {name} ")
+        format!("{} ", start.format("%a"))
     };
-    let text = truncate_display_width(&text, usize::from(width));
-    // The reset background keeps the ground of the bar out of the reversed block.
-    Span::styled(
-        text,
-        Style::default()
-            .fg(mode_color(mode))
-            .bg(Color::Reset)
-            .add_modifier(Modifier::REVERSED | Modifier::BOLD),
-    )
+    Some(Span::raw(format!(
+        " NEXT: {day}{} {} ",
+        time_text(app, &start),
+        event.title
+    )))
 }
 
-/// One group of the bar with its style.
-type Group = (String, Style);
-
-/// Gives the groups of the middle, from left to right. A short bar drops them from the end.
-fn middle_groups(app: &App) -> Vec<Group> {
-    let today = app.clock.today();
-    let mut groups = Vec::new();
-    if app.active_date != today {
-        let format = if app.active_date.year() == today.year() {
-            "%a %-d %b"
-        } else {
-            "%a %-d %b %Y"
-        };
-        groups.push((
-            format!("sel {}", app.active_date.format(format)),
-            Style::default(),
-        ));
+/// Gives the middle: the typed query of an open prompt first, so that a long message never
+/// hides it, then the notice or the error.
+fn middle_texts(app: &App) -> Vec<BarText> {
+    let mut middle = Vec::with_capacity(2);
+    if let Some((prefix, query)) = query_echo(app) {
+        middle.push(BarText {
+            parts: vec![format!("{prefix}{query}")],
+            style: Style::default(),
+        });
     }
-    if let Some(event) = next_event(app) {
-        let start = event.start.with_timezone(&app.clock.zone());
-        let day = if start.date_naive() == today {
-            String::new()
-        } else {
-            format!("{} ", start.format("%a"))
-        };
-        groups.push((
-            format!("NEXT: {day}{} {}", time_text(app, &start), event.title),
-            Style::default(),
-        ));
+    if let Some(status) = app.visible_message() {
+        middle.push(status_text(status));
     }
-    if query_echo(app).is_some()
-        && let Some(status) = app.visible_message()
-    {
-        groups.push(status_group(status, Style::default()));
-    }
-    groups
+    middle
 }
 
-/// Gives the text and the style of a notice or an error. A notice takes `notice_style`.
-fn status_group(status: VisibleStatus<'_>, notice_style: Style) -> Group {
-    match status {
-        VisibleStatus::Error(text) => (text.to_owned(), Style::default().fg(Color::Red)),
+/// Gives a notice in the text color and an error in red.
+fn status_text(status: VisibleStatus<'_>) -> BarText {
+    let (text, style) = match status {
+        VisibleStatus::Error(text) => (text, Style::default().fg(Color::Red)),
         VisibleStatus::Notice(text) | VisibleStatus::Backend { text, .. } => {
-            (text.to_owned(), notice_style)
+            (text, Style::default().fg(palette().text))
         }
+    };
+    BarText {
+        parts: vec![text.to_owned()],
+        style,
     }
 }
 
@@ -198,22 +176,17 @@ fn next_event(app: &App) -> Option<&Event> {
         .min_by_key(|event| (event.start, event.end))
 }
 
-/// Gives the groups of the right edge: the zoom, the date with the time, then the sync text. A
-/// range or backend state replaces the sync text, and a failure shows in the error color.
-fn right_groups(app: &App) -> Vec<Group> {
-    let now = app.clock.zoned_now();
-    let when = format!("{} {}", now.format("%a %-d %b"), time_text(app, &now));
-    let sync = match app.backend_status() {
-        Some((text, true)) => (text, Style::default().fg(Color::Red)),
+/// Gives the sync state at the right edge: green while all is well and red on a failure. A
+/// range or backend state replaces the sync text.
+fn sync_icon(app: &App) -> Span<'static> {
+    let (text, failed) = match app.backend_status() {
+        Some((text, true)) => (text, true),
         // The sync text names a sync itself. Other work in progress replaces it.
-        Some((text, false)) if !app.backend.syncing => (text, right_style()),
-        _ => (sync_text(app), right_style()),
+        Some((text, false)) if !app.backend.syncing => (text, false),
+        _ => (sync_text(app), false),
     };
-    vec![
-        (app.zoom.name().to_ascii_uppercase(), right_style()),
-        (when, right_style()),
-        (sync.0.to_owned(), sync.1),
-    ]
+    let color = if failed { Color::Red } else { Color::Green };
+    Span::styled(format!(" {text} "), Style::default().fg(color))
 }
 
 /// Gives the sync state text at the right end of the status bar.
@@ -232,89 +205,6 @@ fn sync_text(app: &App) -> &'static str {
     }
 }
 
-/// Gives the columns of the groups with one space on each side and the separators.
-fn groups_width(groups: &[Group]) -> usize {
-    if groups.is_empty() {
-        return 0;
-    }
-    let texts = groups
-        .iter()
-        .map(|(text, _)| display_width(text))
-        .sum::<usize>();
-    texts + display_width(SEPARATOR) * (groups.len() - 1) + 2
-}
-
-/// Gives the spans of the groups in `room` columns, with one space on each side. The cut drops
-/// the text after the first `room - 2` columns by display width. The spaces and the separators
-/// take `base`.
-fn group_spans(groups: &[Group], room: usize, base: Style) -> Vec<Span<'static>> {
-    if groups.is_empty() || room < 2 {
-        return Vec::new();
-    }
-    let mut free = room - 2;
-    let mut spans = vec![Span::styled(" ", base)];
-    for (index, (text, style)) in groups.iter().enumerate() {
-        if index > 0 {
-            if free <= display_width(SEPARATOR) {
-                break;
-            }
-            free -= display_width(SEPARATOR);
-            spans.push(Span::styled(SEPARATOR, base));
-        }
-        let text = truncate_display_width(text, free);
-        free = free.saturating_sub(display_width(&text));
-        spans.push(Span::styled(text, *style));
-        if free == 0 {
-            break;
-        }
-    }
-    spans.push(Span::styled(" ", base));
-    spans
-}
-
-/// Fits the groups into `room`: the last groups go first, and the first group stays. If the first
-/// group does not fit, the fit cuts it. At the right edge, the zoom stays.
-fn fit_groups(mut groups: Vec<Group>, room: usize, base: Style) -> Vec<Span<'static>> {
-    while groups.len() > 1 && groups_width(&groups) > room {
-        groups.pop();
-    }
-    group_spans(&groups, room, base)
-}
-
-/// Gives the columns of the spans.
-fn spans_width(spans: &[Span<'_>]) -> usize {
-    spans.iter().map(|span| display_width(&span.content)).sum()
-}
-
-/// Builds the status bar: the mode block, the middle and the right edge. If the middle does not
-/// fit whole, the right edge gives up the sync text. It keeps the zoom and the time as long as
-/// it can, and the zoom longest.
-fn status_bar(app: &App, width: u16) -> Line<'static> {
-    let block = mode_block(app.mode(), width);
-    let room = usize::from(width).saturating_sub(display_width(&block.content));
-    let middle = middle_groups(app);
-    let right = right_groups(app);
-    let zoom_and_time = groups_width(&right[..2]);
-    let right = fit_groups(
-        right,
-        room.saturating_sub(groups_width(&middle))
-            .max(zoom_and_time)
-            .min(room),
-        right_style(),
-    );
-    let middle = fit_groups(
-        middle,
-        room.saturating_sub(spans_width(&right)),
-        Style::default(),
-    );
-    let gap = room.saturating_sub(spans_width(&middle) + spans_width(&right));
-    let mut spans = vec![block];
-    spans.extend(middle);
-    spans.push(Span::raw(" ".repeat(gap)));
-    spans.extend(right);
-    Line::from(spans)
-}
-
 /// Gives the prefix and the text of the open query: the palette, the search or the date jump.
 fn query_echo(app: &App) -> Option<(&'static str, &str)> {
     match app.modal() {
@@ -323,28 +213,6 @@ fn query_echo(app: &App) -> Option<(&'static str, &str)> {
         Some(Modal::DateJump(input)) => Some(("", input.text())),
         _ => None,
     }
-}
-
-/// Builds the message line: the typed query after the prompt, else the notice or the error,
-/// else an empty line.
-fn message_line(app: &App, width: u16) -> Line<'static> {
-    let columns = usize::from(width);
-    let text_style = Style::default().fg(palette().text);
-    if let Some((prefix, query)) = query_echo(app) {
-        let lead = format!("{PROMPT}{prefix}");
-        // The edit happens at the end, so a long query shows its end.
-        let query_width = columns.saturating_sub(display_width(&lead));
-        let query = tail_display_width(query, u16::try_from(query_width).unwrap_or(u16::MAX));
-        return Line::from(Span::styled(
-            truncate_display_width(&format!("{lead}{query}"), columns),
-            text_style,
-        ));
-    }
-    if let Some(status) = app.visible_message() {
-        let (text, style) = status_group(status, text_style);
-        return Line::from(Span::styled(truncate_display_width(&text, columns), style));
-    }
-    Line::default()
 }
 
 #[cfg(test)]

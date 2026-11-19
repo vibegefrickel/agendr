@@ -5,6 +5,7 @@ expression: "render(&mut app, 120, 40)"
  W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
                                                                                                                         
+ 06:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  07:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -14,21 +15,21 @@ expression: "render(&mut app, 120, 40)"
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  10:00  ─               ▏Project       ▕─               ─              ─               ─               ─                
         ━━━━━ NOW ━━━━━━▏planning      ▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄      ┌ Command Palette ───────────────────────────────────────────────────────────────────────┐               
- 12:00  ─      │ >                                                                                      │               
+ 11:00  ─      ┌ Command Palette ───────────────────────────────────────────────────────────────────────┐               
+        ┄      │ >                                                                                      │               
+ 12:00  ─      └────────────────────────────────────────────────────────────────────────────────────────┘               
+        ┄      │▶ Go to today  [gg / t]                                                                 │               
+ 13:00  ▏Archit│  Go to date                                                                            │               
+        ▏review│  New event  [n]                                                                        │               
+ 14:00  ─      │  Insert event  [i / a]                                                                 │               
+        ┄      │  Edit selected event  [e]                                                              │               
+ 15:00  ─      │  Duplicate selected event  [D]                                                         │               
+        ┄      │  Delete selected event  [d]                                                            │               
+ 16:00  ─      │  Undo  [u]  — Nothing to undo                                                          │               
+        ┄      │  Redo  [Ctrl-R]  — Nothing to redo                                                     │               
+ 17:00  ─      │  Search events  [/]                                                                    │               
         ┄      └────────────────────────────────────────────────────────────────────────────────────────┘               
- 13:00  ▏Archit│▶ Go to today  [gg / t]                                                                 │               
-        ▏review│  Go to date                                                                            │               
- 14:00  ─      │  New event  [n]                                                                        │               
-        ┄      │  Insert event  [i / a]                                                                 │               
- 15:00  ─      │  Edit selected event  [e]                                                              │               
-        ┄      │  Duplicate selected event  [D]                                                         │               
- 16:00  ─      │  Delete selected event  [d]                                                            │               
-        ┄      │  Undo  [u]  — Nothing to undo                                                          │               
- 17:00  ─      │  Redo  [Ctrl-R]  — Nothing to redo                                                     │               
-        ┄      │  Search events  [/]                                                                    │               
- 18:00  ▏Gym   └────────────────────────────────────────────────────────────────────────────────────────┘               
+ 18:00  ▏Gym           ▕─               ─               ─              ─               ─               ─                
         ▏18:00–19:30   ▕┄               ┄               ┄              ┄               ┄               ┄                
  19:00  ▏              ▕─               ▏Dinner with   ▕─              ─               ─               ─                
         ┄               ┄               ▏friends       ▕┄              ┄               ┄               ┄                
@@ -40,5 +41,4 @@ expression: "render(&mut app, 120, 40)"
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- COMMAND  NEXT: 13:00 Architecture review                                           7-DAY · Wed 14 Jan 10:30 · ✓ Cached 
-❯ :
+ COMMAND                                      :                                      7-DAY  Wed 14 Jan  10:30  ✓ Cached

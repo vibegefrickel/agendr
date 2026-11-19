@@ -3,6 +3,7 @@ source: tests/render_snapshots.rs
 expression: screen
 ---
                                         
+                                        
        TODAY  Wednesday, January 14     
       ─────────────────────────────     
                                         
@@ -12,4 +13,4 @@ expression: screen
     18:00–19:30  ● Gym                  
                                         
                                         
- N  NEXT: 1…  AGENDA · Wed 14 Jan 10:30
+ N  AGENDA  Wed 14 Jan  10:30  ✓ Cached

@@ -45,9 +45,8 @@ impl StatusLine {
     }
 }
 
-/// One visible status text. The footer shows a notice or an error on the message line. While
-/// the message line shows a typed query, the footer shows them in the status bar. A range or
-/// backend state shows only in the sync text at the right edge of the status bar.
+/// One visible status text. The status bar shows a notice or an error in its middle, before a
+/// typed query. A range or backend state shows only in the sync state at the right edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibleStatus<'a> {
     /// A status error. It shows in the error color.
@@ -69,7 +68,7 @@ impl App {
         self.set_status(text.into(), StatusKind::Error);
     }
 
-    /// Removes the status text, so that the message line shows the typed query or nothing.
+    /// Removes the status text, so that the bar shows the typed query or nothing.
     pub fn clear_status(&mut self) {
         self.status = None;
     }

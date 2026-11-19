@@ -2,9 +2,10 @@
 source: tests/render_snapshots.rs
 expression: "render_with_cursor(&mut app, 80, 24)"
 ---
- W03  ┌ Create Event ───────────────────────────────────────────────────┐e 20   
- all-d│                                                                 │       
-      │ Title:          th the whole product team and the design guild  │       
+ W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
+ all-d┌ Create Event ───────────────────────────────────────────────────┐       
+      │                                                                 │       
+ 04:00│ Title:          th the whole product team and the design guild  │       
  05:00│ Calendar:       Work                                            │       
  06:00│ Start:          2026-01-14 10:30                                │       
  07:00│ End:            2026-01-14 11:30                                │       
@@ -24,6 +25,5 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  21:00│                                                                 │       
  22:00│                                                                 │       
  23:00└─────────────────────────────────────────────────────────────────┘       
- EDIT  NEXT: 13:00 Architecture review      7-DAY · Wed 14 Jan 10:30 · ✓ Cached 
-                                                                                
-cursor at column 70, row 2
+ EDIT  NEXT: 13:00 Architecture review       7-DAY  Wed 14 Jan  10:30  ✓ Cached 
+cursor at column 70, row 3

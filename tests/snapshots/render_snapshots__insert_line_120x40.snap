@@ -5,6 +5,7 @@ expression: "render(&mut app, 120, 40)"
  W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
                                                                                                                         
+ 06:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  07:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
@@ -40,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- INSERT  NEXT: 13:00 Architecture review                                            7-DAY · Wed 14 Jan 10:30 · ✓ Cached
+ INSERT  NEXT: 13:00 Architecture review                                             7-DAY  Wed 14 Jan  10:30  ✓ Cached

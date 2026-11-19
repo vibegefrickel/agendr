@@ -5,23 +5,24 @@ expression: "render(&mut app, 120, 40)"
  W03                                                      ▶ WED 14 ◀                                                    
  all-day Conference                                                                                                     
           ┌ Edit Event ──────────────────────────────────────────────────────────────────────────────────────┐          
+ 06:00  ─ │                                                                                                  │          
+        ┄ │ Title:          Team stand-up                                                                    │          
+ 07:00  ─ │ Calendar:       Work                                                                             │          
+        ┄ │ Start:          2026-01-14 09:00                                                                 │          
+ 08:00  ─ │ End:            2026-01-14 09:30                                                                 │          
+        ┄ │ All day:        no                                                                               │          
+ 09:00  ▌▶│ Location:       Video call                                                                       │        ▐ 
+        ┄ │ Notes:                                                                                           │          
+ 10:00  ─ │ URL:                                                                                             │          
+        ━━│ Alerts:         > 15m before                                                                     │━━━━━━━━━ 
+ 11:00  ─ │ Repeat:         Weekly                                                                           │          
+        ┄ │ Interval:       1                                                                                │          
+ 12:00  ─ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
+        ┄ │ Ends:           Never                                                                            │          
+ 13:00  ▏A│ Time zone:      Europe/Berlin                                                                    │        ▕ 
+        ▏ │ Availability:   busy                                                                             │        ▕ 
+ 14:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
         ┄ │                                                                                                  │          
- 07:00  ─ │ Title:          Team stand-up                                                                    │          
-        ┄ │ Calendar:       Work                                                                             │          
- 08:00  ─ │ Start:          2026-01-14 09:00                                                                 │          
-        ┄ │ End:            2026-01-14 09:30                                                                 │          
- 09:00  ▌▶│ All day:        no                                                                               │        ▐ 
-        ┄ │ Location:       Video call                                                                       │          
- 10:00  ─ │ Notes:                                                                                           │          
-        ━━│ URL:                                                                                             │━━━━━━━━━ 
- 11:00  ─ │ Alerts:         > 15m before                                                                     │          
-        ┄ │ Repeat:         Weekly                                                                           │          
- 12:00  ─ │ Interval:       1                                                                                │          
-        ┄ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
- 13:00  ▏A│ Ends:           Never                                                                            │        ▕ 
-        ▏ │ Time zone:      Europe/Berlin                                                                    │        ▕ 
- 14:00  ─ │ Availability:   busy                                                                             │          
-        ┄ │ Repeat summary: Repeats every week on Wednesday                                                  │          
  15:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  16:00  ─ │                                                                                                  │          
@@ -38,6 +39,6 @@ expression: "render(&mut app, 120, 40)"
         ┄ │                                                                                                  │          
  22:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
- 23:00  ─ │                                                                                                  │          
-        ┄ └──────────────────────────────────────────────────────────────────────────────────────────────────┘          
- EDIT  NEXT: 13:00 Architecture review                                                DAY · Wed 14 Jan 10:30 · ✓ Cached
+ 23:00  ─ └──────────────────────────────────────────────────────────────────────────────────────────────────┘          
+        ┄                                                                                                               
+ EDIT  NEXT: 13:00 Architecture review                                                 DAY  Wed 14 Jan  10:30  ✓ Cached

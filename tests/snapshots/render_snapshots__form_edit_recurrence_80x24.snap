@@ -2,9 +2,10 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
- W03  ┌ Edit Event ─────────────────────────────────────────────────────┐       
- all-d│                                                                 │       
-      │ Title:          Team stand-up                                   │       
+ W03                                  ▶ WED 14 ◀                                
+ all-d┌ Edit Event ─────────────────────────────────────────────────────┐       
+      │                                                                 │       
+ 04:00│ Title:          Team stand-up                                   │       
  05:00│ Calendar:       Work                                            │       
  06:00│ Start:          2026-01-14 09:00                                │       
  07:00│ End:            2026-01-14 09:30                                │       
@@ -24,4 +25,4 @@ expression: "render(&mut app, 80, 24)"
  21:00│                                                                 │       
  22:00│                                                                 │       
  23:00└─────────────────────────────────────────────────────────────────┘       
- EDIT  NEXT: 13:00 Architecture review        DAY · Wed 14 Jan 10:30 · ✓ Cached
+ EDIT  NEXT: 13:00 Architecture review         DAY  Wed 14 Jan  10:30  ✓ Cached

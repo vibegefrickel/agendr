@@ -5,18 +5,19 @@ expression: "render(&mut app, 120, 40)"
 Calendars                  │ W03     ▶ WED 14 ◀    Thu 15      Fri 16     Sat 17      Sun 18      Mon 19      Tue 20    
 Google Workspace           │ all-day▶ Conference▶ Conference                                                            
   ● Work [x]               │                                                                                            
+                           │ 06:00  ─           ─           ─           ─          ─           ─           ─            
+iCloud                     │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+  ● Personal [x]           │ 07:00  ─           ─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-iCloud                     │ 07:00  ─           ─           ─           ─          ─           ─           ─            
-  ● Personal [x]           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-                           │ 08:00  ─           ─           ─           ─          ─           ─           ─            
-Subscriptions              │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-  ● Holidays  🔒  [x]       │ 09:00  ▏Team stan…▕─           ─           ─          ─           ─           ─            
-                           │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-On My Mac                  │ 10:00  ─           ▏Project   ▕─           ─          ─           ─           ─            
-  ● Delete Test [x]        │        ━━━ NOW ━━━━▏planning  ▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
-                           │ 11:00  ─           ─           ─           ─          ─           ─           ─            
-Team Exchange              │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
-  ● Shared Calendar [x]    │ 12:00  ─           ─           ─           ─          ─           ─           ─            
+Subscriptions              │ 08:00  ─           ─           ─           ─          ─           ─           ─            
+  ● Holidays  🔒  [x]       │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 09:00  ▏Team stan…▕─           ─           ─          ─           ─           ─            
+On My Mac                  │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+  ● Delete Test [x]        │ 10:00  ─           ▏Project   ▕─           ─          ─           ─           ─            
+                           │        ━━━ NOW ━━━━▏planning  ▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+Team Exchange              │ 11:00  ─           ─           ─           ─          ─           ─           ─            
+  ● Shared Calendar [x]    │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
+                           │ 12:00  ─           ─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
                            │ 13:00  ▏Architec- ▕─           ─           ─          ─           ─           ─            
                            │        ▏ture revi…▕┄           ┄           ┄          ┄           ┄           ┄            
@@ -40,4 +41,4 @@ Team Exchange              │        ┄           ┄           ┄           
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
                            │ 23:00  ─           ─           ─           ─          ─           ─           ─            
                            │        ┄           ┄           ┄           ┄          ┄           ┄           ┄            
- NORMAL  NEXT: 13:00 Architecture review                                            7-DAY · Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                             7-DAY  Wed 14 Jan  10:30  ✓ Cached

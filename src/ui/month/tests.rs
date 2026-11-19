@@ -674,7 +674,7 @@ async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
 
 #[tokio::test]
 async fn a_month_without_room_for_the_grid_says_so() {
-    let (_, buffer) = small_month(120, 9).await;
+    let (_, buffer) = small_month(120, 8).await;
     let text = buffer
         .content
         .iter()

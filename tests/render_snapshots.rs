@@ -256,9 +256,9 @@ fn levels_at_all_sizes() {
         for (width, height) in SIZES {
             let mut app = fixture(zoom);
             let screen = render(&mut app, width, height);
-            // Without the sidebar, the content is 2 columns narrower (the block padding) and 2
-            // rows lower (the footer) than the frame.
-            if zoom.fits(width - 2, height - 2) {
+            // Without the sidebar, the content is 2 columns narrower (the block padding) and 1
+            // row lower (the footer) than the frame.
+            if zoom.fits(width - 2, height - 1) {
                 assert_eq!(app.zoom, zoom);
                 let name = format!("{level_name}_{width}x{height}");
                 insta::assert_snapshot!(name, screen);

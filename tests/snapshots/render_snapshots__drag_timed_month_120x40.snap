@@ -40,4 +40,5 @@ expression: "render(&mut app, 120, 40)"
      │               │               │               │                │               │               │               │ 
      │               │               │               │                │               │               │               │ 
      └───────────────┴───────────────┴───────────────┴────────────────┴───────────────┴───────────────┴───────────────┘ 
- NORMAL  NEXT: 13:00 Architecture review                                            MONTH · Wed 14 Jan 10:30 · ✓ Cached
+                                                                                                                        
+ NORMAL  NEXT: 13:00 Architecture review                                             MONTH  Wed 14 Jan  10:30  ✓ Cached

@@ -60,9 +60,9 @@ async fn a_long_input_scrolls_in_one_row_and_the_popup_keeps_its_height() {
 async fn a_small_terminal_keeps_the_popup_inside_the_body() {
     let mut app = insert_line_app("14:00 Stand-up").await;
     let buffer = render_buffer(&mut app, 40, 12);
-    // The body ends above the 2 footer rows, so the bottom border is on row 9 at the latest.
+    // The body ends above the footer row, so the bottom border is on row 10 at the latest.
     let bottom = (0..12)
         .find(|&y| buffer[(4, y)].symbol() == "└")
         .expect("the popup has a bottom border");
-    assert!(bottom <= 9, "the bottom border is on row {bottom}");
+    assert!(bottom <= 10, "the bottom border is on row {bottom}");
 }

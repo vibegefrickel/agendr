@@ -33,19 +33,6 @@ fn the_width_of_a_string_counts_emoji_sequences_like_ratatui() {
 }
 
 #[test]
-fn an_edited_value_shows_its_end_within_the_width() {
-    assert_eq!(super::tail_display_width("short", 10), "short");
-    assert_eq!(super::tail_display_width("0123456789", 6), "…56789");
-    assert_eq!(
-        super::tail_display_width("first\nsecond line", 8),
-        "↵…d line"
-    );
-    // A note that ends with a line break shows the marker and the empty last line.
-    assert_eq!(super::tail_display_width("first\n", 8), "↵");
-    assert_eq!(super::tail_display_width("Ünïcödé 🎉🎉🎉", 6), "…🎉🎉");
-}
-
-#[test]
 fn a_detail_line_keeps_a_space_after_a_long_label() {
     let text = |line: Line<'_>| line.to_string();
     let palette = crate::ui::palette();
@@ -160,7 +147,7 @@ fn the_layout_inner_area_matches_the_drawn_content_block() {
 }
 
 #[tokio::test]
-async fn the_status_line_follows_the_active_date_not_a_long_event_start() {
+async fn the_status_bar_never_names_the_start_of_a_long_event() {
     let mut app = august_27_mixed_event_app().await;
     let long_event = app
         .snapshot
@@ -177,11 +164,11 @@ async fn the_status_line_follows_the_active_date_not_a_long_event_start() {
         app.zoom = zoom;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let screen = rendered(&terminal);
-        // The status line names the selected day, not the start of the long event.
-        assert!(
-            screen.contains(" NORMAL  sel Thu 27 Aug "),
-            "{zoom:?}: {screen:?}"
-        );
+        // The status bar shows the zoom and today, not the start of the long event.
+        let footer = (0..120)
+            .map(|x| terminal.backend().buffer()[(x, 39)].symbol())
+            .collect::<String>();
+        assert!(footer.starts_with(" NORMAL "), "{zoom:?}: {footer:?}");
         assert!(!screen.contains("Mon 20 Jul"), "{zoom:?}: {screen:?}");
     }
 }
@@ -264,13 +251,6 @@ fn a_one_row_area_shows_no_empty_state() {
         .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 2), "No events", "Add one"))
         .unwrap();
     assert!(rendered(&terminal).contains("No events"));
-}
-
-#[test]
-fn an_edited_value_of_one_column_keeps_only_the_line_marker() {
-    assert_eq!(super::tail_display_width("first\nsecond", 1), "↵");
-    assert_eq!(super::tail_display_width("second", 0), "");
-    assert_eq!(super::tail_display_width("first\nsecond", 2), "↵…");
 }
 
 #[test]

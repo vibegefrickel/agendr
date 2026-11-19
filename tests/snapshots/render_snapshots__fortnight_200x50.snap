@@ -5,6 +5,7 @@ expression: screen
  W03              Mon 12                      Tue 13                   ▶ WED 14 ◀                   Thu 15                     Fri 16                      Sat 17                     Sun 18            
  all-day                           ▶ Conference                ▶ Conference               ▶ Conference                                                                                                  
                                                                                                                                                                                                         
+ 03:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  04:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  05:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  06:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
@@ -29,6 +30,7 @@ expression: screen
  W04              Mon 19                      Tue 20                     Wed 21                     Thu 22                     Fri 23                      Sat 24                     Sun 25            
  all-day                                                        Company offsite                                                                                                                         
                                                                                                                                                                                                         
+ 03:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  04:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  05:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  06:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
@@ -49,5 +51,4 @@ expression: screen
  21:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  22:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
  23:00  ─                          ─                           ─                          ─                          ─                          ─                           ─                           
-                                                                                                                                                                                                        
- NORMAL  NEXT: 13:00 Architecture review                                                                                                                        FORTNIGHT · Wed 14 Jan 10:30 · ✓ Cached
+ NORMAL  NEXT: 13:00 Architecture review                                                                                                                         FORTNIGHT  Wed 14 Jan  10:30  ✓ Cached

@@ -69,30 +69,23 @@ for line in sys.stdin:
 
 #[tokio::test]
 async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
-    use chrono::Datelike as _;
     let today = chrono::Local::now().date_naive();
     let next_month = today.checked_add_months(chrono::Months::new(1)).unwrap();
     let mut session = Session::start_mock().await;
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
     // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
-    // The right edge of the status bar names the zoom level. If the selected day is not today,
-    // the left side names it.
-    let selected = if next_month.year() == today.year() {
-        next_month.format("%a %-d %b").to_string()
-    } else {
-        next_month.format("%a %-d %b %Y").to_string()
-    };
-    session.press(b"++++", " MONTH · ").await;
-    session
-        .press(b"L", &format!(" NORMAL  sel {selected} "))
-        .await;
+    // The right edge of the status bar names the zoom level. The Month title names the month of
+    // the selected day.
+    session.press(b"++++", " MONTH  ").await;
+    let title = next_month.format("%B %Y").to_string().to_uppercase();
+    session.press(b"L", &title).await;
     // The next steps reach the Year and the Years, and the zoom stops there.
     session.press(b"+", "Mo Tu We Th Fr Sa Su").await;
-    session.press(b"++", " YEARS · ").await;
+    session.press(b"++", " YEARS  ").await;
     // `-` steps back to the Year and the Month, and `=` zooms out like `+`.
     session.press(b"-", "Mo Tu We Th Fr Sa Su").await;
-    session.press(b"-", " MONTH · ").await;
+    session.press(b"-", " MONTH  ").await;
     session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"gc", "Calendar Manager").await;
     session.press(b"j", "calendar-delete-test").await;
@@ -453,8 +446,8 @@ async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_term
         &binary,
         Some(&working_directory),
     );
-    // The long error text hides the end "showing offline cache" in the footer.
-    session.wait_for("agendr-service not found").await;
+    // The middle of the status bar cuts the long error text, so the test waits for its start.
+    session.wait_for("unavailable: agendr-service").await;
     session.wait_for("BACKEND DISCONNECTED").await;
     let status = session.quit(b"q").await;
     assert!(status.success());

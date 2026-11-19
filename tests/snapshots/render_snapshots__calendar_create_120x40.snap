@@ -39,5 +39,6 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
+│                                                  ││                                                                  │
 └──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
- CALENDARS  NEXT: 13:00 Architecture review                                         7-DAY · Wed 14 Jan 10:30 · ✓ Cached
+ CALENDARS  NEXT: 13:00 Architecture review                                          7-DAY  Wed 14 Jan  10:30  ✓ Cached

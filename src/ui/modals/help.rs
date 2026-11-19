@@ -56,7 +56,7 @@ enum HelpEntry {
     Blank,
 }
 
-/// The key that opens the command palette. The message line also uses it as the query prefix.
+/// The key that opens the command palette. The status bar also uses it as the query prefix.
 pub(in crate::ui) const PALETTE_KEY: &str = ":";
 /// The key that opens the help overlay.
 const HELP_KEY: &str = "?";

@@ -7,8 +7,8 @@ use ratatui::{
 
 /// The minimum rows of the content area.
 const MIN_CONTENT_ROWS: u16 = 6;
-/// The rows of the footer bar: the status line and the message line under it.
-const FOOTER_ROWS: u16 = 2;
+/// The rows of the footer: the status bar.
+const FOOTER_ROWS: u16 = 1;
 /// The columns of the calendar sidebar.
 const SIDEBAR_COLUMNS: u16 = 28;
 /// The minimum columns of the view next to the sidebar.
@@ -92,18 +92,18 @@ mod tests {
     #[test]
     fn the_sidebar_needs_a_wide_content_row() {
         let wide = FrameLayout::new(Rect::new(0, 0, 120, 40), true);
-        assert_eq!(wide.body, Rect::new(0, 0, 120, 38));
-        assert_eq!(wide.sidebar, Some(Rect::new(0, 0, 28, 38)));
-        assert_eq!(wide.content, Rect::new(28, 0, 92, 38));
-        assert_eq!(wide.footer, Rect::new(0, 38, 120, 2));
+        assert_eq!(wide.body, Rect::new(0, 0, 120, 39));
+        assert_eq!(wide.sidebar, Some(Rect::new(0, 0, 28, 39)));
+        assert_eq!(wide.content, Rect::new(28, 0, 92, 39));
+        assert_eq!(wide.footer, Rect::new(0, 39, 120, 1));
 
         let narrow = FrameLayout::new(Rect::new(0, 0, 63, 24), true);
         assert_eq!(narrow.sidebar, None);
-        assert_eq!(narrow.content, Rect::new(0, 0, 63, 22));
+        assert_eq!(narrow.content, Rect::new(0, 0, 63, 23));
 
         let hidden = FrameLayout::new(Rect::new(0, 0, 120, 40), false);
         assert_eq!(hidden.sidebar, None);
-        assert_eq!(hidden.content, Rect::new(0, 0, 120, 38));
+        assert_eq!(hidden.content, Rect::new(0, 0, 120, 39));
     }
 
     #[test]
