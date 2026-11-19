@@ -242,14 +242,14 @@ every other field with one space. A field has one row, and `⏎` shows a line br
 
 The mode keys that win:
 
-- In the insert line, `Ctrl-E` opens the full editor. `End` moves to the end.
 - In the choice rows of the event editor, `←`, `→` and `Space` change the value.
 - In the event editor, `Tab`, `↑` and `↓` move to another field.
 - In the source row of the calendar create form, `←`, `→` and `Space` change the source.
 
 ## Insert line (INSERT mode)
 
-`i` or `a` opens one input line for the selected day. The line never holds a date. The grammar is:
+`i` or `a` opens one input line for the selected day. The popup shows only the line. The line
+never holds a date. The grammar is:
 
 ```
 title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in calendar name]  [/ notes to the end]
@@ -257,9 +257,12 @@ title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in
 
 | Key | Action |
 | --- | --- |
-| `Enter`, `Ctrl-S` | Save the event on the selected day. If the line is not ready, the status line shows the first warning |
-| `Ctrl-E` | Open the full editor with the parsed values |
+| `Enter` | Open the full editor with the parsed values. If the line has a problem, the status line shows it |
+| `Ctrl-S` | Save the event on the selected day without the editor. If the line has a problem, nothing saves and the status line shows it |
 | `Esc` | Cancel |
+
+The text keys of the section "Text fields" work in the line, so `Ctrl-E` moves the cursor to the
+end and `Ctrl-G` opens the line in the external editor.
 
 The parts can come in any order. A phrase starts a part, and the part runs to the next phrase,
 marker or parenthesis. The other words are the title. The keywords match whole words without
