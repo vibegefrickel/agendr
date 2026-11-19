@@ -130,12 +130,7 @@ protected and keeps them unchanged on save.
 
 | Key | Action |
 | --- | --- |
-| `c` | Show or hide the calendar sidebar. A shown sidebar gets the key focus |
-| `j` / `k` (sidebar focus) | Select the previous / next calendar |
-| `Space`, `Enter` (sidebar focus) | Show or hide the selected calendar |
-| `Esc`, `q` (sidebar focus) | Return to the normal mode |
-| `[` / `]` | Select the previous / next calendar in the sidebar |
-| `gc` | Open the Calendar Manager |
+| `m` | Open the Calendar Manager |
 | `:` | Open the command palette |
 | `/` | Search the events |
 | `r` | Refresh the events from EventKit |
@@ -155,7 +150,7 @@ Press `:` to search and run an action. The actions are:
 - go to today or to a date,
 - zoom in or out,
 - refresh,
-- open the calendar sidebar.
+- open the Calendar Manager.
 
 An event action opens the same editor, scope question and confirmation as its key. An entry that needs a selected writable event stays visible but
 disabled, with a reason.
@@ -193,22 +188,39 @@ to the editor.
 
 ## Calendar Manager
 
-`gc` opens the Calendar Manager. It shows the visibility, the color, the source, the ID, the
-permissions and the helper capabilities of each calendar. If the calendar and the helper allow
-the change, a form opens.
+`m` opens the Calendar Manager. It fills the screen above the status bar with two panes. The
+list at the left shows the calendars by account. The details pane at the right shows the name,
+the color, the source, the ID, the permissions and the helper capabilities of the selected
+calendar. The pane with the focus has the colored box. The other pane is dim.
+
+In the list:
 
 | Key | Action |
 | --- | --- |
 | `j` / `k`, `↓` / `↑` | Select the previous / next calendar |
-| `Enter` | Show the details of the selected calendar |
+| `Space`, `Enter` | Show or hide the selected calendar |
+| `Tab`, `Shift-Tab`, `l` | Move the focus to the details pane |
 | `c` | If the helper can create calendars, create a calendar |
-| `e` | If the calendar allows the change, rename the selected calendar |
-| `C` | If the calendar allows the change, change the color of the selected calendar |
 | `d` | If the calendar allows the change, delete the selected calendar after a confirmation |
 | `?` | Open the Help |
 | `Esc`, `q` | Return to the normal mode |
 
-In a calendar form:
+In the details pane:
+
+| Key | Action |
+| --- | --- |
+| `↓` / `↑` | Next / previous row: Name, Color |
+| `j` / `k` (Color row) | Next / previous row |
+| text keys (Name row) | Edit the name with the keys of the text fields. `h`, `l`, `j`, `k` and `q` are text |
+| `←` / `→`, `Space` (Color row) | Previous / next color: the color of the calendar and twelve theme colors |
+| `Ctrl-S` | Save the changed rows |
+| `Esc`, `Tab`, `Shift-Tab`, `h` (Color row) | Return to the list. A change asks to save first |
+| `?` (Color row) | Open the Help |
+
+If the calendar or the helper does not allow a change, the rows stay as they are, and the status
+line names the reason.
+
+In the create form:
 
 | Key | Action |
 | --- | --- |
@@ -221,7 +233,9 @@ In a calendar form:
 
 No feature needs the mouse. A click selects the day or the event under the pointer. The wheel
 scrolls the time grid by one hour. In the Help and in VIEW, the wheel scrolls one line, like
-`j` and `k`. Other popups ignore the wheel.
+`j` and `k`. Other popups ignore the wheel. In the Calendar Manager, a click on a calendar
+selects it, and a second click shows or hides it. A click in the details pane moves the focus
+there.
 
 A drag moves an event. In the Month grid and in the all-day lanes of the time grids, a drop
 on another day moves the event. The event moves by the days that the pointer moved. If you grab a multi-day event
@@ -230,7 +244,8 @@ on a later day, the same rule holds. A timed event keeps its start time and its 
 ## Text fields
 
 Every text input uses these keys: the insert line, the date jump, the search, the palette, the
-text rows of the event editor, the alarm text steps and the calendar forms. If a mode uses a
+text rows of the event editor, the alarm text steps, the create form and the Name row of the
+Calendar Manager. If a mode uses a
 key for another purpose, the mode key wins.
 
 | Key | Edit |

@@ -88,9 +88,13 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **Each overlay owns its state.** A `Modal` variant (`src/app/modal.rs`) holds the form, the
   input or the flow of its overlay. Only `enter_modal`, `replace_modal`, `leave_modal`,
   `close_all_modals` and `reset_modals_to` change the stack. `App::mode()` reads the top of it.
+  `Modal::CalendarManager` holds the pane with the key focus (`CalendarManagerFocus`): the list
+  or the details form.
 - **One path from the UI to the worker.** A handler returns an `AppCommand`. `App::dispatch`
   gives an event mutation its session and its undo record and returns the `WorkerCommand`.
-  `main.rs` sends only what `dispatch` returns.
+  `main.rs` sends only what `dispatch` returns. Two changed calendar rows are one command:
+  `Ctrl-S` in the details pane sends `WorkerCommand::Sequence` with one
+  `CalendarTextForm::to_command` result per changed row.
 - **The status line has one writer.** Use `set_notice`, `set_error` and `clear_status`
   (`src/app/status.rs`). The status bar reads `visible_message()` for its middle and
   `backend_status()` for its icon, and neither has a rule of its own.
@@ -98,7 +102,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
   of the frame (`src/app/frame.rs`). It holds the visible events, the time grids with the
   painted runs of each day, and the Month day grid with its cell buckets. It also holds the
-  Year and the Years layouts and the drag preview.
+  Year and the Years layouts, the drag preview and the Calendar Manager panes
+  (`CalendarManagerLayout`).
   `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
   wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
@@ -149,7 +154,7 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **Channel sends use `SendOrDrop::send_or_drop`** (`src/channel.rs`). That module is the one
   place that says why a failed send needs no handling. Do not write `let _ = tx.send(..)`.
 - **A renderer builds one `CalendarColors` per draw** and reads it per event.
-  `calendar_color_of` is for single lookups outside a draw loop.
+  `calendar_color_of` is for single lookups in tests.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
 - **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
@@ -180,7 +185,9 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   - `render_snapshots.rs` renders every zoom level and modal at several sizes into insta snapshots
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
-    read the `.snap` diff. A refactor must keep every snapshot unchanged.
+    read the `.snap` diff. A refactor must keep every snapshot unchanged. The fixture
+    `dense_day_app` (`src/ui/test_support.rs`) uses a fixed clock at noon of its day in the zone
+    of the machine, so no test reads the real clock.
   - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). If no helper build exists,
     it skips. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
@@ -233,8 +240,9 @@ src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/text_input.rs  the key map of the text fields (edit_for_key) and the Ctrl-G editor request of the focused field
-src/app/calendar_forms.rs, calendar_forms/  Calendar Manager forms: handlers.rs (keys),
-                       changes.rs (the worker results of calendar changes)
+src/app/calendar_forms.rs, calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and
+                       its save), handlers.rs (the list keys, the create and the delete forms), changes.rs (the
+                       worker results of calendar changes)
 src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
                        draft.rs (draft and time mutation), handlers.rs (keys, save, open),
                        confirmations.rs (delete and recurring-scope questions)
@@ -252,15 +260,18 @@ src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/years.rs        the Years level: the years from 1970 to 2069 as a year selector
 src/ui/drag_preview.rs the drag preview box above the grids
-src/ui/chrome.rs       the sidebar; chrome/status_bar.rs fills the BarView of the tuilibr status bar
-src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
+src/ui/chrome.rs       chrome/status_bar.rs fills the BarView of the tuilibr status bar
+src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane boxes: the list and the details),
+                       forms.rs (the create and the delete popups)
 src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
 src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
                        widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text),
                        input.rs (InputRow: the field window and the terminal cursor)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
-src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
+src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds) and footer
+src/layout/calendar_manager.rs  CalendarManagerLayout: the two pane boxes, their inner areas (tuilibr pane_inner plus
+                       padding) and the list rows of one frame
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, runs.rs
                        (the painted box runs of the timed events)
 src/layout/month.rs    the day grid of the Month level; MonthGrid holds it with the cell buckets of one frame
@@ -268,7 +279,7 @@ src/layout/agenda.rs   the agenda rows of the selected day
 src/layout/year.rs     YearLayout: the month blocks and one mouse cell per day
 src/layout/years.rs    YearsLayout: one decade per row and one mouse cell per year
 src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the same layouts
-src/hit_test.rs        pure hit testing of the calendar grid for the mouse
+src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
 src/text_field.rs      TextField: one-line text with a character cursor, the readline edits and the scrolled window
