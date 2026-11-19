@@ -18,8 +18,10 @@ One process tree has two parts:
 
 The binary never links EventKit. All calendar access goes through the helper.
 
-The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite) and
-chrono. There is no CI.
+The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite), chrono
+and tuilibr. tuilibr is the shared terminal UI crate of schnattr, youtr, phewr and agendr. Cargo
+builds it as the path dependency `../tuilibr`, so the tuilibr checkout must sit next to the
+agendr checkout. There is no CI.
 
 agendr has no release. The earliest date for a release is Q1 2027. Users clone the repository
 and build agendr with `just install`.
@@ -90,8 +92,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   gives an event mutation its session and its undo record and returns the `WorkerCommand`.
   `main.rs` sends only what `dispatch` returns.
 - **The status line has one writer.** Use `set_notice`, `set_error` and `clear_status`
-  (`src/app/status.rs`). The message line reads `visible_message()`, the status bar reads
-  `backend_status()`, and neither has a rule of its own.
+  (`src/app/status.rs`). The status bar reads `visible_message()` for its middle and
+  `backend_status()` for its icon, and neither has a rule of its own.
 - **One layout for drawing and the mouse.** `FrameLayout` and `TimelineLayout`
   (`src/layout/`) compute every rect once. `sync_timeline_viewport` returns the `FrameView`
   of the frame (`src/app/frame.rs`). It holds the visible events, the time grids with the
@@ -250,7 +252,7 @@ src/ui/agenda.rs       the Agenda level: the events of the selected day
 src/ui/year.rs         the Year level: twelve month blocks as a day selector
 src/ui/years.rs        the Years level: the years from 1970 to 2069 as a year selector
 src/ui/drag_preview.rs the drag preview box above the grids
-src/ui/chrome.rs       the sidebar; chrome/status_bar.rs holds the status bar and the message line
+src/ui/chrome.rs       the sidebar; chrome/status_bar.rs fills the BarView of the tuilibr status bar
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
 src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help
 src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks), popup.rs (popup rects and blocks),

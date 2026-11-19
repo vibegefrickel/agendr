@@ -24,9 +24,13 @@ Swift helper). The terminal must support true color and Unicode.
 xcode-select --install
 brew install rustup just
 git clone https://codeberg.org/webgefrickel/agendr.git
+git clone <the tuilibr repository> tuilibr
 cd agendr
 just install
 ```
+
+agendr builds the shared terminal UI crate `tuilibr` as a path dependency. Its checkout must sit
+next to the agendr checkout, as `../tuilibr`. tuilibr has no public repository yet.
 
 `just install` builds a release binary and copies it to `~/.local/bin/agendr`, with its helper in
 `~/.local/libexec/agendr/`. Set `PREFIX` to install into another prefix. `just uninstall` removes

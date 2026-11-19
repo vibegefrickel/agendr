@@ -169,20 +169,21 @@ Press `?` in the normal mode or in the Calendar Manager to open the Help. Use `j
 arrows to scroll, and `PageUp` / `PageDown` to move a page. `Home` / `End` jump to the start or
 the end. `?`, `Esc` or `q` return. The Help lists every key. The popups show no key hints.
 
-The bottom bar has two rows and no border, like the status line and the command line of vim.
-The status bar has a ground across the width. It shows, from left to right:
+The bottom bar has one row and no border, like the status line of vim. It is the shared bar of
+tuilibr, so it looks like the bar of schnattr. It has a ground across the width. It shows, from
+left to right:
 
 - the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `EDIT`, `VIEW`, `HELP`,
-  `CALENDARS` or `CONFIRM`, one letter below 60 columns,
-- if the selected day is not today, `sel Fri 6 Nov`. If the year differs, the year follows,
+  `CALENDARS` or `CONFIRM`, one letter below 80 columns,
 - `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
-- at the right edge the zoom level (`FORTNIGHT`), the date with the time, then the sync state.
-  A range or backend state replaces the sync state.
+- in the middle, the typed query of the palette, the search or the date jump, then a notice or
+  an error,
+- at the right the zoom level (`FORTNIGHT`), the date and the time,
+- at the right edge the sync state, green, or a range or backend state, red on a failure.
 
-If the bar is short, the sync state goes first, then the last middle groups, then the time.
-The zoom level stays. The message line under the bar shows `❯ ` with the typed query of the
-palette, the search or the date jump. Without a query, it shows a notice or an error. While a query shows, the notice
-or the error moves into the bar as its own group.
+While a notice, an error or a query shows, the next event gives its room to the middle. If the
+bar is short, the zoom and the date go first. The next event gives way to the time and the
+sync state.
 
 An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. The date
 jump of the palette returns to the palette. `Esc` in the editor returns to the view with the
