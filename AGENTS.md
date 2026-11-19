@@ -254,9 +254,10 @@ src/ui/years.rs        the Years level: the years from 1970 to 2069 as a year se
 src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome.rs       the sidebar; chrome/status_bar.rs fills the BarView of the tuilibr status bar
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
-src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help
-src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks), popup.rs (popup rects and blocks),
-                       widgets.rs (content block, form rows, empty state), time.rs (clock text),
+src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help.
+                       Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
+src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
+                       widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text),
                        input.rs (InputRow: the field window and the terminal cursor)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)

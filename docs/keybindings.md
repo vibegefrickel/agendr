@@ -167,7 +167,8 @@ nothing on `Enter`.
 
 Press `?` in the normal mode or in the Calendar Manager to open the Help. Use `j` / `k` or the
 arrows to scroll, and `PageUp` / `PageDown` to move a page. `Home` / `End` jump to the start or
-the end. `?`, `Esc` or `q` return. The Help lists every key. The popups show no key hints.
+the end. `?`, `Esc` or `q` return. The Help lists every key. Each popup shows its main keys as a
+short hint at the bottom right of its box.
 
 The bottom bar has one row and no border, like the status line of vim. It is the shared bar of
 tuilibr, so it looks like the bar of schnattr. It has a ground across the width. It shows, from
