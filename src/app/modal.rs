@@ -5,7 +5,7 @@ use crate::{
     app::{
         App, InteractionContext,
         calendar_forms::{CalendarDeleteConfirmation, CalendarForm, CalendarTextForm},
-        event_form::{DeleteFlow, EventForm, RecurringMutation},
+        event_form::{DeleteFlow, EventForm, FormAccess, RecurringMutation},
         history::MutationState,
     },
     model::Event,
@@ -25,11 +25,12 @@ pub enum Mode {
     CalendarColor,
     CalendarDeleteConfirm,
     InsertLine,
-    Details,
     Search,
     Palette,
     DateJump,
     Form,
+    /// The event editor of a calendar without write permission. No key changes a value.
+    View,
     DiscardConfirm,
     Delete,
     RecurringEditScope,
@@ -91,9 +92,6 @@ pub enum Modal {
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
     /// The insert line of a new event on the active date.
     InsertLine(TextField),
-    Details {
-        scroll: u16,
-    },
     Search(QueryList),
     Palette(QueryList),
     /// The input line of the date jump.
@@ -121,10 +119,10 @@ impl Modal {
             Self::CalendarEdit(form) => form.attribute.mode(),
             Self::CalendarDeleteConfirm(_) => Mode::CalendarDeleteConfirm,
             Self::InsertLine(_) => Mode::InsertLine,
-            Self::Details { .. } => Mode::Details,
             Self::Search(_) => Mode::Search,
             Self::Palette(_) => Mode::Palette,
             Self::DateJump(_) => Mode::DateJump,
+            Self::Form(form) if form.is_read_only() => Mode::View,
             Self::Form(_) => Mode::Form,
             Self::DiscardConfirm => Mode::DiscardConfirm,
             Self::Delete(_) => Mode::Delete,
@@ -188,10 +186,6 @@ impl App {
     /// Opens an overlay on top of the current one. Leaving it returns to the current one.
     pub(crate) fn enter_modal(&mut self, modal: Modal) {
         self.release_editor_session_for(&modal);
-        if matches!(modal, Modal::Details { .. }) {
-            // The limit of the last Details event does not fit the new event.
-            self.details_scroll_limit = None;
-        }
         self.modal_stack.push(modal);
     }
 
@@ -280,52 +274,47 @@ impl App {
         self.select_visible_event_id(&id)
     }
 
-    /// Closes the Details and returns to the source zoom with the occurrence selected.
-    pub(super) fn close_details(&mut self) {
+    /// Closes the event form on top of the stack and returns to its caller.
+    pub(super) fn finish_editor_cancel(&mut self) {
+        self.mutation_state = MutationState::Idle;
         self.leave_modal();
+        // The editor restores the occurrence in its source view and then drops the anchor.
+        self.finish_interaction_return();
+    }
+
+    /// Restores the source view of the interaction and drops the anchor. A removed occurrence
+    /// clears the selection, so that no neighbor takes its place.
+    pub(super) fn finish_interaction_return(&mut self) {
         if self.interaction_context.is_some() && !self.restore_interaction_context() {
             self.clear_event_selection();
         }
         self.interaction_context = None;
     }
 
-    /// Closes the event form on top of the stack and returns to its caller.
-    pub(super) fn finish_editor_cancel(&mut self) {
-        self.mutation_state = MutationState::Idle;
-        self.leave_modal();
-        // An editor from the Details returns to the Details frame. An editor from the normal
-        // mode restores the occurrence in its source view and then drops the anchor.
-        if self.mode() != Mode::Details {
-            self.finish_interaction_return();
-        }
-    }
-
-    /// Restores the source view of the interaction and drops the anchor.
-    pub(super) fn finish_interaction_return(&mut self) {
-        self.restore_interaction_context();
-        self.interaction_context = None;
-    }
-
-    /// Changes the scroll offset of the Details or the Help overlay on top of the stack.
-    /// Each offset stops at its limit, so that `k` moves the text at once.
+    /// Changes the scroll offset of the Help or the read-only form on top of the stack. Each
+    /// offset stops at its limit, so that `k` moves the text at once.
     pub(super) fn scroll_modal(&mut self, change: impl FnOnce(u16) -> u16) {
-        let details_limit = self.details_scroll_limit.unwrap_or(u16::MAX);
         let help_limit = self.help_scroll_limit.unwrap_or(u16::MAX);
+        let form_limit = self.form_scroll_limit.unwrap_or(u16::MAX);
         match self.modal_mut() {
-            Some(Modal::Details { scroll }) => *scroll = change(*scroll).min(details_limit),
             Some(Modal::Help { scroll }) => *scroll = change(*scroll).min(help_limit),
+            Some(Modal::Form(form)) => {
+                if let FormAccess::ReadOnly { scroll } = &mut form.access {
+                    *scroll = change(*scroll).min(form_limit);
+                }
+            }
             _ => {}
         }
     }
 
-    /// Sets the largest Details scroll offset. The renderer calls it with the wrapped height
-    /// of the Details text minus the visible rows. A smaller limit moves the offset back.
-    pub fn limit_details_scroll(&mut self, limit: u16) {
-        self.details_scroll_limit = Some(limit);
-        for modal in &mut self.modal_stack {
-            if let Modal::Details { scroll } = modal {
-                *scroll = (*scroll).min(limit);
-            }
+    /// Sets the largest scroll offset of the read-only form. The renderer calls it with the
+    /// rows that do not fit into the popup. A smaller limit moves the offset back.
+    pub fn limit_form_scroll(&mut self, limit: u16) {
+        self.form_scroll_limit = Some(limit);
+        if let Some(form) = self.event_form_mut()
+            && let FormAccess::ReadOnly { scroll } = &mut form.access
+        {
+            *scroll = (*scroll).min(limit);
         }
     }
 

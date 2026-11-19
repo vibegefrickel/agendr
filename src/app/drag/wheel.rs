@@ -24,7 +24,7 @@ impl App {
         }
     }
 
-    /// Scrolls the Details or Help popup by one key step. Other popups ignore the wheel.
+    /// Scrolls the Help popup by one key step. Other popups ignore the wheel.
     pub(super) fn scroll_popup_with_wheel(&mut self, pointer: PointerEvent) {
         let PointerAction::Scroll { delta_y, .. } = pointer.action else {
             return;

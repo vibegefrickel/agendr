@@ -27,9 +27,9 @@ use calendar_manager::{
 };
 use chrome::{draw_footer, draw_sidebar};
 use modals::{
-    date_jump_input_width, draw_date_jump, draw_delete, draw_details, draw_discard_confirm,
-    draw_form, draw_help, draw_insert_line, draw_palette, draw_recurring_scope, draw_search,
-    form_input_width, insert_line_input_width, palette_input_width, search_input_width,
+    date_jump_input_width, draw_date_jump, draw_delete, draw_discard_confirm, draw_form, draw_help,
+    draw_insert_line, draw_palette, draw_recurring_scope, draw_search, form_input_width,
+    insert_line_input_width, palette_input_width, search_input_width,
 };
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
@@ -97,7 +97,6 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
             draw_calendar_delete_confirm(frame, app, confirmation, body);
         }
         Modal::InsertLine(input) => draw_insert_line(frame, app, input, body),
-        Modal::Details { scroll } => draw_details(frame, app, *scroll, body),
         Modal::Search(search) => draw_search(frame, app, search, body),
         Modal::Palette(palette) => draw_palette(frame, app, palette, body),
         Modal::DateJump(input) => draw_date_jump(frame, input, body),
@@ -152,11 +151,11 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> (Option<AppCom
 /// visible events and the layouts of this frame come out in the `FrameView`.
 fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
-    if let Some(limit) = modals::details_scroll_limit(app, frame_area, layout.body) {
-        app.limit_details_scroll(limit);
-    }
     if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
         app.limit_help_scroll(limit);
+    }
+    if let Some(limit) = modals::form_scroll_limit(app, frame_area, layout.body) {
+        app.limit_form_scroll(limit);
     }
     if let Some(width) = text_input_width(app, frame_area, layout.body) {
         app.scroll_text_into_view(width);

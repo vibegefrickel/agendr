@@ -46,9 +46,9 @@ impl App {
                 .iter()
                 .any(|calendar| calendar.is_writable))
             .then_some("No writable calendars are available"),
-            PaletteCommand::EditEvent | PaletteCommand::DeleteEvent => {
-                self.event_mutation_unavailable_reason(selected)
-            }
+            // A read-only event opens the editor in its read-only state.
+            PaletteCommand::EditEvent => selected.is_none().then_some("Select an event first"),
+            PaletteCommand::DeleteEvent => self.event_mutation_unavailable_reason(selected),
             PaletteCommand::DuplicateEvent => self
                 .event_mutation_unavailable_reason(selected)
                 .or_else(|| {
@@ -294,11 +294,14 @@ mod tests {
             .is_writable = false;
         app.selected_event = 0;
 
-        for command in [
-            PaletteCommand::EditEvent,
-            PaletteCommand::DuplicateEvent,
-            PaletteCommand::DeleteEvent,
-        ] {
+        // The edit opens the read-only editor, so only the changes are unavailable.
+        let edit = app
+            .palette_entries()
+            .into_iter()
+            .find(|entry| entry.command == PaletteCommand::EditEvent)
+            .unwrap();
+        assert!(edit.enabled);
+        for command in [PaletteCommand::DuplicateEvent, PaletteCommand::DeleteEvent] {
             let entry = app
                 .palette_entries()
                 .into_iter()

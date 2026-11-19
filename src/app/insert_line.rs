@@ -46,7 +46,7 @@ impl App {
     pub(super) fn handle_insert_line(&mut self, key: KeyEvent) -> Option<AppCommand> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
-            KeyCode::Enter => self.edit_insert_line_details(),
+            KeyCode::Enter => self.open_insert_line_editor(),
             KeyCode::Char('s') if control => return self.save_insert_line(),
             KeyCode::Esc => {
                 self.leave_modal();
@@ -119,7 +119,7 @@ impl App {
 
     /// Replaces the insert line with the full editor that holds the parsed values. If the line
     /// has a problem, the editor still opens and the status line shows the first problem.
-    fn edit_insert_line_details(&mut self) {
+    fn open_insert_line_editor(&mut self) {
         // The event is on its way. An editor now would save it a second time.
         if self.mutation_state == MutationState::Saving {
             return;
@@ -154,7 +154,7 @@ impl App {
                     .warnings
                     .into_iter()
                     .next()
-                    .unwrap_or_else(|| "Fix the insert line before editing details".into()),
+                    .unwrap_or_else(|| "Fix the insert line before you open the editor".into()),
             );
             return;
         };

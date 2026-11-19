@@ -25,7 +25,7 @@ async fn an_open_popup_leaves_the_grid_without_mouse_targets() {
     app.enter_modal(Modal::Calendars);
     assert!(calendar_hit_geometry(&app, area).is_some());
     app.close_all_modals();
-    for modal in [Modal::Help { scroll: 0 }, Modal::Details { scroll: 0 }] {
+    for modal in [Modal::Help { scroll: 0 }, Modal::DiscardConfirm] {
         app.enter_modal(modal);
         assert!(calendar_hit_geometry(&app, area).is_none());
         app.close_all_modals();

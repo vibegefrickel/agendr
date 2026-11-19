@@ -275,7 +275,12 @@ async fn recurring_scope_handles_disappearing_and_read_only_events_safely() {
     readonly.calendar_id = "holidays".into();
     app.snapshot.events = vec![readonly];
     app.selected_event = 0;
+    // A read-only series opens the read-only editor and asks no scope question.
     app.handle_key(key('e'));
+    assert_eq!(app.mode(), Mode::View);
+    assert!(app.event_form().is_some_and(EventForm::is_read_only));
+    assert!(app.recurring_mutation().is_none());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Normal);
     app.handle_key(key('d'));
     assert_eq!(app.mode(), Mode::Normal);

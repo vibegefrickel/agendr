@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn keyboard_palette_and_details_dispatch_the_same_event_action() {
+async fn e_enter_and_the_palette_dispatch_the_same_event_action() {
     let (mut keyboard, _) = app_with_mock_events().await;
     keyboard.selected_event = 0;
     keyboard.handle_key(key('e'));
@@ -13,18 +13,17 @@ async fn keyboard_palette_and_details_dispatch_the_same_event_action() {
     palette.execute_palette(PaletteCommand::EditEvent);
     assert_eq!(palette.mode(), Mode::RecurringEditScope);
 
-    let (mut details, _) = app_with_mock_events().await;
-    details.selected_event = 0;
-    details.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    details.handle_key(key('e'));
-    assert_eq!(details.mode(), Mode::RecurringEditScope);
+    let (mut enter, _) = app_with_mock_events().await;
+    enter.selected_event = 0;
+    enter.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(enter.mode(), Mode::RecurringEditScope);
 
     assert_eq!(keyboard.recurring_mutation(), palette.recurring_mutation());
-    assert_eq!(keyboard.recurring_mutation(), details.recurring_mutation());
+    assert_eq!(keyboard.recurring_mutation(), enter.recurring_mutation());
 }
 
 #[tokio::test]
-async fn keyboard_palette_and_details_dispatch_the_same_delete_workflow() {
+async fn keyboard_and_palette_dispatch_the_same_delete_workflow() {
     // A single event takes each source to the delete confirmation, not to the scope question.
     let (mut keyboard, _) = app_with_mock_events().await;
     keyboard.selected_event = 1;
@@ -36,12 +35,7 @@ async fn keyboard_palette_and_details_dispatch_the_same_delete_workflow() {
     palette.handle_key(key(':'));
     palette.execute_palette(PaletteCommand::DeleteEvent);
 
-    let (mut details, _) = app_with_mock_events().await;
-    details.selected_event = 1;
-    details.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    details.handle_key(key('d'));
-
-    for app in [&keyboard, &palette, &details] {
+    for app in [&keyboard, &palette] {
         assert_eq!(app.mode(), Mode::Delete);
         let flow = app.delete_flow().unwrap();
         assert_eq!(flow.event_id, event_id);
@@ -94,17 +88,6 @@ async fn event_actions_report_when_no_event_is_selected() {
             .is_none()
     );
     assert_eq!(app.mode(), Mode::Normal, "Enter needs a selected event");
-}
-
-#[tokio::test]
-async fn details_event_action_reports_when_event_is_gone() {
-    let mut app = details_with_link("", "").await;
-    assert_eq!(app.mode(), Mode::Details);
-
-    app.snapshot.events.clear();
-    assert!(app.handle_key(key('e')).is_none());
-    assert_eq!(app.mode(), Mode::Details);
-    assert_eq!(status_text(&app), Some("Event no longer exists"));
 }
 
 #[tokio::test]

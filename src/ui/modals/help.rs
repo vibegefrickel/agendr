@@ -61,19 +61,12 @@ pub(in crate::ui) const PALETTE_KEY: &str = ":";
 /// The key that opens the help overlay.
 const HELP_KEY: &str = "?";
 /// The keys of the event form.
-const FORM_KEYS: &str = "Tab / ↑↓ field · ←→ choices · Ctrl-S save · Esc cancel";
+const FORM_KEYS: &str = "Tab / ↑↓ field · ←→ choices · o open URL/location outside a text field · Ctrl-S save · Esc cancel";
+/// The keys of the VIEW mode: the event form of a calendar without write access.
+const VIEW_KEYS: &str =
+    "j/k / ↑↓ / Tab scroll · PgUp/PgDn page · o open URL/location · ? help · Esc close";
 /// The answers of the recurring scope question.
 const RECURRING_SCOPE_ANSWERS: &str = "1 this occurrence · 2 this and future · Esc cancel";
-
-/// Gives the event action keys of the details overlay.
-fn event_action_keys() -> String {
-    format!(
-        "{} edit · {} duplicate · {} delete",
-        PaletteCommand::EditEvent.key_hint(),
-        PaletteCommand::DuplicateEvent.key_hint(),
-        PaletteCommand::DeleteEvent.key_hint(),
-    )
-}
 
 /// The columns between the longest key and the descriptions.
 const HELP_KEY_GAP: usize = 3;
@@ -118,7 +111,7 @@ fn help_entries() -> Vec<HelpEntry> {
             ),
             "Undo / redo confirmed action",
         ),
-        key("Enter", "Event details"),
+        key("Enter", "Open the selected event in the editor"),
         key("Alt-h/l", "Move selected event by one day"),
         key("Alt-j/k", "Move selected timed event by the time step"),
         key("J/K", "Make selected timed event longer / shorter"),
@@ -140,15 +133,14 @@ fn help_entries() -> Vec<HelpEntry> {
         command(PaletteCommand::Refresh, "Refresh"),
         command(PaletteCommand::RetryVisibleRange, "Retry the visible range"),
         Blank,
-        Heading("Details, editor & mouse"),
-        Text(format!(
-            "Details: {} · o open URL/location · j/k scroll",
-            event_action_keys()
-        )),
+        Heading("Editor & mouse"),
         Text(format!("Editor: {FORM_KEYS}")),
+        Text(format!(
+            "VIEW, the editor of a calendar without write access: {VIEW_KEYS}"
+        )),
         Text(format!("Recurring: {RECURRING_SCOPE_ANSWERS}")),
-        Text("Insert line: Enter details · Ctrl-S save · Esc cancel".into()),
-        Text("Search: ↑↓ result · Enter activate · Shift-Enter details · Esc close".into()),
+        Text("Insert line: Enter editor · Ctrl-S save · Esc cancel".into()),
+        Text("Search: ↑↓ result · Enter show in the Agenda · Esc close".into()),
         Text("Palette: ↑↓ command · Enter run · Esc close".into()),
         Text("Sidebar focus: j/k calendar · Space visibility · Esc return".into()),
         Text("Help: j/k scroll · PgUp/PgDn · Home/End · ? / Esc close".into()),

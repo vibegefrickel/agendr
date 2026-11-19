@@ -18,8 +18,12 @@ use chrono::{Datelike, NaiveDate, NaiveDateTime};
 
 impl EventForm {
     /// Gives the field that receives the typed keys. The end rows of a rule take text only in
-    /// their end mode, and the alarm row takes text only in its text steps.
+    /// their end mode, and the alarm row takes text only in its text steps. A read-only form
+    /// has no such field.
     pub(in crate::app) fn focused_text_field_mut(&mut self) -> Option<&mut TextField> {
+        if self.is_read_only() {
+            return None;
+        }
         let field = self.field();
         match field {
             FormField::RecurrenceEndDate | FormField::RecurrenceOccurrences => {

@@ -21,6 +21,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 mod fields;
 mod flows;
 mod form;
+mod read_only;
 
 /// Loads one of the September fixtures of the mock backend, which `app_with_mock_events` skips.
 async fn september_event(backend: &crate::backend::MockBackend, id: &str) -> Event {

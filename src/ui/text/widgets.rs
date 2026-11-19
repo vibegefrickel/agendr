@@ -85,17 +85,3 @@ pub(in crate::ui) fn detail_line(label: &str, value: &str, color: Color) -> Line
         Span::styled(value.to_owned(), Style::default().fg(color)),
     ])
 }
-
-/// Gives a label and a value of several lines. The label goes on the first line, and the next
-/// lines start in the value column, so that an address keeps its line breaks.
-pub(in crate::ui) fn detail_lines<'a>(
-    label: &str,
-    values: impl IntoIterator<Item = &'a str>,
-    color: Color,
-) -> Vec<Line<'static>> {
-    values
-        .into_iter()
-        .enumerate()
-        .map(|(index, value)| detail_line(if index == 0 { label } else { "" }, value, color))
-        .collect()
-}

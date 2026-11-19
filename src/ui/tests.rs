@@ -35,29 +35,6 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
 }
 
 #[tokio::test]
-async fn the_details_scroll_stops_at_the_end_of_the_text() {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-    let mut app = dense_day_app(1, false).await;
-    app.zoom = Zoom::Agenda;
-    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(
-        app.details_event_ref().is_some(),
-        "Enter opens the Details of the event"
-    );
-    let area = Rect::new(0, 0, 120, 40);
-    for _ in 0..40 {
-        sync_timeline_viewport(&mut app, area);
-        app.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-    }
-    sync_timeline_viewport(&mut app, area);
-    let Some(Modal::Details { scroll }) = app.modal() else {
-        panic!("Details stays open");
-    };
-    // A short event fits into the popup, so no press can scroll it.
-    assert_eq!(*scroll, 0);
-}
-
-#[tokio::test]
 async fn the_help_scroll_stops_at_the_end_of_the_text() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut app = dense_day_app(1, false).await;
@@ -95,13 +72,6 @@ async fn an_untitled_event_shows_a_placeholder_in_every_view() {
         // The narrow month cell cuts the label after the time.
         assert!(contents.contains("(Untit"), "{view:?}: {contents}");
     }
-    app.zoom = Zoom::Agenda;
-    app.handle_key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::Enter,
-        crossterm::event::KeyModifiers::NONE,
-    ));
-    terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(rendered(&terminal).contains("(Untitled)"));
 }
 
 #[tokio::test]
@@ -438,17 +408,9 @@ fn bottom_border_rows(app: &App) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn the_details_popup_and_the_event_form_draw_no_bottom_title() {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+async fn the_event_form_draws_no_bottom_title() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Agenda;
-    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(app.details_event_ref().is_some(), "Enter opens the Details");
-    let rows = bottom_border_rows(&app);
-    assert!(!rows.is_empty(), "the popup has a bottom border");
-    assert!(rows.iter().all(|row| !row.contains("Esc")), "{rows:?}");
-
-    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     let form = crate::app::EventForm::new(
         0,
         &app.snapshot.calendars,

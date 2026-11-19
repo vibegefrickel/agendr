@@ -308,11 +308,10 @@ async fn typing_in_the_search_refreshes_the_results() {
 }
 
 #[tokio::test]
-async fn a_search_below_details_refreshes_with_a_new_snapshot() {
+async fn a_search_below_another_overlay_refreshes_with_a_new_snapshot() {
     let (mut app, _backend) = crate::app::test_support::app_with_mock_events().await;
     open_search(&mut app, "a");
-    app.handle_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
-    assert!(matches!(app.modal(), Some(Modal::Details { .. })));
+    app.enter_modal(Modal::Help { scroll: 0 });
     let mut snapshot = app.snapshot.clone();
     snapshot.events.reverse();
     snapshot.events.truncate(snapshot.events.len() - 1);

@@ -42,7 +42,8 @@ pub use clock::{Clock, ClockOffset, ClockZone};
 pub use dispatch::AppCommand;
 pub use drag::{DragPreview, DragSession, DragState, EventMoveTarget};
 pub use event_form::{
-    DeleteFlow, EditorMode, EventForm, FormField, RecurrenceMutationAction, RecurringMutation,
+    DeleteFlow, EditorMode, EventForm, FormAccess, FormField, RecurrenceMutationAction,
+    RecurringMutation,
 };
 pub use frame::FrameView;
 #[cfg(test)]
@@ -87,7 +88,7 @@ pub struct BackendStatus {
     pub syncing: bool,
 }
 
-/// The occurrence that an open Details or editor overlay belongs to. A snapshot can reorder
+/// The occurrence that an open editor or question overlay belongs to. A snapshot can reorder
 /// the rows, and a change of a series can replace the occurrence identity. The overlay
 /// therefore keeps the identity and not the index. The provider identity serves the lookup of
 /// a change only, never the UI focus.
@@ -151,11 +152,12 @@ pub struct App {
     /// The first key of a two-key command, while the second key is still to come.
     pending_prefix: Option<KeyPrefix>,
     pub drag_session: DragSession,
-    /// The largest Details scroll offset that still shows text. Only the renderer knows the
-    /// wrapped height, so it reports the limit. `None` means that no limit is known yet.
-    details_scroll_limit: Option<u16>,
-    /// The largest Help scroll offset. The renderer reports it, as for the Details.
+    /// The largest Help scroll offset that still shows text. Only the renderer knows the
+    /// height of the text, so it reports the limit. `None` means that no limit is known yet.
     help_scroll_limit: Option<u16>,
+    /// The largest scroll offset of the read-only form. The renderer reports it, as for the
+    /// Help.
+    form_scroll_limit: Option<u16>,
     pub should_quit: bool,
     /// The text that the event loop opens in the external editor. Only `Ctrl-G` sets it.
     editor_request: Option<EditorRequest>,
@@ -217,8 +219,8 @@ impl App {
             modal_stack: vec![],
             pending_prefix: None,
             drag_session: DragSession::default(),
-            details_scroll_limit: None,
             help_scroll_limit: None,
+            form_scroll_limit: None,
             should_quit: false,
             editor_request: None,
             backend: BackendStatus {

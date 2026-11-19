@@ -168,11 +168,9 @@ impl App {
         None
     }
 
-    /// Closes a delete or scope question. Opened from the details, the details stay open.
+    /// Closes a delete or scope question and returns to the occurrence in its source view.
     fn cancel_event_question(&mut self) {
         self.leave_modal();
-        if self.mode() != Mode::Details {
-            self.finish_interaction_return();
-        }
+        self.finish_interaction_return();
     }
 }

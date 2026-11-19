@@ -44,11 +44,10 @@ impl App {
             Mode::CalendarRename | Mode::CalendarColor => self.handle_calendar_edit(key),
             Mode::CalendarDeleteConfirm => self.handle_calendar_delete_confirm(key),
             Mode::InsertLine => self.handle_insert_line(key),
-            Mode::Details => self.handle_details(key),
             Mode::Search => self.handle_search(key),
             Mode::Palette => self.handle_palette(key),
             Mode::DateJump => self.handle_date_jump(key),
-            Mode::Form => self.handle_form(key),
+            Mode::Form | Mode::View => self.handle_form(key),
             Mode::DiscardConfirm => self.handle_discard_confirm(key),
             Mode::Delete => self.handle_delete(key),
             Mode::RecurringEditScope | Mode::RecurringDeleteScope => {
@@ -223,7 +222,7 @@ impl App {
         Some((Self::navigate_years, delta))
     }
 
-    /// Opens the Year of the selected year, the week of the selected day, or the Details of the
+    /// Opens the Year of the selected year, the week of the selected day, or the editor of the
     /// selected event.
     fn handle_normal_enter(&mut self) -> Option<AppCommand> {
         if self.zoom == Zoom::Years {
@@ -236,9 +235,8 @@ impl App {
             self.set_zoom(Zoom::Days(7));
             return Some(WorkerCommand::EnsureRange(self.visible_range_request()).into());
         }
-        if let Some(event) = self.selected_event_ref().cloned() {
-            self.interaction_context = Some(self.interaction_context_for(&event));
-            self.enter_modal(Modal::Details { scroll: 0 });
+        if self.selected_event_ref().is_some() {
+            return self.selected_event_action(UserAction::EditEvent);
         }
         None
     }

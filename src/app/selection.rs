@@ -99,15 +99,6 @@ impl App {
         matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year)
     }
 
-    /// Gives the event of the open Details by its identity, not by the selected row. A refresh
-    /// can reorder the rows, and a Month event can hide behind the overflow.
-    pub fn details_event_ref(&self) -> Option<&Event> {
-        let context = self.interaction_context.as_ref()?;
-        self.visible_events()
-            .into_iter()
-            .find(|event| event.id == context.occurrence_id)
-    }
-
     /// Records the active date and the selected event before the view changes.
     pub(super) fn selection_context(&self) -> SelectionContext {
         let selected = self.selected_event_ref();

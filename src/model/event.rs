@@ -193,7 +193,7 @@ impl Event {
             })
     }
 
-    /// Gives the start date in `zone` for read-only grouping and details, so that tests and a
+    /// Gives the start date in `zone` for read-only grouping, so that tests and a
     /// fixed clock do not depend on the machine. Valid all-day dates never go through `zone` or
     /// `time_zone`.
     pub fn display_start_date_in<Tz: TimeZone>(&self, zone: &Tz) -> NaiveDate {

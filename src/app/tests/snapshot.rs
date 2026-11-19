@@ -59,13 +59,12 @@ async fn mutation_response_identity_is_preferred_after_a_split_snapshot() {
 }
 
 #[tokio::test]
-async fn removed_recurring_selection_clears_focus_and_closes_details() {
+async fn removed_recurring_selection_clears_the_focus() {
     let (mut app, _) = app_with_mock_events().await;
     let occurrences = recurring_occurrences(&app.snapshot.events[0]);
     app.snapshot.events = occurrences.clone();
     app.zoom = Zoom::Days(7);
     app.selected_event = 2;
-    app.enter_modal(Modal::Details { scroll: 0 });
     app.apply_update(WorkerUpdate::Snapshot(Snapshot {
         calendars: app.snapshot.calendars.clone(),
         events: occurrences[..2].to_vec(),
@@ -251,31 +250,4 @@ async fn a_removed_calendar_in_the_manager_details_shows_a_notice() {
         app.visible_status(),
         Some(VisibleStatus::Notice("Selected calendar was removed"))
     );
-}
-
-#[tokio::test]
-async fn the_details_context_event_closes_the_details_when_it_is_removed() {
-    let mut app = app_on_fixed_day().await;
-    let occurrences = recurring_occurrences(&app.snapshot.events[0]);
-    app.snapshot.events = occurrences.clone();
-    app.zoom = Zoom::Days(7);
-    app.selected_event = 0;
-    let opened = app.selected_event_ref().unwrap().clone();
-    assert_eq!(opened.id, "A1");
-    app.ensure_interaction_context(&opened);
-    app.enter_modal(Modal::Details { scroll: 0 });
-    // The selection moved away from the event of the Details. Only the context names it.
-    app.selected_event = 1;
-    assert_eq!(app.selected_event_ref().unwrap().id, "A2");
-
-    app.apply_update(WorkerUpdate::Snapshot(Snapshot {
-        calendars: app.snapshot.calendars.clone(),
-        events: occurrences[1..].to_vec(),
-        authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Utc::now()),
-    }));
-
-    assert_eq!(app.mode(), Mode::Normal);
-    assert!(app.interaction_context.is_none());
-    assert!(app.selected_event_ref().is_none());
 }

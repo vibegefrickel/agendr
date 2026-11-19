@@ -182,6 +182,10 @@ impl EventForm {
             FormField::Location => self.location.text().to_owned(),
             FormField::Notes => self.notes.text().to_owned(),
             FormField::Url => self.url.text().to_owned(),
+            // No key reaches the alarms of a read-only form, so its row shows no key hint.
+            FormField::Alarms if self.is_read_only() => {
+                self.alarm_state.list_in_timezone(self.time_zone.text())
+            }
             FormField::Alarms => self.alarm_state.display_in_timezone(self.time_zone.text()),
             FormField::Recurrence => self.recurrence.picker_label().into(),
             FormField::RecurrenceInterval => match &self.recurrence {

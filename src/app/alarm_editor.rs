@@ -238,6 +238,14 @@ impl AlarmEditorState {
         }
     }
 
+    /// Gives the alarm list without the cursor and the key hint, for the read-only form.
+    pub(super) fn list_in_timezone(&self, time_zone: &str) -> String {
+        match self {
+            Self::NoAlarms { data } | Self::EditableBasic { data } => data.list(time_zone),
+            Self::ProtectedExisting => "Custom / protected alarm".into(),
+        }
+    }
+
     /// Gives the text step of the alarm row split around its field, so that the renderer can
     /// draw the cursor.
     pub fn text_input(&self) -> Option<AlarmTextInput<'_>> {
@@ -314,6 +322,18 @@ impl EditableAlarmData {
     /// Converts every alarm of the list for the save.
     fn to_alarms(&self) -> Result<Vec<Alarm>, AlarmValidationError> {
         self.alarms.iter().map(EditableAlarm::to_alarm).collect()
+    }
+
+    /// Gives the alarms of the list, or "None", without a cursor and without a key hint.
+    fn list(&self, time_zone: &str) -> String {
+        if self.alarms.is_empty() {
+            return "None".into();
+        }
+        self.alarms
+            .iter()
+            .map(|alarm| alarm.display_in_timezone(time_zone))
+            .collect::<Vec<_>>()
+            .join(" · ")
     }
 
     /// Gives the alarm row: the list in the browse step, else the prompt of the open step.

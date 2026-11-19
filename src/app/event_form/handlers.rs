@@ -1,10 +1,12 @@
 //! The keys of the event editor, its save and the paths that open it.
 
-use super::{EventForm, FormField, RecurrenceMutationAction};
+use super::{EventForm, FormAccess, FormField, RecurrenceMutationAction};
 use crate::{
     app::{
-        App, AppCommand, Modal, alarm_editor::AlarmEditorState, history::MutationState,
-        worker::EventMutation,
+        App, AppCommand, Modal,
+        alarm_editor::AlarmEditorState,
+        history::MutationState,
+        worker::{EventMutation, WorkerCommand},
     },
     model::Event,
 };
@@ -13,6 +15,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 impl App {
     /// Handles a key in the open event editor. Ctrl-S saves from every field.
     pub(in crate::app) fn handle_form(&mut self, key: KeyEvent) -> Option<AppCommand> {
+        if self.event_form().is_some_and(EventForm::is_read_only) {
+            return self.handle_read_only_form(key);
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
             return self.save_form();
         }
@@ -68,6 +73,7 @@ impl App {
                 form.adjust(1, &self.snapshot.calendars, self.clock);
                 form.dirty = true;
             }
+            KeyCode::Char('o') if !text_focus => return self.open_form_link(),
             _ => {
                 self.handle_text_key(&key);
             }
@@ -75,12 +81,40 @@ impl App {
         None
     }
 
+    /// Scrolls the rows of a read-only form. No key changes a value, and Esc never asks.
+    fn handle_read_only_form(&mut self, key: KeyEvent) -> Option<AppCommand> {
+        match key.code {
+            KeyCode::Tab | KeyCode::Down | KeyCode::Char('j') => {
+                self.scroll_modal(|scroll| scroll.saturating_add(1));
+            }
+            KeyCode::BackTab | KeyCode::Up | KeyCode::Char('k') => {
+                self.scroll_modal(|scroll| scroll.saturating_sub(1));
+            }
+            KeyCode::PageDown => self.scroll_modal(|scroll| scroll.saturating_add(8)),
+            KeyCode::PageUp => self.scroll_modal(|scroll| scroll.saturating_sub(8)),
+            KeyCode::Char('o') => return self.open_form_link(),
+            KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
+            KeyCode::Esc => self.finish_editor_cancel(),
+            _ => {}
+        }
+        None
+    }
+
+    /// Opens the URL of the form in macOS. Without a URL, Apple Maps shows the location.
+    fn open_form_link(&mut self) -> Option<AppCommand> {
+        let Some(target) = self.event_form().and_then(link_target) else {
+            self.set_error("This event has no URL or location to open");
+            return None;
+        };
+        Some(WorkerCommand::OpenUrl(target).into())
+    }
+
     /// Turns the form into a create or an update. A second Ctrl-S during a save does nothing.
     fn save_form(&mut self) -> Option<AppCommand> {
         if self.mutation_state == MutationState::Saving {
             return None;
         }
-        let form = self.event_form()?;
+        let form = self.event_form().filter(|form| !form.is_read_only())?;
         let (draft, span, alarm_mutation) =
             match form.to_draft(&self.snapshot.calendars, self.clock) {
                 Ok(parts) => parts,
@@ -132,6 +166,8 @@ impl App {
     /// Opens a new event editor with a clean state, so that every editor origin starts the same.
     pub(super) fn open_event_form(&mut self, form: EventForm) {
         self.mutation_state = MutationState::Idle;
+        // The limit of the last read-only form does not fit the new form.
+        self.form_scroll_limit = None;
         self.enter_modal(Modal::Form(Box::new(form)));
     }
 
@@ -161,17 +197,27 @@ impl App {
         }
     }
 
-    /// Opens the editor for `event`. A recurring event asks for the scope first.
+    /// Opens the editor for `event`. A recurring event asks for the scope first. The event of
+    /// a read-only calendar opens a read-only editor without the question.
     pub(in crate::app) fn begin_edit_event(&mut self, event: Event) {
-        if !self.require_writable_calendar(&event) {
+        let Some(calendar) = self.calendar(&event.calendar_id) else {
+            self.set_error("This calendar is read-only");
+            return;
+        };
+        let read_only =
+            (!calendar.is_writable).then(|| format!("Calendar “{}” is read-only", calendar.title));
+        self.ensure_interaction_context(&event);
+        if let Some(notice) = read_only {
+            let mut form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
+            form.access = FormAccess::ReadOnly { scroll: 0 };
+            self.open_event_form(form);
+            self.set_notice(notice);
             return;
         }
         if event.has_recurrence {
-            self.ensure_interaction_context(&event);
             self.ask_recurring_scope(event.id, RecurrenceMutationAction::Edit);
             return;
         }
-        self.ensure_interaction_context(&event);
         let form = EventForm::from_event(&event, &self.snapshot.calendars, self.clock);
         self.open_event_form(form);
     }
@@ -200,4 +246,34 @@ impl App {
         }
         writable
     }
+}
+
+/// Gives the target of `o`: the URL, else an Apple Maps search for the location.
+fn link_target(form: &EventForm) -> Option<String> {
+    let url = form.url.text().trim();
+    let location = form.location.text().trim();
+    if !url.is_empty() {
+        Some(url.to_owned())
+    } else if !location.is_empty() {
+        Some(format!(
+            "https://maps.apple.com/?q={}",
+            encode_url_component(location)
+        ))
+    } else {
+        None
+    }
+}
+
+/// Percent-encodes every byte outside the unreserved set of RFC 3986, so that a location
+/// fits into a query string.
+pub(super) fn encode_url_component(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(byte).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }

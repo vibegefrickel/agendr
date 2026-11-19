@@ -1,4 +1,4 @@
-//! The text of dates, times and alarms.
+//! The text of dates and times.
 
 use crate::app::{App, ClockZone};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
@@ -12,29 +12,6 @@ pub(in crate::ui) fn iso_week_of_row(first_day: NaiveDate) -> u32 {
         first_day
     };
     anchor.iso_week().week()
-}
-
-/// Describes an alarm for the details: the lead time, or the absolute date in the zone.
-pub(in crate::ui) fn format_alarm(alarm: &crate::model::Alarm, zone: ClockZone) -> String {
-    if let Some(seconds) = alarm.relative_seconds {
-        let seconds = seconds.abs();
-        if seconds % 86400 == 0 {
-            format!("{} day(s) before", seconds / 86400)
-        } else if seconds % 3600 == 0 {
-            format!("{} hour(s) before", seconds / 3600)
-        } else {
-            format!("{} minute(s) before", seconds / 60)
-        }
-    } else {
-        alarm
-            .absolute_date
-            .map(|date| {
-                date.with_timezone(&zone)
-                    .format("%Y-%m-%d %H:%M")
-                    .to_string()
-            })
-            .unwrap_or_default()
-    }
 }
 
 /// Formats a time of day in the 12-hour or the 24-hour form of the config.

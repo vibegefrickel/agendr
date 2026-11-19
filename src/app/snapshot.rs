@@ -1,16 +1,14 @@
-//! The swap of a new snapshot. The selection, the calendars of the sidebar and of the form,
-//! and the Details target carry across it by identity. An index can point to another row
-//! after the swap.
+//! The swap of a new snapshot. The selection and the calendars of the sidebar and of the form
+//! carry across it by identity. An index can point to another row after the swap.
 
 use crate::{
-    app::{App, Modal, Mode},
+    app::{App, Mode},
     model::Snapshot,
 };
 
 impl App {
     /// Replaces the snapshot and reconciles each state that points into it.
     pub(super) fn apply_snapshot(&mut self, snapshot: Snapshot) {
-        let details_target_id = self.details_target_id();
         let selected_id = self.selection_to_keep();
         let selected_calendar_id = self
             .pending_calendar_selection
@@ -24,25 +22,7 @@ impl App {
         self.reconcile_form_calendar(form_calendar_id);
         self.reconcile_sidebar_calendar(selected_calendar_id.as_deref());
         self.reconcile_selection(selected_id);
-        self.reconcile_details(details_target_id);
         self.refresh_search_results_keeping(search_ids);
-    }
-
-    /// Gives the event of the open Details, also below another overlay.
-    fn details_target_id(&self) -> Option<String> {
-        self.interaction_context
-            .as_ref()
-            .filter(|_| {
-                self.modal_stack
-                    .iter()
-                    .any(|modal| matches!(modal, Modal::Details { .. }))
-            })
-            .map(|context| context.occurrence_id.clone())
-            .or_else(|| {
-                (self.mode() == Mode::Details)
-                    .then(|| self.selected_event_ref().map(|event| event.id.clone()))
-                    .flatten()
-            })
     }
 
     /// Gives the event to select after the swap. The identity of a confirmed change comes
@@ -119,17 +99,6 @@ impl App {
         if !self.select_visible_event_id(&id) {
             self.clear_event_selection();
             self.set_notice("Selected event was removed");
-        }
-    }
-
-    /// Closes the Details of a removed event, so that they never show the event of the
-    /// fallback row.
-    fn reconcile_details(&mut self, id: Option<String>) {
-        if let Some(id) = id
-            && !self.visible_events().iter().any(|event| event.id == id)
-        {
-            self.close_all_modals();
-            self.interaction_context = None;
         }
     }
 }

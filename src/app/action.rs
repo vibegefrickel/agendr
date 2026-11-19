@@ -49,18 +49,6 @@ impl App {
         self.execute_action(action(event.id.clone()))
     }
 
-    /// Runs an event action on the event of the open Details.
-    pub(super) fn details_event_action(
-        &mut self,
-        action: impl FnOnce(String) -> UserAction,
-    ) -> Option<AppCommand> {
-        let Some(event) = self.details_event_ref().cloned() else {
-            self.set_error("Event no longer exists");
-            return None;
-        };
-        self.execute_action(action(event.id))
-    }
-
     /// Finds the visible event of an action. A missing event sets the error.
     pub(super) fn action_event(&mut self, id: &str) -> Option<Event> {
         let event = self

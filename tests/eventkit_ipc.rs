@@ -34,7 +34,7 @@ async fn native_service_answers_the_versioned_json_protocol() {
 }
 
 // The self-test makes sure that an update keeps the data that agendr does not edit: recurrence
-// details, a floating zone, an unsupported or unchanged availability and an empty title. It also
+// rules, a floating zone, an unsupported or unchanged availability and an empty title. It also
 // tests the denial code of each `calendar.*` method, the rejected occurrence ID and the fetch of
 // unknown calendars.
 #[test]

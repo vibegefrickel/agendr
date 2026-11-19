@@ -196,14 +196,6 @@ impl App {
         }
     }
 
-    /// Gives the scroll offset of the Details frame, also below another overlay.
-    pub(super) fn detail_scroll(&self) -> Option<u16> {
-        self.modal_stack.iter().rev().find_map(|modal| match modal {
-            Modal::Details { scroll } => Some(*scroll),
-            _ => None,
-        })
-    }
-
     /// Gives the scroll offset of the open Help overlay.
     pub(super) fn help_scroll(&self) -> Option<u16> {
         match self.modal()? {
@@ -263,8 +255,7 @@ mod tests {
         assert!(app.calendar_text_form_mut().is_none());
         assert!(app.calendar_delete_confirmation().is_none());
         assert_eq!(app.help_scroll(), Some(0));
-        app.enter_modal(Modal::Details { scroll: 0 });
+        app.enter_modal(Modal::DiscardConfirm);
         assert!(app.help_scroll().is_none());
-        assert_eq!(app.detail_scroll(), Some(0));
     }
 }

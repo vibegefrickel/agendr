@@ -18,7 +18,7 @@ use crate::{
         recurrence_editor::{RecurrenceEditorState, WeekdayCursor},
     },
     model::{
-        Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
+        Attendee, Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
         RecurrenceMutationScope, TimeZoneProvenance,
     },
     text_field::TextField,
@@ -33,6 +33,17 @@ pub enum EditorMode {
     Create,
     Edit { event_id: String },
     Duplicate { source_id: String },
+}
+
+/// Tells whether the editor takes changes. The event of a calendar without write permission
+/// opens read-only: no key changes a value, and Ctrl-S does nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormAccess {
+    Editable,
+    /// The form is a view that scrolls by rows. `scroll` is the first shown row.
+    ReadOnly {
+        scroll: u16,
+    },
 }
 
 /// Tells whether a save accepts a blank title. An untitled event from Calendar.app can stay
@@ -86,6 +97,12 @@ pub struct EventForm {
     /// The zone that the helper reported for a floating event. If the zone field still holds
     /// it, the save sends no zone, so the event stays floating.
     pub(super) fallback_time_zone: Option<String>,
+    /// Tells whether the keys and Ctrl-S can change the event.
+    pub access: FormAccess,
+    /// The organizer of the opened event. The editor shows it, and the save never writes it.
+    pub organizer: Option<Attendee>,
+    /// The attendees of the opened event. The editor shows them, and the save never writes them.
+    pub attendees: Vec<Attendee>,
 }
 
 /// The trusted dates of an opened all-day event. An unchanged date text keeps them on save.
@@ -112,6 +129,11 @@ fn weekday_state(event: &Event) -> (WeekdayCursor, BTreeSet<WeekdayCursor>) {
 }
 
 impl EventForm {
+    /// Tells whether the form shows the event without a way to change it.
+    pub fn is_read_only(&self) -> bool {
+        matches!(self.access, FormAccess::ReadOnly { .. })
+    }
+
     /// Opens a create form on `date` at `start_minute`, with the default duration.
     pub fn new(
         calendar_index: usize,
@@ -185,6 +207,9 @@ impl EventForm {
             all_day_alarm_backup: None,
             blank_title: BlankTitle::Required,
             fallback_time_zone: None,
+            access: FormAccess::Editable,
+            organizer: None,
+            attendees: Vec::new(),
         }
     }
 
@@ -246,6 +271,9 @@ impl EventForm {
             },
             fallback_time_zone: (event.time_zone_provenance == TimeZoneProvenance::HelperFallback)
                 .then(|| event.time_zone.clone()),
+            access: FormAccess::Editable,
+            organizer: event.organizer.clone(),
+            attendees: event.attendees.clone(),
         }
     }
 
@@ -264,6 +292,9 @@ impl EventForm {
         form.span = EventSpan::ThisEvent;
         form.blank_title = BlankTitle::Required;
         form.fallback_time_zone = None;
+        // The copy gets no invitation, so it shows no organizer and no attendees.
+        form.organizer = None;
+        form.attendees.clear();
         form
     }
 }

@@ -69,8 +69,8 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Search => "SEARCH",
         Mode::Palette => "COMMAND",
         Mode::DateJump => "DATE",
-        Mode::Details => "DETAILS",
         Mode::Form => "EDIT",
+        Mode::View => "VIEW",
         Mode::Help => "HELP",
         Mode::Calendars
         | Mode::CalendarManager
@@ -94,8 +94,8 @@ fn mode_color(mode: Mode) -> Color {
         Mode::InsertLine => Color::LightGreen,
         Mode::Search | Mode::DateJump => Color::Blue,
         Mode::Palette => Color::Yellow,
-        Mode::Details
-        | Mode::Form
+        Mode::Form
+        | Mode::View
         | Mode::Help
         | Mode::Calendars
         | Mode::CalendarManager

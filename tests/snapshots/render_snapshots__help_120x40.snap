@@ -27,7 +27,7 @@ expression: "render(&mut app, 120, 40)"
  16:00  ─        │ D            Duplicate selected event                                              │─                
         ┄        │ d            Delete selected event                                                 │┄                
  17:00  ─        │ u / Ctrl-R   Undo / redo confirmed action                                          │─                
-        ┄        │ Enter        Event details                                                         │┄                
+        ┄        │ Enter        Open the selected event in the editor                                 │┄                
  18:00  ▏Gym     │ Alt-h/l      Move selected event by one day                                        │─                
         ▏18:00–19│ Alt-j/k      Move selected timed event by the time step                            │┄                
  19:00  ▏        │ J/K          Make selected timed event longer / shorter                            │─                

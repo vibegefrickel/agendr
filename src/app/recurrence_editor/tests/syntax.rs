@@ -9,7 +9,7 @@ fn parses_native_recurrence_description() {
 }
 
 #[test]
-fn describes_weekly_recurrence_for_details() {
+fn describes_weekly_recurrence_as_a_sentence() {
     let rule = parse_recurrence("weekly:2:TU,TH").unwrap();
     assert_eq!(
         humanize_recurrence(&rule),

@@ -141,13 +141,15 @@ async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
 }
 
 #[tokio::test]
-async fn tui_searches_cached_events_opens_details_and_returns_in_a_pseudo_terminal() {
+async fn tui_searches_cached_events_opens_the_editor_and_returns_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // The first Enter jumps to the cached result in the agenda. The second Enter opens details.
+    // The first Enter jumps to the cached result in the agenda. The second Enter edits the
+    // recurring stand-up, so the scope question comes first.
     session.press(b"/Team\r", "● Team stand-up").await;
-    let details = session.press(b"\r", "Event Details").await;
-    assert!(details.contains("Video call"), "{details}");
-    session.press_until_gone(b"\x1b", "Event Details").await;
+    session.press(b"\r", "Edit recurring event").await;
+    session
+        .press_until_gone(b"\x1b", "Edit recurring event")
+        .await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -177,18 +179,16 @@ async fn tui_opens_and_cancels_the_insert_line_in_a_pseudo_terminal() {
 }
 
 #[tokio::test]
-async fn tui_cancels_editor_back_to_event_details_in_a_pseudo_terminal() {
+async fn tui_opens_and_cancels_the_editor_with_enter_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Skip the recurring stand-up in the agenda. Open the details of a normal event, then its
-    // editor. Cancel back to the details, close them and quit.
+    // Skip the recurring stand-up in the agenda. Enter opens the editor of a normal event. Esc
+    // cancels it, and the agenda shows the event again.
     session.press(b"------", "● Team stand-up").await;
     session.press(b"j", "▶  13:00").await;
-    let details = session.press(b"\r", "Event Details").await;
-    assert!(details.contains("Architecture review"), "{details}");
-    session.press(b"e", "Edit Event").await;
-    let details = session.press_until_gone(b"\x1b", "Edit Event").await;
-    assert!(details.contains("Event Details"), "{details}");
-    session.press_until_gone(b"\x1b", "Event Details").await;
+    let editor = session.press(b"\r", "Edit Event").await;
+    assert!(editor.contains("Architecture review"), "{editor}");
+    let agenda = session.press_until_gone(b"\x1b", "Edit Event").await;
+    assert!(agenda.contains("▶  13:00"), "{agenda}");
     let status = session.quit(b"q").await;
     assert!(status.success());
 }

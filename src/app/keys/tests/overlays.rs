@@ -51,54 +51,45 @@ fn help_responds_to_all_scroll_keys() {
 }
 
 #[tokio::test]
-async fn details_modal_scrolls_and_closes() {
-    let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
-    for close in [press(KeyCode::Esc), key('q')] {
-        let mut app = app_on_fixed_day().await;
-        assert!(app.select_visible_event_id("mock-review"));
-        app.handle_key(press(KeyCode::Enter));
-        assert_eq!(app.mode(), Mode::Details);
-        assert_eq!(
-            app.details_event_ref().map(|event| event.id.as_str()),
-            Some("mock-review")
-        );
-
-        let steps = [
-            (key('j'), 1),
-            (press(KeyCode::Down), 2),
-            (press(KeyCode::PageDown), 10),
-            (key('k'), 9),
-            (press(KeyCode::Up), 8),
-            (press(KeyCode::PageDown), 16),
-            (press(KeyCode::PageUp), 8),
-            (key('x'), 8),
-        ];
-        for (pressed, scroll) in steps {
-            assert!(app.handle_key(pressed).is_none(), "{pressed:?}");
-            assert_eq!(app.detail_scroll(), Some(scroll), "{pressed:?}");
-        }
-
-        app.handle_key(close);
-        assert_eq!(app.mode(), Mode::Normal, "{close:?} must close the details");
-    }
+async fn enter_opens_the_editor_of_the_selected_event_and_esc_closes_it() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-review"));
+    assert!(
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            .is_none()
+    );
+    assert_eq!(app.mode(), Mode::Form);
+    assert_eq!(
+        app.event_form().map(|form| &form.editor_mode),
+        Some(&EditorMode::Edit {
+            event_id: "mock-review".into()
+        })
+    );
+    assert!(!app.event_form().unwrap().is_read_only());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        app.selected_event_ref().map(|event| event.id.as_str()),
+        Some("mock-review")
+    );
 }
 
 #[tokio::test]
-async fn details_link_opens_url_or_location_or_reports_missing() {
-    let mut app = details_with_link("https://example.com", "Berlin Mitte").await;
+async fn editor_link_opens_url_or_location_or_reports_missing() {
+    let mut app = editor_with_link("https://example.com", "Berlin Mitte").await;
     assert!(matches!(
         app.handle_key(key('o')),
         Some(AppCommand::Worker(WorkerCommand::OpenUrl(url))) if url == "https://example.com"
     ));
 
-    let mut app = details_with_link("  ", "Berlin Mitte").await;
+    let mut app = editor_with_link("  ", "Berlin Mitte").await;
     assert!(matches!(
         app.handle_key(key('o')),
         Some(AppCommand::Worker(WorkerCommand::OpenUrl(url)))
             if url == "https://maps.apple.com/?q=Berlin%20Mitte"
     ));
 
-    let mut app = details_with_link("", " ").await;
+    let mut app = editor_with_link("", " ").await;
     assert!(app.handle_key(key('o')).is_none());
     assert_eq!(
         status_text(&app),
@@ -107,16 +98,12 @@ async fn details_link_opens_url_or_location_or_reports_missing() {
 }
 
 #[tokio::test]
-async fn details_duplicate_opens_the_form() {
-    let mut app = details_with_link("", "").await;
-    assert!(app.handle_key(key('D')).is_none());
-    assert_eq!(app.mode(), Mode::Form);
-    assert_eq!(
-        app.event_form().map(|form| &form.editor_mode),
-        Some(&EditorMode::Duplicate {
-            source_id: "mock-review".into()
-        })
-    );
+async fn o_in_a_text_field_of_the_editor_types_the_letter() {
+    let mut app = editor_with_link("https://example.com", "").await;
+    app.event_form_mut().unwrap().selected = 0;
+    assert!(app.handle_key(key('o')).is_none());
+    assert!(app.event_form().unwrap().title.text().ends_with('o'));
+    assert!(app.event_form().unwrap().dirty);
 }
 
 /// Opens the search and types `query`.
@@ -188,11 +175,14 @@ async fn search_enter_selects_the_result_in_the_agenda() {
         Some("mock-review")
     );
 
+    // Shift-Enter has no path of its own. It shows the result in the Agenda, as Enter does.
+    app.zoom = Zoom::Days(1);
     type_search(&mut app, "Architecture");
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
-    assert_eq!(app.mode(), Mode::Details);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(app.zoom, Zoom::Agenda);
     assert_eq!(
-        app.details_event_ref().map(|event| event.id.as_str()),
+        app.selected_event_ref().map(|event| event.id.as_str()),
         Some("mock-review")
     );
 }
@@ -330,14 +320,6 @@ async fn date_jump_modal_accepts_and_rejects_dates() {
         NaiveDate::from_ymd_opt(2026, 9, 11).unwrap()
     );
     assert_eq!(app.mode(), Mode::Normal);
-}
-
-#[test]
-fn encode_url_component_percent_encodes_special_characters() {
-    assert_eq!(encode_url_component("Az09-_.~"), "Az09-_.~");
-    assert_eq!(encode_url_component("New York"), "New%20York");
-    assert_eq!(encode_url_component("a/b?c&d"), "a%2Fb%3Fc%26d");
-    assert_eq!(encode_url_component("über"), "%C3%BCber");
 }
 
 #[tokio::test]

@@ -308,7 +308,7 @@ impl<'a> LabelFlow<'a> {
 }
 
 /// Gives the details of an event box: the lines of the location, then the lines of the notes,
-/// without blank lines. The Details popup shows the rest.
+/// without blank lines. The editor shows the rest.
 fn event_details(event: &Event) -> impl Iterator<Item = &str> {
     let notes = event
         .notes

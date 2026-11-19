@@ -44,31 +44,32 @@ async fn the_wheel_scrolls_the_help_popup_by_the_key_step() {
 }
 
 #[tokio::test]
-async fn the_wheel_scrolls_the_details_popup_and_stops_at_the_limit() {
+async fn the_wheel_scrolls_the_help_popup_and_stops_at_the_limit() {
     let (mut app, _) = app_with_mock_events().await;
-    app.enter_modal(Modal::Details { scroll: 2 });
-    app.limit_details_scroll(4);
+    app.enter_modal(Modal::Help { scroll: 2 });
+    app.limit_help_scroll(4);
     let _ = app.handle_pointer(wheel(1));
-    assert_eq!(app.detail_scroll(), Some(3));
+    assert_eq!(app.help_scroll(), Some(3));
     let _ = app.handle_pointer(wheel(-1));
-    assert_eq!(app.detail_scroll(), Some(2));
+    assert_eq!(app.help_scroll(), Some(2));
     for _ in 0..10 {
         let _ = app.handle_pointer(wheel(1));
     }
-    assert_eq!(app.detail_scroll(), Some(4));
+    assert_eq!(app.help_scroll(), Some(4));
 }
 
 #[tokio::test]
 async fn the_wheel_changes_nothing_in_other_popups() {
     let (mut app, _) = app_with_mock_events().await;
     app.zoom = Zoom::Days(1);
-    app.enter_modal(Modal::Details { scroll: 3 });
-    app.limit_details_scroll(9);
+    app.enter_modal(Modal::Help { scroll: 3 });
+    app.limit_help_scroll(9);
     app.enter_modal(Modal::DateJump(crate::text_field::TextField::default()));
     let start = app.timeline_start_minute;
     let _ = app.handle_pointer(wheel(1));
     let _ = app.handle_pointer(wheel(-1));
-    assert_eq!(app.detail_scroll(), Some(3));
+    app.leave_modal();
+    assert_eq!(app.help_scroll(), Some(3));
     assert_eq!(app.timeline_start_minute, start);
 }
 

@@ -135,7 +135,7 @@ async fn day_navigation_keeps_j_and_k_as_event_selection() {
 }
 
 #[tokio::test]
-async fn month_tab_cycles_events_on_the_active_date_for_details_and_actions() {
+async fn month_tab_cycles_events_on_the_active_date_for_the_editor_and_actions() {
     let (mut app, _) = app_with_mock_events().await;
     let mut first = app.snapshot.events[0].clone();
     first.id = "month-event-first".into();

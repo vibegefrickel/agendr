@@ -14,11 +14,11 @@
     reason = "the fixture helpers run only in the tests below, where a failed unwrap is the assertion"
 )]
 
-use agendr::app::{App, Clock, FormField, Mode, UserAction, WorkerUpdate, Zoom};
+use agendr::app::{App, Clock, EventForm, FormField, Mode, UserAction, WorkerUpdate, Zoom};
 use agendr::backend::{BackendState, CalendarBackend as _, MockBackend};
 use agendr::config::Config;
 use agendr::hit_test::CalendarHitTarget;
-use agendr::model::{AuthorizationStatus, Event, Snapshot};
+use agendr::model::{Attendee, AuthorizationStatus, Event, InvitationStatus, Snapshot};
 use chrono::{DateTime, Duration, NaiveDate, TimeZone as _};
 use chrono_tz::{Europe::Berlin, Tz};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -393,14 +393,65 @@ fn long_text_fields_scroll_to_the_cursor() {
     );
 }
 
-#[test]
-fn details_of_a_recurring_event() {
+/// Gives an attendee with `name`, `status` and the role of a required person.
+fn attendee(name: &str, status: InvitationStatus) -> Attendee {
+    Attendee {
+        name: name.into(),
+        email: format!("{}@example.com", name.to_lowercase()),
+        status,
+        role: "required".into(),
+        participant_type: "person".into(),
+        ..Attendee::default()
+    }
+}
+
+/// Opens the read-only editor of Architecture review after `change` edits the event. Its
+/// calendar loses the write permission.
+fn read_only_review(change: impl FnOnce(&mut Event)) -> App {
     let mut app = fixture(Zoom::Days(1));
-    select(&mut app, "Team stand-up");
+    let event = app
+        .snapshot
+        .events
+        .iter_mut()
+        .find(|event| event.title == "Architecture review")
+        .unwrap();
+    change(event);
+    let calendar_id = event.calendar_id.clone();
+    for calendar in &mut app.snapshot.calendars {
+        if calendar.id == calendar_id {
+            calendar.is_writable = false;
+        }
+    }
+    select(&mut app, "Architecture review");
     press(&mut app, KeyCode::Enter);
-    assert_eq!(app.mode(), Mode::Details);
-    insta::assert_snapshot!("details_120x40", render(&mut app, 120, 40));
-    insta::assert_snapshot!("details_80x24", render(&mut app, 80, 24));
+    assert_eq!(app.mode(), Mode::View);
+    assert!(app.event_form().is_some_and(EventForm::is_read_only));
+    app
+}
+
+#[test]
+fn read_only_editor_with_organizer_attendees_and_url() {
+    let mut app = read_only_review(|event| {
+        event.url = "https://example.com/review".into();
+        event.organizer = Some(attendee("Ada", InvitationStatus::Accepted));
+        event.attendees = vec![
+            attendee("Grace", InvitationStatus::Tentative),
+            attendee("Linus", InvitationStatus::Declined),
+        ];
+    });
+    insta::assert_snapshot!("form_read_only_people_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("form_read_only_people_80x24", render(&mut app, 80, 24));
+}
+
+#[test]
+fn read_only_editor_with_notes_of_three_lines() {
+    let mut app = read_only_review(|event| {
+        event.notes = "Dial-in: +49 30 1234567, PIN 4711\n\nBring the slides of the last review \
+                       and the open questions of the architecture board for the next planning."
+            .into();
+    });
+    insta::assert_snapshot!("form_read_only_notes_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("form_read_only_notes_80x24", render(&mut app, 80, 24));
 }
 
 #[test]
