@@ -5,7 +5,7 @@ use crate::{
 use crossterm::event::KeyCode;
 
 /// The fixture day is Wednesday, 14 January 2026.
-const TITLE: &str = " New event on Wednesday, 14 January 2026 ";
+const TITLE: &str = "New event on Wednesday, 14 January 2026";
 
 /// Opens the insert line with `i` and types `input`, as the user does.
 async fn insert_line_app(input: &str) -> App {
@@ -62,7 +62,7 @@ async fn a_small_terminal_keeps_the_popup_inside_the_body() {
     let buffer = render_buffer(&mut app, 40, 12);
     // The body ends above the footer row, so the bottom border is on row 10 at the latest.
     let bottom = (0..12)
-        .find(|&y| buffer[(4, y)].symbol() == "└")
+        .find(|&y| buffer[(4, y)].symbol() == "╰")
         .expect("the popup has a bottom border");
     assert!(bottom <= 10, "the bottom border is on row {bottom}");
 }

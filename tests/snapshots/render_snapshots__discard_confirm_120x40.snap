@@ -18,13 +18,13 @@ expression: "render(&mut app, 120, 40)"
  11:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  12:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄            ┌ Unsaved Changes ───────────────────────────┐    ┄               ┄                
- 13:00  ▏Architecture  ▕─            │                                            │    ─               ─                
-        ▏review        ▕┄            │ Save changes before closing?               │    ┄               ┄                
- 14:00  ─               ─            │ Y save · N discard · Esc continue editing  │    ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+ 13:00  ▏Architecture  ▕─            ╭─ Unsaved Changes ──────────────────────────╮    ─               ─                
+        ▏review        ▕┄            │                                            │    ┄               ┄                
+ 14:00  ─               ─            │ Save changes before closing?               │    ─               ─                
         ┄               ┄            │                                            │    ┄               ┄                
- 15:00  ─               ─            │                                            │    ─               ─                
-        ┄               ┄            └────────────────────────────────────────────┘    ┄               ┄                
+ 15:00  ─               ─            ╰─ Y save · N discard · Esc continue editing ╯    ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  16:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  17:00  ─               ─               ─               ─              ─               ─               ─                

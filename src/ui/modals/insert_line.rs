@@ -2,26 +2,21 @@ use crate::{
     app::App,
     text_field::TextField,
     ui::{
-        text::{InputRow, centered_fixed, popup_block, set_cursor},
+        text::{InputRow, dialog_inner, set_cursor},
         theme::{heading_style, palette},
     },
 };
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::Style,
-    text::Span,
-    widgets::{Clear, Paragraph},
-};
+use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
+use tuilibr::frame::dialog_box;
 
-/// The columns of the borders and the padding of `popup_block`.
-const FRAME_WIDTH: u16 = 4;
-
-/// The height of the popup: 2 borders, 2 padding rows and the input row.
+/// The height of the box: 2 borders, 2 padding rows and the input row.
 const HEIGHT: u16 = 5;
 
-/// The share of the body width that the popup takes.
+/// The share of the body width that the box takes.
 const WIDTH_PERCENT: u16 = 82;
+
+/// The hint at the bottom of the box.
+const HINT: &str = "Enter editor · Ctrl-S save · Esc cancel";
 
 /// Draws the insert line of the active date: the title and the input row.
 pub(in crate::ui) fn draw_insert_line(
@@ -30,28 +25,22 @@ pub(in crate::ui) fn draw_insert_line(
     input: &TextField,
     body: Rect,
 ) {
-    let width = popup_width(body);
-    let (input_line, cursor) = input_row(input).line(width.saturating_sub(FRAME_WIDTH));
-    let title = format!(" New event on {} ", app.active_date.format("%A, %-d %B %Y"));
-    let paragraph = Paragraph::new(vec![input_line]);
-    let area = centered_fixed(body, width, HEIGHT);
-    frame.render_widget(Clear, area);
-    let block = popup_block(&title);
-    let inner = block.inner(area);
-    frame.render_widget(paragraph.block(block), area);
+    let title = format!("New event on {}", app.active_date.format("%A, %-d %B %Y"));
+    let inner = dialog_box(frame, body, &title, box_size(body), Some(HINT));
+    let (input_line, cursor) = input_row(input).line(inner.width);
+    frame.render_widget(Paragraph::new(vec![input_line]), inner);
     set_cursor(frame, inner, cursor);
 }
 
 /// Gives the columns of the typed line, so that the viewport sync scrolls it.
 pub(in crate::ui) fn insert_line_input_width(input: &TextField, body: Rect) -> usize {
-    input_row(input).field_width(popup_width(body).saturating_sub(FRAME_WIDTH))
+    input_row(input).field_width(dialog_inner(body, box_size(body)).width)
 }
 
-/// Gives the width of the popup. Only the body sets it, so that the input keeps its width.
-fn popup_width(body: Rect) -> u16 {
-    (body.width.saturating_mul(WIDTH_PERCENT) / 100)
-        .max(20)
-        .min(body.width)
+/// Gives the size of the box. Only the body sets it, so that the input keeps its width.
+fn box_size(body: Rect) -> (u16, u16) {
+    let width = (body.width.saturating_mul(WIDTH_PERCENT) / 100).max(20);
+    (width, HEIGHT)
 }
 
 /// Builds the input row: the prompt and the typed line.

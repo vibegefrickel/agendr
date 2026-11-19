@@ -1,5 +1,3 @@
-use crate::ui::text::{centered_fixed, fit_into, popup_block};
-use crate::ui::theme::palette;
 use crate::{
     app::{App, DeleteFlow},
     model::EventSpan,
@@ -7,59 +5,38 @@ use crate::{
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
-    style::Style,
-    text::{Line, Span, Text},
-    widgets::{Clear, Paragraph},
+    text::{Line, Text},
+    widgets::Paragraph,
 };
+use tuilibr::frame::dialog_box;
 
 /// Draws the question that a changed form asks before it closes.
 pub(in crate::ui) fn draw_discard_confirm(frame: &mut Frame<'_>, body: Rect) {
-    let area = fit_into(
-        centered_fixed(
-            frame.area(),
-            46.min(frame.area().width),
-            7.min(frame.area().height),
-        ),
+    let inner = dialog_box(
+        frame,
         body,
+        "Unsaved Changes",
+        (46, 5),
+        Some("Y save · N discard · Esc continue editing"),
     );
-    frame.render_widget(Clear, area);
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::from("Save changes before closing?"),
-            Line::from(Span::styled(
-                "Y save · N discard · Esc continue editing",
-                Style::default().fg(palette().muted),
-            )),
-        ])
-        .block(popup_block(" Unsaved Changes ")),
-        area,
-    );
+    frame.render_widget(Paragraph::new("Save changes before closing?"), inner);
 }
 
 /// Draws the choice between one occurrence and all future events.
 pub(in crate::ui) fn draw_recurring_scope(frame: &mut Frame<'_>, title: &str, body: Rect) {
-    let area = fit_into(centered_fixed(frame.area(), 52, 9), body);
-    frame.render_widget(Clear, area);
+    let inner = dialog_box(frame, body, title, (52, 6), Some("Esc cancel"));
     frame.render_widget(
         Paragraph::new(vec![
             Line::from("1  This occurrence"),
             Line::from("2  This and future events"),
-            Line::from(""),
-            Line::from(Span::styled(
-                "Esc  Cancel",
-                Style::default().fg(palette().muted),
-            )),
         ])
-        .alignment(Alignment::Center)
-        .block(popup_block(&format!(" {title} "))),
-        area,
+        .alignment(Alignment::Center),
+        inner,
     );
 }
 
 /// Draws the delete confirmation with the title and the scope.
 pub(in crate::ui) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &DeleteFlow, body: Rect) {
-    let area = fit_into(centered_fixed(frame.area(), 58, 9), body);
-    frame.render_widget(Clear, area);
     // The delete acts on the event of the flow, not on the current selection.
     let title = app
         .snapshot
@@ -75,18 +52,15 @@ pub(in crate::ui) fn draw_delete(frame: &mut Frame<'_>, app: &App, flow: &Delete
         Line::from(format!("Delete “{title}”?")),
         Line::from(""),
         Line::from(format!("Scope: {scope}")),
-        Line::from(""),
-        Line::from(Span::styled(
-            "Y / Enter confirm · N / Esc cancel",
-            Style::default().fg(palette().muted),
-        )),
     ]);
-    frame.render_widget(
-        Paragraph::new(text)
-            .alignment(Alignment::Center)
-            .block(popup_block(" Confirm Delete ")),
-        area,
+    let inner = dialog_box(
+        frame,
+        body,
+        "Confirm Delete",
+        (58, 7),
+        Some("Y / Enter confirm · N / Esc cancel"),
     );
+    frame.render_widget(Paragraph::new(text).alignment(Alignment::Center), inner);
 }
 
 #[cfg(test)]
@@ -107,6 +81,29 @@ mod tests {
         let contents = crate::ui::test_support::rendered(&terminal);
         assert!(contents.contains("Delete “Dense event 1”?"), "{contents}");
         assert!(contents.contains("Scope: This occurrence"), "{contents}");
+        assert!(contents.contains("╭─ Confirm Delete ─"), "{contents}");
+        assert!(
+            contents.contains(" Y / Enter confirm · N / Esc cancel ╯"),
+            "{contents}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_unsaved_changes_box_shows_the_question_and_the_answers_as_the_hint() {
+        let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+        app.enter_modal(crate::app::Modal::DiscardConfirm);
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal.draw(|frame| draw(frame, &app)).unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("╭─ Unsaved Changes ─"), "{contents}");
+        assert!(
+            contents.contains("Save changes before closing?"),
+            "{contents}"
+        );
+        assert!(
+            contents.contains(" Y save · N discard · Esc continue editing ╯"),
+            "{contents}"
+        );
     }
 
     #[tokio::test]
@@ -124,5 +121,23 @@ mod tests {
             contents.contains("Scope: This and future events"),
             "{contents}"
         );
+    }
+
+    #[test]
+    fn the_recurring_scope_box_shows_the_title_the_choices_and_the_hint() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|frame| {
+                super::draw_recurring_scope(
+                    frame,
+                    "Edit recurring event",
+                    ratatui::layout::Rect::new(0, 0, 80, 23),
+                );
+            })
+            .unwrap();
+        let contents = crate::ui::test_support::rendered(&terminal);
+        assert!(contents.contains("╭─ Edit recurring event ─"), "{contents}");
+        assert!(contents.contains("2  This and future events"), "{contents}");
+        assert!(contents.contains(" Esc cancel ╯"), "{contents}");
     }
 }

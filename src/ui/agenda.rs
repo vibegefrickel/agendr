@@ -1,7 +1,5 @@
 use super::calendar_colors::CalendarColors;
-use super::text::{
-    centered_fixed, content_block, display_width, time_text, truncate_display_width,
-};
+use super::text::{content_block, display_width, time_text, truncate_display_width};
 use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
     app::{AgendaAnchor, App, ClockZone},
@@ -99,7 +97,18 @@ fn agenda_list_area(inner: Rect, row_count: usize) -> Rect {
     let height = u16::try_from(row_count)
         .unwrap_or(u16::MAX)
         .min(inner.height);
-    centered_fixed(inner, inner.width.min(MAX_LIST_WIDTH), height)
+    middle_of(inner, inner.width.min(MAX_LIST_WIDTH), height)
+}
+
+/// Gives a rect of `width` by `height` in the middle of `area`, cut to `area`. The odd cell goes
+/// below and to the right, unlike `Rect::centered`, so that the list keeps its rows.
+fn middle_of(area: Rect, width: u16, height: u16) -> Rect {
+    Rect::new(
+        area.x + area.width.saturating_sub(width) / 2,
+        area.y + area.height.saturating_sub(height) / 2,
+        width.min(area.width),
+        height.min(area.height),
+    )
 }
 
 /// Shows that the day has no events, with its date, in the middle of the area.
@@ -114,7 +123,7 @@ fn draw_no_events(frame: &mut Frame<'_>, inner: Rect, date: NaiveDate, today: Na
     ];
     frame.render_widget(
         Paragraph::new(lines).alignment(Alignment::Center),
-        centered_fixed(inner, inner.width, 2),
+        middle_of(inner, inner.width, 2),
     );
 }
 

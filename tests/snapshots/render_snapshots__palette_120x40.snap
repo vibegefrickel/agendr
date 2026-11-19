@@ -14,22 +14,22 @@ expression: "render(&mut app, 120, 40)"
  09:00  ▏Team stand-up ▕─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  10:00  ─               ▏Project       ▕─               ─              ─               ─               ─                
-        ━━━━━ NOW ━━━━━━▏planning      ▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ─      ┌ Command Palette ───────────────────────────────────────────────────────────────────────┐               
+        ━━━━━ N╭─ Command Palette ──────────────────────────────────────────────────────────────────────╮┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─      │                                                                                        │               
         ┄      │ >                                                                                      │               
- 12:00  ─      └────────────────────────────────────────────────────────────────────────────────────────┘               
-        ┄      │▶ Go to today  [gg / t]                                                                 │               
- 13:00  ▏Archit│  Go to date                                                                            │               
-        ▏review│  New event  [n]                                                                        │               
- 14:00  ─      │  Insert event  [i / a]                                                                 │               
-        ┄      │  Edit selected event  [e]                                                              │               
- 15:00  ─      │  Duplicate selected event  [D]                                                         │               
-        ┄      │  Delete selected event  [d]                                                            │               
- 16:00  ─      │  Undo  [u]  — Nothing to undo                                                          │               
-        ┄      │  Redo  [Ctrl-R]  — Nothing to redo                                                     │               
- 17:00  ─      │  Search events  [/]                                                                    │               
-        ┄      └────────────────────────────────────────────────────────────────────────────────────────┘               
- 18:00  ▏Gym           ▕─               ─               ─              ─               ─               ─                
+ 12:00  ─      │                                                                                        │               
+        ┄      │ ▶ Go to today  [gg / t]                                                                │               
+ 13:00  ▏Archit│   Go to date                                                                           │               
+        ▏review│   New event  [n]                                                                       │               
+ 14:00  ─      │   Insert event  [i / a]                                                                │               
+        ┄      │   Edit selected event  [e]                                                             │               
+ 15:00  ─      │   Duplicate selected event  [D]                                                        │               
+        ┄      │   Delete selected event  [d]                                                           │               
+ 16:00  ─      │   Undo  [u]  — Nothing to undo                                                         │               
+        ┄      │   Redo  [Ctrl-R]  — Nothing to redo                                                    │               
+ 17:00  ─      │   Search events  [/]                                                                   │               
+        ┄      │                                                                                        │               
+ 18:00  ▏Gym   ╰──────────────────────────────────────────────────── ↑↓ command · Enter run · Esc close ╯               
         ▏18:00–19:30   ▕┄               ┄               ┄              ┄               ┄               ┄                
  19:00  ▏              ▕─               ▏Dinner with   ▕─              ─               ─               ─                
         ┄               ┄               ▏friends       ▕┄              ┄               ┄               ┄                

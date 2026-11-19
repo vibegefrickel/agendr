@@ -1,6 +1,6 @@
 //! The read-only form: every row as one text that scrolls by rows, like the Help.
 
-use super::{LABEL_COLUMNS, form_area, form_block, people_lines};
+use super::{LABEL_COLUMNS, form_inner, form_size, form_title, people_lines};
 use crate::app::{App, EventForm, FormAccess, FormField};
 use crate::ui::text::wrap_words;
 use crate::ui::theme::palette;
@@ -9,17 +9,24 @@ use ratatui::{
     layout::Rect,
     style::Style,
     text::{Line, Span},
-    widgets::{Clear, Paragraph},
+    widgets::Paragraph,
 };
+use tuilibr::frame::dialog_box;
+
+/// The hint of the read-only form.
+const VIEW_HINT: &str = "j/k scroll · o open · Esc close";
 
 /// Draws the read-only form from its scroll offset. The Notes and the Location wrap over as
 /// many rows as their text needs.
 pub(super) fn draw_read_only_form(frame: &mut Frame<'_>, app: &App, form: &EventForm, body: Rect) {
-    let area = form_area(frame.area(), body);
-    frame.render_widget(Clear, area);
-    let (lines, block) = read_only_text(app, form, area);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = dialog_box(
+        frame,
+        body,
+        form_title(form),
+        form_size(body),
+        Some(VIEW_HINT),
+    );
+    let lines = read_only_lines(app, form, value_width(inner));
     let scroll = match form.access {
         FormAccess::ReadOnly { scroll } => scroll,
         FormAccess::Editable => 0,
@@ -28,27 +35,17 @@ pub(super) fn draw_read_only_form(frame: &mut Frame<'_>, app: &App, form: &Event
 }
 
 /// Gives the largest scroll offset of the read-only form on top: the rows that do not fit.
-pub(in crate::ui) fn form_scroll_limit(app: &App, frame_area: Rect, body: Rect) -> Option<u16> {
+pub(in crate::ui) fn form_scroll_limit(app: &App, body: Rect) -> Option<u16> {
     let form = app.event_form().filter(|form| form.is_read_only())?;
-    let area = form_area(frame_area, body);
-    let (lines, block) = read_only_text(app, form, area);
+    let inner = form_inner(body);
+    let lines = read_only_lines(app, form, value_width(inner));
     let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-    Some(rows.saturating_sub(block.inner(area).height))
+    Some(rows.saturating_sub(inner.height))
 }
 
-/// Gives the lines of the read-only form and its frame, so that the draw and the scroll limit
-/// agree.
-fn read_only_text(
-    app: &App,
-    form: &EventForm,
-    area: Rect,
-) -> (Vec<Line<'static>>, ratatui::widgets::Block<'static>) {
-    // The frame has the same columns with each vertical padding.
-    let width = form_block(form, area, u16::MAX).inner(area).width;
-    let value_width = usize::from(width.saturating_sub(LABEL_COLUMNS)).max(1);
-    let lines = read_only_lines(app, form, value_width);
-    let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-    (lines, form_block(form, area, rows))
+/// Gives the columns of the value column, so that the draw and the scroll limit wrap alike.
+fn value_width(inner: Rect) -> usize {
+    usize::from(inner.width.saturating_sub(LABEL_COLUMNS)).max(1)
 }
 
 /// Gives every row of the form: the fields, the people after the URL and the repeat summary.

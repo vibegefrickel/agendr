@@ -15,7 +15,7 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Delete        allowed                                            │
 │                                                  ││                                                                  │
 │                                                  ││ Backend capabilities                                             │
-│                          ┌ Create Calendar ───────────────────────────────────────────────┐                          │
+│                          ╭─ Create Calendar ──────────────────────────────────────────────╮                          │
 │                          │                                                                │                          │
 │                          │ Title:      Side project                                       │                          │
 │                          │ Color:      #5E9EFF                                            │                          │
@@ -27,7 +27,7 @@ expression: "render(&mut app, 120, 40)"
 │                          │ On My Mac (local)                                              │                          │
 │                          │ Team Exchange (exchange)                                       │                          │
 │                          │                                                                │                          │
-│                          └────────────────────────────────────────────────────────────────┘                          │
+│                          ╰───────────── Tab field · ←/→ source · Ctrl-S save · Esc cancel ╯                          │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │

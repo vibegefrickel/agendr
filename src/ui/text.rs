@@ -1,14 +1,14 @@
-//! The text helpers of the renderers: widths, popups, shared widgets and times.
+//! The text helpers of the renderers: widths, the dialog geometry, shared widgets and times.
 
+mod dialog;
 mod hyphen;
 mod input;
-mod popup;
 mod time;
 mod widgets;
 mod width;
 
+pub(super) use dialog::{DIALOG_FRAME, dialog_inner, dialog_share};
 pub(super) use input::{InputRow, set_cursor};
-pub(super) use popup::{centered, centered_fixed, fit_into, popup_block, popup_padding};
 pub(super) use time::{hour_text, iso_week_of_row, time_text};
 pub(super) use widgets::{
     TOO_SMALL_HINT, bordered_content_block, content_block, detail_line, draw_empty, form_label,

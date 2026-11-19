@@ -316,22 +316,25 @@ fn shows_at(cells: &[(u16, &str)], index: usize, text: &str) -> bool {
     rest.is_empty()
 }
 
-/// Finds the popup border with `title` and gives its inner rect.
+/// Finds the dialog box border with `title` and gives its inner rect: the rows and the columns
+/// inside the border, with the padding.
 fn popup_inner(buffer: &Buffer, title: &str) -> PopupInner {
     let area = buffer.area;
+    let border_title = format!("─ {title} ");
     let (top, left) = (0..area.height)
         .find_map(|y| {
             let cells = visible_cells(buffer, y, 0, area.width);
-            let index = (0..cells.len())
-                .find(|&index| cells[index].1 == "┌" && shows_at(&cells, index + 1, title))?;
+            let index = (0..cells.len()).find(|&index| {
+                cells[index].1 == "╭" && shows_at(&cells, index + 1, &border_title)
+            })?;
             Some((y, cells[index].0))
         })
         .unwrap();
     let right = ((left + 1)..area.width)
-        .find(|&x| buffer[(x, top)].symbol() == "┐")
+        .find(|&x| buffer[(x, top)].symbol() == "╮")
         .unwrap();
     let bottom = ((top + 1)..area.height)
-        .find(|&y| buffer[(left, y)].symbol() == "└")
+        .find(|&y| buffer[(left, y)].symbol() == "╰")
         .unwrap();
     PopupInner {
         left: left + 1,

@@ -17,16 +17,16 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Backend capabilities                                             │
 │                                                  ││ Create        supported                                          │
 │                                                  ││ Rename        supported                                          │
-│                            ┌ Delete Calendar ───────────────────────────────────────────┐                            │
+│                                                  ││ Set color     supported                                          │
+│                            ╭─ Delete Calendar ──────────────────────────────────────────╮                            │
 │                            │                                                            │                            │
-│                            │               Delete calendar “Delete Test”?               │                            │
-│                            │                                                            │ calendar.                  │
+│                            │               Delete calendar “Delete Test”?               │ calendar.                  │
+│                            │                                                            │                            │
 │                            │  This action removes the calendar from its EventKit source │                            │
 │                            │         and may remove the events contained in it.         │                            │
 │                            │                                                            │                            │
-│                            │           [y] Delete   [n] Cancel   [Esc] Cancel           │                            │
-│                            │                                                            │                            │
-│                            └────────────────────────────────────────────────────────────┘                            │
+│                            ╰───────────────────────────────── y delete · n / Esc cancel ╯                            │
+│                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │

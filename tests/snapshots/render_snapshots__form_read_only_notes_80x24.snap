@@ -3,26 +3,26 @@ source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
  W03                                  ▶ WED 14 ◀                                
- all-d┌ Event ──────────────────────────────────────────────────────────┐       
-      │                                                                 │       
- 04:00│ Title:          Architecture review                             │       
- 05:00│ Calendar:       Work                                            │       
- 06:00│ Start:          2026-01-14 13:00                                │       
- 07:00│ End:            2026-01-14 14:00                                │       
- 08:00│ All day:        no                                              │       
- 09:00│ Location:                                                       │     ▕ 
- 10:00│ Notes:          Dial-in: +49 30 1234567, PIN 4711               │━━━━━━ 
- 11:00│                                                                 │       
- 12:00│                 Bring the slides of the last review and the     │       
- 13:00│                 open questions of the architecture board for    │     ▐ 
- 14:00│                 the next planning.                              │       
- 15:00│ URL:                                                            │       
- 16:00│ Alerts:         None                                            │       
- 17:00│ Repeat:         Never                                           │       
- 18:00│ Time zone:      Europe/Berlin                                   │     ▕ 
- 19:00│ Availability:   busy                                            │     ▕ 
- 20:00│ Repeat summary: Does not repeat                                 │       
- 21:00│                                                                 │       
- 22:00│                                                                 │       
- 23:00└─────────────────────────────────────────────────────────────────┘       
+ all-da╭─ Event ─────────────────────────────────────────────────────────╮      
+       │                                                                 │      
+ 04:00 │ Title:          Architecture review                             │      
+ 05:00 │ Calendar:       Work                                            │      
+ 06:00 │ Start:          2026-01-14 13:00                                │      
+ 07:00 │ End:            2026-01-14 14:00                                │      
+ 08:00 │ All day:        no                                              │      
+ 09:00 │ Location:                                                       │    ▕ 
+ 10:00 │ Notes:          Dial-in: +49 30 1234567, PIN 4711               │━━━━━ 
+ 11:00 │                                                                 │      
+ 12:00 │                 Bring the slides of the last review and the     │      
+ 13:00 │                 open questions of the architecture board for    │    ▐ 
+ 14:00 │                 the next planning.                              │      
+ 15:00 │ URL:                                                            │      
+ 16:00 │ Alerts:         None                                            │      
+ 17:00 │ Repeat:         Never                                           │      
+ 18:00 │ Time zone:      Europe/Berlin                                   │    ▕ 
+ 19:00 │ Availability:   busy                                            │    ▕ 
+ 20:00 │ Repeat summary: Does not repeat                                 │      
+ 21:00 │                                                                 │      
+ 22:00 ╰──────────────────────────────── j/k scroll · o open · Esc close ╯      
+ 23:00  ─                                                                       
  VIEW       Calendar “Work” is read-only       DAY  Wed 14 Jan  10:30  ✓ Cached

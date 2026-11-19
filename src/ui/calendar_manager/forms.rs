@@ -3,15 +3,16 @@ use crate::app::{
     CalendarTextForm, Modal, MutationState,
 };
 use crate::text_field::TextField;
-use crate::ui::text::{InputRow, centered_fixed, fit_into, form_label, form_value, popup_block};
+use crate::ui::text::{InputRow, dialog_inner, form_label, form_value};
 use crate::ui::theme::{heading_style, palette, selection_style};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Clear, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
+use tuilibr::frame::dialog_box;
 
 /// Draws the create form with its fields and the list of sources.
 pub(in crate::ui) fn draw_calendar_create_form(
@@ -20,11 +21,13 @@ pub(in crate::ui) fn draw_calendar_create_form(
     form: &CalendarForm,
     body: Rect,
 ) {
-    let area = create_form_area(frame.area(), body);
-    frame.render_widget(Clear, area);
-    let block = popup_block(" Create Calendar ");
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = dialog_box(
+        frame,
+        body,
+        "Create Calendar",
+        CREATE_FORM_SIZE,
+        Some("Tab field · ←/→ source · Ctrl-S save · Esc cancel"),
+    );
     draw_create_fields(frame, app, form, inner);
     let sources_area = Rect::new(
         inner.x,
@@ -58,47 +61,22 @@ fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inn
 
 /// Gives the columns of the selected text field of an open calendar form, so that the
 /// viewport sync scrolls it.
-pub(in crate::ui) fn calendar_form_input_width(
-    app: &App,
-    frame_area: Rect,
-    body: Rect,
-) -> Option<usize> {
-    let (area, text) = match app.modal()? {
-        Modal::CalendarCreate(form) => (
-            create_form_area(frame_area, body),
-            form.text_field(form.field())?,
-        ),
-        Modal::CalendarEdit(form) => (edit_form_area(frame_area, body), &form.value),
+pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<usize> {
+    let (size, text) = match app.modal()? {
+        Modal::CalendarCreate(form) => (CREATE_FORM_SIZE, form.text_field(form.field())?),
+        Modal::CalendarEdit(form) => (EDIT_FORM_SIZE, &form.value),
         _ => return None,
     };
-    let inner = popup_block("").inner(area);
+    let inner = dialog_inner(body, size);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
     Some(input_row(text).field_width(value.width))
 }
 
-/// The one rect of the create form, so that the draw and the input width agree.
-fn create_form_area(frame_area: Rect, body: Rect) -> Rect {
-    fit_into(
-        centered_fixed(
-            frame_area,
-            66.min(frame_area.width),
-            13.min(frame_area.height),
-        ),
-        body,
-    )
-}
+/// The size of the create form box, so that the draw and the input width agree.
+const CREATE_FORM_SIZE: (u16, u16) = (66, 13);
 
-/// The one rect of the rename and the color form, so that the draw and the input width agree.
-fn edit_form_area(frame_area: Rect, body: Rect) -> Rect {
-    fit_into(
-        centered_fixed(
-            frame_area,
-            64.min(frame_area.width),
-            8.min(frame_area.height),
-        ),
-        body,
-    )
-}
+/// The size of the rename and the color form box, so that the draw and the input width agree.
+const EDIT_FORM_SIZE: (u16, u16) = (64, 8);
 
 /// Splits a form row into the label and the value.
 fn field_columns(row: Rect) -> [Rect; 2] {
@@ -146,15 +124,17 @@ pub(in crate::ui) fn draw_calendar_edit_form(
     form: &CalendarTextForm,
     body: Rect,
 ) {
-    let area = edit_form_area(frame.area(), body);
-    frame.render_widget(Clear, area);
     let (title, label) = match form.attribute {
-        CalendarAttribute::Title => (" Rename Calendar ", "Title:"),
-        CalendarAttribute::Color => (" Change Calendar Color ", "Color:"),
+        CalendarAttribute::Title => ("Rename Calendar", "Title:"),
+        CalendarAttribute::Color => ("Change Calendar Color", "Color:"),
     };
-    let block = popup_block(title);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = dialog_box(
+        frame,
+        body,
+        title,
+        EDIT_FORM_SIZE,
+        Some("Ctrl-S save · Esc cancel"),
+    );
     let [label_column, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
     frame.render_widget(Paragraph::new(label).style(heading_style()), label_column);
     input_row(&form.value).draw(frame, value, selection_style());
@@ -179,16 +159,8 @@ pub(in crate::ui) fn draw_calendar_delete_confirm(
     confirmation: &CalendarDeleteConfirmation,
     body: Rect,
 ) {
-    let area = fit_into(
-        centered_fixed(
-            frame.area(),
-            62.min(frame.area().width),
-            10.min(frame.area().height),
-        ),
-        body,
-    );
-    frame.render_widget(Clear, area);
-    let body = if app.mutation_state == MutationState::Deleting {
+    let deleting = app.mutation_state == MutationState::Deleting;
+    let lines = if deleting {
         vec![
             Line::from(Span::styled("Deleting calendar…", heading_style())),
             Line::from(""),
@@ -200,18 +172,19 @@ pub(in crate::ui) fn draw_calendar_delete_confirm(
             Line::from(""),
             Line::from("This action removes the calendar from its EventKit source"),
             Line::from("and may remove the events contained in it."),
-            Line::from(""),
-            Line::from(Span::styled(
-                "[y] Delete   [n] Cancel   [Esc] Cancel",
-                Style::default().fg(palette().muted),
-            )),
         ]
     };
+    let inner = dialog_box(
+        frame,
+        body,
+        "Delete Calendar",
+        (62, 8),
+        (!deleting).then_some("y delete · n / Esc cancel"),
+    );
     frame.render_widget(
-        Paragraph::new(body)
+        Paragraph::new(lines)
             .alignment(Alignment::Center)
-            .wrap(Wrap { trim: true })
-            .block(popup_block(" Delete Calendar ")),
-        area,
+            .wrap(Wrap { trim: true }),
+        inner,
     );
 }

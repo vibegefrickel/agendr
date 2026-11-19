@@ -6,9 +6,7 @@ pub(super) use forms::{
 };
 
 use super::calendar_colors::{CalendarColors, calendar_color_of};
-use super::text::{
-    bordered_content_block, centered, detail_line, draw_empty, fit_into, popup_block,
-};
+use super::text::{bordered_content_block, detail_line, dialog_share, draw_empty};
 use super::theme::{emphasis_style, heading_style, palette, permission_color};
 use crate::{
     app::{App, Mode},
@@ -19,8 +17,9 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{List, ListItem, ListState, Paragraph, Wrap},
 };
+use tuilibr::frame::dialog_box;
 
 /// Draws the calendar list and the metadata of the selected calendar side by side.
 pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -158,16 +157,20 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
 
 /// Draws the metadata of the selected calendar as a popup.
 pub(super) fn draw_calendar_manager_details(frame: &mut Frame<'_>, app: &App, body: Rect) {
-    let area = fit_into(centered(frame.area(), 64, 68), body);
-    frame.render_widget(Clear, area);
+    let inner = dialog_box(
+        frame,
+        body,
+        "Calendar Details",
+        dialog_share(body, 64, 68),
+        Some("Esc close"),
+    );
     frame.render_widget(
         Paragraph::new(calendar_detail_lines(
             app.snapshot.calendars.get(app.selected_calendar),
             app,
         ))
-        .wrap(Wrap { trim: true })
-        .block(popup_block(" Calendar Details ")),
-        area,
+        .wrap(Wrap { trim: true }),
+        inner,
     );
 }
 

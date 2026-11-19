@@ -50,7 +50,7 @@ async fn the_help_scroll_stops_at_the_end_of_the_text() {
     };
     let end = *scroll;
     let body = FrameLayout::new(area, app.sidebar_visible).body;
-    assert_eq!(end, modals::help_scroll_limit(&app, area, body).unwrap());
+    assert_eq!(end, modals::help_scroll_limit(&app, body).unwrap());
     assert!(end > 0, "the help text does not fit into 80x24");
     // One `k` moves the text at once, because the offset stops at the last line.
     app.handle_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
@@ -396,19 +396,8 @@ async fn the_help_above_the_calendar_manager_keeps_the_manager_as_the_background
     assert!(test_support::find_in_buffer(&buffer, "Keyboard Shortcuts").is_some());
 }
 
-/// Gives the rows of the screen that hold a bottom border corner.
-fn bottom_border_rows(app: &App) -> Vec<String> {
-    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    terminal.draw(|frame| draw(frame, app)).unwrap();
-    rendered(&terminal)
-        .lines()
-        .filter(|row| row.contains('└'))
-        .map(str::to_owned)
-        .collect()
-}
-
 #[tokio::test]
-async fn the_event_form_draws_no_bottom_title() {
+async fn the_event_form_shows_its_title_and_the_key_hint_in_the_bottom_border() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Agenda;
     let form = crate::app::EventForm::new(
@@ -420,11 +409,15 @@ async fn the_event_form_draws_no_bottom_title() {
         app.clock,
     );
     app.enter_modal(Modal::Form(Box::new(form)));
-    let rows = bottom_border_rows(&app);
-    assert!(!rows.is_empty(), "the form has a bottom border");
+    let buffer = test_support::render_buffer(&mut app, 120, 40);
+    assert!(test_support::find_in_buffer(&buffer, "╭─ Create Event ─").is_some());
+    let rows = test_support::buffer_rows(&buffer)
+        .into_iter()
+        .filter(|row| row.contains('╰'))
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(
-        rows.iter()
-            .all(|row| !row.contains("Esc") && !row.contains("Ctrl-S")),
+        rows[0].contains(" Tab field · Ctrl-S save · Esc cancel ╯"),
         "{rows:?}"
     );
 }
@@ -460,6 +453,63 @@ fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
         ("calendar create", Modal::CalendarCreate(calendar_form)),
         ("calendar rename", Modal::CalendarEdit(calendar_edit)),
     ]
+}
+
+#[tokio::test]
+async fn each_dialog_box_shows_its_title_and_its_key_hint() {
+    let mut app = dense_day_app(1, false).await;
+    let mut read_only = crate::app::EventForm::new(
+        0,
+        &app.snapshot.calendars,
+        app.active_date,
+        9 * 60,
+        60,
+        app.clock,
+    );
+    read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
+    let mut modals = text_inputs(&app);
+    modals.extend([
+        ("help", Modal::Help { scroll: 0 }),
+        ("view", Modal::Form(Box::new(read_only))),
+        ("calendar details", Modal::CalendarManagerDetails),
+        (
+            "calendar delete",
+            Modal::CalendarDeleteConfirm(crate::app::CalendarDeleteConfirmation {
+                calendar_id: app.snapshot.calendars[0].id.clone(),
+                title: "Work".into(),
+            }),
+        ),
+    ]);
+    for (name, modal) in modals {
+        let (title, hint) = match name {
+            "insert line" => ("New event on", "Enter editor · Ctrl-S save · Esc cancel"),
+            "date jump" => ("Go to Date", "Enter jump · Esc cancel"),
+            "search" => ("Global Search", "↑↓ result · Enter show · Esc close"),
+            "palette" => ("Command Palette", "↑↓ command · Enter run · Esc close"),
+            "event form" => ("Create Event", "Tab field · Ctrl-S save · Esc cancel"),
+            "calendar create" => (
+                "Create Calendar",
+                "Tab field · ←/→ source · Ctrl-S save · Esc cancel",
+            ),
+            "calendar rename" => ("Rename Calendar", "Ctrl-S save · Esc cancel"),
+            "help" => ("Keyboard Shortcuts", "j/k scroll · Esc close"),
+            "view" => ("Event", "j/k scroll · o open · Esc close"),
+            "calendar details" => ("Calendar Details", "Esc close"),
+            "calendar delete" => ("Delete Calendar", "y delete · n / Esc cancel"),
+            _ => panic!("{name} has no expected title"),
+        };
+        app.close_all_modals();
+        app.enter_modal(modal);
+        let buffer = test_support::render_buffer(&mut app, 120, 40);
+        assert!(
+            test_support::find_in_buffer(&buffer, &format!("╭─ {title}")).is_some(),
+            "{name}: {title}"
+        );
+        assert!(
+            test_support::find_in_buffer(&buffer, &format!(" {hint} ╯")).is_some(),
+            "{name}: {hint}"
+        );
+    }
 }
 
 #[tokio::test]

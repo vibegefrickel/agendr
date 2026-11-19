@@ -1,226 +1,302 @@
 use crate::app::{App, Mode, PaletteCommand};
-use crate::ui::text::{centered, display_width, fit_into, popup_block, wrap_words};
-use crate::ui::theme::heading_style;
-use ratatui::{
-    Frame,
-    layout::Rect,
-    text::{Line, Span},
-    widgets::{Block, Clear, Paragraph},
-};
-
-/// Gives the popup block and the text area of the Help, so that the draw and the limit agree.
-fn help_frame(frame_area: Rect, body: Rect) -> (Rect, Block<'static>, Rect) {
-    let area = fit_into(centered(frame_area, 72, 82), body);
-    let block = popup_block(" Keyboard Shortcuts ");
-    let inner = block.inner(area);
-    (area, block, inner)
-}
-
-/// Gives the largest Help scroll offset: the rows that do not fit into the popup.
-pub(in crate::ui) fn help_scroll_limit(app: &App, frame_area: Rect, body: Rect) -> Option<u16> {
-    if app.mode() != Mode::Help {
-        return None;
-    }
-    let (_, _, inner) = help_frame(frame_area, body);
-    let limit = max_scroll(help_lines(usize::from(inner.width)).len(), inner);
-    Some(u16::try_from(limit).unwrap_or(u16::MAX))
-}
-
-/// The rows that do not fit into the text area. One formula for the draw and the limit.
-fn max_scroll(rows: usize, inner: Rect) -> usize {
-    rows.saturating_sub(usize::from(inner.height))
-}
-
-/// Draws the key help. The scroll offset ends at the last line.
-pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
-    let (area, block, inner) = help_frame(frame.area(), body);
-    frame.render_widget(Clear, area);
-    frame.render_widget(block, area);
-    let lines = help_lines(usize::from(inner.width));
-    let start = usize::from(scroll).min(max_scroll(lines.len(), inner));
-    frame.render_widget(
-        Paragraph::new(lines.into_iter().skip(start).collect::<Vec<_>>()),
-        inner,
-    );
-}
-
-/// One entry of the help overlay.
-enum HelpEntry {
-    /// A section title.
-    Heading(&'static str),
-    /// A key and what it does. The descriptions start in one column.
-    Key(String, String),
-    /// A line of text without a key column.
-    Text(String),
-    /// An empty line between the sections.
-    Blank,
-}
+use crate::ui::text::{DIALOG_FRAME, dialog_inner, display_width};
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use tuilibr::frame::{Section, column_rows, dialog_box, section_lines};
 
 /// The key that opens the command palette. The status bar also uses it as the query prefix.
 pub(in crate::ui) const PALETTE_KEY: &str = ":";
 /// The key that opens the help overlay.
 const HELP_KEY: &str = "?";
-/// The keys of the event form.
-const FORM_KEYS: &str = "Tab / ↑↓ field · ←→ choices · o open URL/location outside a text field · Ctrl-S save · Esc cancel";
-/// The keys of the VIEW mode: the event form of a calendar without write access.
-const VIEW_KEYS: &str =
-    "j/k / ↑↓ / Tab scroll · PgUp/PgDn page · o open URL/location · ? help · Esc close";
-/// The answers of the recurring scope question.
-const RECURRING_SCOPE_ANSWERS: &str = "1 this occurrence · 2 this and future · Esc cancel";
-
+/// The title of the Help box.
+const TITLE: &str = "Keyboard Shortcuts";
+/// The hint at the bottom of the Help box.
+const HINT: &str = "j/k scroll · Esc close";
 /// The columns between the longest key and the descriptions.
-const HELP_KEY_GAP: usize = 3;
+const HELP_KEY_GAP: u16 = 3;
 
-/// Gives the help entries. The key text comes from the palette commands where one exists.
-fn help_entries() -> Vec<HelpEntry> {
-    use HelpEntry::{Blank, Heading, Key, Text};
-    let key = |key: &str, description: &str| Key(key.to_owned(), description.to_owned());
-    let command = |command: PaletteCommand, description: &str| key(command.key_hint(), description);
-    let zoom = format!(
-        "{} = / {}",
-        PaletteCommand::ZoomOut.key_hint(),
-        PaletteCommand::ZoomIn.key_hint()
-    );
-    vec![
-        Heading("Navigation"),
-        Text("Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day".into()),
-        Text("Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week".into()),
-        Text("Year: h/l or ←/→ the cell left / right · j/k or ↑/↓ the cell below / above".into()),
-        Text("Years: h/l or ←/→ year · j/k or ↑/↓ ten years".into()),
-        Text("Fortnight, month and year: Enter shows 7 days from the selected day".into()),
-        Text("Years: Enter shows the Year of the selected year".into()),
-        command(PaletteCommand::Today, "Today"),
-        key(&zoom, "Zoom out / zoom in"),
-        key("H/L", "Previous / next period of the zoom level"),
-        key("Tab", "Next event of the selected day, not in the Year and the Years"),
-        Blank,
-        Heading("Events"),
-        command(PaletteCommand::NewEvent, "New event"),
-        command(
-            PaletteCommand::InsertEvent,
-            "Insert line on the selected day",
-        ),
-        command(PaletteCommand::EditEvent, "Edit selected event"),
-        command(PaletteCommand::DuplicateEvent, "Duplicate selected event"),
-        command(PaletteCommand::DeleteEvent, "Delete selected event"),
-        key(
-            &format!(
-                "{} / {}",
-                PaletteCommand::Undo.key_hint(),
-                PaletteCommand::Redo.key_hint()
+/// The key help of every view and overlay. The Calendar Manager opens the same Help, so its keys
+/// are two sections of this list. The keys of a palette command come from the palette.
+const HELP_SECTIONS: &[Section] = &[
+    (
+        "Navigation",
+        &[
+            ("h/l ←/→", "Agenda, days, fortnight and month: day"),
+            ("", "Year: the cell left / right · Years: year"),
+            ("j/k ↑/↓", "Agenda and days: event of the selected day"),
+            ("", "Fortnight and month: week"),
+            ("", "Year: the cell below / above · Years: ten years"),
+            (
+                "Enter",
+                "Fortnight, month and year: 7 days from the selected day",
             ),
-            "Undo / redo confirmed action",
-        ),
-        key("Enter", "Open the selected event in the editor"),
-        key("Alt-h/l", "Move selected event by one day"),
-        key("Alt-j/k", "Move selected timed event by the time step"),
-        key("J/K", "Make selected timed event longer / shorter"),
-        Blank,
-        Heading("Search, timeline & calendars"),
-        command(PaletteCommand::Search, "Search events"),
-        key(PALETTE_KEY, "Command palette"),
-        key(
-            "PgUp/PgDn",
-            "Scroll the time grid of the day levels and the Fortnight",
-        ),
-        command(PaletteCommand::ToggleSidebar, "Calendar sidebar"),
-        key("Space", "Show or hide the selected calendar in the sidebar"),
-        key(
-            "[ / ]",
-            "Select the previous / next calendar in the sidebar",
-        ),
-        key("gc", "Calendar Manager: create, rename, color, delete"),
-        command(PaletteCommand::Refresh, "Refresh"),
-        command(PaletteCommand::RetryVisibleRange, "Retry the visible range"),
-        Blank,
-        Heading("Editor & mouse"),
-        Text(format!("Editor: {FORM_KEYS}")),
-        Text(format!(
-            "VIEW, the editor of a calendar without write access: {VIEW_KEYS}"
-        )),
-        Text(format!("Recurring: {RECURRING_SCOPE_ANSWERS}")),
-        Text("Insert line: Enter editor · Ctrl-S save · Esc cancel".into()),
-        Text("Search: ↑↓ result · Enter show in the Agenda · Esc close".into()),
-        Text("Palette: ↑↓ command · Enter run · Esc close".into()),
-        Text("Sidebar focus: j/k calendar · Space visibility · Esc return".into()),
-        Text("Help: j/k scroll · PgUp/PgDn · Home/End · ? / Esc close".into()),
-        Text(
-            "Calendar Manager: j/k select · c create · e rename · C color · d delete · Enter details · Esc return"
-                .into(),
-        ),
-        Text("Calendar forms: Tab field · ←/→ source · Ctrl-S save · Esc cancel".into()),
-        Text(
-            "Text fields: ←→ character · Alt-←→ word · Home/End start/end · Ctrl-W/U/K delete · Ctrl-G $EDITOR"
-                .into(),
-        ),
-        Text("Mouse: click selects; drag moves through the same safe event workflow".into()),
-        Blank,
-        key(HELP_KEY, "This help"),
-        key("q", "Quit in normal mode"),
-        key("Esc", "Close overlays"),
-    ]
+            ("", "Years: the Year of the selected year"),
+            (PaletteCommand::Today.key_hint(), "Today"),
+            ("+ = / -", "Zoom out / zoom in"),
+            ("H/L", "Previous / next period of the zoom level"),
+            ("Tab", "Next event of the selected day"),
+            ("", "Not in the Year and the Years"),
+        ],
+    ),
+    (
+        "Events",
+        &[
+            (PaletteCommand::NewEvent.key_hint(), "New event"),
+            (
+                PaletteCommand::InsertEvent.key_hint(),
+                "Insert line on the selected day",
+            ),
+            (PaletteCommand::EditEvent.key_hint(), "Edit selected event"),
+            (
+                PaletteCommand::DuplicateEvent.key_hint(),
+                "Duplicate selected event",
+            ),
+            (
+                PaletteCommand::DeleteEvent.key_hint(),
+                "Delete selected event",
+            ),
+            ("u / Ctrl-R", "Undo / redo confirmed action"),
+            ("Enter", "Open the selected event in the editor"),
+            ("Alt-h/l", "Move selected event by one day"),
+            ("Alt-j/k", "Move selected timed event by the time step"),
+            ("J/K", "Make selected timed event longer / shorter"),
+        ],
+    ),
+    (
+        "Search, timeline & calendars",
+        &[
+            (PaletteCommand::Search.key_hint(), "Search events"),
+            (PALETTE_KEY, "Command palette"),
+            (
+                "PgUp/PgDn",
+                "Scroll the time grid of the day levels and the Fortnight",
+            ),
+            (PaletteCommand::ToggleSidebar.key_hint(), "Calendar sidebar"),
+            ("Space", "Show or hide the selected calendar in the sidebar"),
+            (
+                "[ / ]",
+                "Select the previous / next calendar in the sidebar",
+            ),
+            ("gc", "Calendar Manager: create, rename, color, delete"),
+            (PaletteCommand::Refresh.key_hint(), "Refresh"),
+            (
+                PaletteCommand::RetryVisibleRange.key_hint(),
+                "Retry the visible range",
+            ),
+        ],
+    ),
+    (
+        "Editor",
+        &[
+            ("Tab / ↑↓", "Field"),
+            ("←→", "Choices"),
+            ("o", "Open URL/location outside a text field"),
+            ("Ctrl-S", "Save"),
+            ("Esc", "Cancel"),
+        ],
+    ),
+    (
+        "VIEW: the editor of a calendar without write access",
+        &[
+            ("j/k ↑↓ Tab", "Scroll"),
+            ("PgUp/PgDn", "Page"),
+            ("o", "Open URL/location"),
+            (HELP_KEY, "Help"),
+            ("Esc", "Close"),
+        ],
+    ),
+    (
+        "Recurring",
+        &[
+            ("1", "This occurrence"),
+            ("2", "This and future"),
+            ("Esc", "Cancel"),
+        ],
+    ),
+    (
+        "Insert line",
+        &[("Enter", "Editor"), ("Ctrl-S", "Save"), ("Esc", "Cancel")],
+    ),
+    (
+        "Search",
+        &[
+            ("↑↓", "Result"),
+            ("Enter", "Show in the Agenda"),
+            ("Esc", "Close"),
+        ],
+    ),
+    (
+        "Palette",
+        &[("↑↓", "Command"), ("Enter", "Run"), ("Esc", "Close")],
+    ),
+    (
+        "Sidebar focus",
+        &[
+            ("j/k", "Calendar"),
+            ("Space", "Visibility"),
+            ("Esc", "Return"),
+        ],
+    ),
+    (
+        "Help",
+        &[
+            ("j/k", "Scroll"),
+            ("PgUp/PgDn", "Page"),
+            ("Home/End", "Start / end"),
+            ("? / Esc", "Close"),
+        ],
+    ),
+    (
+        "Calendar Manager",
+        &[
+            ("j/k", "Select"),
+            ("c", "Create"),
+            ("e", "Rename"),
+            ("C", "Color"),
+            ("d", "Delete"),
+            ("Enter", "Details"),
+            ("Esc", "Return"),
+        ],
+    ),
+    (
+        "Calendar forms",
+        &[
+            ("Tab", "Field"),
+            ("←/→", "Source"),
+            ("Ctrl-S", "Save"),
+            ("Esc", "Cancel"),
+        ],
+    ),
+    (
+        "Text fields",
+        &[
+            ("←→", "Character"),
+            ("Alt-←→", "Word"),
+            ("Home/End", "Start / end"),
+            ("Ctrl-W/U/K", "Delete"),
+            ("Ctrl-G", "$EDITOR"),
+        ],
+    ),
+    (
+        "Mouse",
+        &[
+            ("Click", "Select"),
+            ("Drag", "Move through the same safe event workflow"),
+        ],
+    ),
+    (
+        "General",
+        &[
+            (HELP_KEY, "This help"),
+            ("q", "Quit in normal mode"),
+            ("Esc", "Close overlays"),
+        ],
+    ),
+];
+
+/// The columns of the key column and the box size of the Help, so that the draw and the
+/// scroll limit read the same numbers.
+struct HelpGeometry {
+    key_width: u16,
+    size: (u16, u16),
 }
 
-/// Lays out the help in `width` columns: one key column, and wrapped descriptions to its right.
-fn help_lines(width: usize) -> Vec<Line<'static>> {
-    let entries = help_entries();
-    let key_column = entries
-        .iter()
-        .filter_map(|entry| match entry {
-            HelpEntry::Key(key, _) => Some(display_width(key)),
-            _ => None,
-        })
-        .max()
-        .unwrap_or(0)
-        + HELP_KEY_GAP;
-    let heading_style = heading_style();
-    let mut lines = Vec::new();
-    for entry in entries {
-        match entry {
-            HelpEntry::Heading(title) => lines.push(Line::from(Span::styled(title, heading_style))),
-            HelpEntry::Blank => lines.push(Line::from("")),
-            HelpEntry::Text(text) => {
-                lines.extend(wrap_words(&text, width).into_iter().map(Line::from));
-            }
-            HelpEntry::Key(key, description) => {
-                let wrapped = wrap_words(&description, width.saturating_sub(key_column).max(1));
-                for (index, part) in wrapped.into_iter().enumerate() {
-                    let label = if index == 0 { key.as_str() } else { "" };
-                    let padding = key_column.saturating_sub(display_width(label));
-                    lines.push(Line::from(format!("{label}{}{part}", " ".repeat(padding))));
-                }
-            }
+impl HelpGeometry {
+    /// Measures the sections once per frame: the longest key with the gap, the longest row,
+    /// and every row with the frame of the box.
+    fn of(sections: &[Section]) -> Self {
+        let longest = |text: &str| u16::try_from(display_width(text)).unwrap_or(u16::MAX);
+        let rows = sections.iter().flat_map(|(_, keys)| keys.iter());
+        let key_width = rows
+            .clone()
+            .map(|(key, _)| longest(key))
+            .max()
+            .unwrap_or(0)
+            .saturating_add(HELP_KEY_GAP);
+        let text_width = rows.map(|(_, text)| longest(text)).max().unwrap_or(0);
+        let heading_width = sections
+            .iter()
+            .map(|(title, _)| longest(title))
+            .max()
+            .unwrap_or(0);
+        let width = key_width
+            .saturating_add(text_width)
+            .max(heading_width)
+            .saturating_add(DIALOG_FRAME);
+        let height = column_rows(sections).saturating_add(DIALOG_FRAME);
+        Self {
+            key_width,
+            size: (width, height),
         }
     }
-    lines
+
+    /// Gives the rows of the sections that do not fit into the box in `body`.
+    fn scroll_limit(&self, sections: &[Section], body: Rect) -> u16 {
+        column_rows(sections).saturating_sub(dialog_inner(body, self.size).height)
+    }
+}
+
+/// Gives the largest Help scroll offset: the rows that do not fit into the box.
+pub(in crate::ui) fn help_scroll_limit(app: &App, body: Rect) -> Option<u16> {
+    (app.mode() == Mode::Help)
+        .then(|| HelpGeometry::of(HELP_SECTIONS).scroll_limit(HELP_SECTIONS, body))
+}
+
+/// Draws the key help in the dialog box. The scroll offset ends at the last line.
+pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
+    let geometry = HelpGeometry::of(HELP_SECTIONS);
+    let start = scroll.min(geometry.scroll_limit(HELP_SECTIONS, body));
+    let inner = dialog_box(frame, body, TITLE, geometry.size, Some(HINT));
+    frame.render_widget(
+        Paragraph::new(section_lines(HELP_SECTIONS, geometry.key_width)).scroll((start, 0)),
+        inner,
+    );
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{HELP_SECTIONS, HelpGeometry};
+    use crate::app::PaletteCommand;
+    use crate::ui::text::{DIALOG_FRAME, dialog_inner};
+    use ratatui::layout::Rect;
+    use tuilibr::frame::column_rows;
+
     #[test]
-    fn the_help_aligns_every_key_row_and_wraps_into_the_description_column() {
-        let lines = super::help_lines(53)
+    fn the_help_scroll_limit_is_the_column_rows_without_the_inner_height() {
+        let geometry = HelpGeometry::of(HELP_SECTIONS);
+        let body = Rect::new(0, 0, 120, 30);
+        let inner = dialog_inner(body, geometry.size);
+        assert_eq!(geometry.size.1, column_rows(HELP_SECTIONS) + DIALOG_FRAME);
+        assert_eq!(
+            geometry.scroll_limit(HELP_SECTIONS, body),
+            column_rows(HELP_SECTIONS) - inner.height
+        );
+        let tall = Rect::new(0, 0, 120, column_rows(HELP_SECTIONS) + 10);
+        assert_eq!(geometry.scroll_limit(HELP_SECTIONS, tall), 0);
+    }
+
+    #[test]
+    fn the_key_column_is_the_longest_key_and_the_gap() {
+        // `u / Ctrl-R`, `j/k ↑↓ Tab` and `Ctrl-W/U/K` are the longest keys.
+        assert_eq!(HelpGeometry::of(HELP_SECTIONS).key_width, 13);
+    }
+
+    #[test]
+    fn the_help_shows_the_keys_of_the_palette_commands() {
+        let keys = HELP_SECTIONS
             .iter()
-            .map(ToString::to_string)
+            .flat_map(|(_, keys)| keys.iter().map(|(key, _)| *key))
             .collect::<Vec<_>>();
-        assert!(lines.iter().all(|line| super::display_width(line) <= 53));
-        let column = |key: &str| {
-            let line = lines
-                .iter()
-                .find(|line| line.starts_with(&format!("{key} ")))
-                .unwrap();
-            let rest = line.strip_prefix(key).unwrap();
-            line.len() - rest.trim_start().len()
-        };
-        // The longest key, `u / Ctrl-R`, and the gap of 3 set the column.
-        assert_eq!(column("n"), 13);
-        assert_eq!(column("+ = / -"), 13);
-        assert_eq!(column("u / Ctrl-R"), 13);
-        let space = lines
-            .iter()
-            .position(|line| line.starts_with("Space "))
-            .unwrap();
-        assert!(lines[space + 1].starts_with(&" ".repeat(13)));
-        assert!(!lines.iter().any(|line| line.contains("read-only")));
+        let undo_redo = format!(
+            "{} / {}",
+            PaletteCommand::Undo.key_hint(),
+            PaletteCommand::Redo.key_hint()
+        );
+        let zoom = format!(
+            "{} = / {}",
+            PaletteCommand::ZoomOut.key_hint(),
+            PaletteCommand::ZoomIn.key_hint()
+        );
+        assert!(keys.contains(&undo_redo.as_str()), "{undo_redo}");
+        assert!(keys.contains(&zoom.as_str()), "{zoom}");
     }
 }

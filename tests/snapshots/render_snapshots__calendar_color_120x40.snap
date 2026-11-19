@@ -18,14 +18,14 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Create        supported                                          │
 │                                                  ││ Rename        supported                                          │
 │                                                  ││ Set color     supported                                          │
-│                           ┌ Change Calendar Color ───────────────────────────────────────┐                           │
+│                           ╭─ Change Calendar Color ──────────────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │ Color:      #4C8DFF                                          │calendar.                  │
 │                           │                                                              │                           │
 │                           │ Use the canonical #RRGGBB value.                             │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
-│                           └──────────────────────────────────────────────────────────────┘                           │
+│                           ╰──────────────────────────────────── Ctrl-S save · Esc cancel ╯                           │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │

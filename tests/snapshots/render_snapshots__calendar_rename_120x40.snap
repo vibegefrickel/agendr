@@ -18,14 +18,14 @@ expression: "render(&mut app, 120, 40)"
 │                                                  ││ Create        supported                                          │
 │                                                  ││ Rename        supported                                          │
 │                                                  ││ Set color     supported                                          │
-│                           ┌ Rename Calendar ─────────────────────────────────────────────┐                           │
+│                           ╭─ Rename Calendar ────────────────────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │ Title:      Work 2                                           │calendar.                  │
 │                           │                                                              │                           │
 │                           │ The calendar ID remains unchanged.                           │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
-│                           └──────────────────────────────────────────────────────────────┘                           │
+│                           ╰──────────────────────────────────── Ctrl-S save · Esc cancel ╯                           │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │

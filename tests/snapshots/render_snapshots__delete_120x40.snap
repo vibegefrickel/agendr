@@ -17,15 +17,15 @@ expression: "render(&mut app, 120, 40)"
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ NOW ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
  11:00  ─                                                                                                               
         ┄                                                                                                               
- 12:00  ─                      ┌ Confirm Delete ────────────────────────────────────────┐                               
-        ┄                      │                                                        │                               
- 13:00  ▌▶ Architecture review │              Delete “Architecture review”?             │                             ▐ 
-        ▌                      │                                                        │                             ▐ 
- 14:00  ─                      │                 Scope: This occurrence                 │                               
-        ┄                      │                                                        │                               
- 15:00  ─                      │           Y / Enter confirm · N / Esc cancel           │                               
-        ┄                      │                                                        │                               
- 16:00  ─                      └────────────────────────────────────────────────────────┘                               
+ 12:00  ─                                                                                                               
+        ┄                      ╭─ Confirm Delete ───────────────────────────────────────╮                               
+ 13:00  ▌▶ Architecture review │                                                        │                             ▐ 
+        ▌                      │              Delete “Architecture review”?             │                             ▐ 
+ 14:00  ─                      │                                                        │                               
+        ┄                      │                 Scope: This occurrence                 │                               
+ 15:00  ─                      │                                                        │                               
+        ┄                      ╰──────────────────── Y / Enter confirm · N / Esc cancel ╯                               
+ 16:00  ─                                                                                                               
         ┄                                                                                                               
  17:00  ─                                                                                                               
         ┄                                                                                                               

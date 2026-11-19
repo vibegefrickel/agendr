@@ -3,42 +3,42 @@ source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
  W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
- all-day▶ Conference    ▶ Conference                                                                                    
-                                                                                                                        
- 06:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄        ┌ Keyboard Shortcuts ────────────────────────────────────────────────────────────────┐┄                
- 07:00  ─        │                                                                                    │─                
-        ┄        │ Navigation                                                                         │┄                
- 08:00  ─        │ Agenda and days: h/l or ←/→ day · j/k or ↑/↓ event of the selected day             │─                
-        ┄        │ Fortnight and month: h/l or ←/→ day · j/k or ↑/↓ week                              │┄                
- 09:00  ▏Team sta│ Year: h/l or ←/→ the cell left / right · j/k or ↑/↓ the cell below / above         │─                
-        ┄        │ Years: h/l or ←/→ year · j/k or ↑/↓ ten years                                      │┄                
- 10:00  ─        │ Fortnight, month and year: Enter shows 7 days from the selected day                │─                
-        ━━━━━ NOW│ Years: Enter shows the Year of the selected year                                   │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ─        │ gg / t       Today                                                                 │─                
-        ┄        │ + = / -      Zoom out / zoom in                                                    │┄                
- 12:00  ─        │ H/L          Previous / next period of the zoom level                              │─                
-        ┄        │ Tab          Next event of the selected day, not in the Year and the Years         │┄                
- 13:00  ▏Architec│                                                                                    │─                
-        ▏review  │ Events                                                                             │┄                
- 14:00  ─        │ n            New event                                                             │─                
-        ┄        │ i / a        Insert line on the selected day                                       │┄                
- 15:00  ─        │ e            Edit selected event                                                   │─                
-        ┄        │ D            Duplicate selected event                                              │┄                
- 16:00  ─        │ d            Delete selected event                                                 │─                
-        ┄        │ u / Ctrl-R   Undo / redo confirmed action                                          │┄                
- 17:00  ─        │ Enter        Open the selected event in the editor                                 │─                
-        ┄        │ Alt-h/l      Move selected event by one day                                        │┄                
- 18:00  ▏Gym     │ Alt-j/k      Move selected timed event by the time step                            │─                
-        ▏18:00–19│ J/K          Make selected timed event longer / shorter                            │┄                
- 19:00  ▏        │                                                                                    │─                
-        ┄        │ Search, timeline & calendars                                                       │┄                
- 20:00  ─        │ /            Search events                                                         │─                
-        ┄        │ :            Command palette                                                       │┄                
- 21:00  ─        │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight              │─                
-        ┄        │                                                                                    │┄                
- 22:00  ─        └────────────────────────────────────────────────────────────────────────────────────┘─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
- 23:00  ─               ─               ─               ─              ─               ─               ─                
+ all-day▶ Conference    ╭─ Keyboard Shortcuts ──────────────────────────────────────────────────╮                       
+                        │                                                                       │                       
+ 06:00  ─               │ Navigation                                                            │      ─                
+        ┄               │ h/l ←/→      Agenda, days, fortnight and month: day                   │      ┄                
+ 07:00  ─               │              Year: the cell left / right · Years: year                │      ─                
+        ┄               │ j/k ↑/↓      Agenda and days: event of the selected day               │      ┄                
+ 08:00  ─               │              Fortnight and month: week                                │      ─                
+        ┄               │              Year: the cell below / above · Years: ten years          │      ┄                
+ 09:00  ▏Team stand-up ▕│ Enter        Fortnight, month and year: 7 days from the selected day  │      ─                
+        ┄               │              Years: the Year of the selected year                     │      ┄                
+ 10:00  ─               │ gg / t       Today                                                    │      ─                
+        ━━━━━ NOW ━━━━━━│ + = / -      Zoom out / zoom in                                       │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─               │ H/L          Previous / next period of the zoom level                 │      ─                
+        ┄               │ Tab          Next event of the selected day                           │      ┄                
+ 12:00  ─               │              Not in the Year and the Years                            │      ─                
+        ┄               │                                                                       │      ┄                
+ 13:00  ▏Architecture  ▕│ Events                                                                │      ─                
+        ▏review        ▕│ n            New event                                                │      ┄                
+ 14:00  ─               │ i / a        Insert line on the selected day                          │      ─                
+        ┄               │ e            Edit selected event                                      │      ┄                
+ 15:00  ─               │ D            Duplicate selected event                                 │      ─                
+        ┄               │ d            Delete selected event                                    │      ┄                
+ 16:00  ─               │ u / Ctrl-R   Undo / redo confirmed action                             │      ─                
+        ┄               │ Enter        Open the selected event in the editor                    │      ┄                
+ 17:00  ─               │ Alt-h/l      Move selected event by one day                           │      ─                
+        ┄               │ Alt-j/k      Move selected timed event by the time step               │      ┄                
+ 18:00  ▏Gym           ▕│ J/K          Make selected timed event longer / shorter               │      ─                
+        ▏18:00–19:30   ▕│                                                                       │      ┄                
+ 19:00  ▏              ▕│ Search, timeline & calendars                                          │      ─                
+        ┄               │ /            Search events                                            │      ┄                
+ 20:00  ─               │ :            Command palette                                          │      ─                
+        ┄               │ PgUp/PgDn    Scroll the time grid of the day levels and the Fortnight │      ┄                
+ 21:00  ─               │ c            Calendar sidebar                                         │      ─                
+        ┄               │ Space        Show or hide the selected calendar in the sidebar        │      ┄                
+ 22:00  ─               │ [ / ]        Select the previous / next calendar in the sidebar       │      ─                
+        ┄               │                                                                       │      ┄                
+ 23:00  ─               ╰─────────────────────────────────────────────── j/k scroll · Esc close ╯      ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  HELP  NEXT: 13:00 Architecture review                                               7-DAY  Wed 14 Jan  10:30  ✓ Cached

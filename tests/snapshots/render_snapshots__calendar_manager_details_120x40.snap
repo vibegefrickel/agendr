@@ -8,7 +8,8 @@ expression: "render(&mut app, 120, 40)"
 │   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
 │   ● ☑ Delete Test                                ││ ID            work                                               │
 │   ● ☑ Shared Calendar                            ││                                                                  │
-│                     ┌ Calendar Details ────────────────────────────────────────────────────────┐                     │
+│                                                  ││ Permissions                                                      │
+│                     ╭─ Calendar Details ───────────────────────────────────────────────────────╮                     │
 │                     │                                                                          │                     │
 │                     │ Work                                                                     │                     │
 │                     │                                                                          │                     │
@@ -19,8 +20,8 @@ expression: "render(&mut app, 120, 40)"
 │                     │ Delete        allowed                                                    │                     │
 │                     │                                                                          │                     │
 │                     │ Backend capabilities                                                     │                     │
-│                     │ Create        supported                                                  │                     │
-│                     │ Rename        supported                                                  │ar.                  │
+│                     │ Create        supported                                                  │ar.                  │
+│                     │ Rename        supported                                                  │                     │
 │                     │ Set color     supported                                                  │                     │
 │                     │ Delete        supported                                                  │                     │
 │                     │                                                                          │                     │
@@ -33,8 +34,7 @@ expression: "render(&mut app, 120, 40)"
 │                     │                                                                          │                     │
 │                     │                                                                          │                     │
 │                     │                                                                          │                     │
-│                     │                                                                          │                     │
-│                     └──────────────────────────────────────────────────────────────────────────┘                     │
+│                     ╰─────────────────────────────────────────────────────────────── Esc close ╯                     │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │
 │                                                  ││                                                                  │

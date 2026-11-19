@@ -6,7 +6,7 @@ use crate::{
     },
 };
 use chrono::NaiveDate;
-use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line, widgets::Padding};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line};
 
 #[test]
 fn a_timeline_label_keeps_its_marker_and_the_display_width() {
@@ -104,30 +104,30 @@ fn a_cut_label_joins_the_parts_of_a_broken_word_before_the_ellipsis() {
 }
 
 #[test]
-fn a_popup_that_crosses_the_edges_of_the_body_moves_into_the_body() {
-    let body = Rect::new(0, 3, 80, 19);
-    assert_eq!(
-        super::fit_into(Rect::new(11, 2, 57, 19), body),
-        Rect::new(11, 3, 57, 19)
-    );
-    assert_eq!(
-        super::fit_into(Rect::new(6, 1, 67, 22), body),
-        Rect::new(6, 3, 67, 19)
-    );
-    assert_eq!(
-        super::fit_into(Rect::new(10, 5, 50, 10), body),
-        Rect::new(10, 5, 50, 10)
-    );
+fn the_dialog_inner_rect_matches_the_rect_that_dialog_box_returns() {
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    for (area, size) in [
+        (Rect::new(0, 0, 120, 39), (74, 30)),
+        (Rect::new(0, 0, 120, 39), (200, 80)),
+        (Rect::new(0, 3, 80, 19), (57, 9)),
+        (Rect::new(5, 2, 31, 11), (20, 6)),
+        (Rect::new(0, 0, 3, 1), (20, 6)),
+    ] {
+        let mut drawn = Rect::default();
+        terminal
+            .draw(|frame| drawn = tuilibr::frame::dialog_box(frame, area, "Title", size, None))
+            .unwrap();
+        assert_eq!(super::dialog_inner(area, size), drawn, "{area:?} {size:?}");
+    }
 }
 
 #[test]
-fn a_short_popup_drops_the_vertical_padding() {
-    assert_eq!(super::popup_padding(3, 1), Padding::horizontal(1));
-    assert_eq!(super::popup_padding(5, 1), Padding::uniform(1));
-    assert_eq!(super::popup_padding(19, 16), Padding::horizontal(1));
-    assert_eq!(super::popup_padding(20, 16), Padding::uniform(1));
-    let block = super::popup_block(" Command Palette ").padding(super::popup_padding(3, 1));
-    assert_eq!(block.inner(Rect::new(0, 0, 40, 3)).height, 1);
+fn a_dialog_share_keeps_the_floor_of_a_small_area() {
+    assert_eq!(
+        super::dialog_share(Rect::new(0, 0, 120, 39), 84, 92),
+        (100, 35)
+    );
+    assert_eq!(super::dialog_share(Rect::new(0, 0, 10, 4), 84, 92), (20, 6));
 }
 
 #[test]

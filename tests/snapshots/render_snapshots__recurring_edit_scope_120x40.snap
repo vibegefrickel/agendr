@@ -17,15 +17,15 @@ expression: "render(&mut app, 120, 40)"
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ NOW ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
  11:00  ─                                                                                                               
         ┄                                                                                                               
- 12:00  ─                         ┌ Edit recurring event ────────────────────────────┐                                  
-        ┄                         │                                                  │                                  
- 13:00  ▏Architecture review      │                1  This occurrence                │                                ▕ 
-        ▏                         │             2  This and future events            │                                ▕ 
- 14:00  ─                         │                                                  │                                  
-        ┄                         │                    Esc  Cancel                   │                                  
+ 12:00  ─                                                                                                               
+        ┄                                                                                                               
+ 13:00  ▏Architecture review      ╭─ Edit recurring event ───────────────────────────╮                                ▕ 
+        ▏                         │                                                  │                                ▕ 
+ 14:00  ─                         │                1  This occurrence                │                                  
+        ┄                         │             2  This and future events            │                                  
  15:00  ─                         │                                                  │                                  
-        ┄                         │                                                  │                                  
- 16:00  ─                         └──────────────────────────────────────────────────┘                                  
+        ┄                         ╰────────────────────────────────────── Esc cancel ╯                                  
+ 16:00  ─                                                                                                               
         ┄                                                                                                               
  17:00  ─                                                                                                               
         ┄                                                                                                               

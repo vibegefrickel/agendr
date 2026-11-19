@@ -168,7 +168,7 @@ impl PaletteCommand {
 
     /// Gives the key of the command, or an empty text. The palette and the Help read the key
     /// from here, so that both show the same key.
-    pub fn key_hint(self) -> &'static str {
+    pub const fn key_hint(self) -> &'static str {
         match self {
             Self::Today => "gg / t",
             Self::GoToDate => "",

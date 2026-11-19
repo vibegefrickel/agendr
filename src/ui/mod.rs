@@ -118,16 +118,14 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 
 /// Gives the columns of the focused text field of the top overlay. The draw of the overlay
 /// shows the same window.
-fn text_input_width(app: &App, frame_area: Rect, body: Rect) -> Option<usize> {
+fn text_input_width(app: &App, body: Rect) -> Option<usize> {
     match app.modal()? {
         Modal::InsertLine(input) => Some(insert_line_input_width(input, body)),
-        Modal::DateJump(input) => Some(date_jump_input_width(input, frame_area, body)),
-        Modal::Search(search) => Some(search_input_width(search, frame_area, body)),
-        Modal::Palette(palette) => Some(palette_input_width(palette, frame_area, body)),
-        Modal::Form(form) => form_input_width(form, frame_area, body),
-        Modal::CalendarCreate(_) | Modal::CalendarEdit(_) => {
-            calendar_form_input_width(app, frame_area, body)
-        }
+        Modal::DateJump(input) => Some(date_jump_input_width(input, body)),
+        Modal::Search(search) => Some(search_input_width(search, body)),
+        Modal::Palette(palette) => Some(palette_input_width(palette, body)),
+        Modal::Form(form) => form_input_width(form, body),
+        Modal::CalendarCreate(_) | Modal::CalendarEdit(_) => calendar_form_input_width(app, body),
         _ => None,
     }
 }
@@ -151,13 +149,13 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> (Option<AppCom
 /// visible events and the layouts of this frame come out in the `FrameView`.
 fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     let layout = FrameLayout::new(frame_area, app.sidebar_visible);
-    if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
+    if let Some(limit) = modals::help_scroll_limit(app, layout.body) {
         app.limit_help_scroll(limit);
     }
-    if let Some(limit) = modals::form_scroll_limit(app, frame_area, layout.body) {
+    if let Some(limit) = modals::form_scroll_limit(app, layout.body) {
         app.limit_form_scroll(limit);
     }
-    if let Some(width) = text_input_width(app, frame_area, layout.body) {
+    if let Some(width) = text_input_width(app, layout.body) {
         app.scroll_text_into_view(width);
     }
     let in_manager = app.in_calendar_manager();

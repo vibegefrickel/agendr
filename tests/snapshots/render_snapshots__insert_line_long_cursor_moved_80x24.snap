@@ -11,11 +11,11 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  07:00  ─         ─         ─         ─          ─         ─         ─          
  08:00  ─         ─         ─         ─          ─         ─         ─          
  09:00  ▏Team st…▕─         ─         ─          ─         ─         ─          
- 10:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐┈┈┈┈┈┈┈ 
- 11:00 │                                                               │        
- 12:00 │ > anning review with the whole product team @ Room 3 / Bring  │        
- 13:00 │                                                               │        
- 14:00 └───────────────────────────────────────────────────────────────┘        
+ 10:00  ╭─ New event on Wednesday, 14 January 2026 ─────────────────────╮┈┈┈┈┈┈ 
+ 11:00  │                                                               │       
+ 12:00  │ > anning review with the whole product team @ Room 3 / Bring  │       
+ 13:00  │                                                               │       
+ 14:00  ╰────────────────────── Enter editor · Ctrl-S save · Esc cancel ╯       
  15:00  ─         ─         ─         ─          ─         ─         ─          
  16:00  ─         ─         ─         ─          ─         ─         ─          
  17:00  ─         ─         ─         ─          ─         ─         ─          
@@ -26,4 +26,4 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
  INSERT  NEXT: 13:00 Architecture review     7-DAY  Wed 14 Jan  10:30  ✓ Cached 
-cursor at column 11, row 11
+cursor at column 12, row 11

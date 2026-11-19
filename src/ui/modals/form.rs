@@ -1,20 +1,22 @@
 use crate::app::{App, EditorMode, EventForm, FormField};
 use crate::model::{Attendee, InvitationStatus};
-use crate::ui::text::{
-    InputRow, centered, fit_into, form_label, form_value, popup_block, popup_padding,
-};
+use crate::ui::text::{InputRow, dialog_inner, dialog_share, form_label, form_value};
 use crate::ui::theme::{palette, selection_style};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, Clear, Paragraph},
+    widgets::Paragraph,
 };
+use tuilibr::frame::dialog_box;
 
 mod view;
 
 pub(in crate::ui) use view::form_scroll_limit;
+
+/// The hint of the editable form.
+const FORM_HINT: &str = "Tab field · Ctrl-S save · Esc cancel";
 
 /// The columns of the label of a form row.
 const LABEL_COLUMNS: u16 = 16;
@@ -39,13 +41,15 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
         view::draw_read_only_form(frame, app, form, body);
         return;
     }
-    let area = form_area(frame.area(), body);
-    frame.render_widget(Clear, area);
-    let rows = form_rows(form, area);
+    let inner = dialog_box(
+        frame,
+        body,
+        form_title(form),
+        form_size(body),
+        Some(FORM_HINT),
+    );
+    let rows = form_rows(form, inner);
     let row_count = u16::try_from(rows.len()).unwrap_or(u16::MAX);
-    let inner_block = form_block(form, area, row_count.saturating_add(1));
-    let inner = inner_block.inner(area);
-    frame.render_widget(inner_block, area);
     let available = inner.height.min(row_count);
     let selected_row = rows
         .iter()
@@ -91,13 +95,13 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
 
 /// Gives the shown rows in order. The organizer and the attendees follow the URL, and an empty
 /// value shows no row.
-fn form_rows(form: &EventForm, area: Rect) -> Vec<FormRow> {
+fn form_rows(form: &EventForm, inner: Rect) -> Vec<FormRow> {
     let mut rows = Vec::new();
     for (index, field) in form.visible_fields().into_iter().enumerate() {
         rows.push(FormRow::Field { index, field });
         if field == FormField::Url {
             rows.extend(
-                people_lines(form, attendee_row_limit(area))
+                people_lines(form, attendee_row_limit(inner))
                     .map(|(label, value)| FormRow::ReadOnly { label, value }),
             );
         }
@@ -105,10 +109,11 @@ fn form_rows(form: &EventForm, area: Rect) -> Vec<FormRow> {
     rows
 }
 
-/// Gives the most attendee rows of the editable form in `area`. The field move skips these
-/// rows, so more than half of the popup height hides rows between the URL and the Alerts.
-fn attendee_row_limit(area: Rect) -> usize {
-    usize::from(area.height.saturating_sub(2) / 2).max(1)
+/// Gives the most attendee rows of the editable form in `inner`. The field move skips these
+/// rows, so more than half of the box height without its borders hides rows between the URL and
+/// the Alerts.
+fn attendee_row_limit(inner: Rect) -> usize {
+    usize::from(inner.height.saturating_add(2) / 2).max(1)
 }
 
 /// Gives the labels and the values of the organizer and the attendees. The save never writes
@@ -176,36 +181,34 @@ fn attendee_line(attendee: &Attendee) -> Line<'static> {
 
 /// Gives the columns of the selected text field, so that the viewport sync scrolls it. A row
 /// without text gives `None`.
-pub(in crate::ui) fn form_input_width(
-    form: &EventForm,
-    frame_area: Rect,
-    body: Rect,
-) -> Option<usize> {
+pub(in crate::ui) fn form_input_width(form: &EventForm, body: Rect) -> Option<usize> {
     if form.is_read_only() {
         return None;
     }
-    let area = form_area(frame_area, body);
-    let row_count = u16::try_from(form_rows(form, area).len()).unwrap_or(u16::MAX);
-    let inner = form_block(form, area, row_count.saturating_add(1)).inner(area);
+    let inner = form_inner(body);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
     Some(input_row(form, form.field())?.field_width(value.width))
 }
 
-/// The one rect of the form, so that the draw and the input width agree.
-fn form_area(frame_area: Rect, body: Rect) -> Rect {
-    fit_into(centered(frame_area, 84, 92), body)
+/// Gives the size of the form box as a share of the body, so that the draw and the input width
+/// agree.
+fn form_size(body: Rect) -> (u16, u16) {
+    dialog_share(body, 84, 92)
 }
 
-/// Gives the frame of the form around `content_rows`. A form that fits gets a blank row above
-/// and below.
-fn form_block(form: &EventForm, area: Rect, content_rows: u16) -> Block<'static> {
-    let title = match &form.editor_mode {
-        _ if form.is_read_only() => " Event ",
-        EditorMode::Create => " Create Event ",
-        EditorMode::Edit { .. } => " Edit Event ",
-        EditorMode::Duplicate { .. } => " Duplicate Event ",
-    };
-    popup_block(title).padding(popup_padding(area.height, content_rows))
+/// Gives the inner rect of the form box without a draw.
+fn form_inner(body: Rect) -> Rect {
+    dialog_inner(body, form_size(body))
+}
+
+/// Gives the title of the form box from the editor mode.
+fn form_title(form: &EventForm) -> &'static str {
+    match &form.editor_mode {
+        _ if form.is_read_only() => "Event",
+        EditorMode::Create => "Create Event",
+        EditorMode::Edit { .. } => "Edit Event",
+        EditorMode::Duplicate { .. } => "Duplicate Event",
+    }
 }
 
 /// Splits a form row into the label and the value.
@@ -393,11 +396,11 @@ mod tests {
         let blank_label = buffer_rows(&buffer)[usize::from(organizer + 2)].contains(" :  ");
         assert!(!blank_label, "the second attendee row has no label");
         assert_eq!(
-            popup_style_of(&buffer, " Edit Event ", "×").0,
+            popup_style_of(&buffer, "Edit Event", "×").0,
             palette().accent
         );
         assert_eq!(
-            popup_style_of(&buffer, " Edit Event ", "declined").0,
+            popup_style_of(&buffer, "Edit Event", "declined").0,
             palette().muted
         );
     }
@@ -437,10 +440,10 @@ mod tests {
         let mut app = people_form_app().await;
         let area = ratatui::layout::Rect::new(0, 0, 120, 40);
         let form = app.event_form().unwrap().clone();
-        assert!(super::form_input_width(&form, area, area).is_some());
+        assert!(super::form_input_width(&form, area).is_some());
         let mut read_only = form;
         read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
-        assert_eq!(super::form_input_width(&read_only, area, area), None);
+        assert_eq!(super::form_input_width(&read_only, area), None);
         app.close_all_modals();
         app.enter_modal(crate::app::Modal::Form(Box::new(read_only)));
         let contents = crate::ui::test_support::buffer_rows(
