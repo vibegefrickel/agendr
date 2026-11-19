@@ -9,11 +9,11 @@ all-features = false
 yanked = "warn"
 unmaintained = "workspace"
 ignore = [
-    # chrono and chrono-tz are unmaintained since November 2026. agendr reads them in every
-    # module that handles a date. The move to another date crate is a decision of the maintainer
-    # (docs/todo.md). Until then, the two advisories stay known and silent.
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, the replacement is an open decision" },
-    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained, the replacement is an open decision" },
+  # chrono and chrono-tz are unmaintained since November 2026. agendr reads them in every
+  # module that handles a date. The move to another date crate is a decision of the maintainer
+  # (docs/todo.md). Until then, the two advisories stay known and silent.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, the replacement is an open decision" },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained, the replacement is an open decision" },
 ]
 
 [licenses]
@@ -21,14 +21,14 @@ ignore = [
 # file-level copyleft: agendr ships it unchanged, and its source stays on crates.io.
 # If a new dependency needs a license, add it here. An unused entry is a warning.
 allow = [
-    "MIT",
-    "Apache-2.0",
-    "Apache-2.0 WITH LLVM-exception",
-    "Zlib",
-    "BSL-1.0",
-    "Unlicense",
-    "Unicode-3.0",
-    "MPL-2.0",
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "Zlib",
+  "BSL-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "MPL-2.0",
 ]
 confidence-threshold = 0.8
 # This crate is not published (publish = false).
@@ -45,7 +45,7 @@ highlight = "all"
 # the crates that hold the old one, so a dependency update that drops it shows up as an unused
 # skip. The list keeps `just check` free of warnings.
 skip = [
-    { crate = "syn@2.0.119", reason = "derive_more (crossterm), strum (ratatui) and tracing-attributes still derive with syn 2" },
+  { crate = "syn@2.0.119", reason = "derive_more (crossterm), strum (ratatui) and tracing-attributes still derive with syn 2" },
 ]
 
 [sources]

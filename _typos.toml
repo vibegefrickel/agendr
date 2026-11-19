@@ -1,0 +1,14 @@
+# The spelling check of typos-cli. The words below are names, domain terms and test data, not
+# typos.
+[default.extend-words]
+agendr = "agendr"
+tuilibr = "tuilibr"
+ratatui = "ratatui"
+# German test data: an event title "Ohne Ende".
+Ende = "Ende"
+# A syllable of the hyphenation tests: "De|ve|lop|ment".
+ment = "ment"
+
+[files]
+# The snapshots hold titles that the narrow views cut in the middle of a word ("Architec").
+extend-exclude = ["tests/snapshots/**", "Cargo.lock", "target/**"]

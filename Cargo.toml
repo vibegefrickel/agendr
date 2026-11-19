@@ -158,7 +158,15 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
-tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "process", "io-util", "signal", "sync", "time"] }
+tokio = { version = "1.54", features = [
+  "macros",
+  "rt-multi-thread",
+  "process",
+  "io-util",
+  "signal",
+  "sync",
+  "time",
+] }
 toml = "1"
 tracing = "0.1"
 # The UI parts that agendr shares with schnattr, youtr and phewr: the status bar.
