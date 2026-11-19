@@ -1,6 +1,5 @@
 //! The redraw cycle: draw, then wait for input, a worker update or the tick.
 
-use crate::terminal_session::TerminalSession;
 use agendr::{
     app::{App, AppCommand, EditorRequest, WorkerCommand, WorkerUpdate},
     backend::BackendState,
@@ -13,17 +12,19 @@ use agendr::{
 use anyhow::Result;
 use crossterm::event::{Event, EventStream, MouseEvent};
 use futures_util::StreamExt;
-use ratatui::layout::Rect;
-use std::time::Duration;
+use ratatui::{Terminal, backend::CrosstermBackend, layout::Rect};
+use std::{io::Stdout, time::Duration};
 use tokio::{
     signal::unix::{Signal, SignalKind, signal},
     sync::mpsc,
 };
+use tuilibr::terminal::{Session, repaint_on_next_draw};
 
 /// Owns the redraw cycle until the user quits or the input stream ends.
 pub(crate) async fn run(
     app: &mut App,
-    terminal: &mut TerminalSession,
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    session: &mut Session,
     commands: &mpsc::UnboundedSender<WorkerCommand>,
     mut updates: mpsc::UnboundedReceiver<WorkerUpdate>,
 ) -> Result<()> {
@@ -34,7 +35,7 @@ pub(crate) async fn run(
     let mut redraw = tokio::time::interval(Duration::from_secs(1));
 
     loop {
-        let size = terminal.terminal.size()?;
+        let size = terminal.size()?;
         let area = Rect::new(0, 0, size.width, size.height);
         // A resize can zoom in to a level that fits, and that level shows another range.
         // The sync, the draw and the hit geometry of this frame share one `FrameView`.
@@ -42,9 +43,7 @@ pub(crate) async fn run(
         if let Some(command) = command {
             commands.send_or_drop(app.dispatch(command));
         }
-        terminal
-            .terminal
-            .draw(|frame| ui::draw_view(frame, app, &view))?;
+        terminal.draw(|frame| ui::draw_view(frame, app, &view))?;
         let calendar_geometry = ui::calendar_hit_geometry_of(app, &view);
         tokio::select! {
             maybe_event = events.next() => {
@@ -62,7 +61,7 @@ pub(crate) async fn run(
             // The poll thread of the stream reads the terminal and takes the keys from the
             // editor. A new stream starts after the edit.
             drop(events);
-            let result = run_editor(terminal, &mut signals, &request).await?;
+            let result = run_editor(terminal, session, &mut signals, &request).await?;
             events = EventStream::new();
             // The worker updates of the edit wait in the channel. The next turns apply them.
             app.apply_editor_result(result);
@@ -76,20 +75,30 @@ pub(crate) async fn run(
 
 /// Gives the terminal to the external editor for one text and takes it back.
 ///
-/// The outer error is a failed suspend or resume. It ends agendr, and the drop of the session
-/// restores the terminal. The inner result is the edit.
+/// The outer error is a failed suspend or resume. It ends agendr, and `main` restores the
+/// terminal. The inner result is the edit.
 async fn run_editor(
-    terminal: &mut TerminalSession,
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    session: &mut Session,
     signals: &mut QuitSignals,
     request: &EditorRequest,
 ) -> Result<Result<String, EditorError>> {
-    terminal.suspend()?;
+    session.suspend()?;
     // The editor holds this thread until it exits. The other worker threads of the runtime
     // run on. The loop does not read the signals, so a Ctrl-C in the editor does nothing.
     let result = tokio::task::block_in_place(|| {
         external_editor::edit_text(&request.text, request.multi_line)
     });
-    terminal.resume()?;
+    if let Err(error) = session.resume() {
+        // A failed resume can leave raw mode on, and `restore` then does nothing.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the resume error matters more than a failed raw mode reset"
+        )]
+        let _ = crossterm::terminal::disable_raw_mode();
+        return Err(error.into());
+    }
+    repaint_on_next_draw(terminal);
     signals.discard_pending().await;
     Ok(result)
 }

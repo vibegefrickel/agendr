@@ -6,7 +6,6 @@
 mod cli;
 mod event_loop;
 mod log_file;
-mod terminal_session;
 
 use agendr::{
     app::{App, WorkerUpdate, spawn_worker},
@@ -19,13 +18,14 @@ use agendr::{
 use anyhow::{Context, Result};
 use clap::Parser as _;
 use cli::{Cli, Command, ConfigAction};
+use ratatui::{Terminal, backend::CrosstermBackend};
 use std::{
     io::{self, IsTerminal as _},
     path::PathBuf,
     process::ExitCode,
     sync::Arc,
 };
-use terminal_session::TerminalSession;
+use tuilibr::terminal::{Modes, Session, install_panic_hook_with};
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
@@ -117,8 +117,22 @@ async fn run_tui(
         cache_past_days,
         cache_future_days,
     );
-    let mut terminal = TerminalSession::enter()?;
-    event_loop::run(&mut app, &mut terminal, &commands, updates).await
+    let modes = Modes {
+        mouse: true,
+        ..Modes::default()
+    };
+    // A panic in the TUI must not leave the terminal in raw mode, so the hook restores it first.
+    // A panic on another thread goes to the log, because stderr damages the screen.
+    install_panic_hook_with(modes, |info| {
+        tracing::error!("panic on a worker thread: {info}");
+    });
+    let mut session = Session::enter(modes)?;
+    let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let result = event_loop::run(&mut app, &mut terminal, &mut session, &commands, updates).await;
+    // The loop error comes first, because a lost terminal also fails the restore.
+    let restored = session.restore();
+    result?;
+    Ok(restored?)
 }
 
 /// Shows the startup problems in the status line, because the TUI hides stderr. The status line

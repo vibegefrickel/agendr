@@ -1,8 +1,8 @@
 //! Edits a text in the editor of the user: `$VISUAL`, then `$EDITOR`, then `nvim`.
 //!
 //! `edit_text` does not touch the terminal. The editor needs the terminal for itself, so the
-//! caller runs three steps: `TerminalSession::suspend`, then `edit_text`, then
-//! `TerminalSession::resume`. The text goes through a temporary file with mode 0600, because
+//! caller runs three steps: `Session::suspend`, then `edit_text`, then
+//! `Session::resume`. The text goes through a temporary file with mode 0600, because
 //! notes can hold private data. Each path out of `edit_text` erases that file.
 //!
 //! The caller must make sure of two more things while the editor runs:
