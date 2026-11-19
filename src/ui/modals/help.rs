@@ -147,7 +147,7 @@ fn help_entries() -> Vec<HelpEntry> {
         )),
         Text(format!("Editor: {FORM_KEYS}")),
         Text(format!("Recurring: {RECURRING_SCOPE_ANSWERS}")),
-        Text("Insert line: Enter save · Ctrl-E details · Esc cancel".into()),
+        Text("Insert line: Enter details · Ctrl-S save · Esc cancel".into()),
         Text("Search: ↑↓ result · Enter activate · Shift-Enter details · Esc close".into()),
         Text("Palette: ↑↓ command · Enter run · Esc close".into()),
         Text("Sidebar focus: j/k calendar · Space visibility · Esc return".into()),

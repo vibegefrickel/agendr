@@ -105,7 +105,7 @@ mod tests {
             calendar("default", true, true),
         ]);
         app.enter_modal(Modal::InsertLine("10:00 Lunch".into()));
-        let draft = app.insert_line_preview().draft.unwrap();
+        let draft = app.parse_insert_line().draft.unwrap();
         assert_eq!(draft.calendar_id, "default");
     }
 }

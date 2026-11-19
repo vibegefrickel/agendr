@@ -180,15 +180,17 @@ async fn the_insert_line_edits_in_the_middle_of_its_text() {
 }
 
 #[tokio::test]
-async fn ctrl_e_in_the_insert_line_still_opens_the_full_editor() {
+async fn ctrl_e_in_the_insert_line_moves_the_cursor_to_the_end() {
     let mut app = app_on_fixed_day().await;
     app.handle_key(key('i'));
     for character in "10:00 Lunch".chars() {
         app.handle_key(key(character));
     }
+    app.handle_key(control('a'));
     app.handle_key(control('e'));
-    assert_eq!(app.mode(), Mode::Form);
-    assert_eq!(app.event_form().unwrap().title.text(), "Lunch");
+    app.handle_key(key('!'));
+    assert_eq!(app.mode(), Mode::InsertLine);
+    assert_eq!(app.input_line(), Some("10:00 Lunch!"));
 }
 
 #[tokio::test]

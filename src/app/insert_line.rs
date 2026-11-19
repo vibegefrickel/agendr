@@ -23,8 +23,8 @@ impl App {
         self.enter_modal(Modal::InsertLine(TextField::default()));
     }
 
-    /// Gives the parse result of the open insert line, or of an empty input.
-    pub fn insert_line_preview(&self) -> InsertLineParseResult {
+    /// Parses the open insert line, or an empty input, so that the save and the editor read one result.
+    pub fn parse_insert_line(&self) -> InsertLineParseResult {
         let input = match self.modal() {
             Some(Modal::InsertLine(input)) => input.text(),
             _ => "",
@@ -41,14 +41,13 @@ impl App {
         )
     }
 
-    /// Edits the insert line. `Enter` and `Ctrl-S` save, `Ctrl-E` opens the full editor and
-    /// `Esc` closes the line. `Ctrl-E` wins over the cursor move of the text field.
+    /// Edits the insert line. `Enter` opens the full editor, `Ctrl-S` saves and `Esc` closes the
+    /// line. Every other key goes to the text field, so `Ctrl-E` moves the cursor to the end.
     pub(super) fn handle_insert_line(&mut self, key: KeyEvent) -> Option<AppCommand> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
-            KeyCode::Enter => return self.save_insert_line(),
+            KeyCode::Enter => self.edit_insert_line_details(),
             KeyCode::Char('s') if control => return self.save_insert_line(),
-            KeyCode::Char('e') if control => self.edit_insert_line_details(),
             KeyCode::Esc => {
                 self.leave_modal();
                 self.mutation_state = MutationState::Idle;
@@ -65,7 +64,7 @@ impl App {
         if self.mutation_state == MutationState::Saving {
             return None;
         }
-        let parsed = self.insert_line_preview();
+        let parsed = self.parse_insert_line();
         let (InsertLineStatus::Ready, Some(draft)) = (parsed.status, parsed.draft) else {
             self.set_error(
                 parsed
@@ -118,9 +117,17 @@ impl App {
         Some(EventMutation::Create { event }.into())
     }
 
-    /// Replaces the insert line with the full editor that holds the parsed values.
+    /// Replaces the insert line with the full editor that holds the parsed values. If the line
+    /// has a problem, the editor still opens and the status line shows the first problem.
     fn edit_insert_line_details(&mut self) {
-        let parsed = self.insert_line_preview();
+        // The event is on its way. An editor now would save it a second time.
+        if self.mutation_state == MutationState::Saving {
+            return;
+        }
+        let parsed = self.parse_insert_line();
+        let problem = (parsed.status != InsertLineStatus::Ready)
+            .then(|| parsed.warnings.first().cloned())
+            .flatten();
         // An unknown calendar falls back to the default calendar. The user can then pick the
         // calendar in the editor.
         let calendars = &self.snapshot.calendars;
@@ -186,6 +193,9 @@ impl App {
             )
         };
         self.replace_modal(Modal::Form(Box::new(form)));
+        if let Some(problem) = problem {
+            self.set_error(problem);
+        }
     }
 }
 

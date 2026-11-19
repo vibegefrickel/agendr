@@ -325,7 +325,7 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
             "14:00 PTY insert @ Room in Kalender work / note",
         )
         .await;
-    session.press_until_gone(b"\r", "New event on").await;
+    session.press_until_gone(b"\x13", "New event on").await;
     session
         .wait_for_cache("the inserted event in the cache", |snapshot| {
             snapshot.events.iter().any(|event| {
