@@ -3,25 +3,19 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 616c08f
-- Done: the six steps of the input rewrite (`docs/input-rewrite.md`), then tuilibr: the status
-  bar, every popup through `dialog_box`, the two-pane Calendar Manager (`m`) in place of the
-  sidebar, the accent rule, the text field from `tuilibr::text_field` with its key map, its
-  editor and its draw (the Notes box has three rows), the phase 4b call sites and
-  `tuilibr::terminal::Session`. Rust 1.100 with its clippy fixes and `rust-version = "1.100"`.
-  The version is 0.1.0 like the other four projects. The phewr session merged the dependency
-  update f25c1e1. The sample `config/config.toml` holds the real keys again. The pre-commit hook
-  lives in the dotfiles now. The stricter checks of tuilibr (616c08f): the lint union, the 26
-  module moves to `name/mod.rs`, `CARGO_BUILD_WARNINGS=deny`, the doctest step, the `audit`
-  recipe, the nextest `ci` profile and a `syn` skip in `deny.toml`. 628 new docs.
-- Open (agent): no code item. Run `just audit` once after the tools are installed, and fix its
-  findings.
+- Commit: 56dda9d
+- Done: the input rewrite (`docs/input-rewrite.md`) and the tuilibr chrome: the status bar, the
+  omnibox row under it, every popup through `dialog_box`, the confirm questions in the omnibox,
+  the two-pane Calendar Manager (`m`), the text field, the terminal session and the accent rule
+  from tuilibr. The insert line reads German and English phrases, multi-day lengths and repeats.
+  The move from chrono to jiff 1, Rust 1.100, the version 0.1.0, the stricter checks of tuilibr
+  with the shared `audit` block in `check`, the NOW line that yields to event boxes. The upstream
+  CHANGELOG is gone.
+- Open (agent): the flaky PTY test (see "Flaky tests").
 - Open (user): run `just install` (the installed helper speaks protocol 2, agendr needs protocol
-  3 since 5b89f3d). Install the audit tools: `brew install taplo typos-cli cargo-shear
-  cargo-insta`. The decisions under "Decisions of the maintainer" stay open, among
-  them nothing: decided on 19 November 2026 were the move to jiff, the end of the upstream tags
-  and the CHANGELOG, and the `syn` skip.
-- Health: `just check` passes with 1242 tests and prints no warning. No open finding. No live
+  3 since 5b89f3d). Delete the upstream tags: `git tag -d v1.0.0 v1.0.1 v1.0.2 v1.0.3 v1.0.4
+  v1.0.5`. Commit this todo.
+- Health: `just check` passes with 1301 tests and prints no warning. One flaky PTY test. No live
   worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
@@ -158,7 +152,7 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       after `enter`. The mouse modes are 1000, 1002 and 1006 without 1003: agendr needs no plain
       pointer move. `terminal::install_panic_hook(modes)` is available. `src/external_editor.rs`
       stays in agendr. Merged on 19 November 2026 as cffaa1f.
-- [ ] Step 3 of phase 4, the shared question, agreed on 19 November 2026: the three confirm boxes
+- [x] Merged on 19 November 2026 as 14ae125 (and into the omnibox with fad65c9). Step 3 of phase 4, the shared question, agreed on 19 November 2026: the three confirm boxes
       of agendr (`draw_discard_confirm`, `draw_delete`, `draw_recurring_scope`) move into the
       status row through `tuilibr::frame::QuestionView { text, answers: &[(char, &str)], cancel }`,
       `draw_question` and `question_answer(&KeyEvent, &QuestionView) -> Option<Choice>`. Only the
@@ -169,7 +163,7 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       since 19 November 2026. Brief: `~/.local/state/herdr-worktrees/briefs/agendr-question.md`.
       agendr has no layout toggle: the Calendar Manager stays maximal, with no `layout` key and
       no `B` (decision of 19 November 2026).
-- [ ] The omnibox (tuilibr 80054da, `frame::OmniboxView`, `draw_omnibox`): the footer of agendr
+- [x] Merged on 19 November 2026 as fad65c9. The omnibox (tuilibr 80054da, `frame::OmniboxView`, `draw_omnibox`): the footer of agendr
       gets the bar row and the omnibox row, as schnattr has it. The omnibox shows the question,
       the typed line (the insert line, the search, the palette, the date jump move out of their
       popups) or the message. One worker after the question worker. Brief:
@@ -192,7 +186,8 @@ place. The create form and the delete confirmation stay as popups.
 ## Flaky tests
 
 - [ ] `tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal` times out after 10 s
-      in some full runs and passes alone (seen on 19 November 2026 in two worker runs). The
+      in some full runs and passes alone (seen on 19 November 2026 in two worker runs, then in 4
+      of 13 runs of the parser worker). The
       nextest `ci` profile retries the PTY tests once, `just check` does not. Find the cause
       before a retry hides it.
 
