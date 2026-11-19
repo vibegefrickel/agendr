@@ -3,7 +3,7 @@ use crate::app::{
     CalendarTextForm, Modal, MutationState,
 };
 use crate::text_field::TextField;
-use crate::ui::text::{InputRow, dialog_inner, form_label, form_value};
+use crate::ui::text::{InputRow, form_label, form_value};
 use crate::ui::theme::{heading_style, palette, selection_style};
 use ratatui::{
     Frame,
@@ -12,7 +12,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{dialog_box, dialog_rect};
 
 /// Draws the create form with its fields and the list of sources.
 pub(in crate::ui) fn draw_calendar_create_form(
@@ -67,7 +67,7 @@ pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<
         Modal::CalendarEdit(form) => (EDIT_FORM_SIZE, &form.value),
         _ => return None,
     };
-    let inner = dialog_inner(body, size);
+    let inner = dialog_rect(body, size);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
     Some(input_row(text).field_width(value.width))
 }

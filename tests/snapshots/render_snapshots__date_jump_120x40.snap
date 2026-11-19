@@ -24,7 +24,7 @@ expression: "render(&mut app, 120, 40)"
  14:00  ─               ─       │ Go to date: 2026-02-01                               │               ─                
         ┄               ┄       │ YYYY-MM-DD · DD.MM.YYYY · today · tomorrow           │               ┄                
  15:00  ─               ─       │                                                      │               ─                
-        ┄               ┄       ╰───────────────────────────── Enter jump · Esc cancel ╯               ┄                
+        ┄               ┄       ╰──────────────────────────── Enter jump · Esc cancel ─╯               ┄                
  16:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  17:00  ─               ─               ─               ─              ─               ─               ─                

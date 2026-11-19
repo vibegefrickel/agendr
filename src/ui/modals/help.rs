@@ -1,7 +1,7 @@
 use crate::app::{App, Mode, PaletteCommand};
-use crate::ui::text::{DIALOG_FRAME, dialog_inner, display_width};
+use crate::ui::text::{DIALOG_FRAME, display_width};
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
-use tuilibr::frame::{Section, column_rows, dialog_box, section_lines};
+use tuilibr::frame::{Section, column_rows, dialog_box, dialog_rect, section_lines};
 
 /// The key that opens the command palette. The status bar also uses it as the query prefix.
 pub(in crate::ui) const PALETTE_KEY: &str = ":";
@@ -231,7 +231,7 @@ impl HelpGeometry {
 
     /// Gives the rows of the sections that do not fit into the box in `body`.
     fn scroll_limit(&self, sections: &[Section], body: Rect) -> u16 {
-        column_rows(sections).saturating_sub(dialog_inner(body, self.size).height)
+        column_rows(sections).saturating_sub(dialog_rect(body, self.size).height)
     }
 }
 
@@ -256,15 +256,15 @@ pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
 mod tests {
     use super::{HELP_SECTIONS, HelpGeometry};
     use crate::app::PaletteCommand;
-    use crate::ui::text::{DIALOG_FRAME, dialog_inner};
+    use crate::ui::text::DIALOG_FRAME;
     use ratatui::layout::Rect;
-    use tuilibr::frame::column_rows;
+    use tuilibr::frame::{column_rows, dialog_rect};
 
     #[test]
     fn the_help_scroll_limit_is_the_column_rows_without_the_inner_height() {
         let geometry = HelpGeometry::of(HELP_SECTIONS);
         let body = Rect::new(0, 0, 120, 30);
-        let inner = dialog_inner(body, geometry.size);
+        let inner = dialog_rect(body, geometry.size);
         assert_eq!(geometry.size.1, column_rows(HELP_SECTIONS) + DIALOG_FRAME);
         assert_eq!(
             geometry.scroll_limit(HELP_SECTIONS, body),

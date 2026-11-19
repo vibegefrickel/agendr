@@ -85,3 +85,20 @@ pub(in crate::ui) fn detail_line(label: &str, value: &str, color: Color) -> Line
         Span::styled(value.to_owned(), Style::default().fg(color)),
     ])
 }
+
+/// The columns of the two borders and the two padding cells of a `dialog_box`.
+pub(in crate::ui) const DIALOG_FRAME: u16 = 4;
+
+/// Gives a dialog size as a share of `area`, with a floor of 20 columns and 6 rows, for a box
+/// that grows with the screen.
+pub(in crate::ui) fn dialog_share(
+    area: Rect,
+    width_percent: u16,
+    height_percent: u16,
+) -> (u16, u16) {
+    let share = |cells: u16, percent: u16| cells.saturating_mul(percent).saturating_div(100);
+    (
+        share(area.width, width_percent).max(20),
+        share(area.height, height_percent).max(6),
+    )
+}

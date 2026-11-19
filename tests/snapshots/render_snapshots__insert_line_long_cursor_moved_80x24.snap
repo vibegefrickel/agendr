@@ -15,7 +15,7 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  11:00  │                                                               │       
  12:00  │ > anning review with the whole product team @ Room 3 / Bring  │       
  13:00  │                                                               │       
- 14:00  ╰────────────────────── Enter editor · Ctrl-S save · Esc cancel ╯       
+ 14:00  ╰───────────────────── Enter editor · Ctrl-S save · Esc cancel ─╯       
  15:00  ─         ─         ─         ─          ─         ─         ─          
  16:00  ─         ─         ─         ─          ─         ─         ─          
  17:00  ─         ─         ─         ─          ─         ─         ─          

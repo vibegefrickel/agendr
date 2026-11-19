@@ -2,14 +2,12 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
-│ ▶ ● ☑ Work  default   ╭─ Keyboard Shortcuts ──────────────────────────────────────────────────╮                      │
-│   ● ☑ Personal        │                                                                       │                      │
-│   ● ☑ Holidays  🔒     │ Navigation                                                            │                      │
-│   ● ☑ Delete Test     │ h/l ←/→      Agenda, days, fortnight and month: day                   │                      │
-│   ● ☑ Shared Calendar │              Year: the cell left / right · Years: year                │                      │
-│                       │ j/k ↑/↓      Agenda and days: event of the selected day               │                      │
-│                       │              Fortnight and month: week                                │                      │
+┌ Calendar Manager ─────╭─ Keyboard Shortcuts ──────────────────────────────────────────────────╮──────────────────────┐
+│ ▶ ● ☑ Work  default   │ Navigation                                                            │                      │
+│   ● ☑ Personal        │ h/l ←/→      Agenda, days, fortnight and month: day                   │                      │
+│   ● ☑ Holidays  🔒     │              Year: the cell left / right · Years: year                │                      │
+│   ● ☑ Delete Test     │ j/k ↑/↓      Agenda and days: event of the selected day               │                      │
+│   ● ☑ Shared Calendar │              Fortnight and month: week                                │                      │
 │                       │              Year: the cell below / above · Years: ten years          │                      │
 │                       │ Enter        Fortnight, month and year: 7 days from the selected day  │                      │
 │                       │              Years: the Year of the selected year                     │                      │
@@ -20,9 +18,9 @@ expression: "render(&mut app, 120, 40)"
 │                       │              Not in the Year and the Years                            │                      │
 │                       │                                                                       │                      │
 │                       │ Events                                                                │                      │
-│                       │ n            New event                                                │dar.                  │
+│                       │ n            New event                                                │                      │
 │                       │ i / a        Insert line on the selected day                          │                      │
-│                       │ e            Edit selected event                                      │                      │
+│                       │ e            Edit selected event                                      │dar.                  │
 │                       │ D            Duplicate selected event                                 │                      │
 │                       │ d            Delete selected event                                    │                      │
 │                       │ u / Ctrl-R   Undo / redo confirmed action                             │                      │
@@ -38,7 +36,9 @@ expression: "render(&mut app, 120, 40)"
 │                       │ c            Calendar sidebar                                         │                      │
 │                       │ Space        Show or hide the selected calendar in the sidebar        │                      │
 │                       │ [ / ]        Select the previous / next calendar in the sidebar       │                      │
+│                       │ gc           Calendar Manager: create, rename, color, delete          │                      │
+│                       │ r            Refresh                                                  │                      │
+│                       │ R            Retry the visible range                                  │                      │
 │                       │                                                                       │                      │
-│                       ╰─────────────────────────────────────────────── j/k scroll · Esc close ╯                      │
-└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+└───────────────────────╰────────────────────────────────────────────── j/k scroll · Esc close ─╯──────────────────────┘
  HELP  NEXT: 13:00 Architecture review                                               7-DAY  Wed 14 Jan  10:30  ✓ Cached

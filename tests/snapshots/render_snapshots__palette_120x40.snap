@@ -29,7 +29,7 @@ expression: "render(&mut app, 120, 40)"
         ┄      │   Redo  [Ctrl-R]  — Nothing to redo                                                    │               
  17:00  ─      │   Search events  [/]                                                                   │               
         ┄      │                                                                                        │               
- 18:00  ▏Gym   ╰──────────────────────────────────────────────────── ↑↓ command · Enter run · Esc close ╯               
+ 18:00  ▏Gym   ╰─────────────────────────────────────────────────── ↑↓ command · Enter run · Esc close ─╯               
         ▏18:00–19:30   ▕┄               ┄               ┄              ┄               ┄               ┄                
  19:00  ▏              ▕─               ▏Dinner with   ▕─              ─               ─               ─                
         ┄               ┄               ▏friends       ▕┄              ┄               ┄               ┄                

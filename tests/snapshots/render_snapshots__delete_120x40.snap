@@ -24,7 +24,7 @@ expression: "render(&mut app, 120, 40)"
  14:00  ─                      │                                                        │                               
         ┄                      │                 Scope: This occurrence                 │                               
  15:00  ─                      │                                                        │                               
-        ┄                      ╰──────────────────── Y / Enter confirm · N / Esc cancel ╯                               
+        ┄                      ╰─────────────────── Y / Enter confirm · N / Esc cancel ─╯                               
  16:00  ─                                                                                                               
         ┄                                                                                                               
  17:00  ─                                                                                                               

@@ -16,7 +16,7 @@ pub(in crate::ui) fn draw_discard_confirm(frame: &mut Frame<'_>, body: Rect) {
         frame,
         body,
         "Unsaved Changes",
-        (46, 5),
+        (48, 5),
         Some("Y save · N discard · Esc continue editing"),
     );
     frame.render_widget(Paragraph::new("Save changes before closing?"), inner);
@@ -83,7 +83,7 @@ mod tests {
         assert!(contents.contains("Scope: This occurrence"), "{contents}");
         assert!(contents.contains("╭─ Confirm Delete ─"), "{contents}");
         assert!(
-            contents.contains(" Y / Enter confirm · N / Esc cancel ╯"),
+            contents.contains(" Y / Enter confirm · N / Esc cancel ─╯"),
             "{contents}"
         );
     }
@@ -101,7 +101,7 @@ mod tests {
             "{contents}"
         );
         assert!(
-            contents.contains(" Y save · N discard · Esc continue editing ╯"),
+            contents.contains(" Y save · N discard · Esc continue editing ─╯"),
             "{contents}"
         );
     }
@@ -138,6 +138,6 @@ mod tests {
         let contents = crate::ui::test_support::rendered(&terminal);
         assert!(contents.contains("╭─ Edit recurring event ─"), "{contents}");
         assert!(contents.contains("2  This and future events"), "{contents}");
-        assert!(contents.contains(" Esc cancel ╯"), "{contents}");
+        assert!(contents.contains(" Esc cancel ─╯"), "{contents}");
     }
 }

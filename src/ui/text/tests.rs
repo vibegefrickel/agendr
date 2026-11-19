@@ -104,24 +104,6 @@ fn a_cut_label_joins_the_parts_of_a_broken_word_before_the_ellipsis() {
 }
 
 #[test]
-fn the_dialog_inner_rect_matches_the_rect_that_dialog_box_returns() {
-    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    for (area, size) in [
-        (Rect::new(0, 0, 120, 39), (74, 30)),
-        (Rect::new(0, 0, 120, 39), (200, 80)),
-        (Rect::new(0, 3, 80, 19), (57, 9)),
-        (Rect::new(5, 2, 31, 11), (20, 6)),
-        (Rect::new(0, 0, 3, 1), (20, 6)),
-    ] {
-        let mut drawn = Rect::default();
-        terminal
-            .draw(|frame| drawn = tuilibr::frame::dialog_box(frame, area, "Title", size, None))
-            .unwrap();
-        assert_eq!(super::dialog_inner(area, size), drawn, "{area:?} {size:?}");
-    }
-}
-
-#[test]
 fn a_dialog_share_keeps_the_floor_of_a_small_area() {
     assert_eq!(
         super::dialog_share(Rect::new(0, 0, 120, 39), 84, 92),

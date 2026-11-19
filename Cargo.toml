@@ -138,7 +138,7 @@ tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "process", 
 toml = "1"
 tracing = "0.1"
 # The UI parts that agendr shares with schnattr, youtr and phewr: the status bar.
-tuilibr = { path = "../tuilibr" }
+tuilibr = { path = "../tuilibr", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }
 unicode-width = "0.2.3"

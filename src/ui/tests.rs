@@ -417,7 +417,7 @@ async fn the_event_form_shows_its_title_and_the_key_hint_in_the_bottom_border() 
         .collect::<Vec<_>>();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(
-        rows[0].contains(" Tab field · Ctrl-S save · Esc cancel ╯"),
+        rows[0].contains(" Tab field · Ctrl-S save · Esc cancel ─╯"),
         "{rows:?}"
     );
 }
@@ -506,7 +506,7 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
             "{name}: {title}"
         );
         assert!(
-            test_support::find_in_buffer(&buffer, &format!(" {hint} ╯")).is_some(),
+            test_support::find_in_buffer(&buffer, &format!(" {hint} ─╯")).is_some(),
             "{name}: {hint}"
         );
     }

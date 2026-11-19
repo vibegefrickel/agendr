@@ -4,7 +4,7 @@ use crate::{
     text_field::TextField,
     ui::{
         calendar_colors::CalendarColors,
-        text::{DIALOG_FRAME, InputRow, dialog_inner, dialog_share},
+        text::{DIALOG_FRAME, InputRow, dialog_share},
         theme::{emphasis_style, heading_style, palette, selection_style},
     },
 };
@@ -15,7 +15,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{List, ListItem, ListState, Paragraph},
 };
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{dialog_box, dialog_rect};
 
 /// Draws the search input, the count and the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
@@ -121,13 +121,13 @@ pub(in crate::ui) fn draw_palette(
 
 /// Gives the columns of the search query, so that the viewport sync scrolls it.
 pub(in crate::ui) fn search_input_width(search: &QueryList, body: Rect) -> usize {
-    let [input, _, _] = query_rows(dialog_inner(body, search_size(body)));
+    let [input, _, _] = query_rows(dialog_rect(body, search_size(body)));
     prompt_row("/ ", &search.query).field_width(input.width)
 }
 
 /// Gives the columns of the palette query, so that the viewport sync scrolls it.
 pub(in crate::ui) fn palette_input_width(palette_state: &QueryList, body: Rect) -> usize {
-    let [input, _, _] = query_rows(dialog_inner(body, palette_size(body)));
+    let [input, _, _] = query_rows(dialog_rect(body, palette_size(body)));
     prompt_row("> ", &palette_state.query).field_width(input.width)
 }
 
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn the_palette_box_shows_ten_commands_below_the_input() {
         let body = Rect::new(0, 0, 120, 39);
-        let [_, _, list] = super::query_rows(super::dialog_inner(body, super::palette_size(body)));
+        let [_, _, list] = super::query_rows(super::dialog_rect(body, super::palette_size(body)));
         assert_eq!(list.height, super::PALETTE_LIST_ROWS);
         assert_eq!(super::PALETTE_LIST_ROWS, 10);
     }

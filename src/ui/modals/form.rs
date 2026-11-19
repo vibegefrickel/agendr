@@ -1,6 +1,6 @@
 use crate::app::{App, EditorMode, EventForm, FormField};
 use crate::model::{Attendee, InvitationStatus};
-use crate::ui::text::{InputRow, dialog_inner, dialog_share, form_label, form_value};
+use crate::ui::text::{InputRow, dialog_share, form_label, form_value};
 use crate::ui::theme::{palette, selection_style};
 use ratatui::{
     Frame,
@@ -9,7 +9,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{dialog_box, dialog_rect};
 
 mod view;
 
@@ -198,7 +198,7 @@ fn form_size(body: Rect) -> (u16, u16) {
 
 /// Gives the inner rect of the form box without a draw.
 fn form_inner(body: Rect) -> Rect {
-    dialog_inner(body, form_size(body))
+    dialog_rect(body, form_size(body))
 }
 
 /// Gives the title of the form box from the editor mode.

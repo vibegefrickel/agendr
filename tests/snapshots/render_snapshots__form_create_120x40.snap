@@ -38,7 +38,7 @@ expression: "render(&mut app, 120, 40)"
  21:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  22:00  ─ │                                                                                                  │          
-        ┄ ╰──────────────────────────────────────────────────────────── Tab field · Ctrl-S save · Esc cancel ╯          
+        ┄ ╰─────────────────────────────────────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯          
  23:00  ─               ─               ─               ─              ─               ─               ─                
         ┄               ┄               ┄               ┄              ┄               ┄               ┄                
  EDIT  NEXT: 13:00 Architecture review                                               7-DAY  Wed 14 Jan  10:30  ✓ Cached

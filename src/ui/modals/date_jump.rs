@@ -1,5 +1,5 @@
 use crate::text_field::TextField;
-use crate::ui::text::{InputRow, dialog_inner, set_cursor};
+use crate::ui::text::{InputRow, set_cursor};
 use crate::ui::theme::palette;
 use ratatui::{
     Frame,
@@ -8,7 +8,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{dialog_box, dialog_rect};
 
 /// The title of the box.
 const TITLE: &str = "Go to Date";
@@ -36,7 +36,7 @@ pub(in crate::ui) fn draw_date_jump(frame: &mut Frame<'_>, input: &TextField, bo
 
 /// Gives the columns of the date in the box, so that the viewport sync scrolls it.
 pub(in crate::ui) fn date_jump_input_width(input: &TextField, body: Rect) -> usize {
-    input_row(input).field_width(dialog_inner(body, SIZE).width)
+    input_row(input).field_width(dialog_rect(body, SIZE).width)
 }
 
 /// Builds the input row: the prompt and the typed date.

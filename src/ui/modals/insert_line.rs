@@ -2,12 +2,12 @@ use crate::{
     app::App,
     text_field::TextField,
     ui::{
-        text::{InputRow, dialog_inner, set_cursor},
+        text::{InputRow, set_cursor},
         theme::{heading_style, palette},
     },
 };
 use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{dialog_box, dialog_rect};
 
 /// The height of the box: 2 borders, 2 padding rows and the input row.
 const HEIGHT: u16 = 5;
@@ -34,7 +34,7 @@ pub(in crate::ui) fn draw_insert_line(
 
 /// Gives the columns of the typed line, so that the viewport sync scrolls it.
 pub(in crate::ui) fn insert_line_input_width(input: &TextField, body: Rect) -> usize {
-    input_row(input).field_width(dialog_inner(body, box_size(body)).width)
+    input_row(input).field_width(dialog_rect(body, box_size(body)).width)
 }
 
 /// Gives the size of the box. Only the body sets it, so that the input keeps its width.
