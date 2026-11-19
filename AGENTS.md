@@ -235,14 +235,14 @@ src/app/action.rs      UserAction and execute_action: the one path from a key, t
 src/app/clock.rs       Clock (the time source) and ClockZone (the machine zone or a named zone)
 src/app/worker/       the background worker: mod.rs (commands, updates, the loop), event_change.rs,
                        calendar.rs, sync.rs (cache window and visible ranges), open_url.rs
-src/app/history.rs, history/  undo and redo, the mutation session: record.rs (the undo record of a new
+src/app/history/        undo and redo, the mutation session: record.rs (the undo record of a new
                        change), replay.rs (the undo and redo steps)
 src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
 src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to the worker
-src/app/keys.rs, keys/  key dispatch per mode and the normal mode; overlays.rs (Help, search, palette,
+src/app/keys/           key dispatch per mode and the normal mode; overlays.rs (Help, search, palette,
                        date jump)
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
-src/app/drag.rs, drag/  the drag types: pointer.rs (press, move, release), session.rs (start, preview,
+src/app/drag/           the drag types: pointer.rs (press, move, release), session.rs (start, preview,
                        drop, checks), target.rs (the move target of a drop), wheel.rs
 src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
 src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal size
@@ -251,14 +251,14 @@ src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/text_input.rs  the mode-key precedence of the text fields, the Ctrl-G editor request and the focused field list
-src/app/calendar_forms.rs, calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and
+src/app/calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and
                        its save), handlers.rs (the list keys, the create and the delete forms), changes.rs (the
                        worker results of calendar changes)
 src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
                        draft.rs (draft and time mutation), handlers.rs (keys, save, open),
                        confirmations.rs (delete and recurring-scope questions)
-src/app/alarm_editor.rs, alarm_editor/  the alarm editor: keys.rs, text.rs (the alarm text syntax)
-src/app/recurrence_editor.rs, recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
+src/app/alarm_editor/   the alarm editor: keys.rs, text.rs (the alarm text syntax)
+src/app/recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
 src/app/test_support.rs, src/ui/test_support.rs  the helpers that the unit tests of several modules share
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
@@ -277,7 +277,7 @@ src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane box
                        forms.rs (the create and the delete popups)
 src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
-src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
+src/ui/text/            shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
                        widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds) and footer
@@ -293,7 +293,7 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/insert_line.rs, insert_line/  the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
+src/insert_line/        the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
