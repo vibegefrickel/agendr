@@ -117,12 +117,15 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **One key map for the text fields.** Every text input holds a `TextField`
   (`tuilibr::text_field::TextField`).
   A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
-  `edit_for_key` (`src/app/text_input.rs`). `focused_text_field` is the one list of the inputs.
-  The viewport sync gives the field width to `App::scroll_text_into_view`. The draw shows
-  `visible(width)` through `InputRow` and sets the terminal cursor.
+  `tuilibr::text_field::edit_for_key` and `TextField::apply`. `focused_text_field`
+  (`src/app/text_input.rs`) is the one list of the inputs. The viewport sync gives the field
+  width from `frame::text_field_width` to `App::scroll_text_into_view`. The draw goes through
+  `frame::draw_text_field` with `Rows::One`, and the Notes field of the editor with
+  `Rows::Wrapped` in three rows. The returned position sets the terminal cursor.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
   `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`,
-  calls `tuilibr::terminal::Session::suspend`, runs `external_editor::edit_text`, calls
+  calls `tuilibr::terminal::Session::suspend`, runs `tuilibr::text_field::editor::edit_text`
+  (the editor opens in insert mode with the cursor at the end), calls
   `Session::resume` and `repaint_on_next_draw`. Then it makes a new `EventStream` and calls
   `App::apply_editor_result`. The worker runs on, and its updates wait in the channel.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
@@ -247,7 +250,7 @@ src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
-src/app/text_input.rs  the key map of the text fields (edit_for_key) and the Ctrl-G editor request of the focused field
+src/app/text_input.rs  the mode-key precedence of the text fields, the Ctrl-G editor request and the focused field list
 src/app/calendar_forms.rs, calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and
                        its save), handlers.rs (the list keys, the create and the delete forms), changes.rs (the
                        worker results of calendar changes)
@@ -275,8 +278,7 @@ src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane box
 src/ui/modals/         one file per popup: insert_line, date_jump, query_lists, form (form/view.rs: the read-only VIEW), confirm, help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
 src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
-                       widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text),
-                       input.rs (InputRow: the field window and the terminal cursor)
+                       widgets.rs (content block, form rows, empty state, the dialog size and frame), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds) and footer
 src/layout/calendar_manager.rs  CalendarManagerLayout: the two pane boxes, their inner areas (tuilibr pane_inner plus
@@ -291,7 +293,6 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/external_editor.rs edit_text: a text in $VISUAL, $EDITOR or nvim through an owner-only temporary file
 src/insert_line.rs, insert_line/  the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),

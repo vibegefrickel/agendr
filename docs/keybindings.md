@@ -259,10 +259,11 @@ key for another purpose, the mode key wins.
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete the text before the cursor |
 | `Ctrl-K` | Delete the text from the cursor to the end |
-| `Ctrl-G` | Edit the text in `$VISUAL`, `$EDITOR` or `nvim` |
+| `Ctrl-G` | Edit the text in `$VISUAL`, `$EDITOR` or `nvim`. A vim opens in insert mode with the cursor at the end |
 
 Only the Notes field keeps its lines in the external editor. The editor joins the lines of
-every other field with one space. A field has one row, and `⏎` shows a line break.
+every other field with one space. A field has one row, and `⏎` shows a line break. The Notes
+field of the event editor has three rows, wraps the text and scrolls to the cursor.
 
 The mode keys that win:
 
