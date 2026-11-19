@@ -2,14 +2,14 @@ mod forms;
 
 pub(super) use forms::{
     calendar_form_input_width, draw_calendar_create_form, draw_calendar_delete_confirm,
-    draw_calendar_edit_form,
 };
 
-use super::calendar_colors::{CalendarColors, calendar_color_of};
-use super::text::{bordered_content_block, detail_line, dialog_share, draw_empty};
-use super::theme::{emphasis_style, heading_style, palette, permission_color};
+use super::calendar_colors::CalendarColors;
+use super::text::{InputRow, detail_line, display_width, draw_empty, truncate_display_width};
+use super::theme::{heading_style, palette, permission_color, selection_style};
 use crate::{
-    app::{App, Mode},
+    app::{App, CalendarDetailsForm, CalendarDetailsRow, Mode},
+    layout::{CalendarListLine, CalendarManagerLayout},
     model::CalendarInfo,
 };
 use ratatui::{
@@ -17,88 +17,150 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
-use tuilibr::frame::dialog_box;
+use std::borrow::Cow;
+use tuilibr::frame::{dim_pane, pane_box};
 
-/// Draws the calendar list and the metadata of the selected calendar side by side.
-pub(super) fn draw_calendar_manager(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let panes = if area.width >= 72 {
-        Layout::horizontal([Constraint::Percentage(43), Constraint::Percentage(57)]).split(area)
+/// The columns of a row label in the details pane, as `detail_line` writes them.
+const LABEL_COLUMNS: u16 = 14;
+
+/// Draws the calendar list and the details of the selected calendar in the two tuilibr pane
+/// boxes. The pane with the focus has the colored box, and the other pane is dimmed.
+pub(super) fn draw_calendar_manager(
+    frame: &mut Frame<'_>,
+    app: &App,
+    layout: &CalendarManagerLayout,
+) {
+    let form = app.calendar_details();
+    let details_focused = form.is_some();
+    let calendars = calendars_with_chosen_color(&app.snapshot.calendars, form);
+    let colors = CalendarColors::new(&calendars);
+    pane_box(
+        frame.buffer_mut(),
+        layout.list_box,
+        "Calendars",
+        !details_focused,
+    );
+    pane_box(
+        frame.buffer_mut(),
+        layout.details_box,
+        "Calendar",
+        details_focused,
+    );
+    draw_calendar_list(frame, app, layout, &colors);
+    draw_calendar_details(frame, app, form, layout.details, &colors);
+    let unfocused = if details_focused {
+        layout.list
     } else {
-        Layout::vertical([Constraint::Percentage(48), Constraint::Percentage(52)]).split(area)
+        layout.details
     };
-    let list_block = bordered_content_block(Line::from(Span::styled(
-        " Calendar Manager ",
-        heading_style(),
-    )));
-    let list_area = list_block.inner(panes[0]);
-    frame.render_widget(list_block, panes[0]);
-    draw_calendar_manager_list(frame, app, list_area);
-
-    let details_block = bordered_content_block(Line::from(Span::styled(
-        " Selected Calendar ",
-        heading_style(),
-    )));
-    let details_area = details_block.inner(panes[1]);
-    frame.render_widget(details_block, panes[1]);
-    draw_calendar_manager_metadata(frame, app, details_area);
+    dim_pane(frame.buffer_mut(), Some(unfocused));
 }
 
-/// Draws the list pane of the Calendar Manager, or an empty state without calendars.
-fn draw_calendar_manager_list(frame: &mut Frame<'_>, app: &App, area: Rect) {
-    let focused = app.mode() == Mode::CalendarManager;
-    let colors = CalendarColors::new(&app.snapshot.calendars);
-    let items = app
-        .snapshot
-        .calendars
-        .iter()
-        .enumerate()
-        .map(|(index, calendar)| {
-            calendar_manager_item(
-                calendar,
-                colors.of(&calendar.id),
-                index == app.selected_calendar,
-                focused,
-            )
-        })
-        .collect::<Vec<_>>();
-    if items.is_empty() {
+/// Gives the calendars with the color that the details pane chose, so that the list and the
+/// details show the color before the save.
+fn calendars_with_chosen_color<'calendars>(
+    calendars: &'calendars [CalendarInfo],
+    form: Option<&CalendarDetailsForm>,
+) -> Cow<'calendars, [CalendarInfo]> {
+    let Some(form) = form.filter(|form| form.color_changed()) else {
+        return Cow::Borrowed(calendars);
+    };
+    Cow::Owned(
+        calendars
+            .iter()
+            .map(|calendar| {
+                let mut calendar = calendar.clone();
+                if calendar.id == form.calendar_id {
+                    calendar.color.clone_from(&form.color);
+                }
+                calendar
+            })
+            .collect(),
+    )
+}
+
+/// Draws the visible rows of the list, or an empty state without calendars.
+fn draw_calendar_list(
+    frame: &mut Frame<'_>,
+    app: &App,
+    layout: &CalendarManagerLayout,
+    colors: &CalendarColors,
+) {
+    if app.snapshot.calendars.is_empty() {
         draw_empty(
             frame,
-            area,
+            layout.list,
             "No calendars",
             "Refresh calendar metadata to try again",
         );
-    } else {
-        // The state scrolls the list, so that the selected row stays visible.
-        let mut state = ListState::default().with_selected(Some(app.selected_calendar));
-        frame.render_stateful_widget(List::new(items), area, &mut state);
+        return;
+    }
+    for (line, row) in layout.visible_lines() {
+        let line = match line {
+            CalendarListLine::Gap => continue,
+            CalendarListLine::Account(index) => app
+                .snapshot
+                .calendars
+                .get(index)
+                .map(|calendar| account_heading(&calendar.account)),
+            CalendarListLine::Calendar(index) => {
+                app.snapshot.calendars.get(index).map(|calendar| {
+                    calendar_row(
+                        calendar,
+                        colors.of(&calendar.id),
+                        index == app.selected_calendar,
+                        row.width,
+                    )
+                })
+            }
+        };
+        if let Some(line) = line {
+            frame.render_widget(Paragraph::new(line), row);
+        }
     }
 }
 
-/// Gives the list row of one calendar: the marker, the color, the visibility, the lock and the
-/// default mark.
-fn calendar_manager_item(
+/// Gives the muted heading of an account. A calendar without an account goes under "Other".
+fn account_heading(account: &str) -> Line<'static> {
+    Line::from(Span::styled(
+        if account.is_empty() {
+            "Other".to_owned()
+        } else {
+            account.to_owned()
+        },
+        Style::default()
+            .fg(palette().muted)
+            .add_modifier(Modifier::BOLD),
+    ))
+}
+
+/// Gives the row of one calendar: the marker, the visibility mark, the color dot, the title,
+/// the lock and the default mark. The row never wraps, so that one calendar is one row.
+fn calendar_row(
     calendar: &CalendarInfo,
     color: Color,
     selected: bool,
-    focused: bool,
-) -> ListItem<'static> {
-    let visibility = if calendar.enabled { "☑" } else { "☐" };
-    let readonly = if calendar.is_writable { "" } else { "  🔒" };
-    ListItem::new(Line::from(vec![
+    width: u16,
+) -> Line<'static> {
+    let lock = if calendar.is_writable { "" } else { "  🔒" };
+    let default = if calendar.is_default { "  default" } else { "" };
+    // The marker, the mark and the dot take 8 columns. The lock takes 4, the default mark 9.
+    let fixed = 8 + display_width(lock) + default.len();
+    let title_width = usize::from(width).saturating_sub(fixed);
+    Line::from(vec![
         Span::styled(
             if selected { "▶ " } else { "  " },
-            Style::default().fg(if focused {
-                palette().accent
-            } else {
-                palette().muted
-            }),
+            Style::default().fg(palette().accent),
+        ),
+        Span::styled(
+            if calendar.enabled { "[x] " } else { "[ ] " },
+            Style::default().fg(permission_color(calendar.enabled)),
         ),
         Span::styled("● ", Style::default().fg(color)),
         Span::styled(
-            format!("{visibility} {}{readonly}", calendar.title),
+            truncate_display_width(&calendar.title, title_width),
             Style::default()
                 .fg(palette().text)
                 .add_modifier(if selected {
@@ -107,15 +169,20 @@ fn calendar_manager_item(
                     Modifier::empty()
                 }),
         ),
-        Span::styled(
-            if calendar.is_default { "  default" } else { "" },
-            Style::default().fg(palette().muted),
-        ),
-    ]))
+        Span::styled(lock, Style::default().fg(palette().muted)),
+        Span::styled(default, Style::default().fg(palette().muted)),
+    ])
 }
 
-/// Draws the metadata pane of the selected calendar.
-fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) {
+/// Draws the details pane: the Name and the Color row, then the source, the ID, the
+/// permissions and the helper capabilities.
+fn draw_calendar_details(
+    frame: &mut Frame<'_>,
+    app: &App,
+    form: Option<&CalendarDetailsForm>,
+    area: Rect,
+    colors: &CalendarColors,
+) {
     let Some(calendar) = app.snapshot.calendars.get(app.selected_calendar) else {
         draw_empty(
             frame,
@@ -125,15 +192,101 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
         );
         return;
     };
+    let [name_row, color_row, _, rest] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(0),
+    ])
+    .areas(area);
+    // The row selection shows only while the keys go to the details pane.
+    let selected_row = form
+        .filter(|_| app.mode() == Mode::CalendarDetails)
+        .map(|form| form.row);
+    draw_name_row(frame, calendar, form, selected_row, name_row);
+    let color = colors.of(&calendar.id);
+    let color_text = form.map_or_else(|| calendar.color.clone(), CalendarDetailsForm::color_label);
+    let selected = selected_row == Some(CalendarDetailsRow::Color);
+    let [label, value] = label_columns(color_row);
+    frame.render_widget(row_label("Color", selected), label);
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("● ", Style::default().fg(color)),
+            Span::styled(color_text, value_style(selected)),
+        ])),
+        value,
+    );
+    frame.render_widget(
+        Paragraph::new(calendar_detail_lines(calendar, app)).wrap(Wrap { trim: true }),
+        rest,
+    );
+}
+
+/// Draws the Name row. While the row has the focus, it is a text field with the cursor.
+fn draw_name_row(
+    frame: &mut Frame<'_>,
+    calendar: &CalendarInfo,
+    form: Option<&CalendarDetailsForm>,
+    selected_row: Option<CalendarDetailsRow>,
+    row: Rect,
+) {
+    let selected = selected_row == Some(CalendarDetailsRow::Name);
+    let [label, value] = label_columns(row);
+    frame.render_widget(row_label("Name", selected), label);
+    match form {
+        Some(form) if selected => name_input(form).draw(frame, value, selection_style()),
+        Some(form) => frame.render_widget(
+            Paragraph::new(form.name.text().to_owned()).style(value_style(false)),
+            value,
+        ),
+        None => frame.render_widget(
+            Paragraph::new(calendar.title.clone()).style(value_style(false)),
+            value,
+        ),
+    }
+}
+
+/// Gives the columns of the Name text field, so that the viewport sync scrolls it.
+pub(super) fn calendar_details_input_width(
+    app: &App,
+    layout: &CalendarManagerLayout,
+) -> Option<usize> {
+    let form = app.calendar_details()?;
+    let [_, value] = label_columns(layout.details);
+    Some(name_input(form).field_width(value.width))
+}
+
+/// Builds the input row of the Name field. The row style gives the text its color.
+fn name_input(form: &CalendarDetailsForm) -> InputRow<'_> {
+    InputRow::new(Span::raw(""), &form.name, Style::default())
+}
+
+/// Splits a row of the details pane into the label and the value.
+fn label_columns(row: Rect) -> [Rect; 2] {
+    Layout::horizontal([Constraint::Length(LABEL_COLUMNS), Constraint::Min(1)]).areas(row)
+}
+
+/// Gives the label of an editable row. The selected row uses the heading style.
+fn row_label(label: &str, selected: bool) -> Paragraph<'static> {
+    Paragraph::new(label.to_owned()).style(if selected {
+        heading_style()
+    } else {
+        Style::default().fg(palette().muted)
+    })
+}
+
+/// Gives the style of an editable value. The selected row takes the selection style.
+fn value_style(selected: bool) -> Style {
+    if selected {
+        selection_style()
+    } else {
+        Style::default().fg(palette().text)
+    }
+}
+
+/// Lists the account, the ID, the event permissions and the backend capabilities.
+fn calendar_detail_lines(calendar: &CalendarInfo, app: &App) -> Vec<Line<'static>> {
     let mut lines = vec![
-        Line::from(vec![
-            Span::styled(
-                "● ",
-                Style::default().fg(calendar_color_of(&app.snapshot.calendars, &calendar.id)),
-            ),
-            Span::styled(calendar.title.clone(), emphasis_style()),
-        ]),
-        Line::from(""),
         detail_line("Source", &calendar_source(calendar), palette().text),
         detail_line("ID", &calendar.id, palette().muted),
         Line::from(""),
@@ -145,55 +298,10 @@ fn draw_calendar_manager_metadata(frame: &mut Frame<'_>, app: &App, area: Rect) 
         Line::from(""),
     ];
     lines.extend(backend_capability_lines(app));
-    lines.extend([
-        Line::from(""),
-        Line::from(Span::styled(
-            "The footer shows the actions for this calendar.",
-            Style::default().fg(palette().muted),
-        )),
-    ]);
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), area);
-}
-
-/// Draws the metadata of the selected calendar as a popup.
-pub(super) fn draw_calendar_manager_details(frame: &mut Frame<'_>, app: &App, body: Rect) {
-    let inner = dialog_box(
-        frame,
-        body,
-        "Calendar Details",
-        dialog_share(body, 64, 68),
-        Some("Esc close"),
-    );
-    frame.render_widget(
-        Paragraph::new(calendar_detail_lines(
-            app.snapshot.calendars.get(app.selected_calendar),
-            app,
-        ))
-        .wrap(Wrap { trim: true }),
-        inner,
-    );
-}
-
-/// Lists the title, the account, the event permissions and the backend capabilities.
-fn calendar_detail_lines(calendar: Option<&CalendarInfo>, app: &App) -> Vec<Line<'static>> {
-    let Some(calendar) = calendar else {
-        return vec![Line::from("Calendar was removed during refresh.")];
-    };
-    let mut lines = vec![
-        Line::from(Span::styled(calendar.title.clone(), emphasis_style())),
-        Line::from(""),
-        detail_line("Source", &calendar_source(calendar), palette().text),
-        detail_line("ID", &calendar.id, palette().muted),
-        permission_line("Event changes", calendar.permissions.can_modify_events),
-        permission_line("Metadata", calendar.permissions.can_modify_metadata),
-        permission_line("Delete", calendar.permissions.can_delete),
-        Line::from(""),
-    ];
-    lines.extend(backend_capability_lines(app));
     lines
 }
 
-/// Gives the "Source" text, so that the metadata pane and the details popup agree.
+/// Gives the "Source" text: the account and the provider.
 fn calendar_source(calendar: &CalendarInfo) -> String {
     if calendar.account.is_empty() {
         calendar.provider.clone()
@@ -233,30 +341,59 @@ fn backend_capability_lines(app: &App) -> Vec<Line<'static>> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        app::App,
+        app::{App, Mode},
         backend::CalendarBackend,
         config::Config,
         model::{AuthorizationStatus, Snapshot},
         ui::{
             draw,
-            test_support::{find_in_buffer, rendered},
+            test_support::{buffer_rows, find_in_buffer, render_buffer, rendered},
         },
     };
-    use ratatui::{Terminal, backend::TestBackend};
+    use ratatui::{
+        Terminal,
+        backend::TestBackend,
+        style::{Color, Modifier},
+    };
 
-    #[tokio::test]
-    async fn calendar_manager_renders_mixed_permission_metadata() {
+    /// Gives an app with the seeded calendars and every helper capability.
+    async fn seeded_app() -> App {
         let backend = crate::backend::MockBackend::seeded();
-        let calendars = backend.calendars().await.unwrap();
         let mut app = App::new(
             Config::default(),
             Snapshot {
-                calendars,
+                calendars: backend.calendars().await.unwrap(),
                 events: vec![],
                 authorization: AuthorizationStatus::FullAccess,
                 updated_at: None,
             },
         );
+        app.calendar_capabilities.can_create = true;
+        app.calendar_capabilities.can_update = true;
+        app.calendar_capabilities.can_change_color = true;
+        app.calendar_capabilities.can_delete = true;
+        app
+    }
+
+    /// Gives an app with thirty calendars, the last one selected.
+    async fn app_with_many_calendars() -> App {
+        let mut app = seeded_app().await;
+        let template = app.snapshot.calendars[0].clone();
+        app.snapshot.calendars = (0..30)
+            .map(|index| {
+                let mut calendar = template.clone();
+                calendar.id = format!("many-{index}");
+                calendar.title = format!("Zone {index:02}");
+                calendar
+            })
+            .collect();
+        app.selected_calendar = 29;
+        app
+    }
+
+    #[tokio::test]
+    async fn calendar_manager_renders_mixed_permission_metadata() {
+        let mut app = seeded_app().await;
         app.open_calendar_manager();
         app.selected_calendar = app
             .snapshot
@@ -264,30 +401,20 @@ mod tests {
             .iter()
             .position(|calendar| calendar.id == "shared")
             .unwrap();
-        app.calendar_capabilities.can_create = true;
-        app.calendar_capabilities.can_update = true;
-        app.calendar_capabilities.can_change_color = true;
-        app.calendar_capabilities.can_delete = true;
-
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let rendered = terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(rendered.contains("Shared Calendar"));
-        assert!(rendered.contains("not allowed"));
-        assert!(rendered.contains("Backend capabilities"));
+        let contents = rendered(&terminal);
+        assert!(contents.contains("Shared Calendar"), "{contents}");
+        assert!(contents.contains("not allowed"), "{contents}");
+        assert!(contents.contains("Backend capabilities"), "{contents}");
     }
 
     #[test]
     fn the_calendar_manager_without_calendars_shows_both_empty_states() {
         let mut app = App::new(Config::default(), Snapshot::default());
         app.open_calendar_manager();
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        // The list takes three tenths of the width, so the hint fits on one row at 200 columns.
+        let mut terminal = Terminal::new(TestBackend::new(200, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = rendered(&terminal);
         assert!(contents.contains("No calendars"), "{contents}");
@@ -303,44 +430,92 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_narrow_terminal_stacks_the_calendar_list_above_the_metadata() {
-        let backend = crate::backend::MockBackend::seeded();
-        let calendars = backend.calendars().await.unwrap();
-        let mut app = App::new(
-            Config::default(),
-            Snapshot {
-                calendars,
-                events: vec![],
-                authorization: AuthorizationStatus::FullAccess,
-                updated_at: None,
-            },
-        );
+    async fn a_narrow_terminal_puts_the_calendar_list_above_the_details() {
+        let mut app = seeded_app().await;
         app.open_calendar_manager();
-        let mut terminal = Terminal::new(TestBackend::new(70, 40)).unwrap();
-        terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let buffer = terminal.backend().buffer();
-        let list = find_in_buffer(buffer, " Calendar Manager ").unwrap();
-        let details = find_in_buffer(buffer, " Selected Calendar ").unwrap();
+        let buffer = render_buffer(&mut app, 50, 40);
+        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
+        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
         assert_eq!(list.0, details.0, "the panes start in the same column");
         assert!(details.1 > list.1, "the details pane is below the list");
 
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-        terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let buffer = terminal.backend().buffer();
-        let list = find_in_buffer(buffer, " Calendar Manager ").unwrap();
-        let details = find_in_buffer(buffer, " Selected Calendar ").unwrap();
+        let buffer = render_buffer(&mut app, 120, 40);
+        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
+        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
         assert_eq!(
             list.1, details.1,
             "a wide terminal shows the panes side by side"
         );
     }
 
-    #[test]
-    fn the_details_popup_names_a_calendar_that_a_refresh_removed() {
-        let app = App::new(Config::default(), Snapshot::default());
-        let lines = super::calendar_detail_lines(None, &app);
-        assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0].to_string(), "Calendar was removed during refresh.");
+    #[tokio::test]
+    async fn the_pane_with_the_focus_has_the_colored_box_and_the_other_pane_is_dim() {
+        let mut app = seeded_app().await;
+        app.open_calendar_manager();
+        let buffer = render_buffer(&mut app, 120, 40);
+        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
+        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
+        // tuilibr colors the box with the focus and draws the other box dark gray.
+        assert_ne!(buffer[list].fg, Color::DarkGray);
+        assert_eq!(buffer[details].fg, Color::DarkGray);
+        let id = find_in_buffer(&buffer, "work").unwrap();
+        assert!(buffer[id].modifier.contains(Modifier::DIM));
+
+        app.focus_calendar_details();
+        assert_eq!(app.mode(), Mode::CalendarDetails);
+        let buffer = render_buffer(&mut app, 120, 40);
+        assert_eq!(buffer[list].fg, Color::DarkGray);
+        assert_ne!(buffer[details].fg, Color::DarkGray);
+        let row = find_in_buffer(&buffer, "Personal").unwrap();
+        assert!(buffer[row].modifier.contains(Modifier::DIM));
+    }
+
+    #[tokio::test]
+    async fn the_list_keeps_the_selected_calendar_visible() {
+        let mut app = app_with_many_calendars().await;
+        app.open_calendar_manager();
+        let contents = buffer_rows(&render_buffer(&mut app, 100, 24)).join("\n");
+        assert!(contents.contains("▶ [x] ● Zone 29"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn a_long_title_stays_on_one_row() {
+        let mut app = app_with_many_calendars().await;
+        for calendar in &mut app.snapshot.calendars {
+            calendar.title = format!("A very long calendar title {}", calendar.title);
+        }
+        app.open_calendar_manager();
+        let rows = buffer_rows(&render_buffer(&mut app, 100, 24));
+        let selected = rows
+            .iter()
+            .find(|row| row.contains("▶ [x] ● A very long"))
+            .unwrap();
+        // The list box ends at column 36, after one column of padding. The title stops before
+        // the default mark with an ellipsis.
+        let list: String = selected.chars().take(36).collect();
+        assert!(list.ends_with("ca…  default │"), "{list}");
+    }
+
+    #[tokio::test]
+    async fn the_details_pane_shows_the_changed_name_and_the_chosen_color() {
+        let mut app = seeded_app().await;
+        app.open_calendar_manager();
+        app.focus_calendar_details();
+        for code in [
+            crossterm::event::KeyCode::Char('!'),
+            crossterm::event::KeyCode::Down,
+            crossterm::event::KeyCode::Right,
+        ] {
+            app.handle_key(crossterm::event::KeyEvent::from(code));
+        }
+        let buffer = render_buffer(&mut app, 120, 40);
+        assert!(find_in_buffer(&buffer, "Name          Work!").is_some());
+        assert!(find_in_buffer(&buffer, "Red  #CC2222").is_some());
+        // The list shows the chosen color before the save.
+        let calendars =
+            super::calendars_with_chosen_color(&app.snapshot.calendars, app.calendar_details());
+        assert_eq!(calendars[0].color, "#CC2222");
+        assert_eq!(app.snapshot.calendars[0].color, "#4C8DFF");
     }
 
     #[tokio::test]
@@ -361,15 +536,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn calendar_details_popup_shows_the_account_and_the_provider_as_source() {
-        let backend = crate::backend::MockBackend::seeded();
-        let calendars = backend.calendars().await.unwrap();
-        let app = App::new(Config::default(), Snapshot::default());
-        let work = calendars
-            .iter()
-            .find(|calendar| calendar.id == "work")
-            .unwrap();
-        let source_line = super::calendar_detail_lines(Some(work), &app)
+    async fn the_details_show_the_account_and_the_provider_as_source() {
+        let app = seeded_app().await;
+        let work = &app.snapshot.calendars[0];
+        let source_line = super::calendar_detail_lines(work, &app)
             .into_iter()
             .map(|line| line.to_string())
             .find(|line| line.starts_with("Source"))

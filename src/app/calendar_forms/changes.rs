@@ -1,5 +1,7 @@
 //! The worker results of the calendar changes: the status text and the forms that close.
+//! The rename and the color results go to the details pane (`details.rs`).
 
+use super::CalendarManagerFocus;
 use crate::{
     app::{App, Modal, Mode, history::MutationState},
     model::CalendarError,
@@ -19,14 +21,13 @@ impl CalendarChange {
     fn form_mode(self) -> Mode {
         match self {
             Self::Create => Mode::CalendarCreate,
-            Self::Rename => Mode::CalendarRename,
-            Self::Color => Mode::CalendarColor,
+            Self::Rename | Self::Color => Mode::CalendarDetails,
             Self::Delete => Mode::CalendarDeleteConfirm,
         }
     }
 
     /// Gives the status text after the provider accepted the change.
-    fn success_message(self) -> &'static str {
+    pub(super) fn success_message(self) -> &'static str {
         match self {
             Self::Create => "Calendar created",
             Self::Rename => "Calendar renamed",
@@ -36,7 +37,7 @@ impl CalendarChange {
     }
 
     /// Gives the status text for a provider error. Each change knows other errors.
-    fn error_message(self, error: &CalendarError) -> &'static str {
+    pub(super) fn error_message(self, error: &CalendarError) -> &'static str {
         match self {
             Self::Create => match error {
                 CalendarError::InvalidTitle => "Calendar title is required",
@@ -78,8 +79,9 @@ impl CalendarChange {
 }
 
 impl App {
-    /// Closes the form of a confirmed calendar change. If the change has a calendar, it selects
-    /// that calendar. Only the form that sent the change closes.
+    /// Closes the create form or the delete question of a confirmed calendar change. If the
+    /// change has a calendar, it selects that calendar. Only the form that sent the change
+    /// closes.
     pub(in crate::app) fn apply_calendar_success(
         &mut self,
         change: CalendarChange,
@@ -90,7 +92,7 @@ impl App {
         }
         if self.calendar_change_form_is_open(change) {
             self.mutation_state = MutationState::Idle;
-            self.reset_modals_to(Modal::CalendarManager);
+            self.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
         }
         self.set_notice(change.success_message());
     }
@@ -105,7 +107,7 @@ impl App {
         if self.calendar_change_form_is_open(change) {
             self.mutation_state = MutationState::Failed;
             if change == CalendarChange::Delete {
-                self.reset_modals_to(Modal::CalendarManager);
+                self.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
             }
         }
         self.set_error(change.error_message(error));

@@ -102,12 +102,9 @@ fn every_mode_has_a_vim_like_name_and_a_color_of_its_family() {
         (Mode::Form, "EDIT", Color::LightCyan),
         (Mode::View, "VIEW", Color::LightCyan),
         (Mode::Help, "HELP", Color::LightCyan),
-        (Mode::Calendars, "CALENDARS", Color::LightCyan),
         (Mode::CalendarManager, "CALENDARS", Color::LightCyan),
-        (Mode::CalendarManagerDetails, "CALENDARS", Color::LightCyan),
+        (Mode::CalendarDetails, "CALENDARS", Color::LightCyan),
         (Mode::CalendarCreate, "CALENDARS", Color::LightCyan),
-        (Mode::CalendarRename, "CALENDARS", Color::LightCyan),
-        (Mode::CalendarColor, "CALENDARS", Color::LightCyan),
         (Mode::CalendarDeleteConfirm, "CONFIRM", Color::LightRed),
         (Mode::DiscardConfirm, "CONFIRM", Color::LightRed),
         (Mode::Delete, "CONFIRM", Color::LightRed),
@@ -346,7 +343,7 @@ async fn a_short_bar_keeps_the_mode_the_time_and_the_icon() {
 
 #[test]
 fn the_footer_is_one_row() {
-    let layout = FrameLayout::new(Rect::new(0, 0, 100, 24), true);
+    let layout = FrameLayout::new(Rect::new(0, 0, 100, 24));
     assert_eq!(layout.footer, Rect::new(0, 23, 100, 1));
 }
 

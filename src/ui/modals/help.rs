@@ -15,7 +15,7 @@ const HINT: &str = "j/k scroll · Esc close";
 const HELP_KEY_GAP: u16 = 3;
 
 /// The key help of every view and overlay. The Calendar Manager opens the same Help, so its keys
-/// are two sections of this list. The keys of a palette command come from the palette.
+/// are sections of this list. The keys of a palette command come from the palette.
 const HELP_SECTIONS: &[Section] = &[
     (
         "Navigation",
@@ -70,13 +70,10 @@ const HELP_SECTIONS: &[Section] = &[
                 "PgUp/PgDn",
                 "Scroll the time grid of the day levels and the Fortnight",
             ),
-            (PaletteCommand::ToggleSidebar.key_hint(), "Calendar sidebar"),
-            ("Space", "Show or hide the selected calendar in the sidebar"),
             (
-                "[ / ]",
-                "Select the previous / next calendar in the sidebar",
+                PaletteCommand::CalendarManager.key_hint(),
+                "Calendar Manager: visibility, name, color, create, delete",
             ),
-            ("gc", "Calendar Manager: create, rename, color, delete"),
             (PaletteCommand::Refresh.key_hint(), "Refresh"),
             (
                 PaletteCommand::RetryVisibleRange.key_hint(),
@@ -129,14 +126,6 @@ const HELP_SECTIONS: &[Section] = &[
         &[("↑↓", "Command"), ("Enter", "Run"), ("Esc", "Close")],
     ),
     (
-        "Sidebar focus",
-        &[
-            ("j/k", "Calendar"),
-            ("Space", "Visibility"),
-            ("Esc", "Return"),
-        ],
-    ),
-    (
         "Help",
         &[
             ("j/k", "Scroll"),
@@ -146,19 +135,30 @@ const HELP_SECTIONS: &[Section] = &[
         ],
     ),
     (
-        "Calendar Manager",
+        "Calendar Manager: the list",
         &[
-            ("j/k", "Select"),
+            ("j/k ↑/↓", "Calendar"),
+            ("Space", "Show or hide the calendar"),
+            ("Enter", "Show or hide the calendar"),
+            ("Tab / l", "Details pane"),
             ("c", "Create"),
-            ("e", "Rename"),
-            ("C", "Color"),
             ("d", "Delete"),
-            ("Enter", "Details"),
-            ("Esc", "Return"),
+            ("Esc / q", "Close"),
         ],
     ),
     (
-        "Calendar forms",
+        "Calendar Manager: the details",
+        &[
+            ("↑/↓", "Name / Color row"),
+            ("j/k", "Row, outside the Name text"),
+            ("←/→ Space", "Color"),
+            ("Ctrl-S", "Save"),
+            ("Tab / Esc", "List"),
+            ("h", "List, outside the Name text"),
+        ],
+    ),
+    (
+        "Create calendar",
         &[
             ("Tab", "Field"),
             ("←/→", "Source"),
@@ -181,6 +181,7 @@ const HELP_SECTIONS: &[Section] = &[
         &[
             ("Click", "Select"),
             ("Drag", "Move through the same safe event workflow"),
+            ("Click", "Calendar Manager: select, then show or hide"),
         ],
     ),
     (

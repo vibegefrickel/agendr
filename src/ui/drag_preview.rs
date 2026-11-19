@@ -168,7 +168,10 @@ fn drag_target_label(app: &App, target: &CalendarHitTarget) -> String {
                 .find(|event| event.id == *event_id)
                 .map_or("", |event| event.display_title())
         ),
-        CalendarHitTarget::OutsideCalendar => "Target  outside calendar".into(),
+        // A drag never starts in the Calendar Manager, so its targets count as outside.
+        CalendarHitTarget::OutsideCalendar
+        | CalendarHitTarget::CalendarRow { .. }
+        | CalendarHitTarget::CalendarDetails => "Target  outside calendar".into(),
     }
 }
 

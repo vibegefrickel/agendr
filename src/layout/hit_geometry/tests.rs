@@ -22,9 +22,7 @@ async fn an_open_popup_leaves_the_grid_without_mouse_targets() {
     let mut app = dense_day_app(3, false).await;
     let area = Rect::new(0, 0, 160, 60);
     app.zoom = Zoom::Days(1);
-    app.enter_modal(Modal::Calendars);
     assert!(calendar_hit_geometry(&app, area).is_some());
-    app.close_all_modals();
     for modal in [Modal::Help { scroll: 0 }, Modal::DiscardConfirm] {
         app.enter_modal(modal);
         assert!(calendar_hit_geometry(&app, area).is_none());
@@ -194,4 +192,69 @@ async fn a_fortnight_grid_that_is_too_narrow_has_no_mouse_targets() {
         calendar_hit_geometry(&app, Rect::new(0, 0, 160, 40)),
         Some(CalendarHitGeometry::Fortnight(_))
     ));
+}
+
+/// Gives a press of the primary button at a point.
+fn press_at((x, y): (u16, u16)) -> crate::input::PointerEvent {
+    crate::input::PointerEvent {
+        position: Some(crate::input::PointerPosition { x, y }),
+        button: Some(crate::input::PointerButton::Primary),
+        action: crate::input::PointerAction::Press,
+    }
+}
+
+#[tokio::test]
+async fn a_click_on_a_drawn_calendar_row_selects_it_and_a_second_click_toggles_it() {
+    let mut app = dense_day_app(1, false).await;
+    app.open_calendar_manager();
+    let area = Rect::new(0, 0, 120, 40);
+    let buffer = crate::ui::test_support::render_buffer(&mut app, area.width, area.height);
+    let personal = crate::ui::test_support::find_in_buffer(&buffer, "Personal").unwrap();
+    let index = app
+        .snapshot
+        .calendars
+        .iter()
+        .position(|calendar| calendar.title == "Personal")
+        .unwrap();
+    let geometry = calendar_hit_geometry(&app, area).unwrap();
+    assert_eq!(
+        geometry.hit_test(personal.0, personal.1),
+        CalendarHitTarget::CalendarRow { index }
+    );
+
+    assert!(
+        app.handle_pointer_with_hit_test(press_at(personal), Some(&geometry))
+            .is_none()
+    );
+    assert_eq!(app.selected_calendar, index);
+    let action = app.handle_pointer_with_hit_test(press_at(personal), Some(&geometry));
+    assert_eq!(action, Some(crate::app::UserAction::ToggleSelectedCalendar));
+    let command = app.execute_action(action.unwrap());
+    let Some(crate::app::AppCommand::Worker(crate::app::WorkerCommand::SetCalendarEnabled(
+        id,
+        enabled,
+    ))) = command
+    else {
+        panic!("{command:?}");
+    };
+    assert_eq!(
+        (id.as_str(), enabled),
+        (app.snapshot.calendars[index].id.as_str(), false)
+    );
+
+    // A click in the details pane moves the key focus there.
+    let details = crate::ui::test_support::find_in_buffer(&buffer, "Backend capabilities").unwrap();
+    assert_eq!(
+        geometry.hit_test(details.0, details.1),
+        CalendarHitTarget::CalendarDetails
+    );
+    assert!(
+        app.handle_pointer_with_hit_test(press_at(details), Some(&geometry))
+            .is_none()
+    );
+    assert_eq!(app.mode(), Mode::CalendarDetails);
+
+    // A popup above the manager takes the mouse.
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert!(calendar_hit_geometry(&app, area).is_none());
 }

@@ -2,7 +2,7 @@
 
 use crate::{
     app::{
-        App, AppCommand, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm, Clock,
+        App, AppCommand, CalendarDeleteConfirmation, CalendarDetailsForm, CalendarForm, Clock,
         DeleteFlow, EventForm, EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand,
     },
     backend::CalendarBackend,
@@ -212,12 +212,10 @@ impl App {
         }
     }
 
-    /// Gives the open rename or color form.
-    pub(super) fn calendar_text_form_mut(&mut self) -> Option<&mut CalendarTextForm> {
-        match self.modal_mut()? {
-            Modal::CalendarEdit(form) => Some(form),
-            _ => None,
-        }
+    /// Gives the form of the details pane of the Calendar Manager.
+    pub(super) fn calendar_details_form(&self) -> &CalendarDetailsForm {
+        self.calendar_details()
+            .expect("the details pane has the focus")
     }
 
     /// Gives the open calendar delete confirmation.
@@ -252,7 +250,7 @@ mod tests {
         assert!(app.query_list_mut().is_none());
         assert!(app.input_line().is_none());
         assert!(app.calendar_form_mut().is_none());
-        assert!(app.calendar_text_form_mut().is_none());
+        assert!(app.calendar_details().is_none());
         assert!(app.calendar_delete_confirmation().is_none());
         assert_eq!(app.help_scroll(), Some(0));
         app.enter_modal(Modal::DiscardConfirm);

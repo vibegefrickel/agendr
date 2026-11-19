@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn calendar_create_form_is_capability_gated_and_preserves_failures() {
     let mut app = App::new(Config::default(), Snapshot::default());
-    app.reset_modals_to(Modal::CalendarManager);
+    app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
     app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
     assert!(app.calendar_form_mut().is_none());
 

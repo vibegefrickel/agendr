@@ -1,4 +1,4 @@
-//! Pure hit testing of the calendar grid for the mouse.
+//! Pure hit testing of the calendar grid and the Calendar Manager for the mouse.
 //!
 //! Hit testing only names a calendar target. It does not select, move or change an event.
 //! Those actions go through `UserAction`.
@@ -58,10 +58,25 @@ pub struct CalendarEventRegion {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitTarget {
     OutsideCalendar,
-    EmptyCalendarCell { date: NaiveDate },
-    ExistingEvent { event_id: String },
-    AllDayRow { date: NaiveDate },
-    TimedSlot { date: NaiveDate, minute: u16 },
+    EmptyCalendarCell {
+        date: NaiveDate,
+    },
+    ExistingEvent {
+        event_id: String,
+    },
+    AllDayRow {
+        date: NaiveDate,
+    },
+    TimedSlot {
+        date: NaiveDate,
+        minute: u16,
+    },
+    /// A calendar row of the Calendar Manager list, by its index in the snapshot.
+    CalendarRow {
+        index: usize,
+    },
+    /// The details pane of the Calendar Manager.
+    CalendarDetails,
 }
 
 /// The geometry that a day or week timeline renderer emits.
@@ -108,6 +123,34 @@ pub enum CalendarHitGeometry {
     Month(MonthHitGeometry),
     Year(YearHitGeometry),
     Years(YearHitGeometry),
+    CalendarManager(CalendarManagerHitGeometry),
+}
+
+/// A drawn calendar row of the Calendar Manager list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendarRowRegion {
+    pub index: usize,
+    pub rect: ScreenRect,
+}
+
+/// The geometry of the Calendar Manager: the visible calendar rows and the details pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarManagerHitGeometry {
+    pub rows: Vec<CalendarRowRegion>,
+    pub details: ScreenRect,
+}
+
+impl CalendarManagerHitGeometry {
+    /// Gives the calendar row or the details pane under a point.
+    pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
+        if let Some(row) = self.rows.iter().find(|row| row.rect.contains(x, y)) {
+            return CalendarHitTarget::CalendarRow { index: row.index };
+        }
+        if self.details.contains(x, y) {
+            return CalendarHitTarget::CalendarDetails;
+        }
+        CalendarHitTarget::OutsideCalendar
+    }
 }
 
 impl CalendarHitGeometry {
@@ -118,6 +161,7 @@ impl CalendarHitGeometry {
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.hit_test(x, y)),
             Self::Month(geometry) => geometry.hit_test(x, y),
             Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
+            Self::CalendarManager(geometry) => geometry.hit_test(x, y),
         }
     }
 
@@ -129,6 +173,7 @@ impl CalendarHitGeometry {
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.slot_hit_test(x, y)),
             Self::Month(geometry) => geometry.cell_hit_test(x, y),
             Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
+            Self::CalendarManager(geometry) => geometry.hit_test(x, y),
         }
     }
 

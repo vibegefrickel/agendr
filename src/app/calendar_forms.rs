@@ -1,18 +1,48 @@
-//! The calendar manager and its create, rename, color and delete forms.
+//! The Calendar Manager: the focus of its two panes, the details form of the selected calendar,
+//! and the create and the delete forms.
 
 mod changes;
+mod details;
 mod handlers;
 
 pub(super) use changes::CalendarChange;
+pub use details::{CalendarDetailsForm, CalendarDetailsRow};
 
 use crate::{
-    app::{Mode, worker::WorkerCommand},
+    app::worker::WorkerCommand,
     model::{
-        CalendarCapabilities, CalendarInfo, CalendarSource, CreateCalendarRequest,
-        RenameCalendarRequest, SetCalendarColorRequest,
+        CalendarCapabilities, CalendarSource, CreateCalendarRequest, RenameCalendarRequest,
+        SetCalendarColorRequest,
     },
     text_field::TextField,
 };
+
+/// The pane of the Calendar Manager that has the key focus.
+#[derive(Debug, Clone)]
+pub enum CalendarManagerFocus {
+    /// The calendar list.
+    List,
+    /// The details pane with the form of the selected calendar. The box keeps the modal small.
+    Details(Box<CalendarDetailsForm>),
+}
+
+/// The colors that the Color row of the details pane cycles: one per chromatic slot of the
+/// terminal theme, in the order of the slots. A calendar color outside this list stays the
+/// first choice of its calendar.
+const CALENDAR_COLOR_CHOICES: [(&str, &str); 12] = [
+    ("Red", "#CC2222"),
+    ("Light red", "#FF6666"),
+    ("Yellow", "#CCCC22"),
+    ("Light yellow", "#FFFF66"),
+    ("Green", "#22CC22"),
+    ("Light green", "#66FF66"),
+    ("Cyan", "#22CCCC"),
+    ("Light cyan", "#66FFFF"),
+    ("Blue", "#2222CC"),
+    ("Light blue", "#6666FF"),
+    ("Magenta", "#CC22CC"),
+    ("Light magenta", "#FF66FF"),
+];
 
 /// One row of the create form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,12 +189,12 @@ impl CalendarForm {
     }
 }
 
-/// Shares the `#RRGGBB` check between the create and the color forms.
+/// Shares the `#RRGGBB` check between the create form and the color of the details pane.
 fn is_hex_color(color: &str) -> bool {
     crate::model::parse_hex_color(color).is_some()
 }
 
-/// The calendar attribute that a one-line calendar form edits.
+/// The calendar attribute that one worker command of the details pane changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CalendarAttribute {
     Title,
@@ -172,19 +202,19 @@ pub enum CalendarAttribute {
 }
 
 impl CalendarAttribute {
-    /// Gives the mode of the form that edits this attribute.
-    pub fn mode(self) -> Mode {
-        match self {
-            Self::Title => Mode::CalendarRename,
-            Self::Color => Mode::CalendarColor,
-        }
-    }
-
     /// Tells whether the backend can change this attribute at all.
     fn is_supported(self, capabilities: &CalendarCapabilities) -> bool {
         match self {
             Self::Title => capabilities.can_update,
             Self::Color => capabilities.can_change_color,
+        }
+    }
+
+    /// Gives the error for a backend that cannot change this attribute.
+    fn unsupported_message(self) -> &'static str {
+        match self {
+            Self::Title => "Calendar renaming is not supported",
+            Self::Color => "Calendar color changes are not supported",
         }
     }
 
@@ -197,7 +227,7 @@ impl CalendarAttribute {
     }
 }
 
-/// The rename and the color form: one text value of one calendar.
+/// One changed attribute of one calendar. The details pane makes one per changed row.
 #[derive(Debug, Clone)]
 pub struct CalendarTextForm {
     pub calendar_id: String,
@@ -207,19 +237,6 @@ pub struct CalendarTextForm {
 }
 
 impl CalendarTextForm {
-    /// Starts the form with the current value of the calendar.
-    pub fn new(calendar: &CalendarInfo, attribute: CalendarAttribute) -> Self {
-        Self {
-            calendar_id: calendar.id.clone(),
-            attribute,
-            value: match attribute {
-                CalendarAttribute::Title => calendar.title.as_str(),
-                CalendarAttribute::Color => calendar.color.as_str(),
-            }
-            .into(),
-        }
-    }
-
     /// Makes sure that the value is valid and gives the worker command that changes the calendar.
     pub fn to_command(&self) -> Result<WorkerCommand, String> {
         let calendar_id = self.calendar_id.clone();

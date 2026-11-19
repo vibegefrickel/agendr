@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::{
-    CalendarForm, CalendarTextForm, Mode,
+    CalendarForm, Mode,
     test_support::{app_on_fixed_day, app_with_mock_events, key, status_text},
 };
 use std::os::unix::process::ExitStatusExt as _;
@@ -312,16 +312,14 @@ async fn the_calendar_create_form_edits_in_the_middle_of_its_text_rows() {
 }
 
 #[tokio::test]
-async fn the_calendar_rename_form_edits_in_the_middle() {
+async fn the_calendar_name_field_edits_in_the_middle() {
     let mut app = app_on_fixed_day().await;
-    let calendar = app.snapshot.calendars[0].clone();
-    app.enter_modal(Modal::CalendarEdit(CalendarTextForm::new(
-        &calendar,
-        crate::app::CalendarAttribute::Title,
-    )));
+    app.calendar_capabilities.can_update = true;
+    app.open_calendar_manager();
+    app.focus_calendar_details();
     app.handle_key(control('u'));
     edit_in_the_middle(&mut app, "Home");
-    assert_eq!(app.calendar_text_form_mut().unwrap().value.text(), "HXme");
+    assert_eq!(app.calendar_details_form().name.text(), "HXme");
 }
 
 #[tokio::test]

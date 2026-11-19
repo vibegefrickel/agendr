@@ -4,12 +4,22 @@ use super::*;
 async fn each_failed_calendar_change_shows_the_text_of_its_provider_error() {
     for (change, error, text) in calendar_failure_cases() {
         let case = format!("{change:?} {error:?}");
-        let (form_mode, failed): (_, fn(CalendarError) -> WorkerUpdate) = match change {
-            CalendarChange::Create => (Mode::CalendarCreate, WorkerUpdate::CalendarCreateFailed),
-            CalendarChange::Rename => (Mode::CalendarRename, WorkerUpdate::CalendarRenameFailed),
-            CalendarChange::Color => (Mode::CalendarColor, WorkerUpdate::CalendarColorFailed),
+        // The details pane edits in place, so its form is the manager itself.
+        let (form_modes, failed): (Vec<_>, fn(CalendarError) -> WorkerUpdate) = match change {
+            CalendarChange::Create => (
+                vec![Mode::CalendarManager, Mode::CalendarCreate],
+                WorkerUpdate::CalendarCreateFailed,
+            ),
+            CalendarChange::Rename => (
+                vec![Mode::CalendarDetails],
+                WorkerUpdate::CalendarRenameFailed,
+            ),
+            CalendarChange::Color => (
+                vec![Mode::CalendarDetails],
+                WorkerUpdate::CalendarColorFailed,
+            ),
             CalendarChange::Delete => (
-                Mode::CalendarDeleteConfirm,
+                vec![Mode::CalendarManager, Mode::CalendarDeleteConfirm],
                 WorkerUpdate::CalendarDeleteFailed,
             ),
         };
@@ -18,11 +28,7 @@ async fn each_failed_calendar_change_shows_the_text_of_its_provider_error() {
             submit_calendar_change(&mut app, change).is_some(),
             "{change:?}"
         );
-        assert_eq!(
-            modes(&app),
-            [Mode::CalendarManager, form_mode],
-            "{change:?}"
-        );
+        assert_eq!(modes(&app), form_modes, "{change:?}");
         if change != CalendarChange::Delete {
             app.apply_update(WorkerUpdate::CalendarSaving);
         }
@@ -39,7 +45,7 @@ async fn each_failed_calendar_change_shows_the_text_of_its_provider_error() {
         let expected = if change == CalendarChange::Delete {
             vec![Mode::CalendarManager]
         } else {
-            vec![Mode::CalendarManager, form_mode]
+            form_modes
         };
         assert_eq!(modes(&app), expected, "{case}");
     }

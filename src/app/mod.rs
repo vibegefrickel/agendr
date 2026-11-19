@@ -35,8 +35,8 @@ pub use alarm_editor::{
     parse_alarms,
 };
 pub use calendar_forms::{
-    CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
-    CalendarTextForm,
+    CalendarAttribute, CalendarDeleteConfirmation, CalendarDetailsForm, CalendarDetailsRow,
+    CalendarForm, CalendarFormField, CalendarManagerFocus, CalendarTextForm,
 };
 pub use clock::{Clock, ClockOffset, ClockZone};
 pub use dispatch::AppCommand;
@@ -134,7 +134,6 @@ pub struct App {
     pub zoom: Zoom,
     /// The width and the height of the last frame. The zoom keys read it.
     frame_size: Option<(u16, u16)>,
-    pub sidebar_visible: bool,
     pub timeline_start_minute: u16,
     pub timeline_viewport_owner: TimelineViewportOwner,
     pub agenda_anchor: AgendaAnchor,
@@ -143,7 +142,8 @@ pub struct App {
     pub selected_calendar: usize,
     /// The event that the next snapshot selects, from the reply of a confirmed change.
     pending_selection: Option<String>,
-    /// The calendar that the next snapshot selects in the sidebar, after a calendar change.
+    /// The calendar that the next snapshot selects in the Calendar Manager, after a calendar
+    /// change.
     pending_calendar_selection: Option<String>,
     interaction_context: Option<InteractionContext>,
 
@@ -207,7 +207,6 @@ impl App {
             fortnight_start: None,
             zoom: Zoom::Days(7),
             frame_size: None,
-            sidebar_visible: false,
             timeline_start_minute,
             timeline_viewport_owner: TimelineViewportOwner::Auto,
             agenda_anchor: AgendaAnchor::Selection,
@@ -285,10 +284,10 @@ impl App {
                 self.apply_calendar_success(CalendarChange::Create, Some(calendar.id));
             }
             WorkerUpdate::CalendarRenameSucceeded(calendar) => {
-                self.apply_calendar_success(CalendarChange::Rename, Some(calendar.id));
+                self.apply_calendar_details_success(CalendarChange::Rename, &calendar);
             }
             WorkerUpdate::CalendarColorSucceeded(calendar) => {
-                self.apply_calendar_success(CalendarChange::Color, Some(calendar.id));
+                self.apply_calendar_details_success(CalendarChange::Color, &calendar);
             }
             WorkerUpdate::CalendarDeleteSucceeded(_) => {
                 self.apply_calendar_success(CalendarChange::Delete, None);
@@ -297,10 +296,10 @@ impl App {
                 self.apply_calendar_failure(CalendarChange::Create, &error);
             }
             WorkerUpdate::CalendarRenameFailed(error) => {
-                self.apply_calendar_failure(CalendarChange::Rename, &error);
+                self.apply_calendar_details_failure(CalendarChange::Rename, &error);
             }
             WorkerUpdate::CalendarColorFailed(error) => {
-                self.apply_calendar_failure(CalendarChange::Color, &error);
+                self.apply_calendar_details_failure(CalendarChange::Color, &error);
             }
             WorkerUpdate::CalendarDeleteFailed(error) => {
                 self.apply_calendar_failure(CalendarChange::Delete, &error);

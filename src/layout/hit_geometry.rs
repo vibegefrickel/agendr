@@ -1,16 +1,17 @@
-//! The mouse targets of the calendar grid, built from the same layouts that the renderer draws.
+//! The mouse targets of the calendar grid and the Calendar Manager, built from the same layouts
+//! that the renderer draws.
 
 use super::{
-    TimelineLayout,
+    CalendarManagerLayout, TimelineLayout,
     month::{MonthGrid, month_row_budget},
     year::year_hit_geometry,
     years::years_hit_geometry,
 };
 use crate::{
-    app::{App, FrameView, Zoom},
+    app::{App, FrameView, Mode, Zoom},
     hit_test::{
-        CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarMonthCell,
-        MonthHitGeometry, ScreenRect, TimelineHitGeometry,
+        CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarManagerHitGeometry,
+        CalendarMonthCell, CalendarRowRegion, MonthHitGeometry, ScreenRect, TimelineHitGeometry,
     },
     model::Event,
 };
@@ -23,8 +24,11 @@ pub fn calendar_hit_geometry(app: &App, frame_area: Rect) -> Option<CalendarHitG
 }
 
 /// Builds the hit geometry from the same `FrameView` that the renderer draws. It changes no
-/// state.
+/// state. A popup above the Calendar Manager leaves it without targets.
 pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarHitGeometry> {
+    if matches!(app.mode(), Mode::CalendarManager | Mode::CalendarDetails) {
+        return view.calendar_manager().map(calendar_manager_hit_geometry);
+    }
     if app.popup_is_open() {
         return None;
     }
@@ -113,6 +117,20 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
         viewport: layout.viewport,
         event_regions,
     }
+}
+
+/// Gives each visible calendar row and the details pane a target.
+fn calendar_manager_hit_geometry(layout: &CalendarManagerLayout) -> CalendarHitGeometry {
+    CalendarHitGeometry::CalendarManager(CalendarManagerHitGeometry {
+        rows: layout
+            .calendar_rows()
+            .map(|(index, rect)| CalendarRowRegion {
+                index,
+                rect: screen_rect(rect),
+            })
+            .collect(),
+        details: screen_rect(layout.details_box),
+    })
 }
 
 /// Gives each month cell and each shown event row a target. A hidden event gets none.

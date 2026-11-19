@@ -1,8 +1,8 @@
-//! The swap of a new snapshot. The selection and the calendars of the sidebar and of the form
-//! carry across it by identity. An index can point to another row after the swap.
+//! The swap of a new snapshot. The selection and the calendars of the Calendar Manager and of
+//! the form carry across it by identity. An index can point to another row after the swap.
 
 use crate::{
-    app::{App, Mode},
+    app::{App, CalendarManagerFocus, Modal, Mode, history::MutationState},
     model::Snapshot,
 };
 
@@ -20,7 +20,7 @@ impl App {
         let search_ids = self.selected_search_event_ids();
         self.snapshot = snapshot;
         self.reconcile_form_calendar(form_calendar_id);
-        self.reconcile_sidebar_calendar(selected_calendar_id.as_deref());
+        self.reconcile_selected_calendar(selected_calendar_id.as_deref());
         self.reconcile_selection(selected_id);
         self.refresh_search_results_keeping(search_ids);
     }
@@ -47,7 +47,7 @@ impl App {
     }
 
     /// Finds a calendar again by its identity, because a new snapshot can reorder the list.
-    fn calendar_index(&self, id: &str) -> Option<usize> {
+    pub(super) fn calendar_index(&self, id: &str) -> Option<usize> {
         self.snapshot
             .calendars
             .iter()
@@ -70,8 +70,16 @@ impl App {
         }
     }
 
-    /// Keeps the selected calendar of the sidebar and the Calendar Manager.
-    fn reconcile_sidebar_calendar(&mut self, id: Option<&str>) {
+    /// Keeps the selected calendar of the Calendar Manager. If the calendar of the details pane
+    /// is gone, the form and every popup above it close, and the focus returns to the list.
+    fn reconcile_selected_calendar(&mut self, id: Option<&str>) {
+        let details_removed = self
+            .calendar_details()
+            .is_some_and(|form| self.calendar_index(&form.calendar_id).is_none());
+        if details_removed {
+            self.mutation_state = MutationState::Idle;
+            self.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
+        }
         if let Some(index) = id.and_then(|id| self.calendar_index(id)) {
             self.selected_calendar = index;
             return;
@@ -79,12 +87,7 @@ impl App {
         self.selected_calendar = self
             .selected_calendar
             .min(self.snapshot.calendars.len().saturating_sub(1));
-        if id.is_some()
-            && matches!(
-                self.mode(),
-                Mode::CalendarManager | Mode::CalendarManagerDetails
-            )
-        {
+        if id.is_some() && matches!(self.mode(), Mode::CalendarManager | Mode::CalendarDetails) {
             self.set_notice("Selected calendar was removed");
         }
     }

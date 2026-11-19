@@ -30,7 +30,10 @@ pub enum UserAction {
     ZoomOut,
     Refresh,
     RetryVisibleRange,
-    ToggleSidebar,
+    /// Opens the Calendar Manager with the focus in the calendar list.
+    OpenCalendarManager,
+    /// Shows or hides the selected calendar of the Calendar Manager.
+    ToggleSelectedCalendar,
     /// Undo and redo replay a confirmed record through the normal worker commands.
     Undo,
     Redo,
@@ -120,7 +123,8 @@ impl App {
                 self.close_all_modals();
                 return Some(WorkerCommand::RefreshRange(self.visible_range_request()).into());
             }
-            UserAction::ToggleSidebar => self.toggle_sidebar(),
+            UserAction::OpenCalendarManager => self.open_calendar_manager(),
+            UserAction::ToggleSelectedCalendar => return self.toggle_selected_calendar(),
             UserAction::Undo => return self.execute_history(true).map(AppCommand::from),
             UserAction::Redo => return self.execute_history(false).map(AppCommand::from),
         }

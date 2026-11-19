@@ -2,43 +2,43 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
-│   ● ☑ Work  default                              ││ ● Delete Test                                                    │
-│   ● ☑ Personal                                   ││                                                                  │
-│   ● ☑ Holidays  🔒                                ││ Source        On My Mac · Local                                  │
-│ ▶ ● ☑ Delete Test                                ││ ID            calendar-delete-test                               │
-│   ● ☑ Shared Calendar                            ││                                                                  │
-│                                                  ││ Permissions                                                      │
-│                                                  ││ Create events allowed                                            │
-│                                                  ││ Modify events allowed                                            │
-│                                                  ││ Metadata      allowed                                            │
-│                                                  ││ Delete        allowed                                            │
-│                                                  ││                                                                  │
-│                                                  ││ Backend capabilities                                             │
-│                                                  ││ Create        supported                                          │
-│                                                  ││ Rename        supported                                          │
-│                                                  ││ Set color     supported                                          │
+╭─ Calendars ──────────────────────╮╭─ Calendar ───────────────────────────────────────────────────────────────────────╮
+│ Google Workspace                 ││ Name          Delete Test                                                        │
+│   [x] ● Work  default            ││ Color         ● #8E8E93                                                          │
+│                                  ││                                                                                  │
+│ iCloud                           ││ Source        On My Mac · Local                                                  │
+│   [x] ● Personal                 ││ ID            calendar-delete-test                                               │
+│                                  ││                                                                                  │
+│ Subscriptions                    ││ Permissions                                                                      │
+│   [x] ● Holidays  🔒              ││ Create events allowed                                                            │
+│                                  ││ Modify events allowed                                                            │
+│ On My Mac                        ││ Metadata      allowed                                                            │
+│ ▶ [x] ● Delete Test              ││ Delete        allowed                                                            │
+│                                  ││                                                                                  │
+│ Team Exchange                    ││ Backend capabilities                                                             │
+│   [x] ● Shared Calendar          ││ Create        supported                                                          │
+│                                  ││ Rename        supported                                                          │
 │                            ╭─ Delete Calendar ──────────────────────────────────────────╮                            │
 │                            │                                                            │                            │
-│                            │               Delete calendar “Delete Test”?               │ calendar.                  │
+│                            │               Delete calendar “Delete Test”?               │                            │
 │                            │                                                            │                            │
 │                            │  This action removes the calendar from its EventKit source │                            │
 │                            │         and may remove the events contained in it.         │                            │
 │                            │                                                            │                            │
 │                            ╰──────────────────────────────── y delete · n / Esc cancel ─╯                            │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
  CONFIRM  NEXT: 13:00 Architecture review                                            7-DAY  Wed 14 Jan  10:30  ✓ Cached

@@ -51,7 +51,7 @@ fn bar_view(app: &App) -> BarView {
     }
 }
 
-/// Names the mode in the vim style. The Calendar Manager modes share the sidebar name.
+/// Names the mode in the vim style. The modes of the Calendar Manager share one name.
 fn mode_name(mode: Mode) -> &'static str {
     match mode {
         Mode::Normal => "NORMAL",
@@ -62,12 +62,7 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Form => "EDIT",
         Mode::View => "VIEW",
         Mode::Help => "HELP",
-        Mode::Calendars
-        | Mode::CalendarManager
-        | Mode::CalendarManagerDetails
-        | Mode::CalendarCreate
-        | Mode::CalendarRename
-        | Mode::CalendarColor => "CALENDARS",
+        Mode::CalendarManager | Mode::CalendarDetails | Mode::CalendarCreate => "CALENDARS",
         Mode::CalendarDeleteConfirm
         | Mode::DiscardConfirm
         | Mode::Delete
@@ -87,12 +82,9 @@ fn mode_color(mode: Mode) -> Color {
         Mode::Form
         | Mode::View
         | Mode::Help
-        | Mode::Calendars
         | Mode::CalendarManager
-        | Mode::CalendarManagerDetails
-        | Mode::CalendarCreate
-        | Mode::CalendarRename
-        | Mode::CalendarColor => Color::LightCyan,
+        | Mode::CalendarDetails
+        | Mode::CalendarCreate => Color::LightCyan,
         Mode::CalendarDeleteConfirm
         | Mode::DiscardConfirm
         | Mode::Delete

@@ -1,4 +1,4 @@
-use crate::app::ClockZone;
+use crate::app::{Clock, ClockZone};
 use crate::ui::draw;
 use crate::{
     app::{App, Zoom},
@@ -9,7 +9,7 @@ use crate::{
     config::Config,
     model::{AuthorizationStatus, Snapshot},
 };
-use chrono::{DateTime, Duration};
+use chrono::{DateTime, Duration, TimeZone};
 use chrono::{NaiveDate, NaiveDateTime, Utc};
 use ratatui::{
     Terminal,
@@ -69,17 +69,27 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
             event
         })
         .collect();
-    let mut app = App::new(
-        Config::default(),
-        Snapshot {
-            calendars,
-            events,
-            authorization: AuthorizationStatus::FullAccess,
-            updated_at: None,
-        },
-    );
+    let snapshot = Snapshot {
+        calendars,
+        events,
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: None,
+    };
+    let mut app = App::with_clock(Config::default(), snapshot, dense_day_clock(date));
     app.active_date = date;
     app
+}
+
+/// Gives the fixed clock of `dense_day_app`: noon of `date` in the zone of the machine. The
+/// seeded events of the day end before 9:30 or start at 13:00, so the now line never crosses
+/// a box edge at any time of the test run.
+fn dense_day_clock(date: NaiveDate) -> Clock {
+    let zone: chrono_tz::Tz = iana_time_zone::get_timezone().unwrap().parse().unwrap();
+    let noon = zone
+        .from_local_datetime(&date.and_hms_opt(12, 0, 0).unwrap())
+        .single()
+        .unwrap();
+    Clock::Fixed(noon)
 }
 
 /// Pins a fixture to the 30-minute rows that the geometry tests encode. The window is longer
@@ -245,7 +255,7 @@ pub(crate) async fn fixed_berlin_app(change: impl FnOnce(&mut Vec<Event>)) -> Ap
         authorization: AuthorizationStatus::FullAccess,
         updated_at: Some(now.to_utc()),
     };
-    let mut app = App::with_clock(Config::default(), snapshot, crate::app::Clock::Fixed(now));
+    let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
     app.zoom = Zoom::Agenda;
     app.apply_update(crate::app::WorkerUpdate::RangeLoaded(
         app.visible_range_request_id,

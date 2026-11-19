@@ -1,8 +1,8 @@
 //! Loads `EventKit` ranges into the cache.
 //!
 //! Each interval is a half-open UTC interval `[start, end)`. The loader fetches every calendar
-//! that agendr can read. The sidebar hides calendars only in the views, so the fetched coverage
-//! does not depend on the sidebar.
+//! that agendr can read. The Calendar Manager hides calendars only in the views, so the fetched
+//! coverage does not depend on the visibility of a calendar.
 
 mod diagnostics;
 

@@ -159,8 +159,9 @@ impl CalendarColors {
     }
 }
 
-/// Gives the color of one calendar for a single lookup. It builds the whole map, so a renderer
-/// with many lookups uses `CalendarColors`.
+/// Gives the color of one calendar for a single lookup in a test. It builds the whole map, so a
+/// renderer uses `CalendarColors`.
+#[cfg(test)]
 pub(super) fn calendar_color_of(calendars: &[CalendarInfo], id: &str) -> Color {
     CalendarColors::new(calendars).of(id)
 }

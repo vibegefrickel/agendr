@@ -1,60 +1,34 @@
-//! The split of the screen into the content, the sidebar and the footer.
+//! The split of the screen into the body and the footer.
 
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     widgets::{Block, Padding},
 };
 
-/// The minimum rows of the content area.
-const MIN_CONTENT_ROWS: u16 = 6;
+/// The minimum rows of the body.
+const MIN_BODY_ROWS: u16 = 6;
 /// The rows of the footer: the status bar.
 const FOOTER_ROWS: u16 = 1;
-/// The columns of the calendar sidebar.
-const SIDEBAR_COLUMNS: u16 = 28;
-/// The minimum columns of the view next to the sidebar.
-const MIN_VIEW_COLUMNS: u16 = 24;
-/// If the content is narrower than this, the sidebar stays hidden.
-const SIDEBAR_MIN_CONTENT_COLUMNS: u16 = 64;
 
 /// The screen regions that the drawing, the hit testing and the viewport sync share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameLayout {
-    /// The rows above the footer, where the popups stay. They start at the top of the screen.
+    /// The rows above the footer. The active view, the Calendar Manager and the popups stay
+    /// in it. They start at the top of the screen.
     pub(crate) body: Rect,
-    /// The area of the active view. If the sidebar shows, the area starts right of it.
-    pub(crate) content: Rect,
-    /// The calendar sidebar. If the sidebar is hidden or the terminal is too narrow, this is
-    /// `None`.
-    pub(crate) sidebar: Option<Rect>,
     /// The footer bar.
     pub(crate) footer: Rect,
 }
 
 impl FrameLayout {
     /// Splits the screen once, so that every consumer of a frame gets the same rectangles.
-    pub(crate) fn new(area: Rect, sidebar_visible: bool) -> Self {
-        let rows = Layout::vertical([
-            Constraint::Min(MIN_CONTENT_ROWS),
+    pub(crate) fn new(area: Rect) -> Self {
+        let [body, footer] = Layout::vertical([
+            Constraint::Min(MIN_BODY_ROWS),
             Constraint::Length(FOOTER_ROWS),
         ])
-        .split(area);
-        let (sidebar, content) = if sidebar_visible && rows[0].width >= SIDEBAR_MIN_CONTENT_COLUMNS
-        {
-            let panes = Layout::horizontal([
-                Constraint::Length(SIDEBAR_COLUMNS),
-                Constraint::Min(MIN_VIEW_COLUMNS),
-            ])
-            .split(rows[0]);
-            (Some(panes[0]), panes[1])
-        } else {
-            (None, rows[0])
-        };
-        Self {
-            body: rows[0],
-            content,
-            sidebar,
-            footer: rows[1],
-        }
+        .areas(area);
+        Self { body, footer }
     }
 }
 
@@ -90,20 +64,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sidebar_needs_a_wide_content_row() {
-        let wide = FrameLayout::new(Rect::new(0, 0, 120, 40), true);
-        assert_eq!(wide.body, Rect::new(0, 0, 120, 39));
-        assert_eq!(wide.sidebar, Some(Rect::new(0, 0, 28, 39)));
-        assert_eq!(wide.content, Rect::new(28, 0, 92, 39));
-        assert_eq!(wide.footer, Rect::new(0, 39, 120, 1));
-
-        let narrow = FrameLayout::new(Rect::new(0, 0, 63, 24), true);
-        assert_eq!(narrow.sidebar, None);
-        assert_eq!(narrow.content, Rect::new(0, 0, 63, 23));
-
-        let hidden = FrameLayout::new(Rect::new(0, 0, 120, 40), false);
-        assert_eq!(hidden.sidebar, None);
-        assert_eq!(hidden.content, Rect::new(0, 0, 120, 39));
+    fn the_body_takes_every_row_above_the_footer() {
+        let layout = FrameLayout::new(Rect::new(0, 0, 120, 40));
+        assert_eq!(layout.body, Rect::new(0, 0, 120, 39));
+        assert_eq!(layout.footer, Rect::new(0, 39, 120, 1));
     }
 
     #[test]

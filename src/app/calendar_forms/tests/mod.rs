@@ -1,22 +1,21 @@
 use super::*;
 use crate::{
-    app::{App, AppCommand, Modal, history::MutationState, worker::WorkerUpdate},
+    app::{App, AppCommand, Modal, Mode, history::MutationState, worker::WorkerUpdate},
     backend::CalendarBackend,
     config::Config,
     model::{
-        AuthorizationStatus, CalendarError, CalendarPermissions, DeleteCalendarRequest,
-        DeleteCalendarResponse, Snapshot,
+        AuthorizationStatus, CalendarError, CalendarInfo, CalendarPermissions,
+        DeleteCalendarRequest, DeleteCalendarResponse, Snapshot,
     },
 };
 use chrono::Utc;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-mod color;
 mod create;
 mod delete;
+mod details;
 mod failures;
 mod manager;
-mod rename;
 
 /// Gives an app with the seeded calendars, and the capabilities and sources that the worker
 /// sends at the start.
@@ -40,11 +39,10 @@ async fn app_with_calendar_data() -> App {
     app
 }
 
-/// Gives the app of `app_with_calendar_data` with the Calendar Manager open through `g c`.
+/// Gives the app of `app_with_calendar_data` with the Calendar Manager open through `m`.
 async fn app_in_calendar_manager() -> App {
     let mut app = app_with_calendar_data().await;
-    press(&mut app, KeyCode::Char('g'));
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('m'));
     assert_eq!(modes(&app), [Mode::CalendarManager]);
     app
 }
@@ -98,11 +96,14 @@ fn submit_calendar_change(app: &mut App, change: CalendarChange) -> Option<AppCo
             save(app)
         }
         CalendarChange::Rename => {
-            press(app, KeyCode::Char('e'));
+            press(app, KeyCode::Tab);
+            type_text(app, " 2");
             save(app)
         }
         CalendarChange::Color => {
-            press(app, KeyCode::Char('C'));
+            press(app, KeyCode::Tab);
+            press(app, KeyCode::Down);
+            press(app, KeyCode::Right);
             save(app)
         }
         CalendarChange::Delete => {

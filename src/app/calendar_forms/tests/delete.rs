@@ -13,7 +13,7 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
             updated_at: Some(Utc::now()),
         },
     );
-    app.reset_modals_to(Modal::CalendarManager);
+    app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
     app.selected_calendar = app
         .snapshot
         .calendars

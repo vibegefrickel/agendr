@@ -1,6 +1,5 @@
 use crate::app::{
-    App, CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
-    CalendarTextForm, Modal, MutationState,
+    App, CalendarDeleteConfirmation, CalendarForm, CalendarFormField, Modal, MutationState,
 };
 use crate::text_field::TextField;
 use crate::ui::text::{InputRow, form_label, form_value};
@@ -59,24 +58,20 @@ fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inn
     }
 }
 
-/// Gives the columns of the selected text field of an open calendar form, so that the
+/// Gives the columns of the selected text field of the create form, so that the
 /// viewport sync scrolls it.
 pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<usize> {
-    let (size, text) = match app.modal()? {
-        Modal::CalendarCreate(form) => (CREATE_FORM_SIZE, form.text_field(form.field())?),
-        Modal::CalendarEdit(form) => (EDIT_FORM_SIZE, &form.value),
-        _ => return None,
+    let Some(Modal::CalendarCreate(form)) = app.modal() else {
+        return None;
     };
-    let inner = dialog_rect(body, size);
+    let text = form.text_field(form.field())?;
+    let inner = dialog_rect(body, CREATE_FORM_SIZE);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
     Some(input_row(text).field_width(value.width))
 }
 
 /// The size of the create form box, so that the draw and the input width agree.
 const CREATE_FORM_SIZE: (u16, u16) = (66, 13);
-
-/// The size of the rename and the color form box, so that the draw and the input width agree.
-const EDIT_FORM_SIZE: (u16, u16) = (64, 8);
 
 /// Splits a form row into the label and the value.
 fn field_columns(row: Rect) -> [Rect; 2] {
@@ -115,41 +110,6 @@ fn source_rows(app: &App, form: &CalendarForm) -> Vec<Line<'static>> {
             ))
         })
         .collect()
-}
-
-/// Draws the rename or the color form. The attribute of the form gives the labels and the hint.
-pub(in crate::ui) fn draw_calendar_edit_form(
-    frame: &mut Frame<'_>,
-    app: &App,
-    form: &CalendarTextForm,
-    body: Rect,
-) {
-    let (title, label) = match form.attribute {
-        CalendarAttribute::Title => ("Rename Calendar", "Title:"),
-        CalendarAttribute::Color => ("Change Calendar Color", "Color:"),
-    };
-    let inner = dialog_box(
-        frame,
-        body,
-        title,
-        EDIT_FORM_SIZE,
-        Some("Ctrl-S save · Esc cancel"),
-    );
-    let [label_column, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
-    frame.render_widget(Paragraph::new(label).style(heading_style()), label_column);
-    input_row(&form.value).draw(frame, value, selection_style());
-    let hint = match form.attribute {
-        CalendarAttribute::Title => Paragraph::new("The calendar ID remains unchanged.")
-            .style(Style::default().fg(palette().muted)),
-        CalendarAttribute::Color if app.mutation_state == MutationState::Saving => {
-            Paragraph::new(Line::from(Span::styled("Changing color…", heading_style())))
-        }
-        CalendarAttribute::Color => Paragraph::new(Line::from(Span::styled(
-            "Use the canonical #RRGGBB value.",
-            Style::default().fg(palette().muted),
-        ))),
-    };
-    frame.render_widget(hint, Rect::new(inner.x, inner.y + 2, inner.width, 1));
 }
 
 /// Draws the delete question, or the progress text while the delete runs.

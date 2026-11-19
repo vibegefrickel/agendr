@@ -7,21 +7,12 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Padding, Paragraph},
+    widgets::{Block, Padding, Paragraph},
 };
 
 /// Gives the borderless view block, so that the grid fills the content area up to the separator.
 pub(in crate::ui) fn content_block() -> Block<'static> {
     Block::default().padding(Padding::horizontal(1))
-}
-
-/// Gives a bordered pane with a title for the Calendar Manager.
-pub(in crate::ui) fn bordered_content_block(title: Line<'static>) -> Block<'static> {
-    Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(palette().border))
-        .padding(Padding::horizontal(1))
 }
 
 /// Builds the label of a form row. The selected row uses the accent color.

@@ -49,7 +49,7 @@ async fn the_help_scroll_stops_at_the_end_of_the_text() {
         panic!("Help stays open");
     };
     let end = *scroll;
-    let body = FrameLayout::new(area, app.sidebar_visible).body;
+    let body = FrameLayout::new(area).body;
     assert_eq!(end, modals::help_scroll_limit(&app, body).unwrap());
     assert!(end > 0, "the help text does not fit into 80x24");
     // One `k` moves the text at once, because the offset stops at the last line.
@@ -152,18 +152,17 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
 #[tokio::test]
 async fn the_zoom_rule_and_the_time_grid_agree_on_the_day_levels_that_fit() {
     let mut app = dense_day_app(1, false).await;
-    for (width, height, sidebar) in [(80, 24, false), (120, 40, false), (120, 40, true)] {
-        app.sidebar_visible = sidebar;
-        let frame = FrameLayout::new(Rect::new(0, 0, width, height), sidebar);
-        let content = content_inner(frame.content);
+    for (width, height) in [(80, 24), (120, 40)] {
+        let frame = FrameLayout::new(Rect::new(0, 0, width, height));
+        let content = content_inner(frame.body);
         for count in 1..=13 {
             app.zoom = Zoom::Days(count);
             let events = app.visible_events();
-            let layout = TimelineLayout::new(&app, frame.content, &events).unwrap();
+            let layout = TimelineLayout::new(&app, frame.body, &events).unwrap();
             assert_eq!(
                 Zoom::Days(count).fits(content.width, content.height),
                 layout.fits_width(),
-                "Days({count}) at {width}x{height}, sidebar {sidebar}"
+                "Days({count}) at {width}x{height}"
             );
         }
     }
@@ -392,7 +391,7 @@ async fn the_help_above_the_calendar_manager_keeps_the_manager_as_the_background
     take_work_count(FrameWork::TimelineLayout);
     let buffer = test_support::render_buffer(&mut app, 160, 50);
     assert_eq!(take_work_count(FrameWork::TimelineLayout), 0);
-    assert!(test_support::find_in_buffer(&buffer, "Calendar Manager").is_some());
+    assert!(test_support::find_in_buffer(&buffer, "─ Calendars ").is_some());
     assert!(test_support::find_in_buffer(&buffer, "Keyboard Shortcuts").is_some());
 }
 
@@ -435,11 +434,8 @@ fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
     form.title = "dense".into();
     let mut calendar_form = crate::app::CalendarForm::new();
     calendar_form.title = "dense".into();
-    let mut calendar_edit = crate::app::CalendarTextForm::new(
-        &app.snapshot.calendars[0],
-        crate::app::CalendarAttribute::Title,
-    );
-    calendar_edit.value = "dense".into();
+    let mut calendar_details = crate::app::CalendarDetailsForm::new(&app.snapshot.calendars[0]);
+    calendar_details.name = "dense".into();
     let query = || crate::app::QueryList {
         query: "dense".into(),
         ..crate::app::QueryList::default()
@@ -451,7 +447,12 @@ fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
         ("palette", Modal::Palette(query())),
         ("event form", Modal::Form(Box::new(form))),
         ("calendar create", Modal::CalendarCreate(calendar_form)),
-        ("calendar rename", Modal::CalendarEdit(calendar_edit)),
+        (
+            "calendar name",
+            Modal::CalendarManager(crate::app::CalendarManagerFocus::Details(Box::new(
+                calendar_details,
+            ))),
+        ),
     ]
 }
 
@@ -468,10 +469,11 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
     );
     read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
     let mut modals = text_inputs(&app);
+    // The Name field of the Calendar Manager lies in a pane, not in a dialog box.
+    modals.retain(|(name, _)| *name != "calendar name");
     modals.extend([
         ("help", Modal::Help { scroll: 0 }),
         ("view", Modal::Form(Box::new(read_only))),
-        ("calendar details", Modal::CalendarManagerDetails),
         (
             "calendar delete",
             Modal::CalendarDeleteConfirm(crate::app::CalendarDeleteConfirmation {
@@ -491,10 +493,8 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
                 "Create Calendar",
                 "Tab field · ←/→ source · Ctrl-S save · Esc cancel",
             ),
-            "calendar rename" => ("Rename Calendar", "Ctrl-S save · Esc cancel"),
             "help" => ("Keyboard Shortcuts", "j/k scroll · Esc close"),
             "view" => ("Event", "j/k scroll · o open · Esc close"),
-            "calendar details" => ("Calendar Details", "Esc close"),
             "calendar delete" => ("Delete Calendar", "y delete · n / Esc cancel"),
             _ => panic!("{name} has no expected title"),
         };

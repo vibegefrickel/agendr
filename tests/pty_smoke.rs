@@ -87,9 +87,9 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     session.press(b"-", "Mo Tu We Th Fr Sa Su").await;
     session.press(b"-", " MONTH  ").await;
     session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
-    session.press(b"gc", "Calendar Manager").await;
+    session.press(b"m", "─ Calendars ").await;
     session.press(b"j", "calendar-delete-test").await;
-    session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    session.press_until_gone(b"\x1b", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -206,7 +206,7 @@ async fn tui_adds_a_structured_relative_alarm_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    session.press(b"gc", "Calendar Manager").await;
+    session.press(b"m", "─ Calendars ").await;
     session.press(b"c", "Create Calendar").await;
     session
         .press(b"Calendar Created", "Title:      Calendar Created")
@@ -217,10 +217,10 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
         .await;
     // The worker saves the cache before it sends the new calendar list. Thus the list entry
     // proves the save. The footer status is no signal: a backend state can hide it.
-    let manager = session.press(b"\x13", "☑ Calendar Created").await;
+    let manager = session.press(b"\x13", "[x] ● Calendar Created").await;
     assert!(!manager.contains("Create Calendar"), "{manager}");
     // Return through the manager before the quit, so that no `q` lands in a form field.
-    session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    session.press_until_gone(b"\x1b", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
     assert!(
@@ -235,15 +235,14 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_renames_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    session.press(b"gc", "Calendar Manager").await;
-    session.press(b"e", "Rename Calendar").await;
-    session
-        .press(b"\x7f\x7f\x7f\x7fWork Renamed", "Work Renamed")
-        .await;
+    session.press(b"m", "─ Calendars ").await;
+    // Tab moves the focus to the details pane. Ctrl-U clears the Name field.
+    session.press(b"\t\x15Work Renamed", "Work Renamed").await;
     // The list entry comes with the calendar list that the worker sends after the save.
-    let manager = session.press(b"\x13", "☑ Work Renamed").await;
-    assert!(!manager.contains("Rename Calendar"), "{manager}");
-    session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    session.press(b"\x13", "[x] ● Work Renamed").await;
+    // The save leaves no change, so Tab returns to the list without a question, and `q`
+    // closes the manager.
+    session.press_until_gone(b"\tq", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
     assert!(
@@ -258,24 +257,23 @@ async fn tui_renames_a_calendar_in_the_manager_through_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    session.press(b"gc", "Calendar Manager").await;
-    session.press(b"C", "Change Calendar Color").await;
+    session.press(b"m", "─ Calendars ").await;
+    // Tab moves the focus to the details pane, and Down selects the Color row. Right takes
+    // the first theme color after the color of Work.
+    session.press(b"\t\x1b[B\x1b[C", "Red  #CC2222").await;
+    // The new color shows no other text, so the cache is the signal.
+    session.send(b"\x13").await;
     session
-        .press(b"\x7f\x7f\x7f\x7f\x7f\x7f\x7f#FF5500", "#FF5500")
-        .await;
-    // The form closes on success. The new color shows no text, so the cache is the signal.
-    session
-        .press_until_gone(b"\x13", "Change Calendar Color")
-        .await;
-    session
-        .wait_for_cache("the color #FF5500 of Work in the cache", |snapshot| {
+        .wait_for_cache("the color #CC2222 of Work in the cache", |snapshot| {
             snapshot
                 .calendars
                 .iter()
-                .any(|calendar| calendar.id == "work" && calendar.color == "#FF5500")
+                .any(|calendar| calendar.id == "work" && calendar.color == "#CC2222")
         })
         .await;
-    session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    // The worker sends the success before it saves the cache, so the save leaves no change.
+    // Tab returns to the list without a question, and `q` closes the manager.
+    session.press_until_gone(b"\tq", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -285,7 +283,7 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     let mut session = Session::start_mock().await;
     // Open the Calendar Manager. The cache orders the mock metadata by account and title, so the
     // delete fixture follows Work.
-    session.press(b"gc", "Calendar Manager").await;
+    session.press(b"m", "─ Calendars ").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press(b"d", "Delete Calendar").await;
     // The test cancels the first confirmation. The second `d` and `y` show that the delete
@@ -293,8 +291,8 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     session.press_until_gone(b"n", "Delete Calendar").await;
     session.press(b"d", "Delete Calendar").await;
     // The list entry goes with the calendar list that the worker sends after the save.
-    session.press_until_gone(b"y", "☑ Delete Test").await;
-    session.press_until_gone(b"\x1b", "Calendar Manager").await;
+    session.press_until_gone(b"y", "[x] ● Delete Test").await;
+    session.press_until_gone(b"\x1b", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
     assert!(
@@ -510,17 +508,24 @@ async fn tui_drops_a_dragged_event_on_a_new_time_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    session.press(b"c", "Calendars").await;
-    // If the terminal gets narrower than the content minimum, the sidebar hides.
+    session.press(b"m", "─ Calendars ").await;
+    // At 120 columns, the details pane is right of the list. Below 60 columns, it is below.
     // The event loop has no resize arm. The catch-all arm wakes the loop, and `Terminal::draw`
     // calls `autoresize` itself. This test proves that a resize still redraws.
-    session.resize_columns(60);
+    session.resize_columns(50);
     session
-        .wait_until("no sidebar on the narrow screen", |screen| {
-            !screen.contains("Calendars")
-        })
+        .wait_until(
+            "the details pane below the list on the narrow screen",
+            |screen| {
+                screen.contains("─ Calendar ")
+                    && !screen
+                        .lines()
+                        .any(|line| line.contains("─ Calendars ") && line.contains("─ Calendar "))
+            },
+        )
         .await;
-    let status = session.quit(b"cq").await;
+    // The first `q` closes the Calendar Manager, the second ends agendr.
+    let status = session.quit(b"qq").await;
     assert!(status.success());
 }
 

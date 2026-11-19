@@ -1,39 +1,13 @@
-//! The keys of the calendar list, the calendar manager and its forms.
+//! The keys of the calendar list and of the create and the delete forms.
 
-use super::{CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm};
+use super::{CalendarDeleteConfirmation, CalendarForm, CalendarManagerFocus};
 use crate::{
-    app::{App, AppCommand, Modal, history::MutationState, worker::WorkerCommand},
+    app::{App, AppCommand, Modal, Mode, history::MutationState, worker::WorkerCommand},
     model::DeleteCalendarRequest,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 impl App {
-    /// Handles the calendar list. Space and Enter show or hide the selected calendar.
-    pub(in crate::app) fn handle_calendars(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => self.close_all_modals(),
-            KeyCode::Char('c') => {
-                self.sidebar_visible = false;
-                self.close_all_modals();
-            }
-            KeyCode::Char('j') | KeyCode::Down => self.select_next_calendar(),
-            KeyCode::Char('k') | KeyCode::Up => {
-                self.selected_calendar = self.selected_calendar.saturating_sub(1);
-            }
-            KeyCode::Char(' ') | KeyCode::Enter => {
-                if let Some(calendar) = self.snapshot.calendars.get_mut(self.selected_calendar) {
-                    calendar.enabled = !calendar.enabled;
-                    return Some(
-                        WorkerCommand::SetCalendarEnabled(calendar.id.clone(), calendar.enabled)
-                            .into(),
-                    );
-                }
-            }
-            _ => {}
-        }
-        None
-    }
-
     /// Selects the next calendar and stops at the last one.
     fn select_next_calendar(&mut self) {
         if !self.snapshot.calendars.is_empty() {
@@ -42,17 +16,17 @@ impl App {
         }
     }
 
-    /// Opens the calendar manager in place of every other overlay.
+    /// Opens the Calendar Manager in place of every other overlay, with the focus in the list.
     pub(crate) fn open_calendar_manager(&mut self) {
         self.pending_prefix = None;
-        self.sidebar_visible = false;
         self.selected_calendar = self
             .selected_calendar
             .min(self.snapshot.calendars.len().saturating_sub(1));
-        self.reset_modals_to(Modal::CalendarManager);
+        self.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
     }
 
-    /// Handles the calendar manager: the selection and the keys that open its forms.
+    /// Handles the calendar list: the selection, the visibility and the keys that open the
+    /// details pane and the forms.
     pub(in crate::app) fn handle_calendar_manager(&mut self, key: KeyEvent) -> Option<AppCommand> {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => self.close_all_modals(),
@@ -60,12 +34,13 @@ impl App {
             KeyCode::Char('k') | KeyCode::Up => {
                 self.selected_calendar = self.selected_calendar.saturating_sub(1);
             }
-            KeyCode::Enter => self.enter_modal(Modal::CalendarManagerDetails),
+            KeyCode::Char(' ') | KeyCode::Enter => return self.toggle_selected_calendar(),
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('l') => {
+                self.focus_calendar_details();
+            }
             KeyCode::Char('c') if self.calendar_capabilities.can_create => {
                 self.open_calendar_create();
             }
-            KeyCode::Char('e') => self.open_calendar_edit(CalendarAttribute::Title),
-            KeyCode::Char('C') => self.open_calendar_edit(CalendarAttribute::Color),
             KeyCode::Char('d') => self.open_calendar_delete_confirm(),
             KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
             _ => {}
@@ -73,15 +48,28 @@ impl App {
         None
     }
 
-    /// Closes the details of the selected calendar.
-    pub(in crate::app) fn handle_calendar_manager_details(
-        &mut self,
-        key: KeyEvent,
-    ) -> Option<AppCommand> {
-        if matches!(key.code, KeyCode::Esc | KeyCode::Char('q') | KeyCode::Enter) {
-            self.leave_modal();
+    /// Shows or hides the selected calendar in the views. The worker saves the choice in the
+    /// cache.
+    pub(in crate::app) fn toggle_selected_calendar(&mut self) -> Option<AppCommand> {
+        let calendar = self.snapshot.calendars.get_mut(self.selected_calendar)?;
+        calendar.enabled = !calendar.enabled;
+        Some(WorkerCommand::SetCalendarEnabled(calendar.id.clone(), calendar.enabled).into())
+    }
+
+    /// Selects the calendar of a click in the list. It tells whether the click was on the
+    /// selected calendar, which shows or hides it. While the details pane has the focus, the
+    /// click leaves the pane first, and a change asks the unsaved-changes question.
+    pub(in crate::app) fn click_calendar(&mut self, index: usize) -> bool {
+        if self.mode() == Mode::CalendarDetails {
+            self.leave_calendar_details();
+            if self.mode() == Mode::CalendarManager {
+                self.selected_calendar = index;
+            }
+            return false;
         }
-        None
+        let toggles = index == self.selected_calendar;
+        self.selected_calendar = index;
+        toggles
     }
 
     /// Closes a calendar form or confirmation and returns to the Calendar Manager.
@@ -140,41 +128,6 @@ impl App {
             KeyCode::Right | KeyCode::Char(' ') if form.is_choice() => {
                 form.adjust(1, &self.calendar_sources);
             }
-            _ => {
-                self.handle_text_key(&key);
-            }
-        }
-        None
-    }
-
-    /// Opens the rename or the color form of the selected calendar.
-    fn open_calendar_edit(&mut self, attribute: CalendarAttribute) {
-        if !attribute.is_supported(&self.calendar_capabilities) {
-            return;
-        }
-        let Some(calendar) = self.snapshot.calendars.get(self.selected_calendar) else {
-            return;
-        };
-        if !calendar.permissions.can_modify_metadata {
-            self.set_error(attribute.read_only_message());
-            return;
-        }
-        let form = CalendarTextForm::new(calendar, attribute);
-        self.mutation_state = MutationState::Idle;
-        self.enter_modal(Modal::CalendarEdit(form));
-    }
-
-    /// Edits the one text field of the rename or the color form. Ctrl-S sends its request.
-    pub(in crate::app) fn handle_calendar_edit(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        let Some(Modal::CalendarEdit(form)) = self.modal_stack.last_mut() else {
-            return None;
-        };
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
-            let command = form.to_command();
-            return self.submit_calendar_form(command);
-        }
-        match key.code {
-            KeyCode::Esc => self.cancel_calendar_modal(),
             _ => {
                 self.handle_text_key(&key);
             }

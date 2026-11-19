@@ -256,8 +256,8 @@ fn levels_at_all_sizes() {
         for (width, height) in SIZES {
             let mut app = fixture(zoom);
             let screen = render(&mut app, width, height);
-            // Without the sidebar, the content is 2 columns narrower (the block padding) and 1
-            // row lower (the footer) than the frame.
+            // The content is 2 columns narrower (the block padding) and 1 row lower (the
+            // footer) than the frame.
             if zoom.fits(width - 2, height - 1) {
                 assert_eq!(app.zoom, zoom);
                 let name = format!("{level_name}_{width}x{height}");
@@ -272,7 +272,7 @@ fn levels_at_all_sizes() {
 
 #[test]
 fn year_at_its_smallest_terminal() {
-    // The Year fits a content of 68x33, which is a 70x35 terminal without the sidebar.
+    // The Year fits a content of 68x33, which is a 70x35 terminal.
     let mut app = fixture(Zoom::Year);
     assert!(Zoom::Year.fits(68, 33));
     assert!(!Zoom::Year.fits(67, 33));
@@ -282,33 +282,10 @@ fn year_at_its_smallest_terminal() {
     insta::assert_snapshot!("year_70x35", screen);
 }
 
-#[test]
-fn levels_with_the_sidebar() {
-    for (zoom, level_name) in LEVELS {
-        let mut app = fixture(zoom);
-        press(&mut app, KeyCode::Char('c'));
-        press(&mut app, KeyCode::Esc);
-        assert!(app.sidebar_visible);
-        assert_eq!(app.mode(), Mode::Normal);
-        let name = format!("{level_name}_sidebar_120x40");
-        insta::assert_snapshot!(name, render(&mut app, 120, 40));
-    }
-}
-
-#[test]
-fn calendars_sidebar() {
-    let mut app = fixture(Zoom::Days(7));
-    press(&mut app, KeyCode::Char('c'));
-    press(&mut app, KeyCode::Char('j'));
-    assert_eq!(app.mode(), Mode::Calendars);
-    insta::assert_snapshot!("calendars_sidebar_120x40", render(&mut app, 120, 40));
-}
-
-/// Opens the Calendar Manager with `gc`.
+/// Opens the Calendar Manager with `m`.
 fn calendar_manager() -> App {
     let mut app = fixture(Zoom::Days(7));
-    press(&mut app, KeyCode::Char('g'));
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('m'));
     assert_eq!(app.mode(), Mode::CalendarManager);
     app
 }
@@ -319,26 +296,16 @@ fn calendar_manager_modes() {
     insta::assert_snapshot!("calendar_manager_120x40", render(&mut app, 120, 40));
 
     let mut app = calendar_manager();
-    press(&mut app, KeyCode::Enter);
-    assert_eq!(app.mode(), Mode::CalendarManagerDetails);
-    insta::assert_snapshot!("calendar_manager_details_120x40", render(&mut app, 120, 40));
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.mode(), Mode::CalendarDetails);
+    type_text(&mut app, " 2");
+    insta::assert_snapshot!("calendar_details_120x40", render(&mut app, 120, 40));
 
     let mut app = calendar_manager();
     press(&mut app, KeyCode::Char('c'));
     assert_eq!(app.mode(), Mode::CalendarCreate);
     type_text(&mut app, "Side project");
     insta::assert_snapshot!("calendar_create_120x40", render(&mut app, 120, 40));
-
-    let mut app = calendar_manager();
-    press(&mut app, KeyCode::Char('e'));
-    assert_eq!(app.mode(), Mode::CalendarRename);
-    type_text(&mut app, " 2");
-    insta::assert_snapshot!("calendar_rename_120x40", render(&mut app, 120, 40));
-
-    let mut app = calendar_manager();
-    press(&mut app, KeyCode::Char('C'));
-    assert_eq!(app.mode(), Mode::CalendarColor);
-    insta::assert_snapshot!("calendar_color_120x40", render(&mut app, 120, 40));
 
     let mut app = calendar_manager();
     for _ in 0..3 {

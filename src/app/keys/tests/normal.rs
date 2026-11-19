@@ -73,44 +73,27 @@ async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
     assert_eq!(app.pending_prefix, None);
     assert_eq!(app.zoom, Zoom::Days(1));
 
+    // `gc` opened the Calendar Manager before `m`. Now `c` only ends the prefix.
     app.handle_key(key('g'));
-    assert!(app.handle_key(key('c')).is_none());
-    assert_eq!(app.mode(), Mode::CalendarManager);
+    assert!(matches!(
+        app.handle_key(key('c')),
+        Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
+    ));
+    assert_eq!(app.mode(), Mode::Normal);
 }
 
 #[tokio::test]
-async fn brackets_focus_and_cycle_sidebar_calendars() {
-    let mut empty = App::new(Config::default(), Snapshot::default());
-    for character in ['[', ']'] {
-        empty.handle_key(key(character));
-        assert!(!empty.sidebar_visible, "{character} needs a calendar");
-        assert_eq!(empty.mode(), Mode::Normal);
-    }
-
+async fn m_opens_the_calendar_manager_and_the_old_calendar_keys_do_nothing() {
     let mut app = app_on_fixed_day().await;
-    let last = app.snapshot.calendars.len() - 1;
-    assert!(last >= 2, "the test needs three calendars");
-
-    app.handle_key(key('['));
-    assert!(app.sidebar_visible);
-    assert_eq!(app.mode(), Mode::Calendars);
-    assert_eq!(app.selected_calendar, 0);
-
-    for expected in [1, 2] {
-        app.close_all_modals();
-        app.handle_key(key(']'));
-        assert_eq!(app.mode(), Mode::Calendars);
-        assert_eq!(app.selected_calendar, expected);
+    let selected = app.selected_calendar;
+    for character in ['c', '[', ']'] {
+        assert!(app.handle_key(key(character)).is_none(), "{character}");
+        assert_eq!(app.mode(), Mode::Normal, "{character}");
+        assert_eq!(app.selected_calendar, selected, "{character}");
     }
 
-    app.selected_calendar = last;
-    app.close_all_modals();
-    app.handle_key(key(']'));
-    assert_eq!(app.selected_calendar, last, "] stops at the last calendar");
-
-    app.close_all_modals();
-    app.handle_key(key('['));
-    assert_eq!(app.selected_calendar, last - 1);
+    assert!(app.handle_key(key('m')).is_none());
+    assert_eq!(app.mode(), Mode::CalendarManager);
 }
 
 #[tokio::test]
@@ -277,15 +260,15 @@ async fn refresh_retry_undo_and_redo_keys_dispatch_their_actions() {
 }
 
 #[tokio::test]
-async fn toggle_sidebar_action_shows_and_hides_sidebar() {
+async fn the_calendar_manager_action_replaces_every_overlay() {
     let mut app = app_on_fixed_day().await;
-    app.execute_action(UserAction::ToggleSidebar);
-    assert!(app.sidebar_visible);
-    assert_eq!(app.mode(), Mode::Calendars);
-
-    app.execute_action(UserAction::ToggleSidebar);
-    assert!(!app.sidebar_visible);
-    assert_eq!(app.mode(), Mode::Normal);
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert!(
+        app.execute_action(UserAction::OpenCalendarManager)
+            .is_none()
+    );
+    assert_eq!(app.mode(), Mode::CalendarManager);
+    assert_eq!(app.modal_stack.len(), 1);
 }
 
 #[tokio::test]

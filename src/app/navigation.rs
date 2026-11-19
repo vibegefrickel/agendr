@@ -357,16 +357,16 @@ impl App {
     }
 
     /// Gives the columns and the rows of the content area of the last frame. That area is the
-    /// frame without the sidebar, the footer and the block padding. The layouts draw into it.
+    /// frame without the footer and the block padding. The layouts draw into it.
     fn content_size(&self) -> Option<(u16, u16)> {
         let content = content_inner(self.content_rect()?);
         Some((content.width, content.height))
     }
 
-    /// Gives the content area of the last frame: the frame without the sidebar and the footer.
+    /// Gives the content area of the last frame: the frame without the footer.
     fn content_rect(&self) -> Option<Rect> {
         let (width, height) = self.frame_size?;
-        Some(FrameLayout::new(Rect::new(0, 0, width, height), self.sidebar_visible).content)
+        Some(FrameLayout::new(Rect::new(0, 0, width, height)).body)
     }
 
     /// Stores the frame size for the zoom keys. When the current level does not fit the new

@@ -98,7 +98,6 @@ fn backend_updates_do_not_reset_interaction_state() {
     app.active_date = NaiveDate::from_ymd_opt(2030, 10, 1).unwrap();
     app.selected_event = 3;
     app.timeline_start_minute = 600;
-    app.sidebar_visible = true;
     open_search(&mut app, "planning");
 
     app.apply_update(WorkerUpdate::BackendState(BackendState::Restarting));
@@ -111,7 +110,6 @@ fn backend_updates_do_not_reset_interaction_state() {
     );
     assert_eq!(app.selected_event, 3);
     assert_eq!(app.timeline_start_minute, 600);
-    assert!(app.sidebar_visible);
     assert_eq!(app.query_list().unwrap().query.text(), "planning");
 }
 
@@ -232,11 +230,13 @@ async fn a_removed_form_calendar_gets_an_invalid_index_and_an_error() {
 }
 
 #[tokio::test]
-async fn a_removed_calendar_in_the_manager_details_shows_a_notice() {
+async fn a_removed_calendar_in_the_details_pane_returns_the_focus_to_the_list() {
     let mut app = app_on_fixed_day().await;
     app.selected_calendar = 0;
     app.clear_event_selection();
-    app.enter_modal(Modal::CalendarManagerDetails);
+    app.open_calendar_manager();
+    app.focus_calendar_details();
+    assert_eq!(app.mode(), Mode::CalendarDetails);
     let removed_id = app.snapshot.calendars[0].id.clone();
 
     let mut remaining = app.snapshot.calendars.clone();
@@ -245,7 +245,33 @@ async fn a_removed_calendar_in_the_manager_details_shows_a_notice() {
         &app, remaining,
     )));
 
-    assert_eq!(app.mode(), Mode::CalendarManagerDetails);
+    assert_eq!(app.mode(), Mode::CalendarManager);
+    assert_eq!(
+        app.visible_status(),
+        Some(VisibleStatus::Notice("Selected calendar was removed"))
+    );
+}
+
+#[tokio::test]
+async fn a_removed_calendar_closes_the_details_form_below_the_help() {
+    let mut app = app_on_fixed_day().await;
+    app.selected_calendar = 0;
+    app.clear_event_selection();
+    app.open_calendar_manager();
+    app.focus_calendar_details();
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert_eq!(app.mode(), Mode::Help);
+    let removed_id = app.snapshot.calendars[0].id.clone();
+
+    let mut remaining = app.snapshot.calendars.clone();
+    remaining.retain(|calendar| calendar.id != removed_id);
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, remaining,
+    )));
+
+    assert_eq!(app.mode(), Mode::CalendarManager);
+    assert!(app.calendar_details().is_none());
+    assert_eq!(app.modal_stack.len(), 1);
     assert_eq!(
         app.visible_status(),
         Some(VisibleStatus::Notice("Selected calendar was removed"))

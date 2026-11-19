@@ -1,11 +1,12 @@
 //! The values that one frame computes once: the visible events, the time grids, the Month day
-//! grid, the Year and Years layouts and the drag preview. The viewport sync, the draw and the
-//! hit geometry of one frame read the same values.
+//! grid, the Year and Years layouts, the Calendar Manager panes and the drag preview. The
+//! viewport sync, the draw and the hit geometry of one frame read the same values.
 
 use crate::{
     app::{App, DragPreview, DragState, Zoom},
     layout::{
-        FrameLayout, MonthGrid, TimelineLayout, YearLayout, YearsLayout, year_layout, years_layout,
+        CalendarManagerLayout, FrameLayout, MonthGrid, TimelineLayout, YearLayout, YearsLayout,
+        year_layout, years_layout,
     },
     model::Event,
 };
@@ -34,6 +35,8 @@ pub struct FrameView {
     /// The year cells of the Years level. Other levels, the Calendar Manager and an area that is
     /// too small have none.
     years: Option<YearsLayout>,
+    /// The two panes and the list rows of the Calendar Manager. The calendar views have none.
+    calendar_manager: Option<CalendarManagerLayout>,
     /// The proposed target of an active drag.
     drag_preview: Option<DragPreview>,
 }
@@ -44,10 +47,10 @@ impl FrameView {
         Self::with_visible(app, area, None)
     }
 
-    /// Computes the time grids, the day grid, the Year and Years layouts and the drag
-    /// preview. If the viewport sync already has the visible list, it gives that list, so that
-    /// one frame filters the events only once. Without a list, the view filters the events only
-    /// for a time grid or a drag preview.
+    /// Computes the time grids, the day grid, the Year and Years layouts, the Calendar Manager
+    /// panes and the drag preview. If the viewport sync already has the visible list, it gives
+    /// that list, so that one frame filters the events only once. Without a list, the view
+    /// filters the events only for a time grid or a drag preview.
     pub(crate) fn with_visible(app: &App, area: Rect, visible: Option<Vec<usize>>) -> Self {
         let in_manager = app.in_calendar_manager();
         let has_time_grid = app.zoom.has_time_grid() && !in_manager;
@@ -60,7 +63,7 @@ impl FrameView {
             .as_deref()
             .map(|indices| app.events_at(indices))
             .unwrap_or_default();
-        let content = FrameLayout::new(area, app.sidebar_visible).content;
+        let content = FrameLayout::new(area).body;
         let timeline = has_time_grid
             .then(|| TimelineLayout::grids(app, content, &events))
             .flatten();
@@ -73,6 +76,9 @@ impl FrameView {
         let years = (app.zoom == Zoom::Years && !in_manager)
             .then(|| years_layout(content))
             .flatten();
+        let calendar_manager = in_manager.then(|| {
+            CalendarManagerLayout::new(content, &app.snapshot.calendars, app.selected_calendar)
+        });
         let drag_preview = app.drag_preview_among(&events);
         Self {
             area,
@@ -81,6 +87,7 @@ impl FrameView {
             month,
             year,
             years,
+            calendar_manager,
             drag_preview,
         }
     }
@@ -117,6 +124,11 @@ impl FrameView {
     /// Gives the year cells of the Years level. A level without a usable layout gives none.
     pub(crate) fn years(&self) -> Option<&YearsLayout> {
         self.years.as_ref()
+    }
+
+    /// Gives the panes of the Calendar Manager. The calendar views give none.
+    pub(crate) fn calendar_manager(&self) -> Option<&CalendarManagerLayout> {
+        self.calendar_manager.as_ref()
     }
 
     /// Gives the proposed target of an active drag.

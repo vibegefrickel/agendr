@@ -3,8 +3,7 @@ use super::*;
 /// Gives the time grids of the Fortnight at 120x40 after the viewport sync of a draw.
 fn fortnight_grids(app: &mut App) -> (ratatui::buffer::Buffer, Vec<TimelineLayout>) {
     let buffer = crate::ui::test_support::render_buffer(app, 120, 40);
-    let content =
-        crate::layout::FrameLayout::new(Rect::new(0, 0, 120, 40), app.sidebar_visible).content;
+    let content = crate::layout::FrameLayout::new(Rect::new(0, 0, 120, 40)).body;
     let events = app.visible_events();
     let grids = TimelineLayout::grids(app, content, &events).unwrap();
     (buffer, grids)

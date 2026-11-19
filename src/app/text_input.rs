@@ -8,7 +8,7 @@
 //! editor and gives the result to `App::apply_editor_result`.
 
 use crate::{
-    app::{App, Modal, event_form::FormField},
+    app::{App, CalendarDetailsRow, CalendarManagerFocus, Modal, event_form::FormField},
     external_editor::EditorError,
     text_field::TextField,
 };
@@ -147,7 +147,11 @@ fn focused_text_field(modal: &mut Modal) -> Option<&mut TextField> {
         Modal::Search(list) | Modal::Palette(list) => Some(&mut list.query),
         Modal::Form(form) => form.focused_text_field_mut(),
         Modal::CalendarCreate(form) => form.focused_text_field_mut(),
-        Modal::CalendarEdit(form) => Some(&mut form.value),
+        Modal::CalendarManager(CalendarManagerFocus::Details(form))
+            if form.row == CalendarDetailsRow::Name =>
+        {
+            Some(&mut form.name)
+        }
         _ => None,
     }
 }

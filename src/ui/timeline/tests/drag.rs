@@ -5,7 +5,7 @@ async fn an_all_day_drag_paints_the_ghost_on_the_target_lane() {
     let mut app = dense_day_app(1, true).await;
     app.zoom = Zoom::Days(7);
     let area = Rect::new(0, 0, 120, 40);
-    let content = crate::layout::FrameLayout::new(area, app.sidebar_visible).content;
+    let content = crate::layout::FrameLayout::new(area).body;
     let events = app.visible_events();
     let layout = TimelineLayout::new(&app, content, &events).unwrap();
     // The rightmost day lies under the corner of the preview box.

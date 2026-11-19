@@ -9,7 +9,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 /// The first key of a two-key command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyPrefix {
-    /// `g` waits for the key of today or the Calendar Manager.
+    /// `g` waits for the second `g` of today.
     G,
 }
 
@@ -37,11 +37,9 @@ impl App {
         }
         match self.mode() {
             Mode::Normal => self.handle_normal(key, today),
-            Mode::Calendars => self.handle_calendars(key),
             Mode::CalendarManager => self.handle_calendar_manager(key),
-            Mode::CalendarManagerDetails => self.handle_calendar_manager_details(key),
+            Mode::CalendarDetails => self.handle_calendar_details(key),
             Mode::CalendarCreate => self.handle_calendar_create(key),
-            Mode::CalendarRename | Mode::CalendarColor => self.handle_calendar_edit(key),
             Mode::CalendarDeleteConfirm => self.handle_calendar_delete_confirm(key),
             Mode::InsertLine => self.handle_insert_line(key),
             Mode::Search => self.handle_search(key),
@@ -60,33 +58,11 @@ impl App {
         }
     }
 
-    /// Shows or hides the calendar sidebar. A shown sidebar gets the key focus.
-    pub(super) fn toggle_sidebar(&mut self) {
-        self.close_all_modals();
-        self.sidebar_visible = !self.sidebar_visible;
-        if self.sidebar_visible {
-            self.enter_modal(Modal::Calendars);
-        }
-    }
-
-    /// Shows the calendar sidebar with the key focus.
-    fn focus_sidebar(&mut self) {
-        self.sidebar_visible = true;
-        self.reset_modals_to(Modal::Calendars);
-    }
-
-    /// Runs the key after a `g` prefix: today or the Calendar Manager.
+    /// Runs the key after a `g` prefix: a second `g` goes to today.
     fn handle_pending_g(&mut self, key: KeyEvent, today: NaiveDate) -> Option<AppCommand> {
         self.pending_prefix = None;
-        match key.code {
-            KeyCode::Char('g') => {
-                return self.execute_action_at(UserAction::Today, today);
-            }
-            KeyCode::Char('c') => {
-                self.open_calendar_manager();
-                return None;
-            }
-            _ => {}
+        if key.code == KeyCode::Char('g') {
+            return self.execute_action_at(UserAction::Today, today);
         }
         Some(WorkerCommand::EnsureRange(self.visible_range_request()).into())
     }
@@ -112,9 +88,7 @@ impl App {
             KeyCode::PageDown if self.zoom.has_time_grid() => self.scroll_timeline(120),
             KeyCode::Char('g') => self.pending_prefix = Some(KeyPrefix::G),
             KeyCode::Char('t') => return self.execute_action_at(UserAction::Today, today),
-            KeyCode::Char('c') => self.toggle_sidebar(),
-            KeyCode::Char('[') => self.step_sidebar_calendar(false),
-            KeyCode::Char(']') => self.step_sidebar_calendar(true),
+            KeyCode::Char('m') => return self.execute_action(UserAction::OpenCalendarManager),
             KeyCode::Char('/') => return self.execute_action(UserAction::Search),
             KeyCode::Char(':') => self.enter_modal(Modal::Palette(QueryList::default())),
             KeyCode::Char('n') => return self.execute_action(UserAction::CreateEvent),
@@ -245,19 +219,6 @@ impl App {
     fn navigate_and_load(&mut self, navigate: DateMove, direction: i32) -> AppCommand {
         navigate(self, direction);
         WorkerCommand::EnsureRange(self.visible_range_request()).into()
-    }
-
-    /// Focuses the sidebar and selects the previous or the next calendar.
-    fn step_sidebar_calendar(&mut self, forward: bool) {
-        if self.snapshot.calendars.is_empty() {
-            return;
-        }
-        self.focus_sidebar();
-        self.selected_calendar = if forward {
-            (self.selected_calendar + 1).min(self.snapshot.calendars.len() - 1)
-        } else {
-            self.selected_calendar.saturating_sub(1)
-        };
     }
 }
 

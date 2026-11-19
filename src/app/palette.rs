@@ -97,7 +97,7 @@ impl App {
             PaletteCommand::Search => UserAction::Search,
             PaletteCommand::Refresh => UserAction::Refresh,
             PaletteCommand::RetryVisibleRange => UserAction::RetryVisibleRange,
-            PaletteCommand::ToggleSidebar => UserAction::ToggleSidebar,
+            PaletteCommand::CalendarManager => UserAction::OpenCalendarManager,
             PaletteCommand::ZoomIn => UserAction::ZoomIn,
             PaletteCommand::ZoomOut => UserAction::ZoomOut,
         };
@@ -120,7 +120,7 @@ pub enum PaletteCommand {
     Search,
     Refresh,
     RetryVisibleRange,
-    ToggleSidebar,
+    CalendarManager,
     ZoomIn,
     ZoomOut,
 }
@@ -140,7 +140,7 @@ impl PaletteCommand {
         Self::Search,
         Self::Refresh,
         Self::RetryVisibleRange,
-        Self::ToggleSidebar,
+        Self::CalendarManager,
         Self::ZoomIn,
         Self::ZoomOut,
     ];
@@ -160,7 +160,7 @@ impl PaletteCommand {
             Self::Search => "Search events",
             Self::Refresh => "Refresh calendars",
             Self::RetryVisibleRange => "Retry visible range",
-            Self::ToggleSidebar => "Toggle calendar sidebar",
+            Self::CalendarManager => "Calendar Manager",
             Self::ZoomIn => "Zoom in",
             Self::ZoomOut => "Zoom out",
         }
@@ -182,7 +182,7 @@ impl PaletteCommand {
             Self::Search => "/",
             Self::Refresh => "r",
             Self::RetryVisibleRange => "R",
-            Self::ToggleSidebar => "c",
+            Self::CalendarManager => "m",
             Self::ZoomIn => "-",
             Self::ZoomOut => "+",
         }
@@ -204,7 +204,7 @@ impl PaletteCommand {
                 Self::Search => "find search",
                 Self::Refresh => "reload refresh",
                 Self::RetryVisibleRange => "retry range",
-                Self::ToggleSidebar => "calendar sidebar",
+                Self::CalendarManager => "calendars visibility show hide rename color",
                 Self::ZoomIn => "zoom closer fewer days",
                 Self::ZoomOut => "zoom wider more days",
             }

@@ -22,10 +22,10 @@ use crate::{
 };
 use agenda::draw_agenda;
 use calendar_manager::{
-    calendar_form_input_width, draw_calendar_create_form, draw_calendar_delete_confirm,
-    draw_calendar_edit_form, draw_calendar_manager, draw_calendar_manager_details,
+    calendar_details_input_width, calendar_form_input_width, draw_calendar_create_form,
+    draw_calendar_delete_confirm, draw_calendar_manager,
 };
-use chrome::{draw_footer, draw_sidebar};
+use chrome::draw_footer;
 use modals::{
     date_jump_input_width, draw_date_jump, draw_delete, draw_discard_confirm, draw_form, draw_help,
     draw_insert_line, draw_palette, draw_recurring_scope, draw_search, form_input_width,
@@ -43,8 +43,8 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
     draw_view(frame, app, &FrameView::new(app, frame.area()));
 }
 
-/// Draws one frame from the state and the view of the viewport sync: the sidebar, the view of the
-/// zoom level, the footer and the top overlay.
+/// Draws one frame from the state and the view of the viewport sync: the view of the zoom level
+/// or the Calendar Manager, the footer and the top overlay.
 pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
     // A resize between the sync and the draw changes the frame area. Then the stored layouts do
     // not fit, and the draw computes a view for the new area.
@@ -55,17 +55,16 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
         resized = FrameView::new(app, frame.area());
         &resized
     };
-    let layout = FrameLayout::new(frame.area(), app.sidebar_visible);
-    if let Some(sidebar) = layout.sidebar {
-        draw_sidebar(frame, app, sidebar);
-    }
+    let layout = FrameLayout::new(frame.area());
     if app.in_calendar_manager() {
-        draw_calendar_manager(frame, app, layout.content);
+        if let Some(manager) = view.calendar_manager() {
+            draw_calendar_manager(frame, app, manager);
+        }
     } else {
         match app.zoom {
-            Zoom::Agenda => draw_agenda(frame, app, &view.events(app), layout.content),
+            Zoom::Agenda => draw_agenda(frame, app, &view.events(app), layout.body),
             Zoom::Days(_) | Zoom::Fortnight => {
-                draw_timeline_view(frame, app, view, layout.content);
+                draw_timeline_view(frame, app, view, layout.body);
             }
             Zoom::Month => draw_month(
                 frame,
@@ -73,10 +72,10 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
                 &view.events(app),
                 view.month(),
                 view.drag_preview(),
-                layout.content,
+                layout.body,
             ),
-            Zoom::Year => draw_year(frame, app, view.year(), layout.content),
-            Zoom::Years => draw_years(frame, app, view.years(), layout.content),
+            Zoom::Year => draw_year(frame, app, view.year(), layout.body),
+            Zoom::Years => draw_years(frame, app, view.years(), layout.body),
         }
     }
     draw_footer(frame, app, layout.footer);
@@ -89,10 +88,8 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
         return;
     };
     match modal {
-        Modal::Calendars | Modal::CalendarManager => {}
-        Modal::CalendarManagerDetails => draw_calendar_manager_details(frame, app, body),
+        Modal::CalendarManager(_) => {}
         Modal::CalendarCreate(form) => draw_calendar_create_form(frame, app, form, body),
-        Modal::CalendarEdit(form) => draw_calendar_edit_form(frame, app, form, body),
         Modal::CalendarDeleteConfirm(confirmation) => {
             draw_calendar_delete_confirm(frame, app, confirmation, body);
         }
@@ -125,7 +122,7 @@ fn text_input_width(app: &App, body: Rect) -> Option<usize> {
         Modal::Search(search) => Some(search_input_width(search, body)),
         Modal::Palette(palette) => Some(palette_input_width(palette, body)),
         Modal::Form(form) => form_input_width(form, body),
-        Modal::CalendarCreate(_) | Modal::CalendarEdit(_) => calendar_form_input_width(app, body),
+        Modal::CalendarCreate(_) => calendar_form_input_width(app, body),
         _ => None,
     }
 }
@@ -148,7 +145,7 @@ pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> (Option<AppCom
 /// Gives the popups their scroll limits and the time grid its start row for this frame. The
 /// visible events and the layouts of this frame come out in the `FrameView`.
 fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
-    let layout = FrameLayout::new(frame_area, app.sidebar_visible);
+    let layout = FrameLayout::new(frame_area);
     if let Some(limit) = modals::help_scroll_limit(app, layout.body) {
         app.limit_help_scroll(limit);
     }
@@ -162,7 +159,7 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today && !in_manager {
         // The re-anchor changes only the selection, never the visible list.
         let visible = app.visible_event_indices();
-        let height = content_inner(layout.content).height;
+        let height = content_inner(layout.body).height;
         let events = app.events_at(&visible);
         let selected_row = AgendaRows::new(app, &events).first_row_of(app.selected_event);
         app.reanchor_agenda_selection(selected_row, height);
@@ -173,6 +170,13 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
         app.refresh_auto_timeline_viewport();
     }
     let view = FrameView::new(app, frame_area);
+    // The Name field of the Calendar Manager lies in a pane of the view, not in a popup.
+    if let Some(width) = view
+        .calendar_manager()
+        .and_then(|manager| calendar_details_input_width(app, manager))
+    {
+        app.scroll_text_into_view(width);
+    }
     // If midnight leaves spare rows, the layout moves the start up. The state follows the
     // view, so that the next scroll moves the view at once. The layout stays valid, because it
     // gives the same viewport for its own start.

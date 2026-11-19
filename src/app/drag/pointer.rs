@@ -1,7 +1,7 @@
 //! The pointer press, move and release on the calendar grid.
 
 use crate::{
-    app::{AgendaAnchor, App, action::UserAction, drag::DragState},
+    app::{AgendaAnchor, App, Mode, action::UserAction, drag::DragState},
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     input::{PointerAction, PointerButton, PointerEvent, PointerPosition},
 };
@@ -23,7 +23,11 @@ impl App {
         match pointer.action {
             PointerAction::Press if pointer.button == Some(PointerButton::Primary) => {
                 let position = pointer.position?;
-                self.press_event(position, geometry?);
+                let geometry = geometry?;
+                if let CalendarHitGeometry::CalendarManager(manager) = geometry {
+                    return self.press_calendar_manager(&manager.hit_test(position.x, position.y));
+                }
+                self.press_event(position, geometry);
                 None
             }
             PointerAction::Move if self.drag_session.event_id.is_some() => {
@@ -48,6 +52,21 @@ impl App {
                 }
                 None
             }
+        }
+    }
+
+    /// Selects a calendar row, shows or hides the selected one, or moves the focus to the
+    /// details pane.
+    fn press_calendar_manager(&mut self, target: &CalendarHitTarget) -> Option<UserAction> {
+        match target {
+            CalendarHitTarget::CalendarRow { index } if self.click_calendar(*index) => {
+                Some(UserAction::ToggleSelectedCalendar)
+            }
+            CalendarHitTarget::CalendarDetails if self.mode() == Mode::CalendarManager => {
+                self.focus_calendar_details();
+                None
+            }
+            _ => None,
         }
     }
 

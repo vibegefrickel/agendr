@@ -334,7 +334,7 @@ async fn weekend_cells_get_the_shade_under_their_glyphs() {
     let mut app = dense_day_app(1, true).await;
     app.zoom = Zoom::Month;
     let area = Rect::new(0, 0, 120, 40);
-    let content = FrameLayout::new(area, app.sidebar_visible).content;
+    let content = FrameLayout::new(area).body;
     let layout = day_grid_layout(&app, content).unwrap();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
@@ -363,7 +363,7 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
     app.zoom = Zoom::Month;
     let start = app.active_date;
     let area = Rect::new(0, 0, 120, 40);
-    let content = FrameLayout::new(area, app.sidebar_visible).content;
+    let content = FrameLayout::new(area).body;
     let layout = day_grid_layout(&app, content).unwrap();
     // The last cell of the first week lies under the corner of the preview box.
     let cell = layout.cells[..7]
@@ -405,7 +405,7 @@ async fn a_timed_month_drag_paints_the_ghost_on_the_target_cell() {
     app.zoom = Zoom::Month;
     let start = app.active_date;
     let area = Rect::new(0, 0, 120, 40);
-    let content = FrameLayout::new(area, app.sidebar_visible).content;
+    let content = FrameLayout::new(area).body;
     let layout = day_grid_layout(&app, content).unwrap();
     let cell = layout
         .cells
@@ -470,7 +470,7 @@ async fn a_month_row_shows_no_location() {
 #[tokio::test]
 async fn only_the_month_has_a_day_grid() {
     let mut app = dense_day_app(0, false).await;
-    let content = FrameLayout::new(Rect::new(0, 0, 120, 40), false).content;
+    let content = FrameLayout::new(Rect::new(0, 0, 120, 40)).body;
     app.zoom = Zoom::Fortnight;
     assert!(day_grid_layout(&app, content).is_none());
     app.zoom = Zoom::Month;
@@ -540,7 +540,7 @@ async fn the_drawn_overflow_row_follows_the_real_cell_height() {
         let mut app = dense_day_app(40, false).await;
         app.zoom = Zoom::Month;
         let area = Rect::new(0, 0, width, height);
-        let content = FrameLayout::new(area, app.sidebar_visible).content;
+        let content = FrameLayout::new(area).body;
         let layout = day_grid_layout(&app, content).expect("a day grid level");
         let cell = layout
             .cells
@@ -569,7 +569,7 @@ async fn a_day_of_another_month_stays_empty() {
     app.zoom = Zoom::Month;
     {
         let area = Rect::new(0, 0, 120, 40);
-        let content = FrameLayout::new(area, app.sidebar_visible).content;
+        let content = FrameLayout::new(area).body;
         let layout = day_grid_layout(&app, content).unwrap();
         let cell = layout
             .cells
@@ -593,7 +593,7 @@ async fn the_month_grid_has_junctions_and_a_today_shade() {
     let mut app = crate::ui::test_support::fixed_berlin_app(Vec::clear).await;
     app.zoom = Zoom::Month;
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let content = FrameLayout::new(Rect::new(0, 0, 120, 40), app.sidebar_visible).content;
+    let content = FrameLayout::new(Rect::new(0, 0, 120, 40)).body;
     let layout = day_grid_layout(&app, content).unwrap();
     let cells = &layout.cells;
     let (first, last) = (cells[0].rect, cells[cells.len() - 1].rect);

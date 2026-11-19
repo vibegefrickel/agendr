@@ -64,6 +64,9 @@ pub enum WorkerCommand {
     },
     OpenUrl(String),
     EnsureRange(RangeRequest),
+    /// Runs the commands one after the other. The details pane of the Calendar Manager saves
+    /// the name and the color with one key.
+    Sequence(Vec<Self>),
 }
 
 /// A result or a state change that the worker sends to the UI.
@@ -275,6 +278,11 @@ impl WorkerTask {
                 self.mutate_event(session, *mutation).await;
             }
             WorkerCommand::OpenUrl(url) => self.open_url(&url).await,
+            WorkerCommand::Sequence(commands) => {
+                for command in commands {
+                    Box::pin(self.handle_command(command)).await;
+                }
+            }
         }
     }
 }

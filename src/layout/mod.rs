@@ -4,16 +4,18 @@
 //! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
 //! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
 //!
-//! - `frame` splits the screen into the content, the sidebar and the footer. It also holds the
+//! - `frame` splits the screen into the body and the footer. It also holds the
 //!   title row and the even block spread that the Year and the Years share.
 //! - `timeline` lays out the time grid of the day levels and its event segments.
 //! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
 //! - `year` lays out the twelve months of the Year level and gives its mouse targets.
 //! - `years` lays out the year grid of the Years level and gives its mouse targets.
 //! - `agenda` gives the rows of the agenda list.
+//! - `calendar_manager` splits the Calendar Manager into its two panes and gives the list rows.
 //! - `hit_geometry` builds the mouse targets from these layouts.
 
 mod agenda;
+mod calendar_manager;
 mod frame;
 mod hit_geometry;
 mod month;
@@ -24,6 +26,7 @@ mod years;
 #[cfg(test)]
 pub(crate) use agenda::agenda_event_rows;
 pub(crate) use agenda::{AgendaRow, AgendaRows};
+pub(crate) use calendar_manager::{CalendarListLine, CalendarManagerLayout};
 pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::{calendar_hit_geometry, calendar_hit_geometry_of};
 #[cfg(test)]

@@ -73,8 +73,8 @@ impl Zoom {
     }
 
     /// Tells whether a content area of `width` columns and `height` rows can show the level.
-    /// The content area is the frame without the sidebar, the block padding and the footer. The
-    /// zoom keys and the resize read this one rule.
+    /// The content area is the frame without the block padding and the footer. The zoom keys
+    /// and the resize read this one rule.
     pub fn fits(self, width: u16, height: u16) -> bool {
         let (columns, rows) = self.minimum_size();
         width >= columns && height >= rows

@@ -2,25 +2,25 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 120, 40)"
 ---
-┌ Calendar Manager ────────────────────────────────┐┌ Selected Calendar ───────────────────────────────────────────────┐
-│ ▶ ● ☑ Work  default                              ││ ● Work                                                           │
-│   ● ☑ Personal                                   ││                                                                  │
-│   ● ☑ Holidays  🔒                                ││ Source        Google Workspace · CalDAV                          │
-│   ● ☑ Delete Test                                ││ ID            work                                               │
-│   ● ☑ Shared Calendar                            ││                                                                  │
-│                                                  ││ Permissions                                                      │
-│                                                  ││ Create events allowed                                            │
-│                                                  ││ Modify events allowed                                            │
-│                                                  ││ Metadata      allowed                                            │
-│                                                  ││ Delete        allowed                                            │
-│                                                  ││                                                                  │
-│                                                  ││ Backend capabilities                                             │
-│                          ╭─ Create Calendar ──────────────────────────────────────────────╮                          │
-│                          │                                                                │                          │
+╭─ Calendars ──────────────────────╮╭─ Calendar ───────────────────────────────────────────────────────────────────────╮
+│ Google Workspace                 ││ Name          Work                                                               │
+│ ▶ [x] ● Work  default            ││ Color         ● #4C8DFF                                                          │
+│                                  ││                                                                                  │
+│ iCloud                           ││ Source        Google Workspace · CalDAV                                          │
+│   [x] ● Personal                 ││ ID            work                                                               │
+│                                  ││                                                                                  │
+│ Subscriptions                    ││ Permissions                                                                      │
+│   [x] ● Holidays  🔒              ││ Create events allowed                                                            │
+│                                  ││ Modify events allowed                                                            │
+│ On My Mac                        ││ Metadata      allowed                                                            │
+│   [x] ● Delete Test              ││ Delete        allowed                                                            │
+│                                  ││                                                                                  │
+│ Team Exchange            ╭─ Create Calendar ──────────────────────────────────────────────╮                          │
+│   [x] ● Shared Calendar  │                                                                │                          │
 │                          │ Title:      Side project                                       │                          │
 │                          │ Color:      #5E9EFF                                            │                          │
 │                          │ Source:     Select a source                                    │                          │
-│                          │                                                                │alendar.                  │
+│                          │                                                                │                          │
 │                          │ Google Workspace (caldav)                                      │                          │
 │                          │ iCloud (icloud)                                                │                          │
 │                          │ Subscriptions (subscribed)  unavailable                        │                          │
@@ -28,17 +28,17 @@ expression: "render(&mut app, 120, 40)"
 │                          │ Team Exchange (exchange)                                       │                          │
 │                          │                                                                │                          │
 │                          ╰──────────── Tab field · ←/→ source · Ctrl-S save · Esc cancel ─╯                          │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-│                                                  ││                                                                  │
-└──────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────┘
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
  CALENDARS  NEXT: 13:00 Architecture review                                          7-DAY  Wed 14 Jan  10:30  ✓ Cached

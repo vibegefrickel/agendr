@@ -105,21 +105,6 @@ fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
 }
 
 #[test]
-fn the_sidebar_narrows_the_content_that_the_zoom_keys_measure() {
-    let mut app = zoom_app();
-    app.zoom = Zoom::Days(11);
-    app.fit_zoom_to_frame(120, 40);
-    assert_eq!(app.zoom, Zoom::Days(11));
-    // The sidebar takes 28 columns of 120. The content of 90 columns still holds Days(11).
-    app.sidebar_visible = true;
-    app.fit_zoom_to_frame(120, 40);
-    assert_eq!(app.zoom, Zoom::Days(11));
-    // At 100 columns, the content of 70 columns holds Days(9).
-    app.fit_zoom_to_frame(100, 40);
-    assert_eq!(app.zoom, Zoom::Days(9));
-}
-
-#[test]
 fn minus_goes_back_to_the_agenda_and_stops_there() {
     let mut app = zoom_app();
     for _ in 0..3 {
@@ -572,13 +557,12 @@ fn the_period_move_of_the_years_moves_a_decade_and_stops_at_the_grid_edge() {
 }
 
 #[test]
-fn a_click_on_a_years_cell_with_the_sidebar_hits_the_drawn_cell() {
+fn a_click_on_a_years_cell_hits_the_drawn_cell() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
-    app.sidebar_visible = true;
     app.active_date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 120, 40);
-    let content = crate::layout::FrameLayout::new(area, true).content;
+    let content = crate::layout::FrameLayout::new(area).body;
     let cell = crate::layout::years_layout(content)
         .unwrap()
         .cells

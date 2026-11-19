@@ -4,7 +4,7 @@
 use crate::{
     app::{
         App, InteractionContext,
-        calendar_forms::{CalendarDeleteConfirmation, CalendarForm, CalendarTextForm},
+        calendar_forms::{CalendarDeleteConfirmation, CalendarForm, CalendarManagerFocus},
         event_form::{DeleteFlow, EventForm, FormAccess, RecurringMutation},
         history::MutationState,
     },
@@ -17,12 +17,11 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Normal,
-    Calendars,
+    /// The Calendar Manager with the key focus in the calendar list.
     CalendarManager,
-    CalendarManagerDetails,
+    /// The Calendar Manager with the key focus in the details pane.
+    CalendarDetails,
     CalendarCreate,
-    CalendarRename,
-    CalendarColor,
     CalendarDeleteConfirm,
     InsertLine,
     Search,
@@ -44,10 +43,8 @@ impl Mode {
         matches!(
             self,
             Self::CalendarManager
-                | Self::CalendarManagerDetails
+                | Self::CalendarDetails
                 | Self::CalendarCreate
-                | Self::CalendarRename
-                | Self::CalendarColor
                 | Self::CalendarDeleteConfirm
         )
     }
@@ -82,13 +79,9 @@ impl QueryList {
 /// overlay and its data cannot disagree.
 #[derive(Debug, Clone)]
 pub enum Modal {
-    /// The calendar sidebar has the key focus.
-    Calendars,
-    CalendarManager,
-    CalendarManagerDetails,
+    /// The Calendar Manager. The focus gives the mode.
+    CalendarManager(CalendarManagerFocus),
     CalendarCreate(CalendarForm),
-    /// The rename or the color form. The attribute of the form gives the mode.
-    CalendarEdit(CalendarTextForm),
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
     /// The insert line of a new event on the active date.
     InsertLine(TextField),
@@ -112,11 +105,9 @@ impl Modal {
     /// Gives the kind of this overlay.
     pub fn mode(&self) -> Mode {
         match self {
-            Self::Calendars => Mode::Calendars,
-            Self::CalendarManager => Mode::CalendarManager,
-            Self::CalendarManagerDetails => Mode::CalendarManagerDetails,
+            Self::CalendarManager(CalendarManagerFocus::List) => Mode::CalendarManager,
+            Self::CalendarManager(CalendarManagerFocus::Details(_)) => Mode::CalendarDetails,
             Self::CalendarCreate(_) => Mode::CalendarCreate,
-            Self::CalendarEdit(form) => form.attribute.mode(),
             Self::CalendarDeleteConfirm(_) => Mode::CalendarDeleteConfirm,
             Self::InsertLine(_) => Mode::InsertLine,
             Self::Search(_) => Mode::Search,
@@ -156,12 +147,9 @@ impl App {
             .any(|modal| modal.mode().is_calendar_manager())
     }
 
-    /// Tells whether a popup covers the grid. The sidebar focus covers nothing.
+    /// Tells whether a popup or the Calendar Manager covers the grid.
     pub fn popup_is_open(&self) -> bool {
-        self.in_calendar_manager()
-            || self
-                .modal()
-                .is_some_and(|modal| !matches!(modal, Modal::Calendars))
+        self.modal().is_some()
     }
 
     /// Gives the form of the open event editor. The form stays below the discard question.
@@ -214,8 +202,8 @@ impl App {
         self.editor_mutation_session = None;
     }
 
-    /// Closes every overlay and opens `modal` as the only one. The sidebar focus and the
-    /// Calendar Manager are screens that never return to an older overlay.
+    /// Closes every overlay and opens `modal` as the only one. The Calendar Manager is a screen
+    /// that never returns to an older overlay.
     pub(super) fn reset_modals_to(&mut self, modal: Modal) {
         self.close_all_modals();
         self.modal_stack.push(modal);

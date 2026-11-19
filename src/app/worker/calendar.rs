@@ -1,4 +1,4 @@
-//! The calendar changes: the sidebar toggle and the create, rename, color and delete requests.
+//! The calendar changes: the visibility toggle and the create, rename, color and delete requests.
 
 use super::{WorkerTask, WorkerUpdate};
 use crate::{
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 impl WorkerTask {
-    /// The sidebar toggle changes only the cache. The UI gets the new snapshot.
+    /// The visibility toggle changes only the cache. The UI gets the new snapshot.
     pub(super) fn set_calendar_enabled(&self, id: &str, enabled: bool) {
         match self
             .cache

@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn the_sidebar_toggle_reports_a_cache_error_and_sends_no_snapshot() {
+async fn the_visibility_toggle_reports_a_cache_error_and_sends_no_snapshot() {
     let (worker, mut receiver, directory) = failing_metadata_worker(false);
     drop_cache_table(&directory, "calendars");
     worker
@@ -42,6 +42,46 @@ async fn a_calendar_change_sends_its_result_and_then_the_reloaded_calendar_list(
             .find(|calendar| calendar.id == "work")
             .map(|calendar| calendar.title.as_str()),
         Some("Office")
+    );
+}
+
+#[tokio::test]
+async fn a_sequence_runs_its_calendar_changes_in_order() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    worker
+        .handle_command(WorkerCommand::Sequence(vec![
+            WorkerCommand::RenameCalendar(RenameCalendarRequest {
+                calendar_id: "work".into(),
+                title: "Office".into(),
+            }),
+            WorkerCommand::SetCalendarColor(SetCalendarColorRequest {
+                calendar_id: "work".into(),
+                color: "#CC2222".into(),
+            }),
+        ]))
+        .await;
+    let updates = drain_updates(&mut receiver);
+    let [
+        WorkerUpdate::CalendarSaving,
+        WorkerUpdate::CalendarRenameSucceeded(renamed),
+        WorkerUpdate::Snapshot(_),
+        WorkerUpdate::CalendarSaving,
+        WorkerUpdate::CalendarColorSucceeded(colored),
+        WorkerUpdate::Snapshot(snapshot),
+    ] = updates.as_slice()
+    else {
+        panic!("{:?}", describe(&updates));
+    };
+    assert_eq!(renamed.title, "Office");
+    assert_eq!(
+        (colored.title.as_str(), colored.color.as_str()),
+        ("Office", "#CC2222")
+    );
+    assert!(
+        snapshot
+            .calendars
+            .iter()
+            .any(|calendar| calendar.id == "work" && calendar.color == "#CC2222")
     );
 }
 
@@ -151,7 +191,7 @@ async fn the_open_url_command_refuses_a_link_without_a_web_or_mail_scheme() {
 }
 
 #[tokio::test]
-async fn the_sidebar_toggle_saves_the_choice_and_sends_the_new_snapshot() {
+async fn the_visibility_toggle_saves_the_choice_and_sends_the_new_snapshot() {
     let (worker, mut receiver, _directory) = failing_metadata_worker(false);
     worker.synchronize(OutsideCoverage::Forget).await;
     drain_updates(&mut receiver);

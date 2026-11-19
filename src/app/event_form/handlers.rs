@@ -149,6 +149,14 @@ impl App {
     /// Answers the discard question: `y` saves, `n` discards, Esc goes back to the form.
     pub(in crate::app) fn handle_discard_confirm(&mut self, key: KeyEvent) -> Option<AppCommand> {
         match key.code {
+            // The details pane of the Calendar Manager asks the same question.
+            KeyCode::Char('y' | 'Y' | 'n' | 'N') if self.calendar_details().is_some() => {
+                self.leave_modal();
+                return self.answer_calendar_details_question(matches!(
+                    key.code,
+                    KeyCode::Char('y' | 'Y')
+                ));
+            }
             KeyCode::Char('y' | 'Y') => {
                 self.leave_modal();
                 return self.handle_form(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
