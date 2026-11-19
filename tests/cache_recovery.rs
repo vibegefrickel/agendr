@@ -1,8 +1,8 @@
 //! Starts the real binary with a corrupt cache. agendr must move the cache aside and start.
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
 use std::{
@@ -12,10 +12,6 @@ use std::{
 use tempfile::{TempDir, tempdir};
 
 /// Writes a mock config and a corrupt cache, and returns the config and the data directory.
-#[expect(
-    clippy::unwrap_used,
-    reason = "the helper runs only in the tests below, where a failed unwrap is the assertion"
-)]
 fn corrupt_cache_setup() -> (TempDir, PathBuf, PathBuf) {
     let directory = tempdir().unwrap();
     let config = directory.path().join("config.toml");

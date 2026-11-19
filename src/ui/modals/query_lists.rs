@@ -3,7 +3,7 @@ use crate::{
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::{DIALOG_FRAME, InputRow, dialog_share},
+        text::{DIALOG_FRAME, dialog_share, input_view},
         theme::{active_style, emphasis_style, palette, selection_style},
     },
 };
@@ -14,7 +14,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{List, ListItem, ListState, Paragraph},
 };
-use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::frame::{TextFieldView, dialog_box, dialog_rect, draw_text_field, text_field_width};
 use tuilibr::text_field::TextField;
 
 /// Draws the search input, the count and the list of matching events.
@@ -27,7 +27,7 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
         Some("↑↓ result · Enter show · Esc close"),
     );
     let [input, count, list_area] = query_rows(inner);
-    prompt_row("/ ", &search.query).draw(frame, input, Style::default());
+    draw_text_field(frame, input, &prompt_row("/ ", &search.query));
     let results = app.resolve_search_results(search);
     frame.render_widget(
         Paragraph::new(format!("{} results", results.len()))
@@ -105,7 +105,7 @@ pub(in crate::ui) fn draw_palette(
         Some("↑↓ command · Enter run · Esc close"),
     );
     let [input, _, list_area] = query_rows(inner);
-    prompt_row("> ", &palette_state.query).draw(frame, input, Style::default());
+    draw_text_field(frame, input, &prompt_row("> ", &palette_state.query));
     let commands = app.palette_entries_for(palette_state.query.text());
     let items = commands.iter().map(palette_item).collect::<Vec<_>>();
     let list = List::new(items)
@@ -122,13 +122,13 @@ pub(in crate::ui) fn draw_palette(
 /// Gives the columns of the search query, so that the viewport sync scrolls it.
 pub(in crate::ui) fn search_input_width(search: &QueryList, body: Rect) -> usize {
     let [input, _, _] = query_rows(dialog_rect(body, search_size(body)));
-    prompt_row("/ ", &search.query).field_width(input.width)
+    text_field_width(input, &prompt_row("/ ", &search.query).prefix)
 }
 
 /// Gives the columns of the palette query, so that the viewport sync scrolls it.
 pub(in crate::ui) fn palette_input_width(palette_state: &QueryList, body: Rect) -> usize {
     let [input, _, _] = query_rows(dialog_rect(body, palette_size(body)));
-    prompt_row("> ", &palette_state.query).field_width(input.width)
+    text_field_width(input, &prompt_row("> ", &palette_state.query).prefix)
 }
 
 /// Gives the size of the search box, so that the draw and the input width agree.
@@ -159,8 +159,8 @@ fn query_rows(inner: Rect) -> [Rect; 3] {
 }
 
 /// Builds a prompt row: the bold prefix and the typed query.
-fn prompt_row<'a>(prefix: &'static str, query: &'a TextField) -> InputRow<'a> {
-    InputRow::new(
+fn prompt_row<'a>(prefix: &'static str, query: &'a TextField) -> TextFieldView<'a> {
+    input_view(
         Span::styled(prefix, active_style()),
         query,
         Style::default().fg(palette().text),

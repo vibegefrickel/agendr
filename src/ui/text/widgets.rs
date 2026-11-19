@@ -9,6 +9,10 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Padding, Paragraph},
 };
+use tuilibr::{
+    frame::{Rows, TextFieldView, draw_text_field},
+    text_field::TextField,
+};
 
 /// Gives the borderless view block, so that the grid fills the content area up to the separator.
 pub(in crate::ui) fn content_block() -> Block<'static> {
@@ -31,6 +35,34 @@ pub(in crate::ui) fn form_value(value: String, selected: bool) -> Paragraph<'sta
     } else {
         Style::default().fg(palette().text)
     })
+}
+
+/// Gives the view of a one-row input with the focus, so that every input draws through tuilibr
+/// alike.
+pub(in crate::ui) fn input_view<'a>(
+    prefix: Span<'static>,
+    field: &'a TextField,
+    style: Style,
+) -> TextFieldView<'a> {
+    TextFieldView {
+        field,
+        prefix,
+        suffix: Span::raw(""),
+        style,
+        cursor: true,
+        rows: Rows::One,
+    }
+}
+
+/// Draws the input of a selected form row on the selection style, so that it looks like the
+/// selected value of the other rows.
+pub(in crate::ui) fn draw_selected_input(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    view: &TextFieldView<'_>,
+) {
+    frame.buffer_mut().set_style(area, selection_style());
+    draw_text_field(frame, area, view);
 }
 
 /// The advice of a view whose grid does not fit the terminal.

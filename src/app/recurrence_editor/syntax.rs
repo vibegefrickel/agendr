@@ -27,15 +27,12 @@ pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
     if interval == 0 {
         return Err("Repeat interval must be at least 1".into());
     }
-    let days_of_week = parts
-        .get(2)
-        .map(|days| {
-            days.split(',')
-                .filter(|day| !day.is_empty())
-                .map(str::to_ascii_uppercase)
-                .collect()
-        })
-        .unwrap_or_default();
+    let days_of_week = parts.get(2).map_or_default(|days| {
+        days.split(',')
+            .filter(|day| !day.is_empty())
+            .map(str::to_ascii_uppercase)
+            .collect()
+    });
     Ok(vec![RecurrenceRule {
         frequency,
         interval,

@@ -5,7 +5,9 @@ pub(super) use forms::{
 };
 
 use super::calendar_colors::CalendarColors;
-use super::text::{InputRow, detail_line, display_width, draw_empty, truncate_display_width};
+use super::text::{
+    detail_line, display_width, draw_empty, draw_selected_input, input_view, truncate_display_width,
+};
 use super::theme::{active_style, heading_style, palette, permission_color, selection_style};
 use crate::{
     app::{App, CalendarDetailsForm, CalendarDetailsRow, Mode},
@@ -20,7 +22,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use std::borrow::Cow;
-use tuilibr::frame::{dim_pane, pane_box};
+use tuilibr::frame::{TextFieldView, dim_pane, pane_box, text_field_width};
 
 /// The columns of a row label in the details pane, as `detail_line` writes them.
 const LABEL_COLUMNS: u16 = 14;
@@ -234,7 +236,7 @@ fn draw_name_row(
     let [label, value] = label_columns(row);
     frame.render_widget(row_label("Name", selected), label);
     match form {
-        Some(form) if selected => name_input(form).draw(frame, value, selection_style()),
+        Some(form) if selected => draw_selected_input(frame, value, &name_input(form)),
         Some(form) => frame.render_widget(
             Paragraph::new(form.name.text().to_owned()).style(value_style(false)),
             value,
@@ -253,12 +255,12 @@ pub(super) fn calendar_details_input_width(
 ) -> Option<usize> {
     let form = app.calendar_details()?;
     let [_, value] = label_columns(layout.details);
-    Some(name_input(form).field_width(value.width))
+    Some(text_field_width(value, &name_input(form).prefix))
 }
 
 /// Builds the input row of the Name field. The row style gives the text its color.
-fn name_input(form: &CalendarDetailsForm) -> InputRow<'_> {
-    InputRow::new(Span::raw(""), &form.name, Style::default())
+fn name_input(form: &CalendarDetailsForm) -> TextFieldView<'_> {
+    input_view(Span::raw(""), &form.name, Style::default())
 }
 
 /// Splits a row of the details pane into the label and the value.

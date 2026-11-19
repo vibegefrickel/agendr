@@ -161,8 +161,7 @@ impl App {
     pub(crate) fn month_cell_events(&self, date: NaiveDate) -> Vec<&Event> {
         self.month_cell_indices_by_day(date, 1)
             .pop()
-            .map(|indices| self.events_at(&indices))
-            .unwrap_or_default()
+            .map_or_default(|indices| self.events_at(&indices))
     }
 
     /// Buckets the events of enabled calendars for `days` consecutive days from `first` in one

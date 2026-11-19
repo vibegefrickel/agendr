@@ -1,0 +1,29 @@
+---
+source: tests/render_snapshots.rs
+expression: "render_with_cursor(&mut app, 80, 24)"
+---
+ W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
+ all-da╭─ Create Event ──────────────────────────────────────────────────╮      
+       │                                                                 │      
+ 04:00 │ Title:                                                          │      
+ 05:00 │ Calendar:       Work                                            │      
+ 06:00 │ Start:          2026-01-14 10:30                                │      
+ 07:00 │ End:            2026-01-14 11:30                                │      
+ 08:00 │ All day:        no                                              │      
+ 09:00 │ Location:                                                       │      
+ 10:00 │ Notes:          of the last quarter, the open questions of the  │┈┈┈┈┈ 
+ 11:00 │                 design guild and the list of the risks for the  │      
+ 12:00 │                 launch in March.                                │      
+ 13:00 │ URL:                                                            │      
+ 14:00 │ Alerts:         > 15m before                                    │      
+ 15:00 │ Repeat:         Never                                           │      
+ 16:00 │ Time zone:      Europe/Berlin                                   │      
+ 17:00 │ Availability:   busy                                            │      
+ 18:00 │ Repeat summary: Does not repeat                                 │      
+ 19:00 │                                                                 │      
+ 20:00 │                                                                 │      
+ 21:00 │                                                                 │      
+ 22:00 ╰────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯      
+ 23:00  ─         ─         ─         ─          ─         ─         ─          
+ EDIT  NEXT: 13:00 Architecture review       7-DAY  Wed 14 Jan  10:30  ✓ Cached 
+cursor at column 41, row 11

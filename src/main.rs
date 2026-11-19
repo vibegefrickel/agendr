@@ -1,8 +1,3 @@
-#![expect(
-    unused_crate_dependencies,
-    reason = "the binary links every dependency of the package and uses only some"
-)]
-
 mod cli;
 mod event_loop;
 mod log_file;

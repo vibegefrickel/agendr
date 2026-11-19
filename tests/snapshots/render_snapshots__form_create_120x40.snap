@@ -13,14 +13,14 @@ expression: "render(&mut app, 120, 40)"
         ┄ │ All day:        no                                                                               │          
  09:00  ▏T│ Location:                                                                                        │          
         ┄ │ Notes:                                                                                           │          
- 10:00  ─ │ URL:                                                                                             │          
-        ━━│ Alerts:         > 15m before                                                                     │┈┈┈┈┈┈┈┈┈ 
- 11:00  ─ │ Repeat:         Never                                                                            │          
+ 10:00  ─ │                                                                                                  │          
+        ━━│                                                                                                  │┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─ │ URL:                                                                                             │          
+        ┄ │ Alerts:         > 15m before                                                                     │          
+ 12:00  ─ │ Repeat:         Never                                                                            │          
         ┄ │ Time zone:      Europe/Berlin                                                                    │          
- 12:00  ─ │ Availability:   busy                                                                             │          
-        ┄ │ Repeat summary: Does not repeat                                                                  │          
- 13:00  ▏A│                                                                                                  │          
-        ▏r│                                                                                                  │          
+ 13:00  ▏A│ Availability:   busy                                                                             │          
+        ▏r│ Repeat summary: Does not repeat                                                                  │          
  14:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  15:00  ─ │                                                                                                  │          

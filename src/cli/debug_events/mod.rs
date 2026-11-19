@@ -159,8 +159,7 @@ fn print_event_diagnostic(
             .map_or("unknown calendar", |calendar| calendar.title.as_str());
         let all_day_range = event
             .all_day_date_range()
-            .map(|(start, end)| format!(" [{start}, {end})"))
-            .unwrap_or_default();
+            .map_or_default(|(start, end)| format!(" [{start}, {end})"));
         let recurrence = match (event.has_recurrence, event.is_detached) {
             (true, true) => " recurring detached",
             (true, false) => " recurring",

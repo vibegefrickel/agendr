@@ -4,7 +4,6 @@ use agendr::{
     app::{App, AppCommand, EditorRequest, WorkerCommand, WorkerUpdate},
     backend::BackendState,
     channel::SendOrDrop as _,
-    external_editor::{self, EditorError},
     hit_test::CalendarHitGeometry,
     terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
     ui,
@@ -18,7 +17,10 @@ use tokio::{
     signal::unix::{Signal, SignalKind, signal},
     sync::mpsc,
 };
-use tuilibr::terminal::{Session, repaint_on_next_draw};
+use tuilibr::{
+    terminal::{Session, repaint_on_next_draw},
+    text_field::editor::{self, EditorError},
+};
 
 /// Owns the redraw cycle until the user quits or the input stream ends.
 pub(crate) async fn run(
@@ -86,9 +88,8 @@ async fn run_editor(
     session.suspend()?;
     // The editor holds this thread until it exits. The other worker threads of the runtime
     // run on. The loop does not read the signals, so a Ctrl-C in the editor does nothing.
-    let result = tokio::task::block_in_place(|| {
-        external_editor::edit_text(&request.text, request.multi_line)
-    });
+    let result =
+        tokio::task::block_in_place(|| editor::edit_text(&request.text, request.multi_line));
     if let Err(error) = session.resume() {
         // A failed resume can leave raw mode on, and `restore` then does nothing.
         #[expect(

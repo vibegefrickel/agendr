@@ -3,6 +3,7 @@ use crate::app::{
     CalendarForm, Mode,
     test_support::{app_on_fixed_day, app_with_mock_events, key, status_text},
 };
+use crossterm::event::{KeyCode, KeyModifiers};
 use std::os::unix::process::ExitStatusExt as _;
 
 /// Gives a key with `modifiers`.
@@ -20,134 +21,25 @@ fn control(character: char) -> KeyEvent {
     with(KeyCode::Char(character), KeyModifiers::CONTROL)
 }
 
-/// Gives a key with Alt.
-fn alt(code: KeyCode) -> KeyEvent {
-    with(code, KeyModifiers::ALT)
-}
-
-/// Gives a field with `text` and the cursor at character `cursor`.
-fn field_at(text: &str, cursor: usize) -> TextField {
-    let mut field = TextField::from(text);
-    field.move_start();
-    for _ in 0..cursor {
-        field.move_right();
-    }
-    field
-}
-
-/// Applies `key` to a field and gives the text and the cursor after it.
-fn after(key: KeyEvent, text: &str, cursor: usize) -> (String, usize) {
-    let mut field = field_at(text, cursor);
-    assert!(edit_for_key(&key, &mut field).is_some(), "{key:?}");
-    (field.text().to_owned(), field.cursor())
-}
-
 #[test]
-fn a_character_without_ctrl_or_alt_goes_in_at_the_cursor() {
-    assert_eq!(after(key('x'), "ab", 1), ("axb".into(), 2));
+fn text_key_reports_a_changed_text_a_cursor_move_and_the_editor_key() {
+    let mut field = TextField::from("abc");
     assert_eq!(
-        after(with(KeyCode::Char('X'), KeyModifiers::SHIFT), "ab", 2),
-        ("abX".into(), 3)
+        text_key(&plain(KeyCode::Left), &mut field),
+        Some(TextKey::Edited(false))
     );
-    assert_eq!(after(key('ü'), "", 0), ("ü".into(), 1));
-}
-
-#[test]
-fn the_arrow_keys_move_one_character() {
-    assert_eq!(after(plain(KeyCode::Left), "abc", 2), ("abc".into(), 1));
-    assert_eq!(after(plain(KeyCode::Right), "abc", 2), ("abc".into(), 3));
-}
-
-#[test]
-fn alt_with_an_arrow_or_b_and_f_moves_one_word() {
-    let text = "one two three";
-    for word_left in [alt(KeyCode::Left), alt(KeyCode::Char('b'))] {
-        assert_eq!(after(word_left, text, 9), (text.into(), 8));
-    }
-    for word_right in [alt(KeyCode::Right), alt(KeyCode::Char('f'))] {
-        assert_eq!(after(word_right, text, 4), (text.into(), 7));
-    }
-}
-
-#[test]
-fn home_end_ctrl_a_and_ctrl_e_go_to_the_ends() {
-    for start in [plain(KeyCode::Home), control('a')] {
-        assert_eq!(after(start, "abc", 2), ("abc".into(), 0));
-    }
-    for end in [plain(KeyCode::End), control('e')] {
-        assert_eq!(after(end, "abc", 1), ("abc".into(), 3));
-    }
-}
-
-#[test]
-fn backspace_and_ctrl_h_delete_before_the_cursor() {
-    for delete in [plain(KeyCode::Backspace), control('h')] {
-        assert_eq!(after(delete, "abc", 2), ("ac".into(), 1));
-    }
-}
-
-#[test]
-fn delete_and_ctrl_d_delete_under_the_cursor() {
-    for delete in [plain(KeyCode::Delete), control('d')] {
-        assert_eq!(after(delete, "abc", 1), ("ac".into(), 1));
-    }
-}
-
-#[test]
-fn ctrl_w_u_and_k_delete_a_word_the_start_and_the_end() {
+    assert_eq!(field.cursor(), 2);
     assert_eq!(
-        after(control('w'), "one two three", 8),
-        ("one three".into(), 4)
+        text_key(&control('u'), &mut field),
+        Some(TextKey::Edited(true))
     );
-    assert_eq!(after(control('u'), "one two", 4), ("two".into(), 0));
-    assert_eq!(after(control('k'), "one two", 3), ("one".into(), 3));
-}
-
-#[test]
-fn a_key_outside_the_map_is_no_text_edit() {
-    let mut field = field_at("abc", 1);
-    for other in [
-        plain(KeyCode::Enter),
-        plain(KeyCode::Esc),
-        plain(KeyCode::Tab),
-        plain(KeyCode::Up),
-        plain(KeyCode::Down),
-        control('x'),
-        control('g'),
-        alt(KeyCode::Char('x')),
-        with(
-            KeyCode::Char('a'),
-            KeyModifiers::CONTROL | KeyModifiers::ALT,
-        ),
-        with(KeyCode::Left, KeyModifiers::CONTROL),
-    ] {
-        assert_eq!(edit_for_key(&other, &mut field), None, "{other:?}");
-    }
-    assert_eq!((field.text(), field.cursor()), ("abc", 1));
-}
-
-#[test]
-fn an_edit_reports_only_a_changed_text() {
-    let mut field = field_at("abc", 0);
-    assert_eq!(edit_for_key(&plain(KeyCode::Left), &mut field), Some(false));
+    assert_eq!(field.text(), "c");
     assert_eq!(
-        edit_for_key(&plain(KeyCode::Right), &mut field),
-        Some(false)
+        text_key(&control('g'), &mut field),
+        Some(TextKey::OpenEditor)
     );
-    assert_eq!(field.cursor(), 1);
-    assert_eq!(edit_for_key(&control('u'), &mut field), Some(true));
-    assert_eq!(field.text(), "bc");
-}
-
-#[test]
-fn only_ctrl_g_is_the_editor_key() {
-    assert!(is_editor_key(&control('g')));
-    assert!(!is_editor_key(&key('g')));
-    assert!(!is_editor_key(&alt(KeyCode::Char('g'))));
-    assert!(!is_editor_key(&with(
-        KeyCode::Char('g'),
-        KeyModifiers::CONTROL | KeyModifiers::ALT
-    )));
+    assert_eq!(text_key(&plain(KeyCode::Enter), &mut field), None);
+    assert_eq!(field.text(), "c");
 }
 
 /// Types `text`, moves two characters to the left, deletes one and types `X`. The old code
@@ -166,8 +58,7 @@ fn edit_in_the_middle(app: &mut App, text: &str) {
 fn focused_text(app: &mut App) -> String {
     app.modal_mut()
         .and_then(focused_text_field)
-        .map(|field| field.text().to_owned())
-        .unwrap_or_default()
+        .map_or_default(|field| field.text().to_owned())
 }
 
 #[tokio::test]
@@ -242,6 +133,34 @@ async fn a_text_field_of_the_event_form_edits_in_the_middle() {
     edit_in_the_middle(&mut app, "Berlin");
     assert_eq!(app.event_form().unwrap().location.text(), "BerXin");
     assert!(app.event_form().unwrap().dirty);
+}
+
+#[tokio::test]
+async fn up_and_down_stay_the_keys_of_the_overlay_in_each_input() {
+    // The key map of tuilibr gives Up and Down as line moves. The handler of each overlay takes
+    // them first.
+    let (mut app, _) = app_with_mock_events().await;
+    app.handle_key(key(':'));
+    app.handle_key(plain(KeyCode::Down));
+    assert_eq!(app.query_list().unwrap().selected, 1);
+    app.handle_key(plain(KeyCode::Up));
+    assert_eq!(app.query_list().unwrap().selected, 0);
+    app.handle_key(plain(KeyCode::Esc));
+
+    app.begin_new_form();
+    focus(&mut app, FormField::Notes);
+    app.handle_key(key('a'));
+    app.handle_key(plain(KeyCode::Down));
+    assert_ne!(app.event_form().unwrap().field(), FormField::Notes);
+    app.handle_key(plain(KeyCode::Up));
+    assert_eq!(app.event_form().unwrap().field(), FormField::Notes);
+    assert_eq!(app.event_form().unwrap().notes.text(), "a");
+    app.close_all_modals();
+
+    app.enter_modal(Modal::CalendarCreate(CalendarForm::new()));
+    let first = app.calendar_form_mut().unwrap().field();
+    app.handle_key(plain(KeyCode::Down));
+    assert_ne!(app.calendar_form_mut().unwrap().field(), first);
 }
 
 #[tokio::test]

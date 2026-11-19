@@ -1,8 +1,8 @@
 use crate::app::{
     App, CalendarDeleteConfirmation, CalendarForm, CalendarFormField, Modal, MutationState,
 };
-use crate::ui::text::{InputRow, form_label, form_value};
-use crate::ui::theme::{heading_style, palette, selection_style};
+use crate::ui::text::{draw_selected_input, form_label, form_value, input_view};
+use crate::ui::theme::{heading_style, palette};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Rect},
@@ -10,7 +10,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
-use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::frame::{TextFieldView, dialog_box, dialog_rect, text_field_width};
 use tuilibr::text_field::TextField;
 
 /// Draws the create form with its fields and the list of sources.
@@ -50,7 +50,7 @@ fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inn
         frame.render_widget(form_label(field.label(), selected), label);
         // The source field is a choice, not typed text.
         if selected && let Some(text) = form.text_field(field) {
-            input_row(text).draw(frame, value, selection_style());
+            draw_selected_input(frame, value, &input_row(text));
             continue;
         }
         let text = form.value_of(field, &app.calendar_sources);
@@ -67,7 +67,7 @@ pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<
     let text = form.text_field(form.field())?;
     let inner = dialog_rect(body, CREATE_FORM_SIZE);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
-    Some(input_row(text).field_width(value.width))
+    Some(text_field_width(value, &input_row(text).prefix))
 }
 
 /// The size of the create form box, so that the draw and the input width agree.
@@ -79,8 +79,8 @@ fn field_columns(row: Rect) -> [Rect; 2] {
 }
 
 /// Builds the input row of a text value. The row style gives the text its color.
-fn input_row(text: &TextField) -> InputRow<'_> {
-    InputRow::new(Span::raw(""), text, Style::default())
+fn input_row(text: &TextField) -> TextFieldView<'_> {
+    input_view(Span::raw(""), text, Style::default())
 }
 
 /// Lists the sources of the create form. The chosen source has the marker and the accent.

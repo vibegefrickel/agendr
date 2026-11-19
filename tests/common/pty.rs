@@ -134,11 +134,6 @@ pub(crate) struct Session {
     _directory: TempDir,
 }
 
-#[expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "the harness runs only in the tests below, where a failed unwrap is the assertion"
-)]
 impl Session {
     /// Starts agendr with the demo calendars and waits for the first frame with demo events.
     pub(crate) async fn start_mock() -> Self {
@@ -346,11 +341,6 @@ impl Session {
     }
 }
 
-#[expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "the harness runs only in the tests below, where a failed unwrap is the assertion"
-)]
 impl Session {
     /// Returns the 1-based terminal column and row of the first cell of `text` on the screen.
     pub(crate) fn position_of(&self, text: &str) -> (usize, usize) {

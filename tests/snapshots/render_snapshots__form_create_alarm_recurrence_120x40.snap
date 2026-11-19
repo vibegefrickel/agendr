@@ -13,17 +13,17 @@ expression: "render(&mut app, 120, 40)"
         ┄ │ All day:        no                                                                               │          
  09:00  ▏T│ Location:                                                                                        │          
         ┄ │ Notes:                                                                                           │          
- 10:00  ─ │ URL:                                                                                             │          
-        ━━│ Alerts:         15m before · > At event time                                                     │┈┈┈┈┈┈┈┈┈ 
- 11:00  ─ │ Repeat:         Weekly                                                                           │          
+ 10:00  ─ │                                                                                                  │          
+        ━━│                                                                                                  │┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─ │ URL:                                                                                             │          
+        ┄ │ Alerts:         15m before · > At event time                                                     │          
+ 12:00  ─ │ Repeat:         Weekly                                                                           │          
         ┄ │ Interval:       1                                                                                │          
- 12:00  ─ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
-        ┄ │ Ends:           Never                                                                            │          
- 13:00  ▏A│ Time zone:      Europe/Berlin                                                                    │          
-        ▏r│ Availability:   busy                                                                             │          
- 14:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
-        ┄ │                                                                                                  │          
- 15:00  ─ │                                                                                                  │          
+ 13:00  ▏A│ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
+        ▏r│ Ends:           Never                                                                            │          
+ 14:00  ─ │ Time zone:      Europe/Berlin                                                                    │          
+        ┄ │ Availability:   busy                                                                             │          
+ 15:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
         ┄ │                                                                                                  │          
  16:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          

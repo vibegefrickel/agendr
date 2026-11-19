@@ -17,7 +17,6 @@ pub mod backend;
 pub mod cache;
 pub mod channel;
 pub mod config;
-pub mod external_editor;
 pub mod hit_test;
 pub mod input;
 pub mod insert_line;

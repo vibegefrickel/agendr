@@ -357,10 +357,9 @@ impl EditableAlarmData {
             ),
             AlarmInteraction::Custom { .. }
             | AlarmInteraction::Edit { .. }
-            | AlarmInteraction::AbsoluteEdit { .. } => self
-                .text_input()
-                .map(|input| format!("{}{}{}", input.prefix, input.field.text(), input.suffix))
-                .unwrap_or_default(),
+            | AlarmInteraction::AbsoluteEdit { .. } => self.text_input().map_or_default(|input| {
+                format!("{}{}{}", input.prefix, input.field.text(), input.suffix)
+            }),
             AlarmInteraction::AbsoluteAmbiguous { first, second } => format!(
                 "Ambiguous local time: 1 {} · 2 {} · Esc cancel",
                 zone_offset(*first, time_zone),

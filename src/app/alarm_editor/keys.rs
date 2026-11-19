@@ -8,7 +8,7 @@ use super::{
         relative_duration_text, resolve_absolute_alarm,
     },
 };
-use crate::app::text_input::{edit_for_key, is_editor_key};
+use crate::app::text_input::{TextKey, text_key};
 use chrono::{DateTime, Utc};
 use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::TextField;
@@ -133,8 +133,11 @@ impl EditableAlarmData {
         else {
             return None;
         };
-        if let Some(changed) = edit_for_key(&key, buffer) {
-            return Some(Ok(changed));
+        match text_key(&key, buffer) {
+            Some(TextKey::Edited(changed)) => return Some(Ok(changed)),
+            // The form opens the external editor.
+            Some(TextKey::OpenEditor) => return None,
+            None => {}
         }
         match key.code {
             KeyCode::Enter => {
@@ -151,7 +154,6 @@ impl EditableAlarmData {
                 }
                 Some(Ok(true))
             }
-            _ if is_editor_key(&key) => None,
             _ => Some(Ok(false)),
         }
     }
@@ -170,8 +172,11 @@ impl EditableAlarmData {
             AbsoluteAlarmField::Date => &mut *date_buffer,
             AbsoluteAlarmField::Time => &mut *time_buffer,
         };
-        if let Some(changed) = edit_for_key(&key, text) {
-            return Some(Ok(changed));
+        match text_key(&key, text) {
+            Some(TextKey::Edited(changed)) => return Some(Ok(changed)),
+            // The form opens the external editor.
+            Some(TextKey::OpenEditor) => return None,
+            None => {}
         }
         match key.code {
             KeyCode::Tab => {
@@ -194,7 +199,6 @@ impl EditableAlarmData {
                     Err(error) => Some(Err(error.to_string())),
                 }
             }
-            _ if is_editor_key(&key) => None,
             _ => Some(Ok(false)),
         }
     }

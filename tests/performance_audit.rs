@@ -6,8 +6,8 @@
 //! `cargo test --test performance_audit -- --ignored --nocapture`
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
 use agendr::{
@@ -46,10 +46,6 @@ fn calendar() -> CalendarInfo {
     }
 }
 
-#[expect(
-    clippy::unwrap_used,
-    reason = "test fixture: the date is a valid constant and every hour is below 24"
-)]
 fn events(count: usize) -> Vec<Event> {
     let start_date = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
     (0..count)
@@ -147,10 +143,6 @@ fn render(app: &App) {
     terminal.draw(|frame| ui::draw(frame, app)).unwrap();
 }
 
-#[expect(
-    clippy::print_stderr,
-    reason = "the ignored release audit reports its timings on stderr"
-)]
 fn elapsed(label: &str, f: impl FnOnce()) {
     let started = Instant::now();
     f();

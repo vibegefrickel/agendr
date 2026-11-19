@@ -118,8 +118,7 @@ fn weekday_state(event: &Event) -> (WeekdayCursor, BTreeSet<WeekdayCursor>) {
         .recurrence
         .first()
         .filter(|rule| rule.frequency == RecurrenceFrequency::Weekly)
-        .map(|rule| weekday_selection(&rule.days_of_week))
-        .unwrap_or_default();
+        .map_or_default(|rule| weekday_selection(&rule.days_of_week));
     let cursor = selection
         .iter()
         .next()

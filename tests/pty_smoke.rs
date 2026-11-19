@@ -7,8 +7,8 @@
 //! with the next key, where crossterm reads the two as Alt-key.
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
 mod common;
@@ -556,7 +556,7 @@ fn fake_editor(directory: &Path, text: &str) -> std::io::Result<PathBuf> {
 }
 
 #[tokio::test]
-async fn tui_takes_a_field_text_from_the_external_editor_in_a_pseudo_terminal() {
+async fn tui_takes_a_field_text_from_the_editor_of_the_user_in_a_pseudo_terminal() {
     let directory = tempdir().unwrap();
     let editor = fake_editor(directory.path(), "Edited in the editor").unwrap();
     let mut session = Session::launch(

@@ -61,8 +61,7 @@ impl FrameView {
         });
         let events = visible
             .as_deref()
-            .map(|indices| app.events_at(indices))
-            .unwrap_or_default();
+            .map_or_default(|indices| app.events_at(indices));
         let content = FrameLayout::new(area).body;
         let timeline = has_time_grid
             .then(|| TimelineLayout::grids(app, content, &events))

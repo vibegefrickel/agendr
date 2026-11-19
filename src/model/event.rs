@@ -242,9 +242,7 @@ impl Event {
             self.notes,
             self.location,
             attendees,
-            calendar
-                .map(|calendar| calendar.title.as_str())
-                .unwrap_or_default()
+            calendar.map_or_default(|calendar| calendar.title.as_str())
         )
         .split_whitespace()
         .collect::<Vec<_>>()

@@ -535,8 +535,12 @@ async fn each_text_input_puts_the_terminal_cursor_after_its_text() {
     }
 }
 
-#[tokio::test]
-async fn the_notes_row_shows_line_breaks_and_keeps_the_cursor_aligned() {
+/// Opens a new event form with the focus on `field`, lets `change` fill it, and renders it at
+/// 120x40.
+async fn render_form_at(
+    field: crate::app::FormField,
+    change: impl FnOnce(&mut crate::app::EventForm),
+) -> Terminal<TestBackend> {
     let mut app = dense_day_app(1, false).await;
     let mut form = crate::app::EventForm::new(
         0,
@@ -546,11 +550,11 @@ async fn the_notes_row_shows_line_breaks_and_keeps_the_cursor_aligned() {
         60,
         app.clock,
     );
-    form.notes = "one\ntwo\nend".into();
+    change(&mut form);
     form.selected = form
         .visible_fields()
         .iter()
-        .position(|field| *field == crate::app::FormField::Notes)
+        .position(|visible| *visible == field)
         .unwrap();
     app.enter_modal(Modal::Form(Box::new(form)));
     let (_, view) = sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 40));
@@ -558,10 +562,76 @@ async fn the_notes_row_shows_line_breaks_and_keeps_the_cursor_aligned() {
     terminal
         .draw(|frame| draw_view(frame, &app, &view))
         .unwrap();
+    terminal
+}
+
+/// Gives the text of `columns` cells from `x` in row `y`.
+fn cells(buffer: &ratatui::buffer::Buffer, x: u16, y: u16, columns: u16) -> String {
+    (x..x + columns)
+        .map(|column| buffer[(column, y)].symbol())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_one_row_field_shows_line_breaks_and_keeps_the_cursor_aligned() {
+    let mut terminal = render_form_at(crate::app::FormField::Location, |form| {
+        form.location = "one\ntwo\nend".into();
+    })
+    .await;
+    let cursor = terminal.get_cursor_position().unwrap();
+    let row = cells(terminal.backend().buffer(), cursor.x - 11, cursor.y, 11);
+    assert_eq!(row, "one⏎two⏎end");
+}
+
+#[tokio::test]
+async fn the_notes_box_shows_the_last_three_rows_with_the_cursor_at_the_end() {
+    let mut terminal = render_form_at(crate::app::FormField::Notes, |form| {
+        form.notes = "one\ntwo\nthree\nfour\nend".into();
+    })
+    .await;
     let cursor = terminal.get_cursor_position().unwrap();
     let buffer = terminal.backend().buffer();
-    let row = (cursor.x - 11..cursor.x)
-        .map(|x| buffer[(x, cursor.y)].symbol())
-        .collect::<String>();
-    assert_eq!(row, "one⏎two⏎end");
+    let x = cursor.x - 3;
+    assert_eq!(cells(buffer, x, cursor.y, 4), "end ");
+    assert_eq!(cells(buffer, x, cursor.y - 1, 4), "four");
+    assert_eq!(cells(buffer, x, cursor.y - 2, 5), "three");
+    assert!(test_support::find_in_buffer(buffer, "two").is_none());
+}
+
+#[tokio::test]
+async fn the_notes_box_without_the_focus_shows_the_start_of_the_note() {
+    // The edit form puts the cursor of the Notes at the end of the text.
+    let terminal = render_form_at(crate::app::FormField::Title, |form| {
+        form.notes = "first\nsecond\nthird\nfourth\nfifth".into();
+    })
+    .await;
+    let buffer = terminal.backend().buffer();
+    let (x, y) = test_support::find_in_buffer(buffer, "Notes:").unwrap();
+    let value_x = x + 16;
+    assert_eq!(cells(buffer, value_x, y, 5), "first");
+    assert_eq!(cells(buffer, value_x, y + 1, 6), "second");
+    assert_eq!(cells(buffer, value_x, y + 2, 5), "third");
+    assert!(test_support::find_in_buffer(buffer, "fifth").is_none());
+}
+
+#[tokio::test]
+async fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
+    let note = format!("START {}END", "lorem ipsum ".repeat(40));
+    let mut terminal = render_form_at(crate::app::FormField::Notes, |form| {
+        form.notes = note.as_str().into();
+        form.notes.move_start();
+    })
+    .await;
+    let cursor = terminal.get_cursor_position().unwrap();
+    let buffer = terminal.backend().buffer();
+    // The cursor at the start of the text scrolls the box to its first row.
+    assert_eq!(cells(buffer, cursor.x, cursor.y, 6), "START ");
+    for row in 1..3 {
+        let text = cells(buffer, cursor.x, cursor.y + row, 5);
+        assert!(text == "lorem" || text == "ipsum", "row {row}: {text}");
+    }
+    assert!(test_support::find_in_buffer(buffer, "END").is_none());
+    // The row below the box is the next field, not a fourth row of the note.
+    let below = cells(buffer, cursor.x, cursor.y + 3, 5);
+    assert!(below != "lorem" && below != "ipsum", "{below}");
 }

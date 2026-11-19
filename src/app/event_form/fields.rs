@@ -174,8 +174,7 @@ impl EventForm {
             FormField::Title => self.title.text().to_owned(),
             FormField::Calendar => calendars
                 .get(self.calendar_index)
-                .map(|calendar| calendar.title.clone())
-                .unwrap_or_default(),
+                .map_or_default(|calendar| calendar.title.clone()),
             FormField::Start => self.start.text().to_owned(),
             FormField::End => self.end.text().to_owned(),
             FormField::AllDay => if self.all_day { "yes" } else { "no" }.into(),

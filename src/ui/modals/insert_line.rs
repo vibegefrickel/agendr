@@ -1,12 +1,12 @@
 use crate::{
     app::App,
     ui::{
-        text::{InputRow, set_cursor},
+        text::input_view,
         theme::{active_style, palette},
     },
 };
-use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
-use tuilibr::frame::{dialog_box, dialog_rect};
+use ratatui::{Frame, layout::Rect, style::Style, text::Span};
+use tuilibr::frame::{TextFieldView, dialog_box, dialog_rect, draw_text_field, text_field_width};
 use tuilibr::text_field::TextField;
 
 /// The height of the box: 2 borders, 2 padding rows and the input row.
@@ -27,14 +27,12 @@ pub(in crate::ui) fn draw_insert_line(
 ) {
     let title = format!("New event on {}", app.active_date.format("%A, %-d %B %Y"));
     let inner = dialog_box(frame, body, &title, box_size(body), Some(HINT));
-    let (input_line, cursor) = input_row(input).line(inner.width);
-    frame.render_widget(Paragraph::new(vec![input_line]), inner);
-    set_cursor(frame, inner, cursor);
+    draw_text_field(frame, inner, &input_row(input));
 }
 
 /// Gives the columns of the typed line, so that the viewport sync scrolls it.
 pub(in crate::ui) fn insert_line_input_width(input: &TextField, body: Rect) -> usize {
-    input_row(input).field_width(dialog_rect(body, box_size(body)).width)
+    text_field_width(dialog_rect(body, box_size(body)), &input_row(input).prefix)
 }
 
 /// Gives the size of the box. Only the body sets it, so that the input keeps its width.
@@ -44,8 +42,8 @@ fn box_size(body: Rect) -> (u16, u16) {
 }
 
 /// Builds the input row: the prompt and the typed line.
-fn input_row(input: &TextField) -> InputRow<'_> {
-    InputRow::new(
+fn input_row(input: &TextField) -> TextFieldView<'_> {
+    input_view(
         Span::styled("> ", active_style()),
         input,
         Style::default().fg(palette().text),

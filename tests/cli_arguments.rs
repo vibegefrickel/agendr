@@ -1,8 +1,8 @@
 //! Process-level regression: the output and the exit codes of the command-line parser.
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
 use agendr::{cache::Cache, model::Event};

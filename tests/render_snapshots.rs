@@ -5,13 +5,8 @@
 //! the same on every machine. After an intended visual change, run `just snapshots`.
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
-)]
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "the fixture helpers run only in the tests below, where a failed unwrap is the assertion"
+    clippy::tests_outside_test_module,
+    reason = "the tests sit at the crate root by design, and a module renames each snapshot"
 )]
 
 use agendr::app::{App, Clock, EventForm, FormField, Mode, UserAction, WorkerUpdate, Zoom};
@@ -356,6 +351,28 @@ fn long_text_fields_scroll_to_the_cursor() {
     );
     insta::assert_snapshot!(
         "form_long_title_80x24",
+        render_with_cursor(&mut app, 80, 24)
+    );
+}
+
+#[test]
+fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
+    let mut app = fixture(Zoom::Days(7));
+    press(&mut app, KeyCode::Char('n'));
+    focus_field(&mut app, FormField::Notes);
+    type_text(
+        &mut app,
+        "Agenda: the roadmap of the next quarter, the hiring plan and the budget. Bring the \
+         numbers of the last quarter, the open questions of the design guild and the list of \
+         the risks for the launch in March.",
+    );
+    insta::assert_snapshot!(
+        "form_long_notes_80x24",
+        render_with_cursor(&mut app, 80, 24)
+    );
+    app.handle_key(KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL));
+    insta::assert_snapshot!(
+        "form_long_notes_cursor_at_start_80x24",
         render_with_cursor(&mut app, 80, 24)
     );
 }

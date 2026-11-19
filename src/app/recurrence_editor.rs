@@ -92,16 +92,14 @@ impl RecurrenceEditorData {
         Self {
             end_date_buffer: rule
                 .end_date
-                .map(|date| date.with_timezone(&zone).format("%Y-%m-%d").to_string())
-                .unwrap_or_default()
+                .map_or_default(|date| date.with_timezone(&zone).format("%Y-%m-%d").to_string())
                 .into(),
             validated_end_date: rule
                 .end_date
                 .map(|date| date.with_timezone(&zone).date_naive()),
             occurrence_count_buffer: rule
                 .occurrence_count
-                .map(|value| value.to_string())
-                .unwrap_or_default()
+                .map_or_default(|value| value.to_string())
                 .into(),
             validated_occurrence_count: rule.occurrence_count.filter(|value| *value > 0),
             rule,

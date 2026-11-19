@@ -1,7 +1,7 @@
 use crate::app::{App, EditorMode, EventForm, FormField};
 use crate::model::{Attendee, InvitationStatus};
-use crate::ui::text::{InputRow, dialog_share, form_label, form_value};
-use crate::ui::theme::{palette, selection_style};
+use crate::ui::text::{dialog_share, draw_selected_input, form_label, form_value, input_view};
+use crate::ui::theme::palette;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -9,7 +9,9 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
-use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::frame::{
+    Rows, TextFieldView, dialog_box, dialog_rect, draw_text_field, text_field_width,
+};
 
 mod view;
 
@@ -20,6 +22,9 @@ const FORM_HINT: &str = "Tab field · Ctrl-S save · Esc cancel";
 
 /// The columns of the label of a form row.
 const LABEL_COLUMNS: u16 = 16;
+
+/// The rows of the Notes box. The Notes wrap in the box and scroll inside it.
+const NOTES_ROWS: u16 = 3;
 
 /// One shown row of the form: a field of the field move, or a read-only row that the field
 /// move skips.
@@ -32,6 +37,19 @@ enum FormRow {
         label: &'static str,
         value: Line<'static>,
     },
+}
+
+impl FormRow {
+    /// Gives the terminal rows of the row, so that the scroll keeps the whole Notes box in view.
+    fn height(&self) -> u16 {
+        match self {
+            Self::Field {
+                field: FormField::Notes,
+                ..
+            } => NOTES_ROWS,
+            _ => 1,
+        }
+    }
 }
 
 /// Draws the event form. A long form scrolls, so that the selected field stays visible. The
@@ -49,27 +67,21 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
         Some(FORM_HINT),
     );
     let rows = form_rows(form, inner);
-    let row_count = u16::try_from(rows.len()).unwrap_or(u16::MAX);
-    let available = inner.height.min(row_count);
+    let heights: Vec<u16> = rows.iter().map(FormRow::height).collect();
     let selected_row = rows
         .iter()
         .position(|row| matches!(row, FormRow::Field { index, .. } if *index == form.selected))
         .unwrap_or(0);
-    let first = first_visible_row(selected_row, usize::from(available));
-    for (row_offset, row) in rows
-        .into_iter()
-        .skip(first)
-        .take(usize::from(available))
-        .enumerate()
-    {
-        let area = Rect::new(
-            inner.x,
-            inner
-                .y
-                .saturating_add(u16::try_from(row_offset).unwrap_or(u16::MAX)),
-            inner.width,
-            1,
-        );
+    let first = first_visible_row(&heights, selected_row, inner.height);
+    let bottom = inner.bottom();
+    let mut y = inner.y;
+    for (row, height) in rows.into_iter().zip(heights.iter().copied()).skip(first) {
+        if y >= bottom {
+            break;
+        }
+        // The last row can show only its top rows.
+        let area = Rect::new(inner.x, y, inner.width, height.min(bottom - y));
+        y = y.saturating_add(height);
         match row {
             FormRow::Field { index, field } => {
                 draw_form_field(frame, app, form, field, index == form.selected, area);
@@ -84,11 +96,12 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
             }
         }
     }
-    if inner.height > available {
+    let used: u16 = heights.iter().copied().fold(0, u16::saturating_add);
+    if inner.height > used {
         frame.render_widget(
             Paragraph::new(format!("Repeat summary: {}", form.recurrence.summary()))
                 .style(Style::default().fg(palette().muted)),
-            Rect::new(inner.x, inner.y + available, inner.width, 1),
+            Rect::new(inner.x, inner.y + used, inner.width, 1),
         );
     }
 }
@@ -187,7 +200,10 @@ pub(in crate::ui) fn form_input_width(form: &EventForm, body: Rect) -> Option<us
     }
     let inner = form_inner(body);
     let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
-    Some(input_row(form, form.field())?.field_width(value.width))
+    Some(text_field_width(
+        value,
+        &input_row(form, form.field())?.prefix,
+    ))
 }
 
 /// Gives the size of the form box as a share of the body, so that the draw and the input width
@@ -216,18 +232,26 @@ fn field_columns(row: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(LABEL_COLUMNS), Constraint::Min(10)]).areas(row)
 }
 
-/// Builds the input row of `field` if it takes typed text now. The alarm row shows the text
-/// around the field of its text step.
-fn input_row(form: &EventForm, field: FormField) -> Option<InputRow<'_>> {
+/// Builds the input of `field` if it takes typed text now. The alarm row shows the text around
+/// the field of its text step. The Notes wrap in their box of rows.
+fn input_row(form: &EventForm, field: FormField) -> Option<TextFieldView<'_>> {
     if field == FormField::Alarms {
         let input = form.alarm_state.text_input()?;
-        return Some(
-            InputRow::new(Span::raw(input.prefix), input.field, Style::default())
-                .with_suffix(Span::raw(input.suffix)),
-        );
+        return Some(TextFieldView {
+            suffix: Span::raw(input.suffix),
+            ..input_view(Span::raw(input.prefix), input.field, Style::default())
+        });
     }
     let text = form.text_field(field)?;
-    Some(InputRow::new(Span::raw(""), text, Style::default()))
+    let rows = if field == FormField::Notes {
+        Rows::Wrapped
+    } else {
+        Rows::One
+    };
+    Some(TextFieldView {
+        rows,
+        ..input_view(Span::raw(""), text, Style::default())
+    })
 }
 
 /// Draws the label and the value of one field. A selected text field shows its cursor.
@@ -242,7 +266,23 @@ fn draw_form_field(
     let [label, value] = field_columns(row);
     frame.render_widget(form_label(field.label(), selected), label);
     if selected && let Some(input) = input_row(form, field) {
-        input.draw(frame, value, selection_style());
+        draw_selected_input(frame, value, &input);
+        return;
+    }
+    if field == FormField::Notes
+        && let Some(input) = input_row(form, field)
+    {
+        // Without the focus, the box shows the start of the Notes and no cursor. The wrapped
+        // draw scrolls to the cursor, so a copy of the field puts its cursor at the start.
+        let mut start = input.field.clone();
+        start.move_start();
+        let view = TextFieldView {
+            field: &start,
+            style: Style::default().fg(palette().text),
+            cursor: false,
+            ..input
+        };
+        draw_text_field(frame, value, &view);
         return;
     }
     frame.render_widget(
@@ -251,9 +291,19 @@ fn draw_form_field(
     );
 }
 
-/// Gives the first shown row of a list, so that the selected row stays in the `rows` shown.
-fn first_visible_row(selected: usize, rows: usize) -> usize {
-    selected.saturating_sub(rows.saturating_sub(1))
+/// Gives the first shown row, so that the whole selected row stays in `height` terminal rows.
+/// `heights` holds the terminal rows of each form row.
+fn first_visible_row(heights: &[u16], selected: usize, height: u16) -> usize {
+    let mut used: u16 = 0;
+    let mut first = selected;
+    for (index, row_height) in heights.iter().enumerate().take(selected + 1).rev() {
+        used = used.saturating_add(*row_height);
+        if used > height {
+            break;
+        }
+        first = index;
+    }
+    first
 }
 
 #[cfg(test)]
@@ -263,10 +313,21 @@ mod tests {
 
     #[test]
     fn the_form_scrolls_to_keep_the_selected_field_visible() {
-        assert_eq!(super::first_visible_row(0, 15), 0);
-        assert_eq!(super::first_visible_row(14, 15), 0);
-        assert_eq!(super::first_visible_row(15, 15), 1);
-        assert_eq!(super::first_visible_row(3, 0), 3);
+        let ones = [1; 20];
+        assert_eq!(super::first_visible_row(&ones, 0, 15), 0);
+        assert_eq!(super::first_visible_row(&ones, 14, 15), 0);
+        assert_eq!(super::first_visible_row(&ones, 15, 15), 1);
+        assert_eq!(super::first_visible_row(&ones, 3, 0), 3);
+    }
+
+    #[test]
+    fn the_form_scroll_counts_the_three_rows_of_the_notes_box() {
+        // Rows 0 to 4 take one row each, and row 5 is the Notes box.
+        let heights = [1, 1, 1, 1, 1, super::NOTES_ROWS, 1];
+        assert_eq!(super::first_visible_row(&heights, 5, 8), 0);
+        assert_eq!(super::first_visible_row(&heights, 5, 7), 1);
+        assert_eq!(super::first_visible_row(&heights, 6, 5), 4);
+        assert_eq!(super::first_visible_row(&heights, 5, 2), 5);
     }
 
     #[tokio::test]

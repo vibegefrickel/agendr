@@ -1,8 +1,8 @@
 //! Starts `agendr debug-events` without a helper. The report must end after the local layers.
 
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
 use std::process::Command;

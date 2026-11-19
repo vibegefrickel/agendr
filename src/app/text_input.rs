@@ -1,58 +1,38 @@
 //! The keys of the text fields and the external editor of the focused field.
 //!
-//! Every text input of agendr uses the same key map. The handler of a mode first takes its own
+//! Every text input of agendr uses the key map of tuilibr (`tuilibr::text_field::edit_for_key`).
+//! The handler of a mode first takes its own
 //! keys, for example `Enter`, `Esc` and `Tab`. Then it gives the key to `App::handle_text_key`.
 //!
 //! `Ctrl-G` opens the focused text in the external editor. The App owns no terminal and must not
 //! block in a key handler. So the handler stores an `EditorRequest`, and the event loop runs the
 //! editor and gives the result to `App::apply_editor_result`.
 
-use crate::{
-    app::{App, CalendarDetailsRow, CalendarManagerFocus, Modal, event_form::FormField},
-    external_editor::EditorError,
-};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tuilibr::text_field::TextField;
+use crate::app::{App, CalendarDetailsRow, CalendarManagerFocus, Modal, event_form::FormField};
+use crossterm::event::KeyEvent;
+use tuilibr::text_field::{Edit, TextField, edit_for_key, editor::EditorError};
 
-/// Applies the edit of `key` to `field`, so that every input shares one key map.
+/// What a key of the tuilibr key map does to a text field of agendr.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum TextKey {
+    /// An edit ran. The flag tells whether the text changed: a cursor move gives `false`, so
+    /// that it does not mark a form as changed.
+    Edited(bool),
+    /// `Ctrl-G`: the event loop opens the text in the external editor.
+    OpenEditor,
+}
+
+/// Runs the edit of `key` on `field`, so that every input shares the key map of tuilibr.
 ///
-/// Gives `None` for a key that is not a text edit, else whether the text changed. A cursor move
-/// gives `Some(false)`, so that it does not mark a form as changed.
-pub(in crate::app) fn edit_for_key(key: &KeyEvent, field: &mut TextField) -> Option<bool> {
+/// Gives `None` for a key that is not a text key. Then the handler of the mode keeps the key.
+pub(in crate::app) fn text_key(key: &KeyEvent, field: &mut TextField) -> Option<TextKey> {
+    let edit = edit_for_key(key)?;
+    if edit == Edit::OpenEditor {
+        return Some(TextKey::OpenEditor);
+    }
     let before = field.text().to_owned();
-    apply_key(key, field)?;
-    Some(field.text() != before)
-}
-
-/// Runs the readline edit of `key`. `None` leaves the key to the handler of the mode.
-fn apply_key(key: &KeyEvent, field: &mut TextField) -> Option<()> {
-    let control = key.modifiers.contains(KeyModifiers::CONTROL);
-    let alt = key.modifiers.contains(KeyModifiers::ALT);
-    match (key.code, control, alt) {
-        (KeyCode::Char(character), false, false) => field.insert(character),
-        (KeyCode::Left, false, false) => field.move_left(),
-        (KeyCode::Right, false, false) => field.move_right(),
-        (KeyCode::Left | KeyCode::Char('b'), false, true) => field.move_word_left(),
-        (KeyCode::Right | KeyCode::Char('f'), false, true) => field.move_word_right(),
-        (KeyCode::Home, false, false) | (KeyCode::Char('a'), true, false) => field.move_start(),
-        (KeyCode::End, false, false) | (KeyCode::Char('e'), true, false) => field.move_end(),
-        (KeyCode::Backspace, false, false) | (KeyCode::Char('h'), true, false) => {
-            field.delete_before()
-        }
-        (KeyCode::Delete, false, false) | (KeyCode::Char('d'), true, false) => field.delete_under(),
-        (KeyCode::Char('w'), true, false) => field.delete_word_before(),
-        (KeyCode::Char('u'), true, false) => field.delete_to_start(),
-        (KeyCode::Char('k'), true, false) => field.delete_to_end(),
-        _ => return None,
-    };
-    Some(())
-}
-
-/// Tells the key that opens the focused text in the external editor.
-pub(in crate::app) fn is_editor_key(key: &KeyEvent) -> bool {
-    key.code == KeyCode::Char('g')
-        && key.modifiers.contains(KeyModifiers::CONTROL)
-        && !key.modifiers.contains(KeyModifiers::ALT)
+    field.apply(edit);
+    Some(TextKey::Edited(field.text() != before))
 }
 
 /// The text that the event loop opens in the external editor.
@@ -69,17 +49,21 @@ impl App {
     /// Gives `None` if no text field has the focus or if the key is not a text key. Else it
     /// gives whether the text changed.
     pub(in crate::app) fn handle_text_key(&mut self, key: &KeyEvent) -> Option<bool> {
-        if is_editor_key(key) {
-            let multi_line = self.focused_field_is_multi_line();
-            let text = focused_text_field(self.modal_mut()?)?.text().to_owned();
-            self.editor_request = Some(EditorRequest { text, multi_line });
-            return Some(false);
+        let multi_line = self.focused_field_is_multi_line();
+        let field = focused_text_field(self.modal_mut()?)?;
+        match text_key(key, field)? {
+            TextKey::OpenEditor => {
+                let text = field.text().to_owned();
+                self.editor_request = Some(EditorRequest { text, multi_line });
+                Some(false)
+            }
+            TextKey::Edited(changed) => {
+                if changed {
+                    self.after_text_change();
+                }
+                Some(changed)
+            }
         }
-        let changed = edit_for_key(key, focused_text_field(self.modal_mut()?)?)?;
-        if changed {
-            self.after_text_change();
-        }
-        Some(changed)
     }
 
     /// Gives the open editor request to the event loop once.

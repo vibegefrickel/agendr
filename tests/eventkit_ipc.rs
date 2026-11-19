@@ -1,16 +1,11 @@
 #![expect(
-    unused_crate_dependencies,
-    reason = "an integration test links every dependency of the package and uses only some"
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate holds its tests at the crate root by design"
 )]
-
 use agendr::backend::{CalendarBackend, EventKitBackend};
 use std::{path::PathBuf, process::Stdio};
 
 /// The debug helper. If it is not built, `None`, so that the test skips.
-#[expect(
-    clippy::print_stderr,
-    reason = "the test output names the skipped test"
-)]
 fn built_service() -> Option<PathBuf> {
     let service = std::env::var_os("AGENDR_SERVICE").map_or_else(
         || PathBuf::from("macos-calendar-service/.build/debug/agendr-service"),

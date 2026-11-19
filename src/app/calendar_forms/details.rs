@@ -9,7 +9,7 @@ use crate::{
     app::{
         App, AppCommand, Modal, Mode,
         history::MutationState,
-        text_input::{edit_for_key, is_editor_key},
+        text_input::{TextKey, text_key},
         worker::WorkerCommand,
     },
     model::{CalendarError, CalendarInfo},
@@ -263,7 +263,10 @@ impl App {
             return;
         };
         let edits = self.calendar_details().is_some_and(|form| {
-            is_editor_key(key) || edit_for_key(key, &mut form.name.clone()) == Some(true)
+            matches!(
+                text_key(key, &mut form.name.clone()),
+                Some(TextKey::OpenEditor | TextKey::Edited(true))
+            )
         });
         if edits {
             self.set_error(message);

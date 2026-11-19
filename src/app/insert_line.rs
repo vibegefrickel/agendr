@@ -95,8 +95,7 @@ impl App {
         // The default alarm of the full editor always passes the alarm rules.
         let alarms = new_event_alarms(&draft.time)
             .draft_alarms_and_mutation(false)
-            .map(|(alarms, _)| alarms)
-            .unwrap_or_default();
+            .map_or_default(|(alarms, _)| alarms);
         let event = EventDraft {
             id: None,
             occurrence_id: None,
