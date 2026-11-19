@@ -19,8 +19,8 @@
 - Open (user): run `just install` (the installed helper speaks protocol 2, agendr needs protocol
   3 since 5b89f3d). Install the audit tools: `brew install taplo typos-cli cargo-shear
   cargo-insta`. The decisions under "Decisions of the maintainer" stay open, among
-  them the chrono replacement and the upstream tags `v1.0.3` to `v1.0.5` with the upstream
-  CHANGELOG (the other projects have no tag and no CHANGELOG).
+  them nothing: decided on 19 November 2026 were the move to jiff, the end of the upstream tags
+  and the CHANGELOG, and the `syn` skip.
 - Health: `just check` passes with 1242 tests and prints no warning. No open finding. No live
   worker.
 
@@ -158,6 +158,19 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       after `enter`. The mouse modes are 1000, 1002 and 1006 without 1003: agendr needs no plain
       pointer move. `terminal::install_panic_hook(modes)` is available. `src/external_editor.rs`
       stays in agendr. Merged on 19 November 2026 as cffaa1f.
+- [ ] Step 3 of phase 4, the shared question, agreed on 19 November 2026: the three confirm boxes
+      of agendr (`draw_discard_confirm`, `draw_delete`, `draw_recurring_scope`) move into the
+      status row through `tuilibr::frame::QuestionView { text, answers: &[(char, &str)], cancel }`,
+      `draw_question` and `question_answer(&KeyEvent, &QuestionView) -> Option<Choice>`. Only the
+      answer keys and Esc answer, every other key leaves the question open, and Enter answers
+      nothing. The discard question is `[('y', "save"), ('n', "discard")]`, the scope chooser
+      `[('1', "this occurrence"), ('2', "this and future")]`. One worker after the maintainer
+      commits the step and after the jiff worker merges. The step is in the tuilibr working tree
+      since 19 November 2026.
+- [ ] Next in tuilibr: the layout of schnattr is the master for every app. Its omnibox (the rows
+      under the bar with a question, a typed line, a status text or a draft) moves into the crate
+      as `frame::omnibox`, and agendr takes it for its footer row. The schnattr session writes the
+      interface, and agendr reviews it.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
 
@@ -177,11 +190,11 @@ place. The create form and the delete confirmation stay as popups.
 
 - [x] The rewrite of the overlays, the input fields and the modes has no plan document. Done on
       19 November 2026: `docs/input-rewrite.md` holds the scope and the order.
-- [ ] RustSec marked `chrono` (RUSTSEC-2026-0543) and `chrono-tz` (RUSTSEC-2026-0555) as
-      unmaintained on 19 November 2026. `cargo deny` failed, so `deny.toml` now ignores both
-      advisories with the reason. Decide on the replacement (`jiff` is the candidate) or keep
-      chrono. Every module that handles a date reads chrono, so this is a large change.
-- [ ] `cargo deny` warns about two `syn` versions. `syn` 2 comes from `tracing-attributes`,
+- [x] RustSec marked `chrono` (RUSTSEC-2026-0543) and `chrono-tz` (RUSTSEC-2026-0555) as
+      unmaintained on 19 November 2026. Decided on 19 November 2026: move to `jiff` 1, like youtr
+      and phewr. The worker `agendr-jiff` does it as a pure refactor with three invariants: no
+      snapshot change, the cache strings byte-identical, the IPC wire format byte-identical.
+- [x] Closed on 19 November 2026: `deny.toml` skips `syn` 2 with the owner named. `cargo deny` warns about two `syn` versions. `syn` 2 comes from `tracing-attributes`,
       `strum` and `derive_more`, `syn` 3 from `clap`, `async-trait` and `futures`. This is
       transitive and build-time only. Take no action until the upstream crates move.
 - [x] The repository holds 27 MiB of loose objects, mostly the deleted `dist/` blobs. `git gc`

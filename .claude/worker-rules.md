@@ -4,6 +4,6 @@
 - Follow AGENTS.md. Run `just check` before you report. Use no abbreviations. Keep pure code
   motion pure.
 - Each bug fix comes with a regression test that fails without the fix.
-- Do not edit AGENTS.md, README.md, CHANGELOG.md or docs/. Put notes for them in your report.
+- Do not edit AGENTS.md, README.md or docs/. Put notes for them in your report.
 - Write code comments in Simplified Technical English: short sentences, active voice, simple
   present tense, no "should", "would", "may", "might" or "could".

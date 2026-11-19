@@ -219,8 +219,8 @@ select one with `xcode-select`, or pass it to the build:
 SWIFT_BUILD_FLAGS="--disable-sandbox --sdk $(xcrun --sdk macosx --show-sdk-path)" just build
 ```
 
-`AGENTS.md` has the code layout, the rules and the workflow for contributors. `CHANGELOG.md` lists
-the releases of upstream `tui-calendar`.
+`AGENTS.md` has the code layout, the rules and the workflow for contributors. The git history holds
+the releases of upstream `tui-calendar` before the fork.
 
 ## AI assistance
 
