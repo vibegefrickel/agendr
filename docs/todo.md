@@ -3,20 +3,26 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 9391db5
+- Commit: c273834
 - Done: the six steps of the input rewrite (`docs/input-rewrite.md`), then tuilibr: the status
   bar, every popup through `dialog_box`, the two-pane Calendar Manager (`m`) in place of the
-  sidebar, the accent rule, the text field from `tuilibr::text_field`, the phase 4b call sites
-  and `tuilibr::terminal::Session` in place of `TerminalSession`. The phewr session merged the
-  dependency update f25c1e1. The sample `config/config.toml` holds the real keys again.
-- Open (agent): the TextField step 2 switch (the key map, the editor module and the notes box
-  from the crate) as one worker after the maintainer commits the tuilibr step. See "tuilibr".
-- Open (user): commit this todo. Run `just install`: the installed helper speaks protocol 2, and
-  agendr needs protocol 3 since 5b89f3d. Commit tuilibr with step 2 when the tuilibr session
-  reports it ready. The decisions under "Decisions of the maintainer" stay open, among them the
-  chrono replacement.
-- Health: `just check` passes with 1255 tests. No open finding. `cargo deny` warns about two
-  `syn` versions. No live worker.
+  sidebar, the accent rule, the text field from `tuilibr::text_field` with its key map, its
+  editor and its draw (the Notes box has three rows), the phase 4b call sites and
+  `tuilibr::terminal::Session`. Rust 1.100 with its clippy fixes and `rust-version = "1.100"`.
+  The version is 0.1.0 like the other four projects. The phewr session merged the dependency
+  update f25c1e1. The sample `config/config.toml` holds the real keys again. The pre-commit hook
+  lives in the dotfiles now.
+- Open (agent): the worker `agendr-stricter-checks` runs: the new lint tables, the 26 module
+  moves to `mod.rs`, `CARGO_BUILD_WARNINGS=deny`, the doctest step, the `audit` recipe and the
+  nextest `ci` profile. After its merge: the `AGENTS.md` layout list and the `syn` skip in
+  `deny.toml`.
+- Open (user): run `just install` (the installed helper speaks protocol 2, agendr needs protocol
+  3 since 5b89f3d). Install the audit tools: `brew install taplo shellcheck shfmt typos-cli
+  cargo-shear cargo-insta`. The decisions under "Decisions of the maintainer" stay open, among
+  them the chrono replacement and the upstream tags `v1.0.3` to `v1.0.5` with the upstream
+  CHANGELOG (the other projects have no tag and no CHANGELOG).
+- Health: `just check` passes with 1242 tests. No open finding. `cargo deny` warns about two
+  `syn` versions. One live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
