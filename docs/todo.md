@@ -2,15 +2,20 @@
 
 ## Handoff
 
-- Date: 2026-11-16
-- Commit: 5a77af2
-- Done: the catch-up of 16 November 2026. Commit 5a77af2 holds the Calendar Manager Help fix
-  and an STE rewrite of the comments and the docs. The rewrite changes no code. It keeps every
-  code token and every number in the docs.
-- Open (agent): no code item.
-- Open (user): commit this todo update. The decisions under "Decisions of the maintainer" stay
-  open.
-- Health: `just check` passes with 1146 tests. No open finding. `cargo deny` warns about two
+- Date: 2026-11-19
+- Commit: 69d2628
+- Done: the six steps of the input rewrite (`docs/input-rewrite.md`), then tuilibr: the status
+  bar, every popup through `dialog_box`, the two-pane Calendar Manager (`m`) in place of the
+  sidebar, the accent rule, the text field from `tuilibr::text_field` and the phase 4b call sites.
+  The phewr session merged the dependency update f25c1e1. The sample `config/config.toml` had the
+  unknown keys `theme`, `default_view`, `show_week_numbers` and `[colors]`, so it did not parse.
+  It holds the real keys now (uncommitted).
+- Open (agent): no code item. The next shared parts of tuilibr (the TextField draw helper, the
+  multi-line TextField, a shared confirm body) come when the schnattr session sets the order.
+- Open (user): commit `config/config.toml` and this todo. Run `just install`: the installed helper
+  speaks protocol 2, and agendr needs protocol 3 since 5b89f3d. The decisions under "Decisions of
+  the maintainer" stay open, among them the chrono replacement.
+- Health: `just check` passes with 1258 tests. No open finding. `cargo deny` warns about two
   `syn` versions. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
@@ -57,8 +62,8 @@ The brief is `docs/input-rewrite.md`. The maintainer decided the open points on 
       Merged on 19 November 2026. Open from the report: the editable editor caps a long
       attendee list with a count row, only `VIEW` shows the full list. An open `VIEW` stays
       open when a refresh removes its event. `VIEW` binds no `Home` or `End`.
-- [ ] After the steps: `docs/keybindings.md`, the Help and `AGENTS.md` (protocol v3, schema v4,
-      the new files, the Details rows).
+- [x] After the steps: `docs/keybindings.md`, the Help and `AGENTS.md` (protocol v3, schema v4,
+      the new files, the Details rows). Done with the doc commit of each merge.
 
 ## tuilibr
 
@@ -70,26 +75,28 @@ other, after step 6 of the input rewrite, because the bar changes every snapshot
 
 The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, phase 4.
 
-- [ ] Add `tuilibr = { path = "../tuilibr" }` and `allow-wildcard-paths = true` under `[bans]` in
-      `deny.toml`. A herdr worktree needs the symlink `~/.herdr/worktrees/agendr/tuilibr` to
-      `~/Projects/dev/tuilibr`.
-- [ ] Fill `tuilibr::frame::BarView` from the agendr state in place of `draw_footer`: the mode
-      block as `ModeView`, NEXT as `left` (one span, `current = 0`), the message line as
-      `middle[0]` with its style, zoom and date as `right`, the clock as `time`, the backend
-      state as `icons`. A long middle drops the zoom first, then the date. The time and the
-      icons always stay. The expiry and the priority stay in `src/app/status.rs`. The snapshot
-      stays in agendr. tuilibr adds a `TestBackend` test of this shape.
-- [ ] Phase 4a of the maintainer: every dialog of agendr takes the crate box
+- [x] Add `tuilibr = { path = "../tuilibr" }` and `allow-wildcard-paths = true` under `[bans]` in
+      `deny.toml`. Done on 19 November 2026 with the bar.
+- [x] Fill `tuilibr::frame::BarView` from the agendr state in place of `draw_footer`. Merged on
+      19 November 2026: the footer is one row, the message line is gone, the message sits in the
+      middle, NEXT gives way while a message or a query shows, the query echo comes first.
+- [x] Merged on 19 November 2026 as 9758a96. Phase 4a of the maintainer: every dialog of agendr takes the crate box
       `tuilibr::frame::dialog_box(frame, area, title, (width, height), hint) -> Rect` (the
       renamed `help_box`). agendr draws its body into the returned inner rect: the confirm
       question with its answers, the label and value rows of a form, the scrolled Help. The
       agendr helpers `popup_block`, `centered`, `centered_fixed` and `popup_padding` go. The
       Modal stack, the form logic and the confirm logic stay in agendr.
-- [ ] Draw the Help through `dialog_box` with an own `Paragraph` and `.scroll((offset, 0))`.
+- [x] Done with 9758a96. Draw the Help through `dialog_box` with an own `Paragraph` and `.scroll((offset, 0))`.
       The lines come from `frame::section_lines(sections, key_width)`, the total for the clamp
       from `frame::column_rows(sections)`. `section_lines` and the rename are in the tuilibr
       working tree, uncommitted. No scroll in `HelpView` until a second app scrolls it.
-- [ ] Move `src/text_field.rs` to `tuilibr/src/text_field.rs` as pure code motion. The review
+- [x] Done: tuilibr ff0396f holds the file, agendr 94e9522 imports it. The file is in the tuilibr working tree since 19 November 2026, and the tuilibr session
+      accepted it (three doc sentences changed so that no comment names an app). The maintainer
+      commits tuilibr: `text_field: the one-line text input moves from agendr as code motion`.
+      After that commit, an agendr worker imports `tuilibr::text_field::TextField` and deletes
+      `src/text_field.rs`. Note from the review: `PartialEq` on `TextField` compares the scroll
+      window too, so two fields with the same text compare unequal after one `scroll_into_view`.
+      Move `src/text_field.rs` to `tuilibr/src/text_field.rs` as pure code motion. The review
       criteria of tuilibr: a one-line doc on every pub item, no `unwrap`, the cursor is a char
       index, `visible(width)` measures cells with `frame::display_width`, the word rule is named,
       functions under 150 lines. Run `cargo clippy --all-targets -- -D warnings` in tuilibr after
@@ -99,8 +106,41 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       one cell per char, and the terminal draws two. Graphemes come with the multi-line step.
 - [ ] Later, with the schnattr switch of `compose.rs`: `draw_text_field(frame, area, &TextField,
       style)` in tuilibr sets the cursor. Multi-line comes after that.
+- [x] Done with 9758a96. After the tuilibr commit with the `pictures` feature: `tuilibr = { path = "../tuilibr",
+      default-features = false }` in `Cargo.toml`. Remove `BSD-2-Clause` and `BSD-3-Clause` from
+      `deny.toml`. The three duplicate warnings (`lru`, `miniz_oxide`, `moxcms`) go with it. The
+      same commit brings `frame::dialog_rect`: delete the copy `src/ui/text/dialog.rs` and call
+      the crate function.
+- [x] Done with 94e9522. Phase 4b came one day early, on 19 November 2026: tuilibr changed `Section` to `Section<'a>`
+      and added `BarText::keep_end` and `frame::truncate_start`. The worker `tuilibr-accent` takes
+      the agendr call sites in its round: `&[Section<'static>]` for the consts in
+      `src/ui/modals/help.rs`, and `keep_end` on each `BarText` literal in
+      `src/ui/chrome/status_bar.rs` (`true` for the query echo in `middle[0]`, `false` elsewhere).
+      Then the query echo keeps its end (`…long query`).
+- [x] Merged on 19 November 2026 as 94e9522. Phase 4c, the final decision of the maintainer (19 November 2026): the highlight of
+      everything active is `frame::accent()`, a `const fn` that returns `Color::White`, with the
+      black of the palette as the text on it. No knob, no `TUI_ACCENT`. The rule for every app: an
+      active highlight goes through `frame::selection()`, `unfocused_selection()`, `pill()`,
+      `selected_pill()` or `accent()`, never through an own colour literal. Content colours stay
+      agendr's: the today shade, the mode block colours, the calendar colours. The worker checks
+      the footer, the dialogs, the Calendar Manager and the form rows for a literal that means
+      "active", updates the snapshots after the tuilibr commit, runs `just check` and the
+      orchestrator reports the test count to the schnattr session. The brief is
+      `~/.local/state/herdr-worktrees/briefs/agendr-tuilibr-accent.md`.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
+
+## The Calendar Manager
+
+The maintainer decided on 19 November 2026: the calendar sidebar and the calendar details popup
+go. One Calendar Manager takes both roles. `m` opens it. It uses the tuilibr two-pane layout:
+the calendar list at the left, where `Space` and `Enter` show or hide a calendar, and the
+details of the selected calendar at the right, where the name and the color are editable in
+place. The create form and the delete confirmation stay as popups.
+
+- [x] Built as the herdr worker `calendar-manager`. Merged on 19 November 2026 as ae26ebe. The
+      Color row cycles the twelve theme hues (the choice of the maintainer in the pane). The
+      fixture `dense_day_app` has a fixed clock now, so `just check` no longer fails around 09:00.
 
 ## Decisions of the maintainer
 
