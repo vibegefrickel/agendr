@@ -9,6 +9,9 @@ swift_flags := env("SWIFT_BUILD_FLAGS", "--disable-sandbox")
 service_dir := "macos-calendar-service"
 prefix := env("PREFIX", env("HOME") + "/.local")
 
+# The build profile of the test runs: `--release` here, empty in an app that tests in debug.
+test_profile := "--release"
+
 # Everything a commit must pass: formatting, lints, tests, docs, dependency policy.
 default: check
 
@@ -72,20 +75,24 @@ deny:
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
-# The full gate.
-check: fmt-check lint swift-lint test doc-test doc deny
+# The full gate. `audit` runs the nextest suite through cargo insta, so `check` has no separate
+# `test` step and runs the suite once.
+check: fmt-check lint swift-lint audit doc-test doc deny
 
-# The checks outside cargo: the TOML format, the justfile format, the spelling, the unused
-# dev-dependencies and the snapshot files that no test reads. agendr has no shell scripts, so
-# shellcheck and shfmt have nothing to check. `brew install taplo typos-cli cargo-shear
-# cargo-insta` once. The recipe joins `check` when it is clean in every repository.
+# The checks outside cargo, one text in every repository: the TOML format, the justfile format,
+# the spelling, the unused dev-dependencies, the shell scripts when the repository has some, and
+# every test with the orphan snapshots when the repository uses insta. The tools come from the
+# Brewfile of the dotfiles: taplo, typos-cli, cargo-shear, shellcheck, shfmt, cargo-insta. Part of
+# `check`, in place of `test` when the repository uses insta, so the suite runs once.
+# agendr: `swift-debug` builds the debug helper first. The helper search of the tests finds it in
+# `macos-calendar-service/.build/debug`.
 audit: swift-debug
     taplo fmt --check
     just --fmt --check --unstable
     typos
     cargo shear
-    export AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service"; \
-    cargo insta test --release --test-runner nextest --unreferenced=reject
+    scripts=$(git ls-files '*.sh'); if [ -n "$scripts" ]; then shellcheck -S warning ${=scripts}; shfmt -d -i 2 ${=scripts}; fi
+    if grep -q '^insta' Cargo.toml; then CARGO_BUILD_WARNINGS=deny cargo insta test {{ test_profile }} --test-runner nextest --all-targets --unreferenced=reject; fi
 
 # Release build of both parts. The build puts the helper beside target/release/agendr.
 build:
