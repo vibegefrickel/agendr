@@ -20,7 +20,10 @@ async fn calendar_color_form_validates_and_preserves_typed_failures() {
     app.calendar_capabilities.can_change_color = true;
     app.handle_key(KeyEvent::new(KeyCode::Char('C'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarColor);
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "#4C8DFF");
+    assert_eq!(
+        app.calendar_text_form_mut().unwrap().value.text(),
+        "#4C8DFF"
+    );
     app.calendar_text_form_mut().unwrap().value = "red".into();
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
@@ -41,7 +44,10 @@ async fn calendar_color_form_validates_and_preserves_typed_failures() {
         CalendarError::PermissionDenied,
     ));
     assert_eq!(app.mode(), Mode::CalendarColor);
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "#336699");
+    assert_eq!(
+        app.calendar_text_form_mut().unwrap().value.text(),
+        "#336699"
+    );
 
     app.reset_modals_to(Modal::CalendarManager);
     app.selected_calendar = app

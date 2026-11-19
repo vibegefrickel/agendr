@@ -120,7 +120,7 @@ mod tests {
             },
         });
         assert_eq!(app.mode(), Mode::Form);
-        assert_eq!(app.event_form().unwrap().title, second.title);
+        assert_eq!(app.event_form().unwrap().title.text(), second.title);
         assert_eq!(app.active_mutation_session, Some(second_session));
     }
 

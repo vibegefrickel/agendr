@@ -8,8 +8,12 @@ use super::{
         relative_duration_text, resolve_absolute_alarm,
     },
 };
+use crate::{
+    app::text_input::{edit_for_key, is_editor_key},
+    text_field::TextField,
+};
 use chrono::{DateTime, Utc};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 
 /// The result of a key: `None` for a key that the form handles, else whether the alarms
 /// changed or the error to show.
@@ -64,7 +68,7 @@ impl EditableAlarmData {
             KeyCode::Enter if !self.alarms.is_empty() => match self.alarms[self.selected] {
                 EditableAlarm::Relative { relative_seconds } => {
                     self.interaction = AlarmInteraction::Edit {
-                        buffer: relative_duration_text(relative_seconds),
+                        buffer: relative_duration_text(relative_seconds).into(),
                     };
                     Some(Ok(false))
                 }
@@ -72,8 +76,8 @@ impl EditableAlarmData {
                     match absolute_edit_buffers(date_time, time_zone) {
                         Ok((date_buffer, time_buffer)) => {
                             self.interaction = AlarmInteraction::AbsoluteEdit {
-                                date_buffer,
-                                time_buffer,
+                                date_buffer: date_buffer.into(),
+                                time_buffer: time_buffer.into(),
                                 field: AbsoluteAlarmField::Date,
                             };
                             Some(Ok(false))
@@ -114,7 +118,7 @@ impl EditableAlarmData {
                     Some(Ok(true))
                 } else {
                     self.interaction = AlarmInteraction::Custom {
-                        buffer: String::new(),
+                        buffer: TextField::default(),
                     };
                     Some(Ok(false))
                 }
@@ -124,21 +128,19 @@ impl EditableAlarmData {
     }
 
     /// Handles the duration input. A custom input adds an alarm, an edit replaces the selected
-    /// alarm.
+    /// alarm. `Ctrl-G` goes on to the form, which opens the external editor.
     fn handle_duration_key(&mut self, key: KeyEvent) -> KeyResult {
         let (AlarmInteraction::Custom { buffer } | AlarmInteraction::Edit { buffer }) =
             &mut self.interaction
         else {
             return None;
         };
+        if let Some(changed) = edit_for_key(&key, buffer) {
+            return Some(Ok(changed));
+        }
         match key.code {
-            KeyCode::Backspace => Some(Ok(buffer.pop().is_some())),
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                buffer.push(character);
-                Some(Ok(true))
-            }
             KeyCode::Enter => {
-                let relative_seconds = match parse_relative_alarm_duration(buffer) {
+                let relative_seconds = match parse_relative_alarm_duration(buffer.text()) {
                     Ok(seconds) => seconds,
                     Err(error) => return Some(Err(error)),
                 };
@@ -151,6 +153,7 @@ impl EditableAlarmData {
                 }
                 Some(Ok(true))
             }
+            _ if is_editor_key(&key) => None,
             _ => Some(Ok(false)),
         }
     }
@@ -165,6 +168,13 @@ impl EditableAlarmData {
         else {
             return None;
         };
+        let text = match field {
+            AbsoluteAlarmField::Date => &mut *date_buffer,
+            AbsoluteAlarmField::Time => &mut *time_buffer,
+        };
+        if let Some(changed) = edit_for_key(&key, text) {
+            return Some(Ok(changed));
+        }
         match key.code {
             KeyCode::Tab => {
                 *field = match *field {
@@ -173,28 +183,20 @@ impl EditableAlarmData {
                 };
                 Some(Ok(false))
             }
-            KeyCode::Backspace => Some(Ok(match field {
-                AbsoluteAlarmField::Date => date_buffer.pop().is_some(),
-                AbsoluteAlarmField::Time => time_buffer.pop().is_some(),
-            })),
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                match field {
-                    AbsoluteAlarmField::Date => date_buffer.push(character),
-                    AbsoluteAlarmField::Time => time_buffer.push(character),
+            KeyCode::Enter => {
+                match resolve_absolute_alarm(date_buffer.text(), time_buffer.text(), time_zone) {
+                    Ok(AbsoluteResolution::Single(date_time)) => {
+                        self.set_selected_absolute(date_time);
+                        Some(Ok(true))
+                    }
+                    Ok(AbsoluteResolution::Ambiguous(first, second)) => {
+                        self.interaction = AlarmInteraction::AbsoluteAmbiguous { first, second };
+                        Some(Ok(false))
+                    }
+                    Err(error) => Some(Err(error.to_string())),
                 }
-                Some(Ok(true))
             }
-            KeyCode::Enter => match resolve_absolute_alarm(date_buffer, time_buffer, time_zone) {
-                Ok(AbsoluteResolution::Single(date_time)) => {
-                    self.set_selected_absolute(date_time);
-                    Some(Ok(true))
-                }
-                Ok(AbsoluteResolution::Ambiguous(first, second)) => {
-                    self.interaction = AlarmInteraction::AbsoluteAmbiguous { first, second };
-                    Some(Ok(false))
-                }
-                Err(error) => Some(Err(error.to_string())),
-            },
+            _ if is_editor_key(&key) => None,
             _ => Some(Ok(false)),
         }
     }

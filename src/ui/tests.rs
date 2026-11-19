@@ -466,3 +466,90 @@ async fn the_details_popup_and_the_event_form_draw_no_bottom_title() {
         "{rows:?}"
     );
 }
+
+/// Opens each text input with the text "dense" and gives the overlays with their names.
+fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
+    let mut form = crate::app::EventForm::new(
+        0,
+        &app.snapshot.calendars,
+        app.active_date,
+        9 * 60,
+        60,
+        app.clock,
+    );
+    form.title = "dense".into();
+    let mut calendar_form = crate::app::CalendarForm::new();
+    calendar_form.title = "dense".into();
+    let mut calendar_edit = crate::app::CalendarTextForm::new(
+        &app.snapshot.calendars[0],
+        crate::app::CalendarAttribute::Title,
+    );
+    calendar_edit.value = "dense".into();
+    let query = || crate::app::QueryList {
+        query: "dense".into(),
+        ..crate::app::QueryList::default()
+    };
+    vec![
+        ("insert line", Modal::InsertLine("dense".into())),
+        ("date jump", Modal::DateJump("dense".into())),
+        ("search", Modal::Search(query())),
+        ("palette", Modal::Palette(query())),
+        ("event form", Modal::Form(Box::new(form))),
+        ("calendar create", Modal::CalendarCreate(calendar_form)),
+        ("calendar rename", Modal::CalendarEdit(calendar_edit)),
+    ]
+}
+
+#[tokio::test]
+async fn each_text_input_puts_the_terminal_cursor_after_its_text() {
+    let mut app = dense_day_app(1, false).await;
+    for (name, modal) in text_inputs(&app) {
+        app.close_all_modals();
+        app.enter_modal(modal);
+        let area = Rect::new(0, 0, 120, 40);
+        let (_, view) = sync_timeline_viewport(&mut app, area);
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        terminal
+            .draw(|frame| draw_view(frame, &app, &view))
+            .unwrap();
+        let cursor = terminal.get_cursor_position().unwrap();
+        let buffer = terminal.backend().buffer();
+        let before = (1..=5)
+            .rev()
+            .map(|offset| buffer[(cursor.x - offset, cursor.y)].symbol())
+            .collect::<String>();
+        assert_eq!(before, "dense", "{name}");
+        assert_eq!(buffer[(cursor.x, cursor.y)].symbol(), " ", "{name}");
+    }
+}
+
+#[tokio::test]
+async fn the_notes_row_shows_line_breaks_and_keeps_the_cursor_aligned() {
+    let mut app = dense_day_app(1, false).await;
+    let mut form = crate::app::EventForm::new(
+        0,
+        &app.snapshot.calendars,
+        app.active_date,
+        9 * 60,
+        60,
+        app.clock,
+    );
+    form.notes = "one\ntwo\nend".into();
+    form.selected = form
+        .visible_fields()
+        .iter()
+        .position(|field| *field == crate::app::FormField::Notes)
+        .unwrap();
+    app.enter_modal(Modal::Form(Box::new(form)));
+    let (_, view) = sync_timeline_viewport(&mut app, Rect::new(0, 0, 120, 40));
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| draw_view(frame, &app, &view))
+        .unwrap();
+    let cursor = terminal.get_cursor_position().unwrap();
+    let buffer = terminal.backend().buffer();
+    let row = (cursor.x - 11..cursor.x)
+        .map(|x| buffer[(x, cursor.y)].symbol())
+        .collect::<String>();
+    assert_eq!(row, "one⏎two⏎end");
+}

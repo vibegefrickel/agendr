@@ -1,0 +1,29 @@
+---
+source: tests/render_snapshots.rs
+expression: "render_with_cursor(&mut app, 80, 24)"
+---
+ W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
+ all-day▶ Confere…▶ Confere…                                                    
+                                                                                
+ 05:00 ┌ New event on Wednesday, 14 January 2026 ──────────────────────┐        
+ 06:00 │                                                               │        
+ 07:00 │ > w with the whole product team @ Room 3 / Bring the roadmap  │        
+ 08:00 │                                                               │        
+ 09:00 │ Date        Wed 14 Jan 2026                                   │        
+ 10:00 │ Time        14:00 – 15:00                                     │┈┈┈┈┈┈┈ 
+ 11:00 │ Title       Quarterly planning review with the whole product… │        
+ 12:00 │ Location    Room 3                                            │        
+ 13:00 │ Notes       Bring the roadmap                                 │        
+ 14:00 │ Calendar    Work                                              │        
+ 15:00 │                                                               │        
+ 16:00 │                                                               │        
+ 17:00 │                                                               │        
+ 18:00 │                                                               │        
+ 19:00 └───────────────────────────────────────────────────────────────┘        
+ 20:00  ─         ─         ▏with fr…▕─          ─         ─         ─          
+ 21:00  ─         ─         ─         ─          ─         ─         ─          
+ 22:00  ─         ─         ─         ─          ─         ─         ─          
+ 23:00  ─         ─         ─         ─          ─         ─         ─          
+ INSERT  NEXT: 13:00 Architecture review    7-DAY · Wed 14 Jan 10:30 · ✓ Cached 
+                                                                                
+cursor at column 69, row 5

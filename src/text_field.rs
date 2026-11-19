@@ -5,6 +5,9 @@
 //! are not whitespace. Each edit returns `true` when it changes the text or the cursor, so that
 //! a caller can skip a redraw.
 //!
+//! The field has one row. A line break of a multi-line text shows as `⏎` in one column, so that
+//! the cursor column and the text stay aligned.
+//!
 //! A field that is wider than its input scrolls. The field keeps the first visible character,
 //! so that the cursor moves inside the window and the text stays in place. The draw code reads
 //! the field through `&App`, so `visible` cannot store the window. The caller runs
@@ -29,6 +32,12 @@ impl From<String> for TextField {
             cursor,
             scroll: 0,
         }
+    }
+}
+
+impl From<&str> for TextField {
+    fn from(text: &str) -> Self {
+        Self::from(text.to_owned())
     }
 }
 
@@ -131,6 +140,7 @@ impl TextField {
                 used += column_width(*character);
                 used <= width
             })
+            .map(shown)
             .collect();
         (window, columns.between(start, self.cursor))
     }
@@ -252,9 +262,22 @@ impl ColumnOffsets {
     }
 }
 
-/// Gives the terminal columns of a character. A control character takes no column.
+/// The symbol of a line break in the one row of a field.
+const NEWLINE_SYMBOL: char = '⏎';
+
+/// Gives the terminal columns of a character. A line break takes the column of its symbol. Any
+/// other control character takes no column.
 fn column_width(character: char) -> usize {
-    character.width().unwrap_or(0)
+    shown(character).width().unwrap_or(0)
+}
+
+/// Gives the character that the row shows, so that a line break of the notes stays visible.
+fn shown(character: char) -> char {
+    if character == '\n' {
+        NEWLINE_SYMBOL
+    } else {
+        character
+    }
 }
 
 #[cfg(test)]

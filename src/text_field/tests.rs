@@ -246,3 +246,15 @@ fn set_text_scrolls_back_to_the_start() {
 
     assert_eq!(field.visible(6), ("Köln".to_owned(), 4));
 }
+
+#[test]
+fn visible_shows_each_line_break_as_one_column() {
+    let at_end = TextField::from("a\nb\nc");
+    assert_eq!(at_end.visible(10), ("a⏎b⏎c".to_owned(), 5));
+    let mut field = at_end;
+    field.move_left();
+    field.move_left();
+    assert_eq!(field.visible(10), ("a⏎b⏎c".to_owned(), 3));
+    field.move_left();
+    assert_eq!(field.visible(10), ("a⏎b⏎c".to_owned(), 2));
+}

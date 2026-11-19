@@ -24,13 +24,15 @@ mod snapshot;
 mod status;
 #[cfg(test)]
 mod test_support;
+mod text_input;
 mod timeline;
 mod worker;
 mod zoom;
 
 pub use action::UserAction;
 pub use alarm_editor::{
-    AlarmEditorState, AlarmValidationError, EditableAlarm, EditableAlarmData, parse_alarms,
+    AlarmEditorState, AlarmTextInput, AlarmValidationError, EditableAlarm, EditableAlarmData,
+    parse_alarms,
 };
 pub use calendar_forms::{
     CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
@@ -54,6 +56,7 @@ pub use recurrence_editor::{
 };
 pub use search::{SearchQuery, parse_date_jump_on};
 pub use status::{StatusKind, StatusLine, VisibleStatus};
+pub use text_input::EditorRequest;
 pub use timeline::TimelineViewportOwner;
 pub use worker::{EventMutation, MutationEffect, WorkerCommand, WorkerUpdate, spawn_worker};
 pub use zoom::Zoom;
@@ -154,6 +157,8 @@ pub struct App {
     /// The largest Help scroll offset. The renderer reports it, as for the Details.
     help_scroll_limit: Option<u16>,
     pub should_quit: bool,
+    /// The text that the event loop opens in the external editor. Only `Ctrl-G` sets it.
+    editor_request: Option<EditorRequest>,
 
     pub backend: BackendStatus,
     pub calendar_capabilities: CalendarCapabilities,
@@ -215,6 +220,7 @@ impl App {
             details_scroll_limit: None,
             help_scroll_limit: None,
             should_quit: false,
+            editor_request: None,
             backend: BackendStatus {
                 state: BackendState::Starting,
                 syncing: false,

@@ -63,15 +63,9 @@ impl App {
                 self.edit_query_list(|search| search.select_next(count));
             }
             KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Backspace => {
-                self.edit_query_list(QueryList::pop);
-                self.refresh_search_results();
+            _ => {
+                self.handle_text_key(&key);
             }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.edit_query_list(|search| search.push(character));
-                self.refresh_search_results();
-            }
-            _ => {}
         }
         None
     }
@@ -129,7 +123,6 @@ impl App {
                 self.edit_query_list(|palette| palette.select_next(entries.len()));
             }
             KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Backspace => self.edit_query_list(QueryList::pop),
             KeyCode::Enter => {
                 if let Some(entry) = entries.get(selected).copied() {
                     if entry.enabled {
@@ -138,10 +131,9 @@ impl App {
                     self.set_error(entry.unavailable_reason().to_owned());
                 }
             }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.edit_query_list(|palette| palette.push(character));
+            _ => {
+                self.handle_text_key(&key);
             }
-            _ => {}
         }
         None
     }
@@ -154,19 +146,15 @@ impl App {
         };
         match key.code {
             KeyCode::Esc => self.leave_modal(),
-            KeyCode::Enter => match parse_date_jump_on(input, today) {
+            KeyCode::Enter => match parse_date_jump_on(input.text(), today) {
                 Some(date) => return self.execute_action(UserAction::GoToDate(date)),
                 None => {
                     self.set_error("Use YYYY-MM-DD, DD.MM.YYYY, today, tomorrow, or yesterday");
                 }
             },
-            KeyCode::Backspace => {
-                input.pop();
+            _ => {
+                self.handle_text_key(&key);
             }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                input.push(character);
-            }
-            _ => {}
         }
         None
     }

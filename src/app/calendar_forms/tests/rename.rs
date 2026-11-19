@@ -20,7 +20,7 @@ async fn calendar_rename_form_is_capability_and_permission_gated() {
     app.calendar_capabilities.can_update = true;
     app.handle_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarRename);
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "Work");
+    assert_eq!(app.calendar_text_form_mut().unwrap().value.text(), "Work");
     app.calendar_text_form_mut().unwrap().value = "   ".into();
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
@@ -41,7 +41,10 @@ async fn calendar_rename_form_is_capability_and_permission_gated() {
         CalendarError::CannotModifyMetadata,
     ));
     assert_eq!(app.mode(), Mode::CalendarRename);
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "Work Renamed");
+    assert_eq!(
+        app.calendar_text_form_mut().unwrap().value.text(),
+        "Work Renamed"
+    );
 
     app.reset_modals_to(Modal::CalendarManager);
     app.selected_calendar = app
@@ -117,7 +120,7 @@ async fn calendar_rename_form_edits_the_title_and_esc_closes_the_color_form() {
     }
     type_text(&mut app, "Job");
     press(&mut app, KeyCode::F(1));
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "Job");
+    assert_eq!(app.calendar_text_form_mut().unwrap().value.text(), "Job");
 
     let command = save(&mut app);
     assert_eq!(
@@ -139,7 +142,10 @@ async fn calendar_rename_form_edits_the_title_and_esc_closes_the_color_form() {
 
     press(&mut app, KeyCode::Char('C'));
     assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarColor]);
-    assert_eq!(app.calendar_text_form_mut().unwrap().value, "#4C8DFF");
+    assert_eq!(
+        app.calendar_text_form_mut().unwrap().value.text(),
+        "#4C8DFF"
+    );
     let command = save(&mut app);
     assert_eq!(
         command_text(command.as_ref()),

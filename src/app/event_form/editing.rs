@@ -12,52 +12,81 @@ use crate::{
         recurrence_editor::{RecurrenceEditorState, RecurrenceEndMode, WeekdayCursor},
     },
     model::{Availability, CalendarInfo, RecurrenceFrequency},
+    text_field::TextField,
 };
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
 
 impl EventForm {
-    /// Types `character` into the selected field. If the field takes text, gives true.
-    pub fn push(&mut self, character: char, clock: Clock) -> bool {
-        self.edit_text(clock, |text| text.push(character))
-    }
-
-    /// Deletes the last character of the selected field. If the field takes text, gives true.
-    pub fn backspace(&mut self, clock: Clock) -> bool {
-        self.edit_text(clock, |text| {
-            text.pop();
-        })
-    }
-
-    /// Applies one text edit to the selected field. After the edit, the form makes sure again
-    /// that the recurrence end rows are valid.
-    fn edit_text(&mut self, clock: Clock, edit: impl Fn(&mut String)) -> bool {
-        match self.field() {
-            FormField::RecurrenceEndDate => {
-                let event_start = self.start_date_or_today(clock);
-                if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
-                    && data.end_mode == RecurrenceEndMode::OnDate
-                {
-                    edit(&mut data.end_date_buffer);
-                    data.refresh_end_date_validation(event_start);
+    /// Gives the field that receives the typed keys. The end rows of a rule take text only in
+    /// their end mode, and the alarm row takes text only in its text steps.
+    pub(in crate::app) fn focused_text_field_mut(&mut self) -> Option<&mut TextField> {
+        let field = self.field();
+        match field {
+            FormField::RecurrenceEndDate | FormField::RecurrenceOccurrences => {
+                let RecurrenceEditorState::Structured(data) = &mut self.recurrence else {
+                    return None;
+                };
+                match (field, data.end_mode) {
+                    (FormField::RecurrenceEndDate, RecurrenceEndMode::OnDate) => {
+                        Some(&mut data.end_date_buffer)
+                    }
+                    (FormField::RecurrenceOccurrences, RecurrenceEndMode::AfterOccurrences) => {
+                        Some(&mut data.occurrence_count_buffer)
+                    }
+                    _ => None,
                 }
-                true
             }
-            FormField::RecurrenceOccurrences => {
-                if let RecurrenceEditorState::Structured(data) = &mut self.recurrence
-                    && data.end_mode == RecurrenceEndMode::AfterOccurrences
-                {
-                    edit(&mut data.occurrence_count_buffer);
-                    data.refresh_occurrence_count_validation();
-                }
-                true
-            }
-            _ => self.text_mut().map(edit).is_some(),
+            FormField::Alarms => self.alarm_state.text_field_mut(),
+            _ => self.text_mut(field),
         }
     }
 
-    /// If the selected field is free text, gives its text.
-    fn text_mut(&mut self) -> Option<&mut String> {
-        match self.field() {
+    /// Gives the text of a row that takes typed text, so that the renderer can draw its cursor.
+    /// The alarm row has its own text steps (`AlarmEditorState::text_input`).
+    pub fn text_field(&self, field: FormField) -> Option<&TextField> {
+        match (field, &self.recurrence) {
+            (FormField::RecurrenceEndDate, RecurrenceEditorState::Structured(data))
+                if data.end_mode == RecurrenceEndMode::OnDate =>
+            {
+                return Some(&data.end_date_buffer);
+            }
+            (FormField::RecurrenceOccurrences, RecurrenceEditorState::Structured(data))
+                if data.end_mode == RecurrenceEndMode::AfterOccurrences =>
+            {
+                return Some(&data.occurrence_count_buffer);
+            }
+            _ => {}
+        }
+        match field {
+            FormField::Title => Some(&self.title),
+            FormField::Start => Some(&self.start),
+            FormField::End => Some(&self.end),
+            FormField::Location => Some(&self.location),
+            FormField::Notes => Some(&self.notes),
+            FormField::Url => Some(&self.url),
+            FormField::TimeZone => Some(&self.time_zone),
+            _ => None,
+        }
+    }
+
+    /// Marks the form as changed after a text edit. The recurrence end rows check their text
+    /// again.
+    pub(in crate::app) fn after_text_change(&mut self, clock: Clock) {
+        self.dirty = true;
+        let field = self.field();
+        let event_start = self.start_date_or_today(clock);
+        if let RecurrenceEditorState::Structured(data) = &mut self.recurrence {
+            match field {
+                FormField::RecurrenceEndDate => data.refresh_end_date_validation(event_start),
+                FormField::RecurrenceOccurrences => data.refresh_occurrence_count_validation(),
+                _ => {}
+            }
+        }
+    }
+
+    /// If `field` is free text, gives its text.
+    fn text_mut(&mut self, field: FormField) -> Option<&mut TextField> {
+        match field {
             FormField::Title => Some(&mut self.title),
             FormField::Start => Some(&mut self.start),
             FormField::End => Some(&mut self.end),
@@ -73,7 +102,7 @@ impl EventForm {
     /// parse, gives today.
     fn start_date_or_today(&self, clock: Clock) -> NaiveDate {
         let zone = clock.zone();
-        parse_local(&self.start, zone).map_or_else(
+        parse_local(self.start.text(), zone).map_or_else(
             |_| clock.today(),
             |date| date.with_timezone(&zone).date_naive(),
         )
@@ -139,7 +168,7 @@ impl EventForm {
 
     /// Moves to the next repeat preset. A weekly preset selects the weekday of the start date.
     fn cycle_recurrence(&mut self, direction: i32, clock: Clock) {
-        let date = NaiveDateTime::parse_from_str(&self.start, TIMED_FORMAT)
+        let date = NaiveDateTime::parse_from_str(self.start.text(), TIMED_FORMAT)
             .map_or_else(|_| clock.today(), |value| value.date());
         self.recurrence.cycle_mode(direction, date);
         if let RecurrenceEditorState::Structured(data) = &self.recurrence {
@@ -199,27 +228,26 @@ impl EventForm {
                 return;
             }
             if let (Some(start), Some(end)) = (
-                form_calendar_date(&self.start),
-                form_calendar_date(&self.end),
+                form_calendar_date(self.start.text()),
+                form_calendar_date(self.end.text()),
             ) {
                 let (start, end) = (start.to_string(), end.to_string());
-                if (&start, &end) != (&self.start, &self.end) {
-                    let timed = (
-                        std::mem::replace(&mut self.start, start),
-                        std::mem::replace(&mut self.end, end),
-                    );
+                if (start.as_str(), end.as_str()) != (self.start.text(), self.end.text()) {
+                    let timed = (self.start.text().to_owned(), self.end.text().to_owned());
+                    self.start = start.into();
+                    self.end = end.into();
                     self.all_day_timed_backup = Some(timed);
                 }
             }
         } else if let Some((start, end)) = self.all_day_timed_backup.take() {
-            self.start = start;
-            self.end = end;
+            self.start = start.into();
+            self.end = end.into();
         } else if let (Ok(start), Ok(end)) = (
-            NaiveDate::parse_from_str(self.start.trim(), DATE_FORMAT),
-            NaiveDate::parse_from_str(self.end.trim(), DATE_FORMAT),
+            NaiveDate::parse_from_str(self.start.text().trim(), DATE_FORMAT),
+            NaiveDate::parse_from_str(self.end.text().trim(), DATE_FORMAT),
         ) {
-            self.start = format!("{start} 09:00");
-            self.end = format!("{end} 10:00");
+            self.start = format!("{start} 09:00").into();
+            self.end = format!("{end} 10:00").into();
         }
     }
 }

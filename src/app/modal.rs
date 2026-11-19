@@ -9,6 +9,7 @@ use crate::{
         history::MutationState,
     },
     model::Event,
+    text_field::TextField,
 };
 
 /// The kind of the current overlay, without its data. Key routing, the footer and the tests
@@ -54,7 +55,7 @@ impl Mode {
 /// A typed query and the selected row of its result list. The search and the palette use it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueryList {
-    pub query: String,
+    pub query: TextField,
     pub selected: usize,
     /// The ranked matches of the search as indices into `Snapshot::events`. When the query or
     /// the snapshot changes, the search refreshes it. The palette leaves it empty.
@@ -74,18 +75,6 @@ impl QueryList {
     pub(super) fn select_previous(&mut self) {
         self.selected = self.selected.saturating_sub(1);
     }
-
-    /// Adds a character and selects the first row, because the result list changes.
-    pub(super) fn push(&mut self, character: char) {
-        self.query.push(character);
-        self.selected = 0;
-    }
-
-    /// Removes the last character and selects the first row, because the result list changes.
-    pub(super) fn pop(&mut self) {
-        self.query.pop();
-        self.selected = 0;
-    }
 }
 
 /// One open overlay. Each variant owns the state that only this overlay uses, so that an
@@ -101,14 +90,14 @@ pub enum Modal {
     CalendarEdit(CalendarTextForm),
     CalendarDeleteConfirm(CalendarDeleteConfirmation),
     /// The insert line of a new event on the active date.
-    InsertLine(String),
+    InsertLine(TextField),
     Details {
         scroll: u16,
     },
     Search(QueryList),
     Palette(QueryList),
     /// The input line of the date jump.
-    DateJump(String),
+    DateJump(TextField),
     /// The event editor. The box keeps the other variants small.
     Form(Box<EventForm>),
     /// The unsaved-changes question. The form stays in the frame below.

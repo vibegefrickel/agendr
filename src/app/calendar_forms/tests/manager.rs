@@ -160,7 +160,7 @@ async fn a_late_calendar_reply_keeps_an_event_editor_open() {
 
     app.apply_update(WorkerUpdate::CalendarCreateSucceeded(calendars[0].clone()));
     assert_eq!(app.mode(), Mode::Form);
-    assert_eq!(app.event_form().unwrap().title, "New draft");
+    assert_eq!(app.event_form().unwrap().title.text(), "New draft");
 }
 
 #[tokio::test]
@@ -191,7 +191,10 @@ async fn a_late_calendar_reply_keeps_a_reopened_form_of_the_same_kind() {
 
     app.apply_update(WorkerUpdate::CalendarCreateSucceeded(calendars[0].clone()));
     assert_eq!(app.mode(), Mode::CalendarCreate);
-    assert_eq!(app.calendar_form_mut().unwrap().title, "Second draft");
+    assert_eq!(
+        app.calendar_form_mut().unwrap().title.text(),
+        "Second draft"
+    );
 }
 
 #[tokio::test]

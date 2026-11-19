@@ -1,11 +1,13 @@
-use super::prompt_line;
 use crate::{
     app::App,
     insert_line::InsertLineDraft,
     model::EventTimeInput,
+    text_field::TextField,
     ui::{
-        text::{centered_fixed, popup_block, time_text, truncate_display_width},
-        theme::palette,
+        text::{
+            InputRow, centered_fixed, popup_block, set_cursor, time_text, truncate_display_width,
+        },
+        theme::{heading_style, palette},
     },
 };
 use ratatui::{
@@ -34,13 +36,17 @@ const WIDTH_PERCENT: u16 = 82;
 const EMPTY: &str = "—";
 
 /// Draws the insert line of the active date with the preview of its draft and its warnings.
-pub(in crate::ui) fn draw_insert_line(frame: &mut Frame<'_>, app: &App, input: &str, body: Rect) {
-    let width = (body.width.saturating_mul(WIDTH_PERCENT) / 100)
-        .max(20)
-        .min(body.width);
+pub(in crate::ui) fn draw_insert_line(
+    frame: &mut Frame<'_>,
+    app: &App,
+    input: &TextField,
+    body: Rect,
+) {
+    let width = popup_width(body);
     let value_width = usize::from(width.saturating_sub(FRAME_WIDTH)).saturating_sub(LABEL_WIDTH);
     let preview = app.insert_line_preview();
-    let mut lines = vec![prompt_line("> ", input), Line::from("")];
+    let (input_line, cursor) = input_row(input).line(width.saturating_sub(FRAME_WIDTH));
+    let mut lines = vec![input_line, Line::from("")];
     if let Some(draft) = &preview.draft {
         lines.extend(preview_lines(app, draft, value_width));
         lines.push(Line::from(""));
@@ -61,7 +67,32 @@ pub(in crate::ui) fn draw_insert_line(frame: &mut Frame<'_>, app: &App, input: &
     let height = u16::try_from(needed).unwrap_or(u16::MAX).max(MIN_HEIGHT);
     let area = centered_fixed(body, width, height);
     frame.render_widget(Clear, area);
-    frame.render_widget(paragraph.block(popup_block(&title)), area);
+    let block = popup_block(&title);
+    let inner = block.inner(area);
+    frame.render_widget(paragraph.block(block), area);
+    set_cursor(frame, inner, cursor);
+}
+
+/// Gives the columns of the typed line, so that the viewport sync scrolls it.
+pub(in crate::ui) fn insert_line_input_width(input: &TextField, body: Rect) -> usize {
+    input_row(input).field_width(popup_width(body).saturating_sub(FRAME_WIDTH))
+}
+
+/// Gives the width of the popup. Only the body sets it, so that the input keeps its width
+/// while the preview changes.
+fn popup_width(body: Rect) -> u16 {
+    (body.width.saturating_mul(WIDTH_PERCENT) / 100)
+        .max(20)
+        .min(body.width)
+}
+
+/// Builds the input row: the prompt and the typed line.
+fn input_row(input: &TextField) -> InputRow<'_> {
+    InputRow::new(
+        Span::styled("> ", heading_style()),
+        input,
+        Style::default().fg(palette().text),
+    )
 }
 
 /// Lists the parsed parts, so that the user sees what `Enter` saves.

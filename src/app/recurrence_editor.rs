@@ -7,6 +7,7 @@ pub use syntax::{humanize_recurrence, parse_recurrence};
 use crate::{
     app::ClockZone,
     model::{RecurrenceFrequency, RecurrenceRule, weekday_code},
+    text_field::TextField,
 };
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
@@ -30,10 +31,10 @@ pub enum RecurrenceEditorState {
 pub struct RecurrenceEditorData {
     pub rule: RecurrenceRule,
     pub end_mode: RecurrenceEndMode,
-    pub end_date_buffer: String,
+    pub end_date_buffer: TextField,
     /// The parsed end date for the summary. Only `to_rule` writes the end into the rule.
     pub validated_end_date: Option<NaiveDate>,
-    pub occurrence_count_buffer: String,
+    pub occurrence_count_buffer: TextField,
     /// The parsed count for the summary. Only `to_rule` writes the end into the rule.
     pub validated_occurrence_count: Option<u32>,
 }
@@ -92,14 +93,16 @@ impl RecurrenceEditorData {
             end_date_buffer: rule
                 .end_date
                 .map(|date| date.with_timezone(&zone).format("%Y-%m-%d").to_string())
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into(),
             validated_end_date: rule
                 .end_date
                 .map(|date| date.with_timezone(&zone).date_naive()),
             occurrence_count_buffer: rule
                 .occurrence_count
                 .map(|value| value.to_string())
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into(),
             validated_occurrence_count: rule.occurrence_count.filter(|value| *value > 0),
             rule,
             end_mode,
@@ -126,7 +129,7 @@ impl RecurrenceEditorData {
                 rule.occurrence_count = None;
             }
             RecurrenceEndMode::OnDate => {
-                let date = parse_recurrence_end_date(&self.end_date_buffer)
+                let date = parse_recurrence_end_date(self.end_date_buffer.text())
                     .ok()
                     .ok_or(RecurrenceValidationError::InvalidEndDate)?;
                 if date < event_start {
@@ -145,6 +148,7 @@ impl RecurrenceEditorData {
             RecurrenceEndMode::AfterOccurrences => {
                 let count = self
                     .occurrence_count_buffer
+                    .text()
                     .parse::<u32>()
                     .ok()
                     .filter(|value| *value > 0)
@@ -186,7 +190,7 @@ impl RecurrenceEditorData {
     /// Parses the end date text again after an edit.
     pub(super) fn refresh_end_date_validation(&mut self, event_start: NaiveDate) {
         self.validated_end_date = (self.end_mode == RecurrenceEndMode::OnDate)
-            .then(|| parse_recurrence_end_date(&self.end_date_buffer).ok())
+            .then(|| parse_recurrence_end_date(self.end_date_buffer.text()).ok())
             .flatten()
             .filter(|date| *date >= event_start);
     }
@@ -194,7 +198,13 @@ impl RecurrenceEditorData {
     /// Parses the count text again after an edit.
     pub(super) fn refresh_occurrence_count_validation(&mut self) {
         self.validated_occurrence_count = (self.end_mode == RecurrenceEndMode::AfterOccurrences)
-            .then(|| self.occurrence_count_buffer.trim().parse::<u32>().ok())
+            .then(|| {
+                self.occurrence_count_buffer
+                    .text()
+                    .trim()
+                    .parse::<u32>()
+                    .ok()
+            })
             .flatten()
             .filter(|count| *count > 0);
     }

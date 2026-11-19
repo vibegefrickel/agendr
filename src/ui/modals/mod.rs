@@ -9,24 +9,9 @@ mod insert_line;
 mod query_lists;
 
 pub(super) use confirm::{draw_delete, draw_discard_confirm, draw_recurring_scope};
-pub(super) use date_jump::draw_date_jump;
+pub(super) use date_jump::{date_jump_input_width, draw_date_jump};
 pub(super) use details::{details_scroll_limit, draw_details};
-pub(super) use form::draw_form;
+pub(super) use form::{draw_form, form_input_width};
 pub(super) use help::{PALETTE_KEY, draw_help, help_scroll_limit};
-pub(super) use insert_line::draw_insert_line;
-pub(super) use query_lists::{draw_palette, draw_search};
-
-use super::theme::{heading_style, palette};
-use ratatui::{
-    style::Style,
-    text::{Line, Span},
-};
-
-/// Builds a prompt line: the bold prefix, the typed text and the block cursor.
-fn prompt_line(prefix: &'static str, text: &str) -> Line<'static> {
-    Line::from(vec![
-        Span::styled(prefix, heading_style()),
-        Span::styled(text.to_owned(), Style::default().fg(palette().text)),
-        Span::styled("█", Style::default().fg(palette().accent)),
-    ])
-}
+pub(super) use insert_line::{draw_insert_line, insert_line_input_width};
+pub(super) use query_lists::{draw_palette, draw_search, palette_input_width, search_input_width};

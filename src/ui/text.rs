@@ -1,11 +1,13 @@
 //! The text helpers of the renderers: widths, popups, shared widgets and times.
 
 mod hyphen;
+mod input;
 mod popup;
 mod time;
 mod widgets;
 mod width;
 
+pub(super) use input::{InputRow, set_cursor};
 pub(super) use popup::{centered, centered_fixed, fit_into, popup_block, popup_padding};
 pub(super) use time::{format_alarm, hour_text, iso_week_of_row, time_text};
 pub(super) use widgets::{

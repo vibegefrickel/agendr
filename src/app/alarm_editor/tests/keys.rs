@@ -138,7 +138,7 @@ fn the_custom_input_ignores_control_keys_and_reports_each_text_change() {
     assert_eq!(
         alarm_key(
             &mut state,
-            KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL)
+            KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)
         ),
         Ok(false)
     );

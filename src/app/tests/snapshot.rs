@@ -113,7 +113,7 @@ fn backend_updates_do_not_reset_interaction_state() {
     assert_eq!(app.selected_event, 3);
     assert_eq!(app.timeline_start_minute, 600);
     assert!(app.sidebar_visible);
-    assert_eq!(app.query_list().unwrap().query, "planning");
+    assert_eq!(app.query_list().unwrap().query.text(), "planning");
 }
 
 #[tokio::test]

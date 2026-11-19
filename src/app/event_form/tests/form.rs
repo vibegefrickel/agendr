@@ -281,20 +281,20 @@ async fn a_timed_event_switched_to_all_day_saves_its_all_day_dates() {
         .clone();
     let date = event.start.with_timezone(&app.clock.zone()).date_naive();
     app.begin_edit_event(event);
-    let timed_start = app.event_form().unwrap().start.clone();
+    let timed_start = app.event_form().unwrap().start.text().to_owned();
     select_form_field(&mut app, FormField::AllDay);
     app.handle_key(key(' '));
     assert!(app.event_form().unwrap().all_day);
-    assert_eq!(app.event_form().unwrap().start, date.to_string());
+    assert_eq!(app.event_form().unwrap().start.text(), date.to_string());
 
     // A switch back gives the timed text of the user again.
     app.handle_key(key(' '));
-    assert_eq!(app.event_form().unwrap().start, timed_start);
+    assert_eq!(app.event_form().unwrap().start.text(), timed_start);
     app.handle_key(key(' '));
 
     // The user types a date-only end, as every all-day form shows it.
     let end = date + Duration::days(1);
-    app.event_form_mut().unwrap().end = end.to_string();
+    app.event_form_mut().unwrap().end = end.to_string().into();
     let (draft, _, time_mutation) = saved_update(&mut app);
     assert_eq!(
         time_mutation,
@@ -381,7 +381,7 @@ async fn an_untitled_event_saves_without_a_title_but_a_new_event_needs_one() {
 
     event.title = "Stand-up".into();
     let mut cleared = EventForm::from_event(&event, &calendars, Clock::System);
-    cleared.title.clear();
+    cleared.title = TextField::default();
     assert_eq!(
         cleared.to_draft(&calendars, Clock::System).unwrap_err(),
         "Title is required"
@@ -494,7 +494,7 @@ async fn a_new_form_at_a_local_time_that_does_not_exist_starts_at_nine() {
     for (month, day) in [(3, 29), (10, 25)] {
         let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
         let form = EventForm::new(0, &calendars, date, 150, 45, clock);
-        assert_eq!(form.start, format!("2026-{month:02}-{day:02} 09:00"));
-        assert_eq!(form.end, format!("2026-{month:02}-{day:02} 09:45"));
+        assert_eq!(form.start.text(), format!("2026-{month:02}-{day:02} 09:00"));
+        assert_eq!(form.end.text(), format!("2026-{month:02}-{day:02} 09:45"));
     }
 }

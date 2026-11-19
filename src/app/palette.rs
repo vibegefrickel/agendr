@@ -9,7 +9,7 @@ impl App {
     /// Gives the entries for the query of the open palette, or every entry without a palette.
     pub fn palette_entries(&self) -> Vec<PaletteEntry> {
         match self.modal() {
-            Some(Modal::Palette(palette)) => self.palette_entries_for(&palette.query),
+            Some(Modal::Palette(palette)) => self.palette_entries_for(palette.query.text()),
             _ => self.palette_entries_for(""),
         }
     }

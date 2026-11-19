@@ -2,6 +2,7 @@
 //! replays its transcript.
 
 use std::{
+    ffi::OsStr,
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
 };
@@ -159,23 +160,26 @@ impl Session {
         arguments: &[&str],
         log_filter: Option<&str>,
     ) -> Self {
+        let environment = log_filter.map(|filter| ("AGENDR_LOG", OsStr::new(filter)));
         Self::launch(
             directory,
             config,
             arguments,
-            log_filter,
+            environment.as_slice(),
             Path::new(env!("CARGO_BIN_EXE_agendr")),
             None,
         )
     }
 
-    /// Starts `binary` as `start_with_log_filter` does. `working_directory` is the start folder,
-    /// `None` keeps the folder of the test. Both decide where the helper search looks.
+    /// Starts `binary` as `start` does. `environment` sets variables for agendr. Without an
+    /// entry, `AGENDR_LOG`, `VISUAL` and `EDITOR` are empty, so that no test opens the editor of
+    /// the user. `working_directory` is the start folder, `None` keeps the folder of the test.
+    /// Both decide where the helper search looks.
     pub(crate) fn launch(
         directory: TempDir,
         config: &str,
         arguments: &[&str],
-        log_filter: Option<&str>,
+        environment: &[(&str, &OsStr)],
         binary: &Path,
         working_directory: Option<&Path>,
     ) -> Self {
@@ -184,10 +188,11 @@ impl Session {
         let data = directory.path().join("data");
         std::fs::write(&config_path, config).unwrap();
         let mut command = Command::new("script");
-        match log_filter {
-            Some(filter) => command.env("AGENDR_LOG", filter),
-            None => command.env_remove("AGENDR_LOG"),
-        };
+        command
+            .env_remove("AGENDR_LOG")
+            .env_remove("VISUAL")
+            .env_remove("EDITOR")
+            .envs(environment.iter().copied());
         if let Some(working_directory) = working_directory {
             command.current_dir(working_directory);
         }
@@ -284,6 +289,22 @@ impl Session {
             !screen.contains(text)
         })
         .await
+    }
+
+    /// Sends `signal` (a `kill` name such as `INT`) to agendr, the child of `script`.
+    pub(crate) fn signal(&self, signal: &str) {
+        let script = self.child.id().unwrap().to_string();
+        let output = std::process::Command::new("pgrep")
+            .args(["-P", &script])
+            .output()
+            .unwrap();
+        let agendr = String::from_utf8(output.stdout).unwrap();
+        let status = std::process::Command::new("kill")
+            .arg(format!("-{signal}"))
+            .arg(agendr.trim())
+            .status()
+            .unwrap();
+        assert!(status.success(), "kill -{signal} {agendr} failed");
     }
 
     /// Writes the last keys and waits until agendr exits.

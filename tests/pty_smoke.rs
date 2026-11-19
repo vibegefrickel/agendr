@@ -449,7 +449,7 @@ async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_term
         directory,
         &config,
         &[],
-        None,
+        &[],
         &binary,
         Some(&working_directory),
     );
@@ -529,4 +529,80 @@ async fn tui_redraws_with_the_new_size_after_a_resize_in_a_pseudo_terminal() {
         .await;
     let status = session.quit(b"cq").await;
     assert!(status.success());
+}
+
+/// Writes an editor script that replaces the text of the file in `$1` with `text`.
+///
+/// Before the write, the script sends SIGINT to its process group, as the `Ctrl-C` of a
+/// terminal in cooked mode does. The script itself ignores the signal.
+fn fake_editor(directory: &Path, text: &str) -> std::io::Result<PathBuf> {
+    use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+
+    let editor = directory.join("fake-editor.sh");
+    std::fs::write(
+        &editor,
+        format!("#!/bin/sh\ntrap '' INT\nkill -INT 0\nprintf '%s' {text:?} > \"$1\"\n"),
+    )?;
+    let mut permissions = std::fs::metadata(&editor)?.permissions();
+    permissions.set_mode(0o700);
+    std::fs::set_permissions(&editor, permissions)?;
+    // macOS examines a new executable at its first start, and that can take seconds. A first
+    // start here keeps that time out of the waits of the session. The start goes into its own
+    // process group, so that its SIGINT does not reach the test.
+    let probe = directory.join("probe.txt");
+    std::process::Command::new(&editor)
+        .process_group(0)
+        .arg(&probe)
+        .status()?;
+    Ok(editor)
+}
+
+#[tokio::test]
+async fn tui_takes_a_field_text_from_the_external_editor_in_a_pseudo_terminal() {
+    let directory = tempdir().unwrap();
+    let editor = fake_editor(directory.path(), "Edited in the editor").unwrap();
+    let mut session = Session::launch(
+        directory,
+        "backend = \"mock\"\n",
+        &["--mock"],
+        &[("VISUAL", editor.as_os_str())],
+        Path::new(env!("CARGO_BIN_EXE_agendr")),
+        None,
+    );
+    session.wait_for(FIRST_FRAME_TITLE).await;
+    session.press(b"n", "Create Event").await;
+    session.press(b"Draft", "Draft").await;
+    // Ctrl-G gives the terminal to the editor. agendr ignores the SIGINT of the edit, takes the
+    // terminal back and draws the new title.
+    let screen = session.press(b"\x07", "Edited in the editor").await;
+    assert!(screen.contains("Create Event"), "{screen}");
+    // agendr still runs and reads keys with its new event stream.
+    session.press(b"!", "Edited in the editor!").await;
+    let status = session.quit(b"\x03").await;
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn tui_ends_cleanly_on_sigint_before_and_after_an_edit_in_a_pseudo_terminal() {
+    let mut session = Session::start_mock().await;
+    session.signal("INT");
+    let status = session.quit(b"").await;
+    assert!(status.success(), "{status:?}");
+
+    let directory = tempdir().unwrap();
+    let editor = fake_editor(directory.path(), "Edited in the editor").unwrap();
+    let mut session = Session::launch(
+        directory,
+        "backend = \"mock\"\n",
+        &["--mock"],
+        &[("VISUAL", editor.as_os_str())],
+        Path::new(env!("CARGO_BIN_EXE_agendr")),
+        None,
+    );
+    session.wait_for(FIRST_FRAME_TITLE).await;
+    session.press(b"n", "Create Event").await;
+    session.press(b"\x07", "Edited in the editor").await;
+    session.signal("QUIT");
+    let status = session.quit(b"").await;
+    assert!(status.success(), "{status:?}");
 }

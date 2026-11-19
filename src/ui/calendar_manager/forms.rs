@@ -1,10 +1,9 @@
 use crate::app::{
     App, CalendarAttribute, CalendarDeleteConfirmation, CalendarForm, CalendarFormField,
-    CalendarTextForm, MutationState,
+    CalendarTextForm, Modal, MutationState,
 };
-use crate::ui::text::{
-    centered_fixed, fit_into, form_label, form_value, popup_block, tail_display_width,
-};
+use crate::text_field::TextField;
+use crate::ui::text::{InputRow, centered_fixed, fit_into, form_label, form_value, popup_block};
 use crate::ui::theme::{heading_style, palette, selection_style};
 use ratatui::{
     Frame,
@@ -21,14 +20,7 @@ pub(in crate::ui) fn draw_calendar_create_form(
     form: &CalendarForm,
     body: Rect,
 ) {
-    let area = fit_into(
-        centered_fixed(
-            frame.area(),
-            66.min(frame.area().width),
-            13.min(frame.area().height),
-        ),
-        body,
-    );
+    let area = create_form_area(frame.area(), body);
     frame.render_widget(Clear, area);
     let block = popup_block(" Create Calendar ");
     let inner = block.inner(area);
@@ -51,18 +43,71 @@ fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inn
     for (index, field) in CalendarFormField::ALL.iter().copied().enumerate() {
         let offset = u16::try_from(index).unwrap_or(u16::MAX);
         let row = Rect::new(inner.x, inner.y.saturating_add(offset), inner.width, 1);
-        let columns = Layout::horizontal([Constraint::Length(12), Constraint::Min(12)]).split(row);
+        let [label, value] = field_columns(row);
         let selected = index == form.selected;
-        frame.render_widget(form_label(field.label(), selected), columns[0]);
-        let value = form.value_of(field, &app.calendar_sources);
+        frame.render_widget(form_label(field.label(), selected), label);
         // The source field is a choice, not typed text.
-        let value = if selected && field != CalendarFormField::Source {
-            tail_display_width(&value, columns[1].width)
-        } else {
-            value
-        };
-        frame.render_widget(form_value(value, selected), columns[1]);
+        if selected && let Some(text) = form.text_field(field) {
+            input_row(text).draw(frame, value, selection_style());
+            continue;
+        }
+        let text = form.value_of(field, &app.calendar_sources);
+        frame.render_widget(form_value(text, selected), value);
     }
+}
+
+/// Gives the columns of the selected text field of an open calendar form, so that the
+/// viewport sync scrolls it.
+pub(in crate::ui) fn calendar_form_input_width(
+    app: &App,
+    frame_area: Rect,
+    body: Rect,
+) -> Option<usize> {
+    let (area, text) = match app.modal()? {
+        Modal::CalendarCreate(form) => (
+            create_form_area(frame_area, body),
+            form.text_field(form.field())?,
+        ),
+        Modal::CalendarEdit(form) => (edit_form_area(frame_area, body), &form.value),
+        _ => return None,
+    };
+    let inner = popup_block("").inner(area);
+    let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
+    Some(input_row(text).field_width(value.width))
+}
+
+/// The one rect of the create form, so that the draw and the input width agree.
+fn create_form_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(
+        centered_fixed(
+            frame_area,
+            66.min(frame_area.width),
+            13.min(frame_area.height),
+        ),
+        body,
+    )
+}
+
+/// The one rect of the rename and the color form, so that the draw and the input width agree.
+fn edit_form_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(
+        centered_fixed(
+            frame_area,
+            64.min(frame_area.width),
+            8.min(frame_area.height),
+        ),
+        body,
+    )
+}
+
+/// Splits a form row into the label and the value.
+fn field_columns(row: Rect) -> [Rect; 2] {
+    Layout::horizontal([Constraint::Length(12), Constraint::Min(12)]).areas(row)
+}
+
+/// Builds the input row of a text value. The row style gives the text its color.
+fn input_row(text: &TextField) -> InputRow<'_> {
+    InputRow::new(Span::raw(""), text, Style::default())
 }
 
 /// Lists the sources of the create form. The chosen source has the marker and the accent.
@@ -101,14 +146,7 @@ pub(in crate::ui) fn draw_calendar_edit_form(
     form: &CalendarTextForm,
     body: Rect,
 ) {
-    let area = fit_into(
-        centered_fixed(
-            frame.area(),
-            64.min(frame.area().width),
-            8.min(frame.area().height),
-        ),
-        body,
-    );
+    let area = edit_form_area(frame.area(), body);
     frame.render_widget(Clear, area);
     let (title, label) = match form.attribute {
         CalendarAttribute::Title => (" Rename Calendar ", "Title:"),
@@ -117,13 +155,9 @@ pub(in crate::ui) fn draw_calendar_edit_form(
     let block = popup_block(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let row = Rect::new(inner.x, inner.y, inner.width, 1);
-    let columns = Layout::horizontal([Constraint::Length(12), Constraint::Min(12)]).split(row);
-    frame.render_widget(Paragraph::new(label).style(heading_style()), columns[0]);
-    frame.render_widget(
-        Paragraph::new(tail_display_width(&form.value, columns[1].width)).style(selection_style()),
-        columns[1],
-    );
+    let [label_column, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
+    frame.render_widget(Paragraph::new(label).style(heading_style()), label_column);
+    input_row(&form.value).draw(frame, value, selection_style());
     let hint = match form.attribute {
         CalendarAttribute::Title => Paragraph::new("The calendar ID remains unchanged.")
             .style(Style::default().fg(palette().muted)),

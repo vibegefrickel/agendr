@@ -56,7 +56,7 @@ impl App {
             .modal_stack
             .iter()
             .map(|modal| match modal {
-                Modal::Search(search) => Some(self.search_result_indices_for(&search.query)),
+                Modal::Search(search) => Some(self.search_result_indices_for(search.query.text())),
                 _ => None,
             })
             .collect::<Vec<_>>();

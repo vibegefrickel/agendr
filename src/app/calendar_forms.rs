@@ -11,6 +11,7 @@ use crate::{
         CalendarCapabilities, CalendarInfo, CalendarSource, CreateCalendarRequest,
         RenameCalendarRequest, SetCalendarColorRequest,
     },
+    text_field::TextField,
 };
 
 /// One row of the create form.
@@ -38,8 +39,8 @@ impl CalendarFormField {
 /// The create form of a calendar.
 #[derive(Debug, Clone)]
 pub struct CalendarForm {
-    pub title: String,
-    pub color: String,
+    pub title: TextField,
+    pub color: TextField,
     pub source_index: Option<usize>,
     pub selected: usize,
 }
@@ -54,7 +55,7 @@ impl CalendarForm {
     /// Gives an empty form with the default color.
     pub fn new() -> Self {
         Self {
-            title: String::new(),
+            title: TextField::default(),
             color: "#5E9EFF".into(),
             // The user must choose the source. A preselected source can put the calendar into
             // an account that the user did not mean.
@@ -92,8 +93,8 @@ impl CalendarForm {
     /// Gives the text of any field, so that the renderer needs no copy of the form per row.
     pub fn value_of(&self, field: CalendarFormField, sources: &[CalendarSource]) -> String {
         match field {
-            CalendarFormField::Title => self.title.clone(),
-            CalendarFormField::Color => self.color.clone(),
+            CalendarFormField::Title => self.title.text().to_owned(),
+            CalendarFormField::Color => self.color.text().to_owned(),
             CalendarFormField::Source => self
                 .source_index
                 .and_then(|index| sources.get(index))
@@ -104,25 +105,22 @@ impl CalendarForm {
         }
     }
 
-    /// Types `character` into the selected text row.
-    pub fn push(&mut self, character: char) {
-        match self.field() {
-            CalendarFormField::Title => self.title.push(character),
-            CalendarFormField::Color => self.color.push(character),
-            CalendarFormField::Source => {}
+    /// Gives the text of a text row, so that the renderer can draw its cursor. The source row
+    /// is a choice.
+    pub fn text_field(&self, field: CalendarFormField) -> Option<&TextField> {
+        match field {
+            CalendarFormField::Title => Some(&self.title),
+            CalendarFormField::Color => Some(&self.color),
+            CalendarFormField::Source => None,
         }
     }
 
-    /// Deletes the last character of the selected text row.
-    pub fn backspace(&mut self) {
+    /// Gives the text row that receives the typed keys. The source row is a choice.
+    pub(in crate::app) fn focused_text_field_mut(&mut self) -> Option<&mut TextField> {
         match self.field() {
-            CalendarFormField::Title => {
-                self.title.pop();
-            }
-            CalendarFormField::Color => {
-                self.color.pop();
-            }
-            CalendarFormField::Source => {}
+            CalendarFormField::Title => Some(&mut self.title),
+            CalendarFormField::Color => Some(&mut self.color),
+            CalendarFormField::Source => None,
         }
     }
 
@@ -143,10 +141,10 @@ impl CalendarForm {
 
     /// Makes sure that the form is complete and gives the create request.
     pub fn to_request(&self, sources: &[CalendarSource]) -> Result<CreateCalendarRequest, String> {
-        if self.title.trim().is_empty() {
+        if self.title.text().trim().is_empty() {
             return Err("Calendar title is required".into());
         }
-        if !is_hex_color(&self.color) {
+        if !is_hex_color(self.color.text()) {
             return Err("Calendar color must use #RRGGBB".into());
         }
         let source = self
@@ -154,8 +152,8 @@ impl CalendarForm {
             .and_then(|index| sources.get(index))
             .ok_or("Select a calendar source")?;
         Ok(CreateCalendarRequest {
-            title: self.title.trim().into(),
-            color: self.color.clone(),
+            title: self.title.text().trim().into(),
+            color: self.color.text().to_owned(),
             source_id: source.id.clone(),
         })
     }
@@ -205,7 +203,7 @@ pub struct CalendarTextForm {
     pub calendar_id: String,
     pub attribute: CalendarAttribute,
     /// The title or the color text.
-    pub value: String,
+    pub value: TextField,
 }
 
 impl CalendarTextForm {
@@ -215,9 +213,10 @@ impl CalendarTextForm {
             calendar_id: calendar.id.clone(),
             attribute,
             value: match attribute {
-                CalendarAttribute::Title => calendar.title.clone(),
-                CalendarAttribute::Color => calendar.color.clone(),
-            },
+                CalendarAttribute::Title => calendar.title.as_str(),
+                CalendarAttribute::Color => calendar.color.as_str(),
+            }
+            .into(),
         }
     }
 
@@ -226,21 +225,21 @@ impl CalendarTextForm {
         let calendar_id = self.calendar_id.clone();
         match self.attribute {
             CalendarAttribute::Title => {
-                if self.value.trim().is_empty() {
+                if self.value.text().trim().is_empty() {
                     return Err("Calendar title is required".into());
                 }
                 Ok(WorkerCommand::RenameCalendar(RenameCalendarRequest {
                     calendar_id,
-                    title: self.value.trim().into(),
+                    title: self.value.text().trim().into(),
                 }))
             }
             CalendarAttribute::Color => {
-                if !is_hex_color(&self.value) {
+                if !is_hex_color(self.value.text()) {
                     return Err("Calendar color must use #RRGGBB".into());
                 }
                 Ok(WorkerCommand::SetCalendarColor(SetCalendarColorRequest {
                     calendar_id,
-                    color: self.value.to_ascii_uppercase(),
+                    color: self.value.text().to_ascii_uppercase(),
                 }))
             }
         }

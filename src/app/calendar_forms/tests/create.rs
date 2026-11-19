@@ -38,7 +38,10 @@ fn calendar_create_form_is_capability_gated_and_preserves_failures() {
         CalendarError::PermissionDenied,
     ));
     assert_eq!(app.mode(), Mode::CalendarCreate);
-    assert_eq!(app.calendar_form_mut().unwrap().title, "New Calendar");
+    assert_eq!(
+        app.calendar_form_mut().unwrap().title.text(),
+        "New Calendar"
+    );
     assert_eq!(app.mutation_state, MutationState::Failed);
 }
 
@@ -112,7 +115,7 @@ async fn calendar_create_form_edits_its_rows_and_sends_one_request() {
     let sources = app.calendar_sources.clone();
     let form = app.calendar_form_mut().unwrap();
     assert_eq!(
-        (form.title.as_str(), form.color.as_str(), form.source_index),
+        (form.title.text(), form.color.text(), form.source_index),
         ("Team", "#12ab34", None)
     );
     assert_eq!(form.value(&sources), "Select a source");
@@ -185,8 +188,8 @@ fn default_calendar_form_is_the_empty_form() {
     let form = CalendarForm::default();
     assert_eq!(
         (
-            form.title.as_str(),
-            form.color.as_str(),
+            form.title.text(),
+            form.color.text(),
             form.source_index,
             form.field()
         ),

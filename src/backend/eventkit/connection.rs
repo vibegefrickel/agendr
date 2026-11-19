@@ -134,7 +134,11 @@ impl EventKitBackend {
         if resources.writer.lock().await.is_some() {
             return Ok(());
         }
+        // The own process group keeps the Ctrl-C and Ctrl-\ of the terminal away from the
+        // helper while the external editor runs in cooked mode. The drop and the end of stdin
+        // still stop it.
         let mut child = Command::new(&resources.service)
+            .process_group(0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

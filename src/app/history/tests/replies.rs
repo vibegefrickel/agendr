@@ -156,7 +156,7 @@ async fn a_move_reply_keeps_an_editor_that_opened_after_the_move() {
 
     app.apply_update(moved_one_hour_later(session, &event));
     assert_eq!(app.mode(), crate::app::Mode::Form);
-    assert_eq!(app.event_form().unwrap().title, "New draft");
+    assert_eq!(app.event_form().unwrap().title.text(), "New draft");
 }
 
 #[tokio::test]

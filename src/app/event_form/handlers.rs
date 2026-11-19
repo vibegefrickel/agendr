@@ -33,7 +33,7 @@ impl App {
         }
         if form.field() == FormField::Alarms
             && !alarms_locked
-            && let Some(result) = form.alarm_state.handle_key(key, &form.time_zone)
+            && let Some(result) = form.alarm_state.handle_key(key, form.time_zone.text())
         {
             match result {
                 Ok(changed) => form.dirty |= changed,
@@ -41,6 +41,9 @@ impl App {
             }
             return None;
         }
+        // In a text field, the arrow keys move the cursor. In the other rows, they change the
+        // value or move the weekday cursor.
+        let text_focus = form.focused_text_field_mut().is_some();
         match key.code {
             KeyCode::Esc => {
                 if form.dirty {
@@ -51,14 +54,10 @@ impl App {
             }
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.previous_field(),
-            KeyCode::Left => {
+            KeyCode::Left | KeyCode::Right if !text_focus => {
+                let direction = if key.code == KeyCode::Left { -1 } else { 1 };
                 let changes_value = form.is_toggle();
-                form.adjust(-1, &self.snapshot.calendars, self.clock);
-                form.dirty |= changes_value;
-            }
-            KeyCode::Right => {
-                let changes_value = form.is_toggle();
-                form.adjust(1, &self.snapshot.calendars, self.clock);
+                form.adjust(direction, &self.snapshot.calendars, self.clock);
                 form.dirty |= changes_value;
             }
             KeyCode::Char(' ') if form.field() == FormField::Weekdays => {
@@ -69,13 +68,9 @@ impl App {
                 form.adjust(1, &self.snapshot.calendars, self.clock);
                 form.dirty = true;
             }
-            KeyCode::Backspace => {
-                form.dirty |= form.backspace(self.clock);
+            _ => {
+                self.handle_text_key(&key);
             }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.dirty |= form.push(character, self.clock);
-            }
-            _ => {}
         }
         None
     }

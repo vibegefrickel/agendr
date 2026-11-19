@@ -3,7 +3,7 @@
 use crate::{
     app::{
         App, AppCommand, CalendarDeleteConfirmation, CalendarForm, CalendarTextForm, Clock,
-        DeleteFlow, EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand,
+        DeleteFlow, EventForm, EventMutation, Modal, QueryList, RecurringMutation, WorkerCommand,
     },
     backend::CalendarBackend,
     config::Config,
@@ -122,6 +122,30 @@ pub(super) fn event_mutation(command: Option<AppCommand>) -> Option<EventMutatio
     }
 }
 
+/// Text edits of a form without the App, so that the form tests need no key events.
+impl EventForm {
+    /// Types `character` at the cursor of the selected field, as the key handler does.
+    pub(super) fn push(&mut self, character: char, clock: Clock) {
+        self.edit_selected(clock, |field| field.insert(character));
+    }
+
+    /// Deletes the character before the cursor of the selected field.
+    pub(super) fn backspace(&mut self, clock: Clock) {
+        self.edit_selected(clock, crate::text_field::TextField::delete_before);
+    }
+
+    /// Applies one edit to the selected field and runs the checks after a text change.
+    fn edit_selected(
+        &mut self,
+        clock: Clock,
+        edit: impl FnOnce(&mut crate::text_field::TextField) -> bool,
+    ) {
+        if self.focused_text_field_mut().is_some_and(edit) {
+            self.after_text_change(clock);
+        }
+    }
+}
+
 /// Read accessors of the modal state, so that the tests need no match per assertion.
 impl App {
     /// Gives the pending change of the open recurring scope question.
@@ -167,7 +191,7 @@ impl App {
     /// Gives the input line of the open insert line or date jump.
     pub(super) fn input_line(&self) -> Option<&str> {
         match self.modal()? {
-            Modal::InsertLine(input) | Modal::DateJump(input) => Some(input),
+            Modal::InsertLine(input) | Modal::DateJump(input) => Some(input.text()),
             _ => None,
         }
     }

@@ -171,18 +171,18 @@ impl EventForm {
     /// Gives the text of any field, so that the renderer needs no copy of the form per row.
     pub fn value_of(&self, field: FormField, calendars: &[CalendarInfo]) -> String {
         match field {
-            FormField::Title => self.title.clone(),
+            FormField::Title => self.title.text().to_owned(),
             FormField::Calendar => calendars
                 .get(self.calendar_index)
                 .map(|calendar| calendar.title.clone())
                 .unwrap_or_default(),
-            FormField::Start => self.start.clone(),
-            FormField::End => self.end.clone(),
+            FormField::Start => self.start.text().to_owned(),
+            FormField::End => self.end.text().to_owned(),
             FormField::AllDay => if self.all_day { "yes" } else { "no" }.into(),
-            FormField::Location => self.location.clone(),
-            FormField::Notes => self.notes.clone(),
-            FormField::Url => self.url.clone(),
-            FormField::Alarms => self.alarm_state.display_in_timezone(&self.time_zone),
+            FormField::Location => self.location.text().to_owned(),
+            FormField::Notes => self.notes.text().to_owned(),
+            FormField::Url => self.url.text().to_owned(),
+            FormField::Alarms => self.alarm_state.display_in_timezone(self.time_zone.text()),
             FormField::Recurrence => self.recurrence.picker_label().into(),
             FormField::RecurrenceInterval => match &self.recurrence {
                 RecurrenceEditorState::Structured(data) => data.rule.interval.to_string(),
@@ -193,7 +193,7 @@ impl EventForm {
             FormField::RecurrenceEnds
             | FormField::RecurrenceEndDate
             | FormField::RecurrenceOccurrences => self.recurrence_end_value(field),
-            FormField::TimeZone => self.time_zone.clone(),
+            FormField::TimeZone => self.time_zone.text().to_owned(),
             FormField::Availability => self.availability.to_string(),
             FormField::Scope => match self.span {
                 EventSpan::ThisEvent => "this event",
@@ -216,8 +216,8 @@ impl EventForm {
                 RecurrenceEndMode::InvalidExisting => "Existing condition is invalid",
             }
             .into(),
-            FormField::RecurrenceEndDate => data.end_date_buffer.clone(),
-            FormField::RecurrenceOccurrences => data.occurrence_count_buffer.clone(),
+            FormField::RecurrenceEndDate => data.end_date_buffer.text().to_owned(),
+            FormField::RecurrenceOccurrences => data.occurrence_count_buffer.text().to_owned(),
             _ => String::new(),
         }
     }

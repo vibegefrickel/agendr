@@ -1,11 +1,11 @@
-use super::prompt_line;
 use crate::{
     app::{App, PaletteEntry, QueryList},
     model::Event,
+    text_field::TextField,
     ui::{
         calendar_colors::CalendarColors,
-        text::{centered, centered_fixed, fit_into, popup_block, popup_padding},
-        theme::{emphasis_style, palette, selection_style},
+        text::{InputRow, centered, centered_fixed, fit_into, popup_block, popup_padding},
+        theme::{emphasis_style, heading_style, palette, selection_style},
     },
 };
 use ratatui::{
@@ -13,23 +13,18 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, ListState},
 };
 
 /// Draws the search input and the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
-    let area = fit_into(centered(frame.area(), 78, 72), body);
+    let area = search_area(frame.area(), body);
     frame.render_widget(Clear, area);
-    let rows = Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).split(area);
-    frame.render_widget(
-        Paragraph::new(prompt_line("/ ", &search.query)).block(
-            Block::default()
-                .title(" Global Search ")
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(palette().accent)),
-        ),
-        rows[0],
-    );
+    let rows = search_rows(area);
+    let block = search_block();
+    let input = block.inner(rows[0]);
+    frame.render_widget(block, rows[0]);
+    prompt_row("/ ", &search.query).draw(frame, input, Style::default());
     let results = app.resolve_search_results(search);
     let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = results
@@ -100,27 +95,14 @@ pub(in crate::ui) fn draw_palette(
     palette_state: &QueryList,
     body: Rect,
 ) {
-    let area = fit_into(
-        centered_fixed(
-            frame.area(),
-            frame
-                .area()
-                .width
-                .saturating_mul(3)
-                .saturating_div(4)
-                .max(36),
-            14.min(frame.area().height),
-        ),
-        body,
-    );
+    let area = palette_area(frame.area(), body);
     frame.render_widget(Clear, area);
-    let rows = Layout::vertical([Constraint::Length(3), Constraint::Min(2)]).split(area);
-    frame.render_widget(
-        Paragraph::new(prompt_line("> ", &palette_state.query))
-            .block(popup_block(" Command Palette ").padding(popup_padding(rows[0].height, 1))),
-        rows[0],
-    );
-    let commands = app.palette_entries_for(&palette_state.query);
+    let rows = palette_rows(area);
+    let block = palette_block(rows[0]);
+    let input = block.inner(rows[0]);
+    frame.render_widget(block, rows[0]);
+    prompt_row("> ", &palette_state.query).draw(frame, input, Style::default());
+    let commands = app.palette_entries_for(palette_state.query.text());
     let items = commands.iter().map(palette_item).collect::<Vec<_>>();
     let list = List::new(items)
         .block(
@@ -136,6 +118,72 @@ pub(in crate::ui) fn draw_palette(
         Some(palette_state.selected)
     });
     frame.render_stateful_widget(list, rows[1], &mut state);
+}
+
+/// Gives the columns of the search query, so that the viewport sync scrolls it.
+pub(in crate::ui) fn search_input_width(search: &QueryList, frame_area: Rect, body: Rect) -> usize {
+    let input = search_block().inner(search_rows(search_area(frame_area, body))[0]);
+    prompt_row("/ ", &search.query).field_width(input.width)
+}
+
+/// Gives the columns of the palette query, so that the viewport sync scrolls it.
+pub(in crate::ui) fn palette_input_width(
+    palette_state: &QueryList,
+    frame_area: Rect,
+    body: Rect,
+) -> usize {
+    let row = palette_rows(palette_area(frame_area, body))[0];
+    let input = palette_block(row).inner(row);
+    prompt_row("> ", &palette_state.query).field_width(input.width)
+}
+
+/// The one rect of the search popup, so that the draw and the input width agree.
+fn search_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(centered(frame_area, 78, 72), body)
+}
+
+/// Splits the search popup into the input and the result list.
+fn search_rows(area: Rect) -> [Rect; 2] {
+    Layout::vertical([Constraint::Length(3), Constraint::Min(3)]).areas(area)
+}
+
+/// Gives the frame of the search input.
+fn search_block() -> Block<'static> {
+    Block::default()
+        .title(" Global Search ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(palette().accent))
+}
+
+/// The one rect of the palette popup, so that the draw and the input width agree.
+fn palette_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(
+        centered_fixed(
+            frame_area,
+            frame_area.width.saturating_mul(3).saturating_div(4).max(36),
+            14.min(frame_area.height),
+        ),
+        body,
+    )
+}
+
+/// Splits the palette popup into the input and the command list.
+fn palette_rows(area: Rect) -> [Rect; 2] {
+    Layout::vertical([Constraint::Length(3), Constraint::Min(2)]).areas(area)
+}
+
+/// Gives the frame of the palette input in `row`.
+fn palette_block(row: Rect) -> Block<'static> {
+    popup_block(" Command Palette ").padding(popup_padding(row.height, 1))
+}
+
+/// Builds a prompt row: the bold prefix and the typed query.
+fn prompt_row<'a>(prefix: &'static str, query: &'a TextField) -> InputRow<'a> {
+    InputRow::new(
+        Span::styled(prefix, heading_style()),
+        query,
+        Style::default().fg(palette().text),
+    )
 }
 
 /// Builds one command row. A disabled command is muted and names its reason.

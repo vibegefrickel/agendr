@@ -185,6 +185,22 @@ fn render(app: &mut App, width: u16, height: u16) -> String {
     output
 }
 
+/// Draws `app` as `render` does and adds a last line with the terminal cursor position.
+fn render_with_cursor(app: &mut App, width: u16, height: u16) -> String {
+    let (_, view) = agendr::ui::sync_timeline_viewport(app, Rect::new(0, 0, width, height));
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal
+        .draw(|frame| agendr::ui::draw_view(frame, app, &view))
+        .unwrap();
+    let cursor = terminal.get_cursor_position().unwrap();
+    format!(
+        "{}cursor at column {}, row {}\n",
+        render(app, width, height),
+        cursor.x,
+        cursor.y
+    )
+}
+
 /// Sends one key without modifiers.
 fn press(app: &mut App, code: KeyCode) {
     app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -341,6 +357,40 @@ fn insert_line_with_input() {
     type_text(&mut app, "14:00 Stand-up @ Room 3");
     insta::assert_snapshot!("insert_line_120x40", render(&mut app, 120, 40));
     insta::assert_snapshot!("insert_line_80x24", render(&mut app, 80, 24));
+}
+
+#[test]
+fn long_text_fields_scroll_to_the_cursor() {
+    let mut app = fixture(Zoom::Days(7));
+    press(&mut app, KeyCode::Char('i'));
+    type_text(
+        &mut app,
+        "14:00 Quarterly planning review with the whole product team @ Room 3 / Bring the roadmap",
+    );
+    insta::assert_snapshot!(
+        "insert_line_long_80x24",
+        render_with_cursor(&mut app, 80, 24)
+    );
+    // Each key draws a frame in the app, so the window moves with the cursor.
+    for _ in 0..70 {
+        press(&mut app, KeyCode::Left);
+        render(&mut app, 80, 24);
+    }
+    insta::assert_snapshot!(
+        "insert_line_long_cursor_moved_80x24",
+        render_with_cursor(&mut app, 80, 24)
+    );
+
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('n'));
+    type_text(
+        &mut app,
+        "Quarterly planning review with the whole product team and the design guild",
+    );
+    insta::assert_snapshot!(
+        "form_long_title_80x24",
+        render_with_cursor(&mut app, 80, 24)
+    );
 }
 
 #[test]

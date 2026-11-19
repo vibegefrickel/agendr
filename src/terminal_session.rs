@@ -34,7 +34,6 @@ impl TerminalSession {
     /// Gives the terminal to a child process such as the external editor.
     ///
     /// `resume` takes the terminal back. If a step fails, the drop still restores the terminal.
-    #[expect(dead_code, reason = "a later step calls it around the external editor")]
     pub(crate) fn suspend(&mut self) -> io::Result<()> {
         leave_screen(self.terminal.backend_mut())?;
         self.terminal.show_cursor()?;
@@ -42,7 +41,6 @@ impl TerminalSession {
     }
 
     /// Takes the terminal back after `suspend` and makes the next draw paint every cell.
-    #[expect(dead_code, reason = "a later step calls it around the external editor")]
     pub(crate) fn resume(&mut self) -> io::Result<()> {
         enable_raw_mode()?;
         show_screen(self.terminal.backend_mut())?;

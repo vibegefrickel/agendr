@@ -105,8 +105,8 @@ fn recurrence_end_mode_cycles_without_mutating_the_rule_or_buffers() {
     assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
     data.cycle_end_mode(1);
     assert_eq!(data.end_mode, RecurrenceEndMode::Never);
-    assert_eq!(data.end_date_buffer, "2030-01-31");
-    assert_eq!(data.occurrence_count_buffer, "12");
+    assert_eq!(data.end_date_buffer.text(), "2030-01-31");
+    assert_eq!(data.occurrence_count_buffer.text(), "12");
     assert_eq!(data.rule.end_date, None);
     assert_eq!(data.rule.occurrence_count, None);
 
@@ -235,7 +235,7 @@ fn end_date_buffer_validates_without_mutating_the_recurrence_rule() {
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
-    assert_eq!(data.end_date_buffer, "2026-12-");
+    assert_eq!(data.end_date_buffer.text(), "2026-12-");
     assert_eq!(data.validated_end_date, None);
     assert_eq!(data.rule.end_date, None);
 
@@ -302,7 +302,7 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
         unreachable!();
     };
     assert_eq!(data.validated_end_date, None);
-    assert_eq!(data.end_date_buffer, "2026-02-30");
+    assert_eq!(data.end_date_buffer.text(), "2026-02-30");
 
     for _ in 0..10 {
         form.backspace(Clock::System);
@@ -314,7 +314,7 @@ fn invalid_or_early_end_date_stays_buffered_and_is_rejected_on_save() {
         unreachable!();
     };
     assert_eq!(data.validated_end_date, None);
-    assert_eq!(data.end_date_buffer, "2026-11-30");
+    assert_eq!(data.end_date_buffer.text(), "2026-11-30");
     assert!(form.to_draft(&[calendar], Clock::System).is_err());
 }
 
@@ -337,7 +337,7 @@ fn switching_end_modes_preserves_the_end_date_buffer() {
     assert_eq!(data.end_mode, RecurrenceEndMode::Never);
     data.cycle_end_mode(1);
     assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
-    assert_eq!(data.end_date_buffer, "2026-12-31");
+    assert_eq!(data.end_date_buffer.text(), "2026-12-31");
     assert_eq!(
         data.validated_end_date,
         Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
@@ -395,7 +395,7 @@ fn occurrence_buffer_validates_without_mutating_the_recurrence_rule() {
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         unreachable!();
     };
-    assert_eq!(data.occurrence_count_buffer, "10");
+    assert_eq!(data.occurrence_count_buffer.text(), "10");
     assert_eq!(data.validated_occurrence_count, Some(10));
     assert_eq!(data.rule.occurrence_count, None);
     assert_eq!(form.value(&[]), "10");
@@ -449,7 +449,7 @@ fn invalid_occurrence_counts_stay_buffered_and_are_rejected_on_save() {
         let RecurrenceEditorState::Structured(data) = &form.recurrence else {
             unreachable!();
         };
-        assert_eq!(data.occurrence_count_buffer, value);
+        assert_eq!(data.occurrence_count_buffer.text(), value);
         assert_eq!(data.validated_occurrence_count, None);
         assert!(
             form.to_draft(std::slice::from_ref(&calendar), Clock::System)
@@ -475,7 +475,7 @@ fn switching_end_modes_preserves_the_occurrence_buffer() {
     assert_eq!(data.end_mode, RecurrenceEndMode::OnDate);
     data.cycle_end_mode(1);
     assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
-    assert_eq!(data.occurrence_count_buffer, "5");
+    assert_eq!(data.occurrence_count_buffer.text(), "5");
     assert_eq!(data.validated_occurrence_count, Some(5));
 }
 
@@ -507,7 +507,7 @@ fn an_until_date_keeps_the_occurrence_on_that_local_day() {
     let RecurrenceEditorState::Structured(data) = &form.recurrence else {
         panic!("a daily rule must open in the structured editor");
     };
-    assert_eq!(data.end_date_buffer, "2026-11-10");
+    assert_eq!(data.end_date_buffer.text(), "2026-11-10");
 }
 
 #[test]
@@ -521,8 +521,8 @@ fn a_rule_with_a_date_and_a_count_loads_as_an_invalid_end() {
         panic!("a rule with two ends is structured");
     };
     assert_eq!(data.end_mode, RecurrenceEndMode::InvalidExisting);
-    assert_eq!(data.end_date_buffer, "2026-12-24");
-    assert_eq!(data.occurrence_count_buffer, "3");
+    assert_eq!(data.end_date_buffer.text(), "2026-12-24");
+    assert_eq!(data.occurrence_count_buffer.text(), "3");
 }
 
 #[test]

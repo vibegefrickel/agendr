@@ -22,13 +22,14 @@ use crate::{
 };
 use agenda::draw_agenda;
 use calendar_manager::{
-    draw_calendar_create_form, draw_calendar_delete_confirm, draw_calendar_edit_form,
-    draw_calendar_manager, draw_calendar_manager_details,
+    calendar_form_input_width, draw_calendar_create_form, draw_calendar_delete_confirm,
+    draw_calendar_edit_form, draw_calendar_manager, draw_calendar_manager_details,
 };
 use chrome::{draw_footer, draw_sidebar};
 use modals::{
-    draw_date_jump, draw_delete, draw_details, draw_discard_confirm, draw_form, draw_help,
-    draw_insert_line, draw_palette, draw_recurring_scope, draw_search,
+    date_jump_input_width, draw_date_jump, draw_delete, draw_details, draw_discard_confirm,
+    draw_form, draw_help, draw_insert_line, draw_palette, draw_recurring_scope, draw_search,
+    form_input_width, insert_line_input_width, palette_input_width, search_input_width,
 };
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
@@ -116,6 +117,22 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
     }
 }
 
+/// Gives the columns of the focused text field of the top overlay. The draw of the overlay
+/// shows the same window.
+fn text_input_width(app: &App, frame_area: Rect, body: Rect) -> Option<usize> {
+    match app.modal()? {
+        Modal::InsertLine(input) => Some(insert_line_input_width(input, body)),
+        Modal::DateJump(input) => Some(date_jump_input_width(input, frame_area, body)),
+        Modal::Search(search) => Some(search_input_width(search, frame_area, body)),
+        Modal::Palette(palette) => Some(palette_input_width(palette, frame_area, body)),
+        Modal::Form(form) => form_input_width(form, frame_area, body),
+        Modal::CalendarCreate(_) | Modal::CalendarEdit(_) => {
+            calendar_form_input_width(app, frame_area, body)
+        }
+        _ => None,
+    }
+}
+
 /// Gives the application the frame size and the viewport height before a draw. It is the only
 /// bridge from the layout to the state. If the level does not fit, it zooms in, and then it
 /// gives the request of the new range for the worker. It clears the Agenda focus that blocks
@@ -140,6 +157,9 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     }
     if let Some(limit) = modals::help_scroll_limit(app, frame_area, layout.body) {
         app.limit_help_scroll(limit);
+    }
+    if let Some(width) = text_input_width(app, frame_area, layout.body) {
+        app.scroll_text_into_view(width);
     }
     let in_manager = app.in_calendar_manager();
     if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today && !in_manager {

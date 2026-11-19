@@ -141,7 +141,7 @@ async fn the_date_jump_types_into_its_own_buffer_and_not_into_the_palette() {
 
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Palette);
-    assert_eq!(app.query_list().unwrap().query, "");
+    assert_eq!(app.query_list().unwrap().query.text(), "");
 }
 
 #[tokio::test]

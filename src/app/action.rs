@@ -4,6 +4,7 @@
 use crate::{
     app::{App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget, worker::WorkerCommand},
     model::Event,
+    text_field::TextField,
 };
 use chrono::NaiveDate;
 
@@ -107,9 +108,9 @@ impl App {
             UserAction::OpenDateJump => {
                 // When the date jump closes, the palette below shows all commands again.
                 if let Some(Modal::Palette(palette)) = self.modal_mut() {
-                    palette.query.clear();
+                    palette.query = TextField::default();
                 }
-                self.enter_modal(Modal::DateJump(String::new()));
+                self.enter_modal(Modal::DateJump(TextField::default()));
             }
             UserAction::GoToDate(date) => {
                 self.select_date(date);

@@ -140,7 +140,7 @@ async fn search_modal_edits_the_query_and_moves_the_selection() {
     assert!(count >= 3, "the test needs three results, got {count}");
     let ctrl_x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
     app.handle_key(ctrl_x);
-    assert_eq!(app.query_list().unwrap().query, "fixture");
+    assert_eq!(app.query_list().unwrap().query.text(), "fixture");
 
     let press = |code, modifiers| KeyEvent::new(code, modifiers);
     for (pressed, selected) in [
@@ -156,7 +156,7 @@ async fn search_modal_edits_the_query_and_moves_the_selection() {
     }
 
     app.handle_key(press(KeyCode::Backspace, KeyModifiers::NONE));
-    assert_eq!(app.query_list().unwrap().query, "fixtur");
+    assert_eq!(app.query_list().unwrap().query.text(), "fixtur");
 }
 
 #[tokio::test]
@@ -231,11 +231,11 @@ async fn palette_modal_navigates_and_runs_commands() {
     assert_eq!(app.mode(), Mode::Palette);
 
     app.handle_key(key('q'));
-    assert_eq!(app.query_list().unwrap().query, "q");
-    app.handle_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
-    assert_eq!(app.query_list().unwrap().query, "q");
+    assert_eq!(app.query_list().unwrap().query.text(), "q");
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
+    assert_eq!(app.query_list().unwrap().query.text(), "q");
     app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
-    assert_eq!(app.query_list().unwrap().query, "");
+    assert_eq!(app.query_list().unwrap().query.text(), "");
 
     let press = |code, modifiers| KeyEvent::new(code, modifiers);
     for (pressed, selected) in [
@@ -271,7 +271,7 @@ async fn palette_modal_navigates_and_runs_commands() {
     );
     assert_eq!(app.mode(), Mode::Palette);
     assert!(app.status().is_none());
-    app.query_list_mut().unwrap().query.clear();
+    app.query_list_mut().unwrap().query = crate::text_field::TextField::default();
 
     app.query_list_mut().unwrap().selected = palette_row(&app, PaletteCommand::Refresh);
     assert!(matches!(
@@ -290,7 +290,7 @@ async fn palette_date_jump_clears_the_palette_query() {
     assert!(matches!(
         app.modal_stack.as_slice(),
         [Modal::Palette(palette), Modal::DateJump(input)]
-            if palette.query.is_empty() && input.is_empty()
+            if palette.query.text().is_empty() && input.text().is_empty()
     ));
 }
 

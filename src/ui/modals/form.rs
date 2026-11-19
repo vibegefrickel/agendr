@@ -1,29 +1,23 @@
 use crate::app::{App, EditorMode, EventForm, FormField};
 use crate::ui::text::{
-    centered, fit_into, form_label, form_value, popup_block, popup_padding, tail_display_width,
+    InputRow, centered, fit_into, form_label, form_value, popup_block, popup_padding,
 };
-use crate::ui::theme::palette;
+use crate::ui::theme::{palette, selection_style};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::Style,
-    widgets::{Clear, Paragraph},
+    text::Span,
+    widgets::{Block, Clear, Paragraph},
 };
 
 /// Draws the event form. A long form scrolls, so that the selected field stays visible.
 pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventForm, body: Rect) {
-    let area = fit_into(centered(frame.area(), 84, 92), body);
+    let area = form_area(frame.area(), body);
     frame.render_widget(Clear, area);
-    let title = match &form.editor_mode {
-        EditorMode::Create => " Create Event ",
-        EditorMode::Edit { .. } => " Edit Event ",
-        EditorMode::Duplicate { .. } => " Duplicate Event ",
-    };
     let visible_fields = form.visible_fields();
     let field_rows = u16::try_from(visible_fields.len()).unwrap_or(u16::MAX);
-    // The content rows are the fields and the repeat summary below them.
-    let inner_block =
-        popup_block(title).padding(popup_padding(area.height, field_rows.saturating_add(1)));
+    let inner_block = form_block(form, area, field_rows);
     let inner = inner_block.inner(area);
     frame.render_widget(inner_block, area);
     let available = inner.height.min(field_rows);
@@ -55,7 +49,55 @@ pub(in crate::ui) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &EventFor
     }
 }
 
-/// Draws the label and the value of one field. A selected text field shows the end of its value.
+/// Gives the columns of the selected text field, so that the viewport sync scrolls it. A row
+/// without text gives `None`.
+pub(in crate::ui) fn form_input_width(
+    form: &EventForm,
+    frame_area: Rect,
+    body: Rect,
+) -> Option<usize> {
+    let area = form_area(frame_area, body);
+    let field_rows = u16::try_from(form.visible_fields().len()).unwrap_or(u16::MAX);
+    let inner = form_block(form, area, field_rows).inner(area);
+    let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
+    Some(input_row(form, form.field())?.field_width(value.width))
+}
+
+/// The one rect of the form, so that the draw and the input width agree.
+fn form_area(frame_area: Rect, body: Rect) -> Rect {
+    fit_into(centered(frame_area, 84, 92), body)
+}
+
+/// Gives the frame of the form. The content rows are the fields and the repeat summary.
+fn form_block(form: &EventForm, area: Rect, field_rows: u16) -> Block<'static> {
+    let title = match &form.editor_mode {
+        EditorMode::Create => " Create Event ",
+        EditorMode::Edit { .. } => " Edit Event ",
+        EditorMode::Duplicate { .. } => " Duplicate Event ",
+    };
+    popup_block(title).padding(popup_padding(area.height, field_rows.saturating_add(1)))
+}
+
+/// Splits a form row into the label and the value.
+fn field_columns(row: Rect) -> [Rect; 2] {
+    Layout::horizontal([Constraint::Length(16), Constraint::Min(10)]).areas(row)
+}
+
+/// Builds the input row of `field` if it takes typed text now. The alarm row shows the text
+/// around the field of its text step.
+fn input_row(form: &EventForm, field: FormField) -> Option<InputRow<'_>> {
+    if field == FormField::Alarms {
+        let input = form.alarm_state.text_input()?;
+        return Some(
+            InputRow::new(Span::raw(input.prefix), input.field, Style::default())
+                .with_suffix(Span::raw(input.suffix)),
+        );
+    }
+    let text = form.text_field(field)?;
+    Some(InputRow::new(Span::raw(""), text, Style::default()))
+}
+
+/// Draws the label and the value of one field. A selected text field shows its cursor.
 fn draw_form_field(
     frame: &mut Frame<'_>,
     app: &App,
@@ -64,20 +106,16 @@ fn draw_form_field(
     selected: bool,
     row: Rect,
 ) {
-    let columns = Layout::horizontal([Constraint::Length(16), Constraint::Min(10)]).split(row);
-    frame.render_widget(form_label(field.label(), selected), columns[0]);
-    let value = form.value_of(field, &app.snapshot.calendars);
-    // Only the fields that take typed text follow the end of the value.
-    let typed = matches!(
-        field,
-        FormField::Title | FormField::Location | FormField::Notes | FormField::Url
+    let [label, value] = field_columns(row);
+    frame.render_widget(form_label(field.label(), selected), label);
+    if selected && let Some(input) = input_row(form, field) {
+        input.draw(frame, value, selection_style());
+        return;
+    }
+    frame.render_widget(
+        form_value(form.value_of(field, &app.snapshot.calendars), selected),
+        value,
     );
-    let value = if selected && typed {
-        tail_display_width(&value, columns[1].width)
-    } else {
-        value
-    };
-    frame.render_widget(form_value(value, selected), columns[1]);
 }
 
 /// Gives the first shown row of a list, so that the selected row stays in the `rows` shown.
@@ -110,7 +148,7 @@ mod tests {
             60,
             app.clock,
         );
-        form.title = format!("{}ENDMARK", "x".repeat(100));
+        form.title = format!("{}ENDMARK", "x".repeat(100)).into();
         form.selected = 0;
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();

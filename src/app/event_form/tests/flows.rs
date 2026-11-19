@@ -74,9 +74,9 @@ fn mutation_failure_keeps_the_editor_and_its_contents() {
     });
     assert_eq!(app.mutation_state, MutationState::Failed);
     assert_eq!(app.mode(), Mode::Form);
-    assert_eq!(app.event_form().unwrap().title, "Keep this title");
-    assert_eq!(app.event_form().unwrap().start, "2026-09-10");
-    assert_eq!(app.event_form().unwrap().end, "2026-09-12");
+    assert_eq!(app.event_form().unwrap().title.text(), "Keep this title");
+    assert_eq!(app.event_form().unwrap().start.text(), "2026-09-10");
+    assert_eq!(app.event_form().unwrap().end.text(), "2026-09-12");
 }
 
 #[tokio::test]
@@ -106,7 +106,7 @@ async fn recurring_edit_scope_requires_a_choice_and_preserves_it_for_retry() {
     assert_eq!(app.event_form().unwrap().span, EventSpan::ThisEvent);
     assert!(app.recurring_mutation().is_none());
     let form = app.event_form_mut().unwrap();
-    form.title.push_str(" changed");
+    form.title = format!("{} changed", form.title.text()).into();
     // The weekday token of the mock fixture is opaque. The test covers the scope transport,
     // not the recurrence parser.
     form.recurrence = RecurrenceEditorState::none();

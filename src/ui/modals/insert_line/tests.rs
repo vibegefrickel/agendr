@@ -40,7 +40,7 @@ async fn the_preview_lists_every_part_of_a_ready_line() {
         rows[..10],
         [
             "",
-            " > 14:00 Stand-up @ Room 3 in Kalender personal / Bring notes█",
+            " > 14:00 Stand-up @ Room 3 in Kalender personal / Bring notes",
             "",
             " Date        Wed 14 Jan 2026",
             " Time        14:00 – 15:00",
@@ -94,7 +94,7 @@ async fn a_line_with_an_invalid_time_shows_only_its_warnings() {
     let rows = popup_rows(&buffer, TITLE);
     assert_eq!(
         rows[..5],
-        ["", " > 25:00 Run█", "", " “25:00” is not a valid time", ""]
+        ["", " > 25:00 Run", "", " “25:00” is not a valid time", ""]
     );
     assert_eq!(
         popup_style_of(&buffer, TITLE, "“25:00”"),

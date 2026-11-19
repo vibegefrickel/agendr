@@ -5,7 +5,10 @@ mod text;
 
 pub use text::parse_alarms;
 
-use crate::model::{Alarm, AlarmMutation, TimeZoneProvenance};
+use crate::{
+    model::{Alarm, AlarmMutation, TimeZoneProvenance},
+    text_field::TextField,
+};
 use chrono::{DateTime, Utc};
 use std::fmt;
 use text::{format_absolute_alarm, relative_alarm_label, zone_offset};
@@ -17,6 +20,18 @@ pub enum AlarmEditorState {
     EditableBasic { data: EditableAlarmData },
     ProtectedExisting,
 }
+
+/// The row of a text step of the alarm editor: the text before the field, the field and the
+/// hint after it.
+#[derive(Debug)]
+pub struct AlarmTextInput<'a> {
+    pub prefix: String,
+    pub field: &'a TextField,
+    pub suffix: String,
+}
+
+/// The key hint after the fields of an absolute alarm.
+const ABSOLUTE_HINT: &str = "(Tab field · Enter save · Esc cancel)";
 
 /// One alarm that the editor can change and write back without loss.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,14 +132,14 @@ enum AlarmInteraction {
         selected: usize,
     },
     Custom {
-        buffer: String,
+        buffer: TextField,
     },
     Edit {
-        buffer: String,
+        buffer: TextField,
     },
     AbsoluteEdit {
-        date_buffer: String,
-        time_buffer: String,
+        date_buffer: TextField,
+        time_buffer: TextField,
         field: AbsoluteAlarmField,
     },
     AbsoluteAmbiguous {
@@ -223,6 +238,23 @@ impl AlarmEditorState {
         }
     }
 
+    /// Gives the text step of the alarm row split around its field, so that the renderer can
+    /// draw the cursor.
+    pub fn text_input(&self) -> Option<AlarmTextInput<'_>> {
+        match self {
+            Self::NoAlarms { data } | Self::EditableBasic { data } => data.text_input(),
+            Self::ProtectedExisting => None,
+        }
+    }
+
+    /// Gives the field of the open text step, so that the typed keys and the editor reach it.
+    pub(super) fn text_field_mut(&mut self) -> Option<&mut TextField> {
+        match self {
+            Self::NoAlarms { data } | Self::EditableBasic { data } => data.text_field_mut(),
+            Self::ProtectedExisting => None,
+        }
+    }
+
     /// Gives the alarms of the draft and the alarm change of the save. An unchanged list on an
     /// update keeps the alarms of the event untouched.
     pub(super) fn draft_alarms_and_mutation(
@@ -305,31 +337,74 @@ impl EditableAlarmData {
                 "Add: {} (j/k choose · Enter select · Esc cancel)",
                 ALARM_PRESET_LABELS[*selected]
             ),
-            AlarmInteraction::Custom { buffer } => {
-                format!("Custom: {buffer} (5m, 2h, 1d · Enter add · Esc cancel)")
-            }
-            AlarmInteraction::Edit { buffer } => {
-                format!("Edit: {buffer} (5m, 2h, 1d · Enter save · Esc cancel)")
-            }
-            AlarmInteraction::AbsoluteEdit {
-                date_buffer,
-                time_buffer,
-                field,
-            } => format!(
-                "Absolute {}: {} {} (Tab field · Enter save · Esc cancel)",
-                if *field == AbsoluteAlarmField::Date {
-                    "date"
-                } else {
-                    "time"
-                },
-                date_buffer,
-                time_buffer
-            ),
+            AlarmInteraction::Custom { .. }
+            | AlarmInteraction::Edit { .. }
+            | AlarmInteraction::AbsoluteEdit { .. } => self
+                .text_input()
+                .map(|input| format!("{}{}{}", input.prefix, input.field.text(), input.suffix))
+                .unwrap_or_default(),
             AlarmInteraction::AbsoluteAmbiguous { first, second } => format!(
                 "Ambiguous local time: 1 {} · 2 {} · Esc cancel",
                 zone_offset(*first, time_zone),
                 zone_offset(*second, time_zone)
             ),
+        }
+    }
+
+    /// Splits the row of a text step around its field, so that the renderer can put the cursor
+    /// into the field.
+    fn text_input(&self) -> Option<AlarmTextInput<'_>> {
+        let (prefix, field, suffix) = match &self.interaction {
+            AlarmInteraction::Custom { buffer } => (
+                "Custom: ".to_owned(),
+                buffer,
+                " (5m, 2h, 1d · Enter add · Esc cancel)".to_owned(),
+            ),
+            AlarmInteraction::Edit { buffer } => (
+                "Edit: ".to_owned(),
+                buffer,
+                " (5m, 2h, 1d · Enter save · Esc cancel)".to_owned(),
+            ),
+            AlarmInteraction::AbsoluteEdit {
+                date_buffer,
+                time_buffer,
+                field: AbsoluteAlarmField::Date,
+            } => (
+                "Absolute date: ".to_owned(),
+                date_buffer,
+                format!(" {} {ABSOLUTE_HINT}", time_buffer.text()),
+            ),
+            AlarmInteraction::AbsoluteEdit {
+                date_buffer,
+                time_buffer,
+                field: AbsoluteAlarmField::Time,
+            } => (
+                format!("Absolute time: {} ", date_buffer.text()),
+                time_buffer,
+                format!(" {ABSOLUTE_HINT}"),
+            ),
+            _ => return None,
+        };
+        Some(AlarmTextInput {
+            prefix,
+            field,
+            suffix,
+        })
+    }
+
+    /// Gives the field of a text step that receives the typed keys.
+    fn text_field_mut(&mut self) -> Option<&mut TextField> {
+        match &mut self.interaction {
+            AlarmInteraction::Custom { buffer } | AlarmInteraction::Edit { buffer } => Some(buffer),
+            AlarmInteraction::AbsoluteEdit {
+                date_buffer,
+                time_buffer,
+                field,
+            } => Some(match field {
+                AbsoluteAlarmField::Date => date_buffer,
+                AbsoluteAlarmField::Time => time_buffer,
+            }),
+            _ => None,
         }
     }
 }

@@ -82,7 +82,7 @@ async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_f
         let clock = app.clock;
         let form = app.event_form_mut().unwrap();
         form.title = "Draft".into();
-        assert_eq!(form.time_zone, zone.name(), "{zone}");
+        assert_eq!(form.time_zone.text(), zone.name(), "{zone}");
         let (draft, _, _) = form.to_draft(&calendars, clock).unwrap();
         let (start, _) = draft.time.as_timed_range().unwrap();
         assert_eq!(
@@ -177,10 +177,10 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
 
     open_search(&mut app, "");
     assert!(app.handle_key_at(key('t'), today).is_none());
-    assert_eq!(app.query_list().unwrap().query, "t");
+    assert_eq!(app.query_list().unwrap().query.text(), "t");
     assert_eq!(app.active_date, historical);
 
-    app.reset_modals_to(Modal::InsertLine(String::new()));
+    app.reset_modals_to(Modal::InsertLine(crate::text_field::TextField::default()));
     assert!(app.handle_key_at(key('t'), today).is_none());
     assert_eq!(app.input_line(), Some("t"));
     assert_eq!(app.active_date, historical);

@@ -12,6 +12,7 @@ use crate::{
         self, InsertLineContext, InsertLineDraft, InsertLineParseResult, InsertLineStatus,
     },
     model::{Availability, EventDraft, EventTimeInput, NamedTimeZone as _},
+    text_field::TextField,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -19,13 +20,13 @@ impl App {
     /// Opens an empty insert line with an idle save state.
     pub(super) fn begin_insert_line(&mut self) {
         self.mutation_state = MutationState::Idle;
-        self.enter_modal(Modal::InsertLine(String::new()));
+        self.enter_modal(Modal::InsertLine(TextField::default()));
     }
 
     /// Gives the parse result of the open insert line, or of an empty input.
     pub fn insert_line_preview(&self) -> InsertLineParseResult {
         let input = match self.modal() {
-            Some(Modal::InsertLine(input)) => input.as_str(),
+            Some(Modal::InsertLine(input)) => input.text(),
             _ => "",
         };
         insert_line::parse(
@@ -41,7 +42,7 @@ impl App {
     }
 
     /// Edits the insert line. `Enter` and `Ctrl-S` save, `Ctrl-E` opens the full editor and
-    /// `Esc` closes the line.
+    /// `Esc` closes the line. `Ctrl-E` wins over the cursor move of the text field.
     pub(super) fn handle_insert_line(&mut self, key: KeyEvent) -> Option<AppCommand> {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
@@ -52,17 +53,9 @@ impl App {
                 self.leave_modal();
                 self.mutation_state = MutationState::Idle;
             }
-            KeyCode::Backspace => {
-                if let Some(Modal::InsertLine(input)) = self.modal_mut() {
-                    input.pop();
-                }
+            _ => {
+                self.handle_text_key(&key);
             }
-            KeyCode::Char(character) if !control => {
-                if let Some(Modal::InsertLine(input)) = self.modal_mut() {
-                    input.push(character);
-                }
-            }
-            _ => {}
         }
         None
     }
@@ -175,12 +168,12 @@ impl App {
             EventTimeInput::LegacyAllDayUnknown { .. } => return,
         };
         let form = EventForm {
-            title: draft.title,
-            start,
-            end,
+            title: draft.title.into(),
+            start: start.into(),
+            end: end.into(),
             all_day,
-            location: draft.location.unwrap_or_default(),
-            notes: draft.notes.unwrap_or_default(),
+            location: draft.location.unwrap_or_default().into(),
+            notes: draft.notes.unwrap_or_default().into(),
             alarm_state: new_event_alarms(&draft.time),
             dirty: true,
             ..EventForm::new(

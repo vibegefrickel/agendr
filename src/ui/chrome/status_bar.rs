@@ -318,9 +318,9 @@ fn status_bar(app: &App, width: u16) -> Line<'static> {
 /// Gives the prefix and the text of the open query: the palette, the search or the date jump.
 fn query_echo(app: &App) -> Option<(&'static str, &str)> {
     match app.modal() {
-        Some(Modal::Palette(list)) => Some((PALETTE_KEY, list.query.as_str())),
-        Some(Modal::Search(list)) => Some((PaletteCommand::Search.key_hint(), list.query.as_str())),
-        Some(Modal::DateJump(input)) => Some(("", input.as_str())),
+        Some(Modal::Palette(list)) => Some((PALETTE_KEY, list.query.text())),
+        Some(Modal::Search(list)) => Some((PaletteCommand::Search.key_hint(), list.query.text())),
+        Some(Modal::DateJump(input)) => Some(("", input.text())),
         _ => None,
     }
 }

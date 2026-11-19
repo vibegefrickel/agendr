@@ -5,13 +5,13 @@ use crate::app::recurrence_editor::RecurrenceEndMode;
 async fn typing_and_backspace_edit_each_text_field_of_the_form() {
     let mut app = new_form_at(FormField::Title).await;
     let text_of = |form: &EventForm, field: FormField| match field {
-        FormField::Title => form.title.clone(),
-        FormField::Start => form.start.clone(),
-        FormField::End => form.end.clone(),
-        FormField::Location => form.location.clone(),
-        FormField::Notes => form.notes.clone(),
-        FormField::Url => form.url.clone(),
-        FormField::TimeZone => form.time_zone.clone(),
+        FormField::Title => form.title.text().to_owned(),
+        FormField::Start => form.start.text().to_owned(),
+        FormField::End => form.end.text().to_owned(),
+        FormField::Location => form.location.text().to_owned(),
+        FormField::Notes => form.notes.text().to_owned(),
+        FormField::Url => form.url.text().to_owned(),
+        FormField::TimeZone => form.time_zone.text().to_owned(),
         _ => unreachable!(),
     };
     for field in [
@@ -72,7 +72,7 @@ async fn typing_on_a_toggle_or_an_arrow_on_a_text_field_changes_nothing() {
     press(&mut app, KeyCode::Right);
     let form = open_form(&app);
     assert!(!form.dirty);
-    assert_eq!(form.title, "");
+    assert_eq!(form.title.text(), "");
     assert_eq!(form.availability, Availability::Busy);
 }
 
@@ -238,13 +238,13 @@ async fn the_repeat_end_rows_validate_the_typed_date_and_count() {
         press(&mut app, KeyCode::Char(character));
     }
     // The end date must not come before the start date, 10 September 2026.
-    assert_eq!(repeat_data(&app).end_date_buffer, "2026-09-09");
+    assert_eq!(repeat_data(&app).end_date_buffer.text(), "2026-09-09");
     assert_eq!(repeat_data(&app).validated_end_date, None);
     press(&mut app, KeyCode::Backspace);
     press(&mut app, KeyCode::Char('0'));
     press(&mut app, KeyCode::Backspace);
     press(&mut app, KeyCode::Char('1'));
-    assert_eq!(repeat_data(&app).end_date_buffer, "2026-09-01");
+    assert_eq!(repeat_data(&app).end_date_buffer.text(), "2026-09-01");
     assert_eq!(repeat_data(&app).validated_end_date, None);
     for character in "\x7f\x7f11".chars() {
         let code = if character == '\x7f' {
@@ -267,12 +267,12 @@ async fn the_repeat_end_rows_validate_the_typed_date_and_count() {
     );
     select_form_field(&mut app, FormField::RecurrenceOccurrences);
     press(&mut app, KeyCode::Char('3'));
-    assert_eq!(repeat_data(&app).occurrence_count_buffer, "3");
+    assert_eq!(repeat_data(&app).occurrence_count_buffer.text(), "3");
     assert_eq!(repeat_data(&app).validated_occurrence_count, Some(3));
     press(&mut app, KeyCode::Backspace);
-    assert_eq!(repeat_data(&app).occurrence_count_buffer, "");
+    assert_eq!(repeat_data(&app).occurrence_count_buffer.text(), "");
     assert_eq!(repeat_data(&app).validated_occurrence_count, None);
-    assert_eq!(repeat_data(&app).end_date_buffer, "2026-09-11");
+    assert_eq!(repeat_data(&app).end_date_buffer.text(), "2026-09-11");
 }
 
 #[tokio::test]
@@ -363,7 +363,12 @@ async fn a_legacy_all_day_event_keeps_its_timed_text_across_two_switches() {
         .unwrap()
         .clone();
     app.begin_edit_event(event);
-    let text = |app: &App| (open_form(app).start.clone(), open_form(app).end.clone());
+    let text = |app: &App| {
+        (
+            open_form(app).start.text().to_owned(),
+            open_form(app).end.text().to_owned(),
+        )
+    };
     // The legacy fixture spans midnight to midnight UTC, 02:00 to 02:00 in Berlin.
     let opened = ("2026-09-15 02:00".to_owned(), "2026-09-16 02:00".to_owned());
     assert_eq!(text(&app), opened);
@@ -380,8 +385,8 @@ async fn a_legacy_all_day_event_keeps_its_timed_text_across_two_switches() {
 async fn a_typed_date_only_range_switches_to_all_day_and_back_to_the_default_hours() {
     let mut app = new_form_at(FormField::AllDay).await;
     let form = app.event_form_mut().unwrap();
-    "2026-09-12".clone_into(&mut form.start);
-    "2026-09-13".clone_into(&mut form.end);
+    form.start = "2026-09-12".into();
+    form.end = "2026-09-13".into();
     let text = |app: &App| (open_form(app).start.clone(), open_form(app).end.clone());
     press(&mut app, KeyCode::Char(' '));
     assert!(open_form(&app).all_day);
@@ -410,13 +415,13 @@ async fn the_repeat_arrows_wrap_from_never_to_yearly_and_back() {
 #[tokio::test]
 async fn an_unreadable_start_stays_as_typed_across_two_all_day_switches() {
     let mut app = new_form_at(FormField::AllDay).await;
-    "soon".clone_into(&mut app.event_form_mut().unwrap().start);
-    let end = open_form(&app).end.clone();
+    app.event_form_mut().unwrap().start = "soon".into();
+    let end = open_form(&app).end.text().to_owned();
     for all_day in [true, false] {
         press(&mut app, KeyCode::Char(' '));
         assert_eq!(open_form(&app).all_day, all_day);
         assert_eq!(
-            (open_form(&app).start.as_str(), open_form(&app).end.as_str()),
+            (open_form(&app).start.text(), open_form(&app).end.text()),
             ("soon", end.as_str())
         );
     }
@@ -443,11 +448,11 @@ fn a_form_key_without_an_open_form_does_nothing() {
 async fn keys_without_an_action_leave_the_form_untouched() {
     let (mut app, _) = app_with_mock_events().await;
     app.begin_new_form();
-    let before = open_form(&app).title.clone();
+    let before = open_form(&app).title.text().to_owned();
     press(&mut app, KeyCode::Delete);
     app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     let form = open_form(&app);
-    assert_eq!(form.title, before);
+    assert_eq!(form.title.text(), before);
     assert!(!form.dirty);
     assert_eq!(app.mode(), Mode::Form);
 }

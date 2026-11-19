@@ -136,15 +136,13 @@ impl App {
             KeyCode::Esc => self.cancel_calendar_modal(),
             KeyCode::Tab | KeyCode::Down => form.next_field(),
             KeyCode::BackTab | KeyCode::Up => form.previous_field(),
-            KeyCode::Left => form.adjust(-1, &self.calendar_sources),
+            KeyCode::Left if form.is_choice() => form.adjust(-1, &self.calendar_sources),
             KeyCode::Right | KeyCode::Char(' ') if form.is_choice() => {
                 form.adjust(1, &self.calendar_sources);
             }
-            KeyCode::Backspace => form.backspace(),
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.push(character);
+            _ => {
+                self.handle_text_key(&key);
             }
-            _ => {}
         }
         None
     }
@@ -177,13 +175,9 @@ impl App {
         }
         match key.code {
             KeyCode::Esc => self.cancel_calendar_modal(),
-            KeyCode::Backspace => {
-                form.value.pop();
+            _ => {
+                self.handle_text_key(&key);
             }
-            KeyCode::Char(character) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                form.value.push(character);
-            }
-            _ => {}
         }
         None
     }

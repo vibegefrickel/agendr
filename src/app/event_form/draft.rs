@@ -27,7 +27,7 @@ impl EventForm {
         if matches!(self.editor_mode, EditorMode::Edit { .. }) && self.id.is_none() {
             return Err("Event provider identity is unavailable; refresh before editing".into());
         }
-        if self.title.trim().is_empty() && self.blank_title == BlankTitle::Required {
+        if self.title.text().trim().is_empty() && self.blank_title == BlankTitle::Required {
             return Err("Title is required".into());
         }
         let calendar = calendars
@@ -37,7 +37,7 @@ impl EventForm {
             return Err("Selected calendar is read-only".into());
         }
         let (time, recurrence_start) = self.draft_time(clock)?;
-        let url = self.url.trim();
+        let url = self.url.text().trim();
         if !url.is_empty() && !url.contains("://") {
             return Err("URL must include a scheme, such as https://".into());
         }
@@ -50,10 +50,10 @@ impl EventForm {
                 occurrence_start: self.occurrence_start,
                 occurrence_calendar_id: self.occurrence_calendar_id.clone(),
                 calendar_id: calendar.id.clone(),
-                title: self.title.trim().into(),
+                title: self.title.text().trim().into(),
                 time,
-                location: self.location.trim().into(),
-                notes: self.notes.trim().into(),
+                location: self.location.text().trim().into(),
+                notes: self.notes.text().trim().into(),
                 url: url.into(),
                 time_zone: self.draft_time_zone(),
                 availability: self.availability,
@@ -61,7 +61,7 @@ impl EventForm {
                 attendees: vec![],
                 alarms,
                 recurrence: self
-                    .rules_for_save(recurrence_start, event_zone(&self.time_zone, clock))?,
+                    .rules_for_save(recurrence_start, event_zone(self.time_zone.text(), clock))?,
             },
             self.span,
             alarm_mutation,
@@ -117,14 +117,14 @@ impl EventForm {
         }
         let zone = clock.zone();
         Ok((
-            parse_local(&self.start, zone)?,
-            parse_local(&self.end, zone)?,
+            parse_local(self.start.text(), zone)?,
+            parse_local(self.end.text(), zone)?,
         ))
     }
 
     /// Sends no zone for a floating event whose zone field the user did not change.
     fn draft_time_zone(&self) -> String {
-        let zone = self.time_zone.trim();
+        let zone = self.time_zone.text().trim();
         if self.fallback_time_zone.as_deref().map(str::trim) == Some(zone) {
             String::new()
         } else {
@@ -134,10 +134,10 @@ impl EventForm {
 
     /// Reads the date text of an all-day form as a start date and an exclusive end date.
     fn all_day_text_dates(&self) -> Result<(NaiveDate, NaiveDate), String> {
-        let start = NaiveDate::parse_from_str(self.start.trim(), DATE_FORMAT)
+        let start = NaiveDate::parse_from_str(self.start.text().trim(), DATE_FORMAT)
             .ok()
             .ok_or("All-day start date must use YYYY-MM-DD")?;
-        let inclusive_end = NaiveDate::parse_from_str(self.end.trim(), DATE_FORMAT)
+        let inclusive_end = NaiveDate::parse_from_str(self.end.text().trim(), DATE_FORMAT)
             .ok()
             .ok_or("All-day end date must use YYYY-MM-DD")?;
         if inclusive_end < start {

@@ -157,6 +157,10 @@ fn help_entries() -> Vec<HelpEntry> {
                 .into(),
         ),
         Text("Calendar forms: Tab field · ←/→ source · Ctrl-S save · Esc cancel".into()),
+        Text(
+            "Text fields: ←→ character · Alt-←→ word · Home/End start/end · Ctrl-W/U/K delete · Ctrl-G $EDITOR"
+                .into(),
+        ),
         Text("Mouse: click selects; drag moves through the same safe event workflow".into()),
         Blank,
         key(HELP_KEY, "This help"),

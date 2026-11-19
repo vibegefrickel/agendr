@@ -46,7 +46,7 @@ fn berlin_local(instant: DateTime<Utc>) -> String {
 
 fn input_of(app: &App) -> Option<&str> {
     match app.modal() {
-        Some(Modal::InsertLine(input)) => Some(input),
+        Some(Modal::InsertLine(input)) => Some(input.text()),
         _ => None,
     }
 }
@@ -214,14 +214,14 @@ async fn control_e_opens_the_full_editor_with_a_timed_draft() {
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form");
     };
-    assert_eq!(form.title, "Standup");
-    assert_eq!(form.start, "2026-09-10 09:00");
-    assert_eq!(form.end, "2026-09-10 10:30");
+    assert_eq!(form.title.text(), "Standup");
+    assert_eq!(form.start.text(), "2026-09-10 09:00");
+    assert_eq!(form.end.text(), "2026-09-10 10:30");
     assert!(!form.all_day);
-    assert_eq!(form.location, "Room 3");
-    assert_eq!(form.notes, "Agenda");
+    assert_eq!(form.location.text(), "Room 3");
+    assert_eq!(form.notes.text(), "Agenda");
     assert_eq!(app.snapshot.calendars[form.calendar_index].id, "personal");
-    assert_eq!(form.time_zone, "Europe/Berlin");
+    assert_eq!(form.time_zone.text(), "Europe/Berlin");
     assert!(form.dirty);
     assert_eq!(form.alarm_state, AlarmEditorState::new_event());
     // The editor replaces the line, so one Esc goes back to the calendar.
@@ -236,9 +236,9 @@ async fn control_e_opens_the_full_editor_with_an_all_day_draft() {
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form");
     };
-    assert_eq!(form.title, "Geburtstag Anna");
+    assert_eq!(form.title.text(), "Geburtstag Anna");
     assert_eq!(
-        (form.start.as_str(), form.end.as_str()),
+        (form.start.text(), form.end.text()),
         ("2026-09-10", "2026-09-10")
     );
     assert!(form.all_day);
@@ -253,8 +253,8 @@ async fn control_e_keeps_an_empty_title_for_the_editor() {
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form for an incomplete line");
     };
-    assert_eq!(form.title, "");
-    assert_eq!(form.start, "2026-09-10 14:00");
+    assert_eq!(form.title.text(), "");
+    assert_eq!(form.start.text(), "2026-09-10 14:00");
 }
 
 #[tokio::test]
@@ -278,8 +278,8 @@ async fn control_e_with_an_unknown_calendar_opens_the_first_calendar_that_takes_
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form, so that the user can pick the calendar");
     };
-    assert_eq!(form.title, "Lunch");
-    assert_eq!(form.location, "Cafe");
+    assert_eq!(form.title.text(), "Lunch");
+    assert_eq!(form.location.text(), "Cafe");
     assert_eq!(app.snapshot.calendars[form.calendar_index].id, "work");
 }
 
