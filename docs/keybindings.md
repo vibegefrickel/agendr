@@ -17,7 +17,7 @@ Year and the Years.
 | `H` / `L` | Previous / next period of the zoom level: n days, a fortnight, a month, a year or ten years |
 | `gg` / `t` | Today |
 | `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the Fortnight |
-| `Enter` | Open the details of the selected event. Fortnight, Month and Year: show seven days from the selected day. Years: show the Year of the selected year |
+| `Enter` | Open the editor of the selected event. A recurring event asks for the scope first. The event of a read-only calendar opens in VIEW. Fortnight, Month and Year: show seven days from the selected day. Years: show the Year of the selected year |
 
 The event order of `j` and `k` is the order of the screen: the all-day lanes from top to bottom,
 then the timed events. In the Year, `h` and `l` follow the screen, also across a month border.
@@ -57,7 +57,7 @@ An event box in a time grid shows the title in bold, then the start and the end 
 times fit on the last row of the title, they stay there. The lines of the location and the lines
 of the notes follow in the rows that are free. If an overlap splits a box into parts, the text
 goes on in the next part. A word that is wider than its row breaks between two syllables with
-a `-`. The Details popup shows all other fields. The Month shows only the time and the title of
+a `-`. The editor shows all other fields. The Month shows only the time and the title of
 an event.
 
 The selected event box has wide edges and the partner of its color. The partner is the bright
@@ -86,16 +86,6 @@ does not repeat. For a recurring event, `e`, `d`, `Alt-h`, `Alt-l`, `Alt-j` and 
 ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `Esc`
 cancels. agendr cannot change a whole series at once.
 
-### Details
-
-| Key | Action |
-| --- | --- |
-| `j` / `k`, `↓` / `↑` | Scroll one line |
-| `PgUp` / `PgDn`, `Home` / `End` | Scroll one page, or to the start or the end |
-| `e`, `D`, `d` | Edit, duplicate or delete the event of the Details |
-| `o` | Open the URL or the location of the event in macOS |
-| `Esc`, `q` | Close the Details |
-
 ### Event editor
 
 | Key | Action |
@@ -103,8 +93,25 @@ cancels. agendr cannot change a whole series at once.
 | `Tab` / `↓`, `Shift-Tab` / `↑` | Next / previous field |
 | `←` / `→` | Previous / next choice of a choice field |
 | `Space` | Toggle a toggle field or a weekday |
+| `o` | Open the URL, else the location, in macOS. Not in a text field |
 | `Ctrl-S` | Save |
 | `Esc` | Cancel. If the editor has changes, a question asks first |
+
+The Organizer and Attendees rows follow the URL. They are read-only, and the field move skips
+them. A long attendee list ends with a row that counts the rest.
+
+#### VIEW, the read-only editor
+
+The event of a calendar without write permission opens in VIEW. The title is "Event", and the
+status line names the calendar. The form shows every row, and the Notes and the Location wrap.
+
+| Key | Action |
+| --- | --- |
+| `Tab` / `↓` / `j`, `Shift-Tab` / `↑` / `k` | Scroll one row |
+| `PgUp` / `PgDn` | Scroll to the first or the last row |
+| `o` | Open the URL, else the location, in macOS |
+| `?` | Open the Help |
+| `Esc` | Close |
 
 When the Alerts field has the focus:
 
@@ -165,7 +172,7 @@ the end. `?`, `Esc` or `q` return. The Help lists every key. The popups show no 
 The bottom bar has two rows and no border, like the status line and the command line of vim.
 The status bar has a ground across the width. It shows, from left to right:
 
-- the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `DETAILS`, `EDIT`, `HELP`,
+- the mode block: `NORMAL`, `INSERT`, `SEARCH`, `COMMAND`, `DATE`, `EDIT`, `VIEW`, `HELP`,
   `CALENDARS` or `CONFIRM`, one letter below 60 columns,
 - if the selected day is not today, `sel Fri 6 Nov`. If the year differs, the year follows,
 - `NEXT: 14:00 Treffen mit Horst` for the first event within seven days,
@@ -178,9 +185,9 @@ palette, the search or the date jump. Without a query, it shows a notice or an e
 or the error moves into the bar as its own group.
 
 An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. The date
-jump of the palette returns to the palette, and the editor of the Details returns to the same
-Details with its scroll position. If the editor has changes, `Esc` asks first, and `Esc` in that
-question returns to the editor.
+jump of the palette returns to the palette. `Esc` in the editor returns to the view with the
+event selected. If the editor has changes, `Esc` asks first, and `Esc` in that question returns
+to the editor.
 
 ## Calendar Manager
 
@@ -211,7 +218,7 @@ In a calendar form:
 ## Mouse
 
 No feature needs the mouse. A click selects the day or the event under the pointer. The wheel
-scrolls the time grid by one hour. In the Details and the Help, the wheel scrolls one line, like
+scrolls the time grid by one hour. In the Help and in VIEW, the wheel scrolls one line, like
 `j` and `k`. Other popups ignore the wheel.
 
 A drag moves an event. In the Month grid and in the all-day lanes of the time grids, a drop
@@ -296,4 +303,4 @@ the title, the notes, the location, the attendees and the calendar title, withou
 case. The filters are `/calendar:<id or title>`, `/location:Munich`, `/attendee:Ada`,
 `/from:2026-09-01`, `/to:2026-09-30`, `/all-day:true|false` and `/recurring:true|false`. Quote
 a value with spaces, for example `/attendee:"Ada Lovelace" planning`. `Enter` jumps to the
-event. `Shift-Enter` opens its details.
+event.
