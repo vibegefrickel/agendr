@@ -166,11 +166,14 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       nothing. The discard question is `[('y', "save"), ('n', "discard")]`, the scope chooser
       `[('1', "this occurrence"), ('2', "this and future")]`. One worker after the maintainer
       commits the step and after the jiff worker merges. The step is in the tuilibr working tree
-      since 19 November 2026.
-- [ ] Next in tuilibr: the layout of schnattr is the master for every app. Its omnibox (the rows
-      under the bar with a question, a typed line, a status text or a draft) moves into the crate
-      as `frame::omnibox`, and agendr takes it for its footer row. The schnattr session writes the
-      interface, and agendr reviews it.
+      since 19 November 2026. Brief: `~/.local/state/herdr-worktrees/briefs/agendr-question.md`.
+      agendr has no layout toggle: the Calendar Manager stays maximal, with no `layout` key and
+      no `B` (decision of 19 November 2026).
+- [ ] The omnibox (tuilibr 80054da, `frame::OmniboxView`, `draw_omnibox`): the footer of agendr
+      gets the bar row and the omnibox row, as schnattr has it. The omnibox shows the question,
+      the typed line (the insert line, the search, the palette, the date jump move out of their
+      popups) or the message. One worker after the question worker. Brief:
+      `~/.local/state/herdr-worktrees/briefs/agendr-omnibox.md`.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
 
