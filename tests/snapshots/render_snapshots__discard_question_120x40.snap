@@ -5,40 +5,40 @@ expression: "render(&mut app, 120, 40)"
  W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
  all-day▶ Conference    ▶ Conference                                                                                    
           ╭─ Create Event ───────────────────────────────────────────────────────────────────────────────────╮          
-        ┄ │                                                                                                  │          
- 07:00  ─ │ Title:          Design sync                                                                      │          
-        ┄ │ Calendar:       Work                                                                             │          
- 08:00  ─ │ Start:          2026-01-14 10:30                                                                 │          
-        ┄ │ End:            2026-01-14 11:30                                                                 │          
+        ⠉ │                                                                                                  │          
+ 07:00  ▔ │ Title:          Design sync                                                                      │          
+        ⠉ │ Calendar:       Work                                                                             │          
+ 08:00  ▔ │ Start:          2026-01-14 10:30                                                                 │          
+        ⠉ │ End:            2026-01-14 11:30                                                                 │          
  09:00  ▏T│ All day:        no                                                                               │          
-        ┄ │ Location:                                                                                        │          
- 10:00  ─ │ Notes:                                                                                           │          
+        ⠉ │ Location:                                                                                        │          
+ 10:00  ▔ │ Notes:                                                                                           │          
         ━━│                                                                                                  │┈┈┈┈┈┈┈┈┈ 
- 11:00  ─ │                                                                                                  │          
-        ┄ │ URL:                                                                                             │          
- 12:00  ─ │ Alerts:         15m before · > At event time                                                     │          
-        ┄ │ Repeat:         Weekly                                                                           │          
+ 11:00  ▔ │                                                                                                  │          
+        ⠉ │ URL:                                                                                             │          
+ 12:00  ▔ │ Alerts:         15m before · > At event time                                                     │          
+        ⠉ │ Repeat:         Weekly                                                                           │          
  13:00  ▏A│ Interval:       1                                                                                │          
         ▏r│ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
- 14:00  ─ │ Ends:           Never                                                                            │          
-        ┄ │ Time zone:      Europe/Berlin                                                                    │          
- 15:00  ─ │ Availability:   busy                                                                             │          
-        ┄ │ Repeat summary: Repeats every week on Wednesday                                                  │          
- 16:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 17:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
+ 14:00  ▔ │ Ends:           Never                                                                            │          
+        ⠉ │ Time zone:      Europe/Berlin                                                                    │          
+ 15:00  ▔ │ Availability:   busy                                                                             │          
+        ⠉ │ Repeat summary: Repeats every week on Wednesday                                                  │          
+ 16:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 17:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
  18:00  ▏G│                                                                                                  │          
         ▏1│                                                                                                  │          
  19:00  ▏ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 20:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 21:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 22:00  ─ │                                                                                                  │          
-        ┄ ╰─────────────────────────────────────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯          
- 23:00  ─               ─               ─               ─              ─               ─               ─                
-        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+        ⠉ │                                                                                                  │          
+ 20:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 21:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 22:00  ▔ │                                                                                                  │          
+        ⠉ ╰─────────────────────────────────────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯          
+ 23:00  ▔               ▔               ▔               ▔              ▔               ▔               ▔                
+        ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  CONFIRM  NEXT: 13:00 Architecture review                                            7-DAY  Wed 14 Jan  10:30  ✓ Cached 
 unsaved changes  y save  n discard  esc keep editing

@@ -5,40 +5,40 @@ expression: "render(&mut app, 120, 40)"
  W03                                                      ▶ WED 14 ◀                                                    
  all-day Conference                                                                                                     
           ╭─ Event ──────────────────────────────────────────────────────────────────────────────────────────╮          
-        ┄ │                                                                                                  │          
- 07:00  ─ │ Title:          Architecture review                                                              │          
-        ┄ │ Calendar:       Work                                                                             │          
- 08:00  ─ │ Start:          2026-01-14 13:00                                                                 │          
-        ┄ │ End:            2026-01-14 14:00                                                                 │          
+        ⠉ │                                                                                                  │          
+ 07:00  ▔ │ Title:          Architecture review                                                              │          
+        ⠉ │ Calendar:       Work                                                                             │          
+ 08:00  ▔ │ Start:          2026-01-14 13:00                                                                 │          
+        ⠉ │ End:            2026-01-14 14:00                                                                 │          
  09:00  ▏T│ All day:        no                                                                               │        ▕ 
-        ┄ │ Location:                                                                                        │          
- 10:00  ─ │ Notes:                                                                                           │          
+        ⠉ │ Location:                                                                                        │          
+ 10:00  ▔ │ Notes:                                                                                           │          
         ━━│ URL:            https://example.com/review                                                       │━━━━━━━━━ 
- 11:00  ─ │ Organizer:      Ada ada@example.com                                                              │          
-        ┄ │ Attendees:      ? Grace  maybe · required · person                                               │          
- 12:00  ─ │                 × Linus  declined · required · person                                            │          
-        ┄ │ Alerts:         None                                                                             │          
+ 11:00  ▔ │ Organizer:      Ada ada@example.com                                                              │          
+        ⠉ │ Attendees:      ? Grace  maybe · required · person                                               │          
+ 12:00  ▔ │                 × Linus  declined · required · person                                            │          
+        ⠉ │ Alerts:         None                                                                             │          
  13:00  ▌▶│ Repeat:         Never                                                                            │        ▐ 
         ▌ │ Time zone:      Europe/Berlin                                                                    │        ▐ 
- 14:00  ─ │ Availability:   busy                                                                             │          
-        ┄ │ Repeat summary: Does not repeat                                                                  │          
- 15:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 16:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 17:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
+ 14:00  ▔ │ Availability:   busy                                                                             │          
+        ⠉ │ Repeat summary: Does not repeat                                                                  │          
+ 15:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 16:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 17:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
  18:00  ▏G│                                                                                                  │        ▕ 
         ▏ │                                                                                                  │        ▕ 
  19:00  ▏ │                                                                                                  │        ▕ 
-        ┄ │                                                                                                  │          
- 20:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 21:00  ─ │                                                                                                  │          
-        ┄ │                                                                                                  │          
- 22:00  ─ │                                                                                                  │          
-        ┄ ╰──────────────────────────────────────────────────────────────── j/k scroll · o open · Esc close ─╯          
- 23:00  ─                                                                                                               
-        ┄                                                                                                               
+        ⠉ │                                                                                                  │          
+ 20:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 21:00  ▔ │                                                                                                  │          
+        ⠉ │                                                                                                  │          
+ 22:00  ▔ │                                                                                                  │          
+        ⠉ ╰──────────────────────────────────────────────────────────────── j/k scroll · o open · Esc close ─╯          
+ 23:00  ▔                                                                                                               
+        ⠉                                                                                                               
  VIEW  NEXT: 13:00 Architecture review                                                 DAY  Wed 14 Jan  10:30  ✓ Cached 
 Calendar “Work” is read-only

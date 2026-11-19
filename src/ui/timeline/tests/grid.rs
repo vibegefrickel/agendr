@@ -217,3 +217,38 @@ async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
             .collect::<Vec<_>>()
     );
 }
+
+#[tokio::test]
+async fn grid_marks_sit_at_the_top_edge_of_their_row() {
+    let mut app = dense_day_app(0, false).await;
+    app.zoom = Zoom::Days(7);
+    // The week lies in the past, so that no NOW line covers a mark.
+    app.active_date = date(2026, 3, 2);
+    let area = Rect::new(0, 0, 120, 40);
+    let Some(CalendarHitGeometry::Week(geometry)) = calendar_hit_geometry(&app, area) else {
+        panic!("week geometry must be available");
+    };
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal.draw(|frame| draw(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let x = geometry.day_columns[0].rect.x;
+    let viewport = geometry.viewport;
+    assert!(
+        viewport.minutes_per_row < 60,
+        "the grid needs rows inside an hour"
+    );
+    for row in 0..viewport.rows {
+        let minute = viewport.start_minute + row * viewport.minutes_per_row;
+        let expected = if minute % 60 == 0 {
+            HOUR_MARK
+        } else {
+            ROW_MARK
+        };
+        let y = geometry.timed_area.y + row;
+        assert_eq!(
+            buffer[(x, y)].symbol(),
+            expected,
+            "row {row}, minute {minute}"
+        );
+    }
+}

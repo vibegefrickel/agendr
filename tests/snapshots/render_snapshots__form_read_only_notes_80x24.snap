@@ -23,6 +23,6 @@ expression: "render(&mut app, 80, 24)"
  20:00 │ Availability:   busy                                            │      
  21:00 │                                                                 │      
  22:00 ╰─────────────────────────────── j/k scroll · o open · Esc close ─╯      
- 23:00  ─                                                                       
+ 23:00  ▔                                                                       
  VIEW  NEXT: 13:00 Architecture review         DAY  Wed 14 Jan  10:30  ✓ Cached 
 Calendar “Work” is read-only

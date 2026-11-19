@@ -272,6 +272,11 @@ fn draw_timeline_all_day(
     }
 }
 
+/// Mark of a full hour: a solid line at the top edge, so it marks the start of its row.
+const HOUR_MARK: &str = "▔";
+/// Mark of a row inside an hour: two dots at the top edge, like the hour mark.
+const ROW_MARK: &str = "⠉";
+
 /// Paints the hour labels and grid lines before the events, so events cover them.
 fn draw_timeline_grid_rows(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     let viewport = layout.viewport;
@@ -291,7 +296,7 @@ fn draw_timeline_grid_rows(frame: &mut Frame<'_>, app: &App, layout: &TimelineLa
         }
         for column in layout.day_columns() {
             frame.render_widget(
-                Paragraph::new(if major { "─" } else { "┄" })
+                Paragraph::new(if major { HOUR_MARK } else { ROW_MARK })
                     .style(Style::default().fg(palette().grid)),
                 Rect::new(column.x, y, column.width, 1),
             );
