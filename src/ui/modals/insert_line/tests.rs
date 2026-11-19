@@ -30,12 +30,17 @@ async fn rows_at(input: &str, width: u16, height: u16) -> Vec<String> {
 
 #[tokio::test]
 async fn the_preview_lists_every_part_of_a_ready_line() {
-    let rows = rows_at("14:00 Stand-up @ Room 3 / Bring notes IN personal", 120, 40).await;
+    let rows = rows_at(
+        "14:00 Stand-up @ Room 3 in Kalender personal / Bring notes",
+        120,
+        40,
+    )
+    .await;
     assert_eq!(
         rows[..10],
         [
             "",
-            " > 14:00 Stand-up @ Room 3 / Bring notes IN personal█",
+            " > 14:00 Stand-up @ Room 3 in Kalender personal / Bring notes█",
             "",
             " Date        Wed 14 Jan 2026",
             " Time        14:00 – 15:00",
@@ -99,7 +104,7 @@ async fn a_line_with_an_invalid_time_shows_only_its_warnings() {
 
 #[tokio::test]
 async fn an_unknown_calendar_keeps_the_preview_with_a_dash_for_the_calendar() {
-    let rows = rows_at("Plan @ Room IN nowhere", 120, 40).await;
+    let rows = rows_at("Plan @ Room in Kalender nowhere", 120, 40).await;
     assert_eq!(
         rows[5..11],
         [
@@ -125,7 +130,7 @@ async fn a_long_value_takes_one_row() {
 
 #[tokio::test]
 async fn the_popup_grows_so_that_every_warning_stays_visible() {
-    let input = format!("25:00 @ / IN {}", "x".repeat(150));
+    let input = format!("25:00 @ in Kalender {} /", "x".repeat(150));
     let rows = rows_at(&input, 80, 24).await;
     let last = rows.iter().rposition(|row| !row.is_empty()).unwrap();
     assert_eq!(rows[last], " Add notes after “/”", "{rows:?}");

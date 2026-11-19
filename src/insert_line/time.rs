@@ -1,11 +1,11 @@
 //! The time parser of the insert line: the time word, the clock shape and the local instant.
 
-use super::InsertLineContext;
+use super::{InsertLineContext, phrases::TimeText};
 use crate::{app::ClockZone, model::EventTimeInput};
 use chrono::{DateTime, Duration, NaiveTime, TimeZone as _, Utc};
 
-/// Splits a time word into the start and the optional end. `None` means that the word is not
-/// a time, so it belongs to the title.
+/// Splits a time word into the start and the optional end. `None` means that the word has no
+/// clock shape, so it is no time.
 pub(super) fn time_range(word: &str) -> Option<(&str, Option<&str>)> {
     match word.split_once(['-', '–']) {
         Some((start, end)) => clock_shape(start)
@@ -16,7 +16,7 @@ pub(super) fn time_range(word: &str) -> Option<(&str, Option<&str>)> {
 }
 
 /// Reads the hours and the minutes of `H`, `HH`, `H:MM` or `HH:MM`. The values can be out of range.
-fn clock_shape(text: &str) -> Option<(u32, u32)> {
+pub(super) fn clock_shape(text: &str) -> Option<(u32, u32)> {
     let digits = |part: &str, shortest: usize| {
         (shortest..=2).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
     };
@@ -30,10 +30,10 @@ fn clock_shape(text: &str) -> Option<(u32, u32)> {
 /// Builds the event time on the date of the context, in the zone of the app clock. A line
 /// without a time gives an all-day event.
 pub(super) fn event_time(
-    word: Option<&str>,
+    time: Option<TimeText<'_>>,
     context: InsertLineContext<'_>,
 ) -> Result<EventTimeInput, String> {
-    let Some((start_text, end_text)) = word.and_then(time_range) else {
+    let Some((start_text, end_text)) = time else {
         let end_date_exclusive = context
             .date
             .succ_opt()

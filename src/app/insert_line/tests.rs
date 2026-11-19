@@ -90,7 +90,7 @@ async fn the_preview_parses_on_the_active_date_in_the_zone_of_the_clock() {
 
 #[tokio::test]
 async fn enter_saves_a_ready_line_as_a_create_command() {
-    let mut app = typed("14:00 Stand-up @ Room 3 / Bring notes IN personal").await;
+    let mut app = typed("14:00 Stand-up @ Room 3 in Kalender personal / Bring notes").await;
     let event = created(press(&mut app, KeyCode::Enter));
     assert_eq!(event.title, "Stand-up");
     assert_eq!(event.calendar_id, "personal");
@@ -119,7 +119,7 @@ async fn enter_saves_a_ready_line_as_a_create_command() {
     assert_eq!(app.mutation_state, MutationState::Saving);
     assert_eq!(
         input_of(&app),
-        Some("14:00 Stand-up @ Room 3 / Bring notes IN personal")
+        Some("14:00 Stand-up @ Room 3 in Kalender personal / Bring notes")
     );
 }
 
@@ -166,13 +166,13 @@ async fn an_incomplete_line_shows_its_first_warning_and_stays_open() {
 
 #[tokio::test]
 async fn an_invalid_line_shows_its_first_warning_and_stays_open() {
-    let mut app = typed("Plan IN nowhere").await;
+    let mut app = typed("Plan in Kalender nowhere").await;
     assert!(control(&mut app, 's').is_none());
     assert_eq!(
         app.status().unwrap().text,
         "Calendar “nowhere” was not found"
     );
-    assert_eq!(input_of(&app), Some("Plan IN nowhere"));
+    assert_eq!(input_of(&app), Some("Plan in Kalender nowhere"));
 }
 
 #[tokio::test]
@@ -187,7 +187,7 @@ async fn a_second_enter_while_saving_does_nothing() {
 
 #[tokio::test]
 async fn a_read_only_calendar_name_is_an_error() {
-    let mut app = typed("Plan IN holidays").await;
+    let mut app = typed("Plan in Kalender holidays").await;
     assert!(press(&mut app, KeyCode::Enter).is_none());
     assert_eq!(
         app.status().unwrap().text,
@@ -209,7 +209,7 @@ async fn the_save_rejects_a_calendar_that_turned_read_only() {
 
 #[tokio::test]
 async fn control_e_opens_the_full_editor_with_a_timed_draft() {
-    let mut app = typed("9-10:30 Standup @ Room 3 / Agenda IN personal").await;
+    let mut app = typed("9-10:30 Standup @ Room 3 in Kalender personal / Agenda").await;
     assert!(control(&mut app, 'e').is_none());
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form");
@@ -273,7 +273,7 @@ async fn control_s_saves_an_all_day_line_without_an_alarm() {
 
 #[tokio::test]
 async fn control_e_with_an_unknown_calendar_opens_the_first_calendar_that_takes_events() {
-    let mut app = typed("Lunch @ Cafe IN nowhere").await;
+    let mut app = typed("Lunch @ Cafe in Kalender nowhere").await;
     assert!(control(&mut app, 'e').is_none());
     let Some(Modal::Form(form)) = app.modal() else {
         panic!("Ctrl-E must open the event form, so that the user can pick the calendar");

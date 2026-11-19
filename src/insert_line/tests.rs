@@ -1,7 +1,10 @@
 use super::*;
 use crate::model::{CalendarPermissions, EventTimeInput};
-use chrono::NaiveDateTime;
+use chrono::{NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Europe::Berlin;
+
+mod corpus;
+mod phrases;
 
 fn calendar(id: &str, title: &str, can_create_events: bool) -> CalendarInfo {
     CalendarInfo {
@@ -29,6 +32,9 @@ fn calendars() -> Vec<CalendarInfo> {
         calendar("team", "Team Work", true),
         calendar("private", "Privat", true),
         calendar("berlin", "Büro Berlin", true),
+        calendar("antje", "Antje", true),
+        calendar("familie", "Familie", true),
+        calendar("verein", "Verein", true),
     ]
 }
 
@@ -82,6 +88,66 @@ fn local(time: &str) -> NaiveDateTime {
     NaiveDateTime::parse_from_str(&format!("2026-11-05 {time}"), "%Y-%m-%d %H:%M").unwrap()
 }
 
+/// The expected draft of a ready line. The time is the local start and end in Berlin on the
+/// test date, and `24:00` is the midnight after it. Without a time, the draft is all-day.
+struct Line<'a> {
+    time: Option<(&'a str, &'a str)>,
+    title: &'a str,
+    location: Option<&'a str>,
+    notes: Option<&'a str>,
+    calendar: &'a str,
+}
+
+impl Default for Line<'_> {
+    fn default() -> Self {
+        Self {
+            time: None,
+            title: "",
+            location: None,
+            notes: None,
+            calendar: "work",
+        }
+    }
+}
+
+impl Line<'_> {
+    fn draft(&self) -> InsertLineDraft {
+        let utc = |time| {
+            let local = if time == "24:00" {
+                DATE.succ_opt().unwrap().and_time(NaiveTime::MIN)
+            } else {
+                local(time)
+            };
+            local
+                .and_local_timezone(Berlin)
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        let time = match self.time {
+            Some((start, end)) => EventTimeInput::Timed {
+                start: utc(start),
+                end: utc(end),
+            },
+            None => EventTimeInput::AllDay {
+                start_date: DATE,
+                end_date_exclusive: DATE.succ_opt().unwrap(),
+            },
+        };
+        InsertLineDraft {
+            title: self.title.into(),
+            time,
+            calendar_id: self.calendar.into(),
+            location: self.location.map(Into::into),
+            notes: self.notes.map(Into::into),
+        }
+    }
+}
+
+/// Parses a line that must be ready and compares the whole draft.
+fn assert_line(input: &str, expected: &Line<'_>) {
+    assert_eq!(ready(input), expected.draft(), "{input}");
+}
+
 fn invalid(input: &str) -> Vec<String> {
     let result = parse_line(input);
     assert_eq!(
@@ -94,20 +160,28 @@ fn invalid(input: &str) -> Vec<String> {
 
 #[test]
 fn a_full_line_fills_every_part() {
-    let draft = ready("14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat");
-    assert_eq!(draft.title, "Treffen mit Horst");
-    assert_eq!(draft.location.as_deref(), Some("Ort"));
-    assert_eq!(draft.notes.as_deref(), Some("Pulli mitbringen"));
-    assert_eq!(draft.calendar_id, "private");
-    assert_eq!(local_range(&draft), (local("14:00"), local("15:00")));
+    assert_line(
+        "14:00 Treffen mit Horst @ Ort in Kalender privat / Pulli mitbringen",
+        &Line {
+            time: Some(("14:00", "15:00")),
+            title: "Treffen mit Horst",
+            location: Some("Ort"),
+            notes: Some("Pulli mitbringen"),
+            calendar: "private",
+        },
+    );
 }
 
 #[test]
 fn a_range_with_an_hour_start_sets_the_end() {
-    let draft = ready("9-10:30 Standup IN work");
-    assert_eq!(draft.title, "Standup");
-    assert_eq!(draft.calendar_id, "work");
-    assert_eq!(local_range(&draft), (local("09:00"), local("10:30")));
+    assert_line(
+        "9-10:30 Standup in calendar work",
+        &Line {
+            time: Some(("09:00", "10:30")),
+            title: "Standup",
+            ..Line::default()
+        },
+    );
 }
 
 #[test]
@@ -180,19 +254,29 @@ fn a_location_and_notes_without_a_calendar_parse() {
 
 #[test]
 fn a_marker_at_the_start_of_a_word_opens_its_part() {
-    let draft = ready("Lunch @Cafe Central /Karte IN Work");
-    assert_eq!(draft.location.as_deref(), Some("Cafe Central"));
-    assert_eq!(draft.notes.as_deref(), Some("Karte"));
-    assert_eq!(draft.calendar_id, "work");
+    assert_line(
+        "Lunch @Cafe Central in Kalender Work /Karte",
+        &Line {
+            title: "Lunch",
+            location: Some("Cafe Central"),
+            notes: Some("Karte"),
+            ..Line::default()
+        },
+    );
 }
 
 #[test]
 fn the_parts_can_come_in_any_order() {
-    let draft = ready("Lunch IN privat / Karte @ Cafe");
-    assert_eq!(draft.title, "Lunch");
-    assert_eq!(draft.calendar_id, "private");
-    assert_eq!(draft.notes.as_deref(), Some("Karte"));
-    assert_eq!(draft.location.as_deref(), Some("Cafe"));
+    assert_line(
+        "Lunch in Kalender privat @ Cafe / Karte",
+        &Line {
+            title: "Lunch",
+            location: Some("Cafe"),
+            notes: Some("Karte"),
+            calendar: "private",
+            ..Line::default()
+        },
+    );
 }
 
 #[test]
@@ -204,48 +288,31 @@ fn a_marker_inside_a_word_stays_text() {
 
 #[test]
 fn umlauts_and_emoji_stay_whole_in_every_part() {
-    let draft = ready("08:00 Frühstück 🥐 mit Jürgen @ Café Müller / 🎂 mitbringen IN büro");
-    assert_eq!(draft.title, "Frühstück 🥐 mit Jürgen");
-    assert_eq!(draft.location.as_deref(), Some("Café Müller"));
-    assert_eq!(draft.notes.as_deref(), Some("🎂 mitbringen"));
-    assert_eq!(draft.calendar_id, "berlin");
-    let draft = ready("🎉 Party @🏠");
-    assert_eq!(draft.title, "🎉 Party");
-    assert_eq!(draft.location.as_deref(), Some("🏠"));
-}
-
-#[test]
-fn in_inside_a_word_stays_in_the_title() {
-    let draft = ready("Training Berlin Inline");
-    assert_eq!(draft.title, "Training Berlin Inline");
-    assert_eq!(draft.calendar_id, "work");
-}
-
-#[test]
-fn uppercase_in_as_a_word_selects_a_matching_calendar() {
-    let draft = ready("Training IN Berlin");
-    assert_eq!(draft.title, "Training");
-    assert_eq!(draft.calendar_id, "berlin");
-}
-
-#[test]
-fn lowercase_in_stays_text_in_every_part() {
-    let draft = ready("14:00 Training in Berlin @ Cafe in Mitte / Pulli in der Tasche");
-    assert_eq!(draft.title, "Training in Berlin");
-    assert_eq!(draft.location.as_deref(), Some("Cafe in Mitte"));
-    assert_eq!(draft.notes.as_deref(), Some("Pulli in der Tasche"));
-    assert_eq!(draft.calendar_id, "work");
-    for input in ["Lunch in", "In Berlin", "Lunch In Berlin"] {
-        let draft = ready(input);
-        assert_eq!(draft.title, input);
-        assert_eq!(draft.calendar_id, "work", "{input}");
-    }
+    assert_line(
+        "08:00 Frühstück 🥐 mit Jürgen @ Café Müller in Kalender büro / 🎂 mitbringen",
+        &Line {
+            time: Some(("08:00", "09:00")),
+            title: "Frühstück 🥐 mit Jürgen",
+            location: Some("Café Müller"),
+            notes: Some("🎂 mitbringen"),
+            calendar: "berlin",
+        },
+    );
+    assert_line(
+        "🎉 Party @🏠 (🎂 für Jürgen)",
+        &Line {
+            title: "🎉 Party",
+            location: Some("🏠"),
+            notes: Some("🎂 für Jürgen"),
+            ..Line::default()
+        },
+    );
 }
 
 #[test]
 fn an_unknown_calendar_is_invalid_but_keeps_the_other_parts() {
     let result = parse_on(
-        "14:00 Training @ Halle IN Berlin",
+        "14:00 Training @ Halle in Kalender Berlin",
         DATE,
         &[calendar("work", "Work", true)],
     );
@@ -260,14 +327,25 @@ fn an_unknown_calendar_is_invalid_but_keeps_the_other_parts() {
 
 #[test]
 fn an_exact_calendar_title_wins_over_a_substring() {
-    assert_eq!(ready("Plan IN WORK").calendar_id, "work");
-    assert_eq!(ready("Plan IN team").calendar_id, "team");
+    for (input, calendar) in [
+        ("Plan im Kalender WORK", "work"),
+        ("Plan in calendar team", "team"),
+    ] {
+        assert_line(
+            input,
+            &Line {
+                title: "Plan",
+                calendar,
+                ..Line::default()
+            },
+        );
+    }
 }
 
 #[test]
 fn several_matching_calendars_are_ambiguous() {
     assert_eq!(
-        invalid("Plan IN wor"),
+        invalid("Plan in Kalender wor"),
         ["Calendar “wor” is ambiguous: Work, Team Work"]
     );
 }
@@ -283,12 +361,12 @@ fn an_ambiguous_title_names_the_account_of_each_calendar() {
         in_account("google", "Work", "Google"),
         in_account("team", "Team Work", "Google"),
     ];
-    let result = parse_on("Plan IN Work", DATE, &calendars);
+    let result = parse_on("Plan in Kalender Work", DATE, &calendars);
     assert_eq!(
         result.warnings,
         ["Calendar “Work” is ambiguous: Work (iCloud), Work (Google)"]
     );
-    let result = parse_on("Plan IN wor", DATE, &calendars);
+    let result = parse_on("Plan in Kalender wor", DATE, &calendars);
     assert_eq!(
         result.warnings,
         ["Calendar “wor” is ambiguous: Work (iCloud), Work (Google), Team Work"]
@@ -297,12 +375,22 @@ fn an_ambiguous_title_names_the_account_of_each_calendar() {
 
 #[test]
 fn a_read_only_calendar_is_invalid() {
-    assert_eq!(invalid("Plan IN holi"), ["Calendar “holi” is read-only"]);
+    assert_eq!(
+        invalid("Plan in Kalender holi"),
+        ["Calendar “holi” is read-only"]
+    );
 }
 
 #[test]
 fn a_calendar_name_can_have_several_words() {
-    assert_eq!(ready("Plan IN büro berlin").calendar_id, "berlin");
+    assert_line(
+        "Plan in Kalender büro berlin",
+        &Line {
+            title: "Plan",
+            calendar: "berlin",
+            ..Line::default()
+        },
+    );
 }
 
 #[test]
@@ -327,7 +415,17 @@ fn a_marker_without_text_is_incomplete() {
     for (input, warning) in [
         ("Lunch @", "Add a location after “@”"),
         ("Lunch /", "Add notes after “/”"),
-        ("Lunch IN", "Add a calendar name after “IN”"),
+        (
+            "Lunch in Kalender",
+            "Add a calendar name after “in Kalender”",
+        ),
+        (
+            "Lunch im Kalender",
+            "Add a calendar name after “im Kalender”",
+        ),
+        ("Lunch in (Karte)", "Add a location after “in”"),
+        ("Lunch ()", "Add notes inside “( )”"),
+        ("Lunch ( )", "Add notes inside “( )”"),
     ] {
         let result = parse_line(input);
         assert_eq!(result.status, InsertLineStatus::Incomplete, "{input}");
@@ -342,10 +440,10 @@ fn a_later_marker_of_a_started_part_stays_text() {
     let draft = ready("Lunch @ Cafe @ Bar / Karte @Tisch");
     assert_eq!(draft.location.as_deref(), Some("Cafe @ Bar"));
     assert_eq!(draft.notes.as_deref(), Some("Karte @Tisch"));
-    // The second IN joins the name, so the calendar search fails.
+    // The second calendar phrase joins the name, so the calendar search fails.
     assert_eq!(
-        invalid("Lunch IN work IN privat"),
-        ["Calendar “work IN privat” was not found"]
+        invalid("Lunch in Kalender work im Kalender privat"),
+        ["Calendar “work im Kalender privat” was not found"]
     );
 }
 
@@ -408,10 +506,16 @@ fn a_word_with_another_shape_is_no_time() {
 }
 
 #[test]
-fn only_the_first_word_is_a_time() {
-    let draft = ready("Run 9-10");
-    assert_eq!(draft.title, "Run 9-10");
-    assert!(matches!(draft.time, EventTimeInput::AllDay { .. }));
+fn a_bare_number_is_a_time_only_as_the_first_word() {
+    for input in ["Raum 3", "Run 9", "Run 9 Plan"] {
+        assert_line(
+            input,
+            &Line {
+                title: input,
+                ..Line::default()
+            },
+        );
+    }
 }
 
 #[test]

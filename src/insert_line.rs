@@ -2,11 +2,15 @@
 //! never parses a date, and the caller gives all context, so the result never depends on the
 //! machine clock or `EventKit`.
 //!
-//! The grammar is `[HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]`. The first marker
-//! of a kind starts its part, and each part runs to the next part or to the end of the line.
+//! German and English phrases start the parts, anywhere in the line: a time (`um 12`, `12 Uhr`,
+//! `from 12 to 14`, `12-14`), a location (`im`, `in`, `bei`, `at`, `@`), the notes (`( … )`, `/`)
+//! and a calendar (`im Kalender`, `in Kalender`, `in calendar`). The other words are the title.
+//! The first phrase of a part starts it, and the part runs to the next phrase, marker or
+//! parenthesis. The `/` notes run to the end of the line.
 
 mod calendar;
 mod lexer;
+mod phrases;
 mod result;
 mod time;
 
@@ -37,7 +41,7 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     let mut problems = vec![];
     let time = event_time(parts.time, context).map_err(Problem::Invalid);
     let calendar_id = calendar_id(
-        parts.calendar.as_deref(),
+        parts.calendar.as_ref(),
         context.calendars,
         context.default_calendar_id,
     );
@@ -45,8 +49,8 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     if title.is_empty() {
         problems.push(Problem::Incomplete("Add an event title".into()));
     }
-    let location = part_text(parts.location, "Add a location after “@”", &mut problems);
-    let notes = part_text(parts.notes, "Add notes after “/”", &mut problems);
+    let location = part_text(parts.location, missing_location, &mut problems);
+    let notes = part_text(parts.notes, missing_notes, &mut problems);
     let calendar_id = calendar_id.unwrap_or_else(|problem| {
         problems.push(problem);
         String::new()
@@ -65,6 +69,20 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
         }
     };
     result(draft, problems)
+}
+
+/// Names the marker of an empty location, so that the user sees which word started it.
+fn missing_location(marker: &str) -> String {
+    format!("Add a location after “{marker}”")
+}
+
+/// Names the marker of empty notes. Empty parentheses ask for text inside them.
+fn missing_notes(marker: &str) -> String {
+    if marker == "(" {
+        "Add notes inside “( )”".into()
+    } else {
+        format!("Add notes after “{marker}”")
+    }
 }
 
 #[cfg(test)]

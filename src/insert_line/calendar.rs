@@ -1,13 +1,14 @@
-//! The calendar match of the insert line: the name after `IN` to a calendar ID.
+//! The calendar match of the insert line: the name after `im Kalender`, `in Kalender` or
+//! `in calendar` to a calendar ID.
 
-use super::result::Problem;
+use super::{lexer::Marked, result::Problem};
 use crate::model::CalendarInfo;
 
 /// Finds the calendar of the line. Without a name, the default calendar wins, or else the first
 /// calendar that takes new events. A name matches as a substring without case, and an exact title
 /// wins over a substring.
 pub(super) fn calendar_id(
-    name: Option<&[&str]>,
+    name: Option<&Marked<'_>>,
     calendars: &[CalendarInfo],
     default_id: Option<&str>,
 ) -> Result<String, Problem> {
@@ -23,9 +24,12 @@ pub(super) fn calendar_id(
             .map(|calendar| calendar.id.clone())
             .ok_or_else(|| Problem::Invalid("No calendar takes new events".into()));
     };
-    let name = name.join(" ");
+    let marker = &name.marker;
+    let name = name.words.join(" ");
     if name.is_empty() {
-        return Err(Problem::Incomplete("Add a calendar name after “IN”".into()));
+        return Err(Problem::Incomplete(format!(
+            "Add a calendar name after “{marker}”"
+        )));
     }
     let needle = name.to_lowercase();
     let matches = |calendar: &&CalendarInfo| calendar.title.to_lowercase().contains(&needle);

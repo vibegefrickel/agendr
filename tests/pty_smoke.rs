@@ -321,8 +321,8 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
     session.press(b"a", "New event on").await;
     session
         .press(
-            b"14:00 PTY insert @ Room / note IN work",
-            "14:00 PTY insert @ Room / note IN work",
+            b"14:00 PTY insert @ Room in Kalender work / note",
+            "14:00 PTY insert @ Room in Kalender work / note",
         )
         .await;
     session.press_until_gone(b"\r", "New event on").await;
