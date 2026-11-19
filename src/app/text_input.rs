@@ -10,9 +10,9 @@
 use crate::{
     app::{App, CalendarDetailsRow, CalendarManagerFocus, Modal, event_form::FormField},
     external_editor::EditorError,
-    text_field::TextField,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::text_field::TextField;
 
 /// Applies the edit of `key` to `field`, so that every input shares one key map.
 ///

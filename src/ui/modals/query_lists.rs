@@ -1,11 +1,10 @@
 use crate::{
     app::{App, PaletteEntry, QueryList},
     model::Event,
-    text_field::TextField,
     ui::{
         calendar_colors::CalendarColors,
         text::{DIALOG_FRAME, InputRow, dialog_share},
-        theme::{emphasis_style, heading_style, palette, selection_style},
+        theme::{active_style, emphasis_style, palette, selection_style},
     },
 };
 use ratatui::{
@@ -16,6 +15,7 @@ use ratatui::{
     widgets::{List, ListItem, ListState, Paragraph},
 };
 use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::text_field::TextField;
 
 /// Draws the search input, the count and the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
@@ -79,7 +79,7 @@ fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'s
     ListItem::new(Line::from(vec![
         Span::styled(format!("{when}  "), Style::default().fg(palette().muted)),
         Span::styled(event.display_title().to_owned(), emphasis_style()),
-        Span::styled(recurrence, Style::default().fg(palette().accent)),
+        Span::styled(recurrence, Style::default().fg(palette().muted)),
         Span::styled(
             format!(
                 "  {}",
@@ -161,7 +161,7 @@ fn query_rows(inner: Rect) -> [Rect; 3] {
 /// Builds a prompt row: the bold prefix and the typed query.
 fn prompt_row<'a>(prefix: &'static str, query: &'a TextField) -> InputRow<'a> {
     InputRow::new(
-        Span::styled(prefix, heading_style()),
+        Span::styled(prefix, active_style()),
         query,
         Style::default().fg(palette().text),
     )
@@ -187,7 +187,7 @@ fn palette_item(entry: &PaletteEntry) -> ListItem<'static> {
             } else {
                 format!("  [{}]", entry.command.key_hint())
             },
-            Style::default().fg(palette().accent),
+            Style::default().fg(palette().muted),
         ),
         Span::styled(suffix, Style::default().fg(palette().muted)),
     ]))

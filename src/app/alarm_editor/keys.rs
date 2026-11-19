@@ -8,12 +8,10 @@ use super::{
         relative_duration_text, resolve_absolute_alarm,
     },
 };
-use crate::{
-    app::text_input::{edit_for_key, is_editor_key},
-    text_field::TextField,
-};
+use crate::app::text_input::{edit_for_key, is_editor_key};
 use chrono::{DateTime, Utc};
 use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::TextField;
 
 /// The result of a key: `None` for a key that the form handles, else whether the alarms
 /// changed or the error to show.

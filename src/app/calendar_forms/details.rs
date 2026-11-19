@@ -13,9 +13,9 @@ use crate::{
         worker::WorkerCommand,
     },
     model::{CalendarError, CalendarInfo},
-    text_field::TextField,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::text_field::TextField;
 
 /// The editable row of the details pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

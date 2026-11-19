@@ -235,3 +235,18 @@ fn the_now_text_centers_now_and_drops_it_in_a_narrow_column() {
     assert_eq!(today_now_text(6), "━━━━━━");
     assert_eq!(today_now_text(0), "");
 }
+
+#[tokio::test]
+async fn the_selected_day_header_takes_the_accent() {
+    let mut app = fixed_berlin_app(|_| {}).await;
+    app.zoom = Zoom::Fortnight;
+    app.active_date += Duration::days(1);
+    let buffer = render_buffer(&mut app, 160, 40);
+    let (x, y) = crate::ui::test_support::find_in_buffer(
+        &buffer,
+        &app.active_date.format("▶ %a %-d").to_string(),
+    )
+    .expect("the selected day shows its marker");
+    assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());
+    assert_eq!(buffer[(x, y)].fg, Color::Black);
+}

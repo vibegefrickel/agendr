@@ -127,6 +127,7 @@ fn middle_texts(app: &App) -> Vec<BarText> {
         middle.push(BarText {
             parts: vec![format!("{prefix}{query}")],
             style: Style::default(),
+            keep_end: true,
         });
     }
     if let Some(status) = app.visible_message() {
@@ -146,6 +147,7 @@ fn status_text(status: VisibleStatus<'_>) -> BarText {
     BarText {
         parts: vec![text.to_owned()],
         style,
+        keep_end: false,
     }
 }
 

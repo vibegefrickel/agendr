@@ -4,9 +4,9 @@
 use crate::{
     app::{App, AppCommand, Modal, QueryList, Zoom, drag::EventMoveTarget, worker::WorkerCommand},
     model::Event,
-    text_field::TextField,
 };
 use chrono::NaiveDate;
+use tuilibr::text_field::TextField;
 
 /// An intent of the keys, the palette or the pointer. `App::execute_action` is the only entry
 /// that starts an event workflow from the UI.

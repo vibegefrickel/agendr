@@ -7,10 +7,10 @@ pub use syntax::{humanize_recurrence, parse_recurrence};
 use crate::{
     app::ClockZone,
     model::{RecurrenceFrequency, RecurrenceRule, weekday_code},
-    text_field::TextField,
 };
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use std::fmt;
+use tuilibr::text_field::TextField;
 
 /// The repeat rule of the form: none, one rule for the controls, or rules that stay as they
 /// are.

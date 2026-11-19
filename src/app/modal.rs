@@ -9,8 +9,8 @@ use crate::{
         history::MutationState,
     },
     model::Event,
-    text_field::TextField,
 };
+use tuilibr::text_field::TextField;
 
 /// The kind of the current overlay, without its data. Key routing, the footer and the tests
 /// match on it.

@@ -260,3 +260,15 @@ async fn an_area_below_32_columns_shows_no_preview_box() {
     assert!(!draw_at(31).contains("Drag preview"));
     assert!(draw_at(32).contains("Drag preview"));
 }
+
+#[test]
+fn the_drag_ghost_takes_the_accent() {
+    let area = ratatui::layout::Rect::new(0, 0, 12, 1);
+    let mut terminal = Terminal::new(TestBackend::new(12, 1)).unwrap();
+    terminal
+        .draw(|frame| super::draw_drag_ghost_rect(frame, "Meeting", area))
+        .unwrap();
+    let cell = &terminal.backend().buffer()[(0, 0)];
+    assert_eq!(cell.bg, tuilibr::frame::accent());
+    assert_eq!(cell.fg, ratatui::style::Color::Black);
+}

@@ -1,13 +1,13 @@
 use crate::{
     app::App,
-    text_field::TextField,
     ui::{
         text::{InputRow, set_cursor},
-        theme::{heading_style, palette},
+        theme::{active_style, palette},
     },
 };
 use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
 use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::text_field::TextField;
 
 /// The height of the box: 2 borders, 2 padding rows and the input row.
 const HEIGHT: u16 = 5;
@@ -46,7 +46,7 @@ fn box_size(body: Rect) -> (u16, u16) {
 /// Builds the input row: the prompt and the typed line.
 fn input_row(input: &TextField) -> InputRow<'_> {
     InputRow::new(
-        Span::styled("> ", heading_style()),
+        Span::styled("> ", active_style()),
         input,
         Style::default().fg(palette().text),
     )

@@ -5,13 +5,11 @@ mod text;
 
 pub use text::parse_alarms;
 
-use crate::{
-    model::{Alarm, AlarmMutation, TimeZoneProvenance},
-    text_field::TextField,
-};
+use crate::model::{Alarm, AlarmMutation, TimeZoneProvenance};
 use chrono::{DateTime, Utc};
 use std::fmt;
 use text::{format_absolute_alarm, relative_alarm_label, zone_offset};
+use tuilibr::text_field::TextField;
 
 /// The alarms of the form. Alarms that the editor cannot write back stay protected.
 #[derive(Debug, Clone, PartialEq, Eq)]

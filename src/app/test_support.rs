@@ -131,14 +131,14 @@ impl EventForm {
 
     /// Deletes the character before the cursor of the selected field.
     pub(super) fn backspace(&mut self, clock: Clock) {
-        self.edit_selected(clock, crate::text_field::TextField::delete_before);
+        self.edit_selected(clock, tuilibr::text_field::TextField::delete_before);
     }
 
     /// Applies one edit to the selected field and runs the checks after a text change.
     fn edit_selected(
         &mut self,
         clock: Clock,
-        edit: impl FnOnce(&mut crate::text_field::TextField) -> bool,
+        edit: impl FnOnce(&mut tuilibr::text_field::TextField) -> bool,
     ) {
         if self.focused_text_field_mut().is_some_and(edit) {
             self.after_text_change(clock);

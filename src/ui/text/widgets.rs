@@ -1,7 +1,7 @@
 //! The blocks, rows and empty states that several views share.
 
 use super::wrap_words;
-use crate::ui::theme::{emphasis_style, heading_style, palette, selection_style};
+use crate::ui::theme::{active_style, emphasis_style, palette, selection_style};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -18,13 +18,13 @@ pub(in crate::ui) fn content_block() -> Block<'static> {
 /// Builds the label of a form row. The selected row uses the accent color.
 pub(in crate::ui) fn form_label(label: &str, selected: bool) -> Paragraph<'static> {
     Paragraph::new(format!("{label}:")).style(if selected {
-        heading_style()
+        active_style()
     } else {
         Style::default().fg(palette().muted)
     })
 }
 
-/// Builds the value of a form row. The selected row takes the reversed style.
+/// Builds the value of a form row. The selected row takes the selection style.
 pub(in crate::ui) fn form_value(value: String, selected: bool) -> Paragraph<'static> {
     Paragraph::new(value).style(if selected {
         selection_style()

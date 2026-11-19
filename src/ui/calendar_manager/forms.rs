@@ -1,7 +1,6 @@
 use crate::app::{
     App, CalendarDeleteConfirmation, CalendarForm, CalendarFormField, Modal, MutationState,
 };
-use crate::text_field::TextField;
 use crate::ui::text::{InputRow, form_label, form_value};
 use crate::ui::theme::{heading_style, palette, selection_style};
 use ratatui::{
@@ -12,6 +11,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::text_field::TextField;
 
 /// Draws the create form with its fields and the list of sources.
 pub(in crate::ui) fn draw_calendar_create_form(

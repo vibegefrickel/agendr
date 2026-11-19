@@ -329,9 +329,7 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     assert!(row_text(marker_row).contains("Timed meeting"), "{output}");
     // The selection style covers the whole row of the list, and no other row.
     let row_is_reversed = |row: usize, column: usize| {
-        buffer.content[row * width + column]
-            .modifier
-            .contains(ratatui::style::Modifier::REVERSED)
+        buffer.content[row * width + column].bg == tuilibr::frame::accent()
     };
     assert!((list_left..list_left + 80).all(|column| row_is_reversed(marker_row, column)));
     assert!(!row_is_reversed(marker_row - 1, list_left + 5));

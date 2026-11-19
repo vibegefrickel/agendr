@@ -126,10 +126,7 @@ mod tests {
     fn the_selected_year_and_the_current_year_are_marked() {
         let app = app_on(NaiveDate::from_ymd_opt(1981, 3, 2).unwrap());
         let buffer = drawn(&app, 100, 34);
-        assert_eq!(
-            style_of(&buffer, 1981).add_modifier,
-            selection_style().add_modifier
-        );
+        assert_eq!(style_of(&buffer, 1981).bg, Some(tuilibr::frame::accent()));
         assert_eq!(style_of(&buffer, 2026).fg, today_style().fg);
         assert_eq!(
             style_of(&buffer, 2026).add_modifier,

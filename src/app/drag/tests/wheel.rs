@@ -64,7 +64,7 @@ async fn the_wheel_changes_nothing_in_other_popups() {
     app.zoom = Zoom::Days(1);
     app.enter_modal(Modal::Help { scroll: 3 });
     app.limit_help_scroll(9);
-    app.enter_modal(Modal::DateJump(crate::text_field::TextField::default()));
+    app.enter_modal(Modal::DateJump(tuilibr::text_field::TextField::default()));
     let start = app.timeline_start_minute;
     let _ = app.handle_pointer(wheel(1));
     let _ = app.handle_pointer(wheel(-1));

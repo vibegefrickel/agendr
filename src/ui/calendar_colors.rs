@@ -117,7 +117,7 @@ fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
     let mut colors = HashMap::new();
     for (_, id, tone) in candidates {
         let color = match tone {
-            None => palette().accent,
+            None => palette().fallback,
             // A gray calendar keeps its brightness. Two grays can share a slot.
             Some(Tone::Gray { bright: true }) => Color::Gray,
             Some(Tone::Gray { bright: false }) => Color::DarkGray,
@@ -128,7 +128,7 @@ fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
                     .find(|color| !taken.contains(*color))
                     .or(ranked.first())
                     .copied()
-                    .unwrap_or(palette().accent);
+                    .unwrap_or(palette().fallback);
                 taken.push(color);
                 color
             }
@@ -150,7 +150,7 @@ impl CalendarColors {
 
     /// Gives the color of one calendar, or the accent for a calendar that is not known.
     pub(super) fn of(&self, id: &str) -> Color {
-        self.0.get(id).copied().unwrap_or(palette().accent)
+        self.0.get(id).copied().unwrap_or(palette().fallback)
     }
 
     /// Gives the color of the calendar that holds the event.
@@ -283,13 +283,13 @@ mod tests {
         ]);
         assert_eq!(colors["gray"], Color::Gray);
         assert_eq!(colors["dark"], Color::DarkGray);
-        assert_eq!(colors["broken"], palette().accent);
-        assert_eq!(colors["empty"], palette().accent);
+        assert_eq!(colors["broken"], palette().fallback);
+        assert_eq!(colors["empty"], palette().fallback);
         assert_eq!(
             calendar_colors(&[calendar("signed", "#+1+2+3")])["signed"],
-            palette().accent
+            palette().fallback
         );
-        assert_eq!(calendar_color_of(&[], "none"), palette().accent);
+        assert_eq!(calendar_color_of(&[], "none"), palette().fallback);
     }
 
     #[test]
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(colors.of("home"), map["home"]);
         assert_eq!(colors.of("sky"), map["sky"]);
         assert_ne!(colors.of("home"), colors.of("sky"));
-        assert_eq!(colors.of("missing"), palette().accent);
+        assert_eq!(colors.of("missing"), palette().fallback);
         assert_eq!(calendar_color_of(&calendars, "sky"), colors.of("sky"));
     }
 

@@ -162,7 +162,7 @@ fn the_shared_styles_keep_their_colors_and_modifiers() {
     assert_eq!(
         heading_style(),
         Style::default()
-            .fg(palette().accent)
+            .fg(ratatui::style::Color::Yellow)
             .add_modifier(Modifier::BOLD)
     );
     assert_eq!(
@@ -184,7 +184,7 @@ fn the_shared_styles_keep_their_colors_and_modifiers() {
     assert!(!plain_label.add_modifier.contains(Modifier::BOLD));
     let selected_value = style_of(super::form_value("v".into(), true));
     assert_eq!(selected_value.fg, selection_style().fg);
-    assert!(selected_value.add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(selected_value.bg, Some(tuilibr::frame::accent()));
     assert_eq!(
         style_of(super::form_value("v".into(), false)).fg,
         Some(palette().text)

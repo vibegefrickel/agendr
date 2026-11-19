@@ -373,3 +373,16 @@ async fn the_footer_has_no_border_and_clears_an_old_message() {
     assert!(!contents.contains("transient footer"), "{contents}");
     assert!(contents.contains(" EDIT "), "{contents}");
 }
+
+#[tokio::test]
+async fn a_long_search_query_shows_its_end_with_a_leading_ellipsis() {
+    let mut app = app_with_events(&[]).await;
+    app.enter_modal(Modal::Search(QueryList {
+        query: "a very long search query that ends in the-last-word".into(),
+        ..QueryList::default()
+    }));
+    let text = row(&footer_buffer(&app, 60), 0);
+    assert!(text.contains("…"), "{text}");
+    assert!(text.contains("the-last-word"), "{text}");
+    assert!(!text.contains("a very long"), "{text}");
+}

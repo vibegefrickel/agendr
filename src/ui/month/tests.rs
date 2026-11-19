@@ -720,3 +720,18 @@ fn a_grid_without_cells_paints_no_lines() {
         .unwrap();
     assert_eq!(rendered(&terminal).trim(), "");
 }
+
+#[tokio::test]
+async fn the_selected_day_of_the_month_takes_the_accent() {
+    let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
+    app.zoom = Zoom::Month;
+    app.active_date += Duration::days(1);
+    let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+    let (x, y) = crate::ui::test_support::find_in_buffer(
+        &buffer,
+        &app.active_date.format("▶ %-d").to_string(),
+    )
+    .expect("the selected day shows its marker");
+    assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());
+    assert_eq!(buffer[(x, y)].fg, Color::Black);
+}

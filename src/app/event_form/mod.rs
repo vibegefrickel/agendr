@@ -21,11 +21,11 @@ use crate::{
         Attendee, Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
         RecurrenceMutationScope, TimeZoneProvenance,
     },
-    text_field::TextField,
 };
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use draft::{TIMED_FORMAT, event_zone};
 use std::collections::BTreeSet;
+use tuilibr::text_field::TextField;
 
 /// The origin of the editor. A duplicate has no ID yet, but it is not an ordinary create.
 #[derive(Debug, Clone, PartialEq, Eq)]

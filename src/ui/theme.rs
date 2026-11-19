@@ -3,6 +3,7 @@
 
 use chrono::{Datelike as _, NaiveDate, Weekday};
 use ratatui::style::{Color, Modifier, Style};
+use tuilibr::frame;
 
 /// The color roles of the interface. Every value is an ANSI color or `Reset`, which the
 /// terminal theme defines.
@@ -12,8 +13,11 @@ pub struct Palette {
     pub text: Color,
     /// Secondary text.
     pub muted: Color,
-    /// Focus: the cursor borders and the popup borders.
+    /// Everything active: the selected row, the focus and the prompt. It is the accent of
+    /// tuilibr, so that every app of the family highlights alike.
     pub accent: Color,
+    /// The color of a calendar without a usable color. It is content, not a highlight.
+    pub fallback: Color,
     /// Today: its header, its block and the line of the current time.
     pub today: Color,
     /// Positive state: granted permissions, enabled calendars, notices.
@@ -40,7 +44,8 @@ pub struct Palette {
 const PALETTE: Palette = Palette {
     text: Color::Reset,
     muted: Color::DarkGray,
-    accent: Color::Blue,
+    accent: frame::accent(),
+    fallback: Color::Blue,
     today: Color::Red,
     success: Color::Green,
     error: Color::Red,
@@ -71,20 +76,22 @@ pub(super) fn is_weekend(date: NaiveDate) -> bool {
     matches!(date.weekday(), Weekday::Sat | Weekday::Sun)
 }
 
-/// The style of a selected row, the active date and the highlighted list item. `REVERSED`
-/// swaps the terminal colors, so the row is visible in every terminal theme.
+/// The style of a selected row, the active date and the highlighted list item: the selection
+/// of tuilibr, the black of the palette on the accent.
 pub(super) fn selection_style() -> Style {
-    Style::default()
-        .fg(palette().text)
-        .add_modifier(Modifier::REVERSED)
+    frame::selection()
 }
 
-/// The style of the drag preview and the selected all-day band: the accent as the background,
-/// the terminal background as the text.
+/// The style of the drag preview: the selection of tuilibr in bold.
 pub(super) fn accent_style() -> Style {
+    frame::selection().add_modifier(Modifier::BOLD)
+}
+
+/// The style of an active label or prompt: the accent color in bold.
+pub(super) fn active_style() -> Style {
     Style::default()
-        .fg(palette().accent)
-        .add_modifier(Modifier::REVERSED | Modifier::BOLD)
+        .fg(frame::accent())
+        .add_modifier(Modifier::BOLD)
 }
 
 /// The style of the header of today and the `TODAY` block: the today color as the background,
@@ -104,10 +111,11 @@ pub(super) fn title_block_style() -> Style {
         .add_modifier(Modifier::REVERSED | Modifier::BOLD)
 }
 
-/// The style of a section title: the accent color in bold.
+/// The style of a section title: yellow in bold, like the headings of the tuilibr help. A title
+/// is no active state, so it does not take the accent.
 pub(super) fn heading_style() -> Style {
     Style::default()
-        .fg(palette().accent)
+        .fg(Color::Yellow)
         .add_modifier(Modifier::BOLD)
 }
 
@@ -241,11 +249,14 @@ mod tests {
     }
 
     #[test]
-    fn selection_and_accent_styles_reverse_the_terminal_colors() {
-        assert!(selection_style().add_modifier.contains(Modifier::REVERSED));
-        assert_eq!(selection_style().bg, None);
-        assert!(accent_style().add_modifier.contains(Modifier::REVERSED));
-        assert_eq!(accent_style().fg, Some(palette().accent));
+    fn the_active_styles_take_the_accent_of_tuilibr() {
+        assert_eq!(palette().accent, frame::accent());
+        assert_eq!(selection_style(), frame::selection());
+        assert_eq!(selection_style().bg, Some(frame::accent()));
+        assert_eq!(accent_style().bg, Some(frame::accent()));
+        assert_eq!(accent_style().fg, Some(Color::Black));
+        assert_eq!(active_style().fg, Some(frame::accent()));
+        assert_eq!(heading_style().fg, Some(Color::Yellow));
     }
 
     #[test]

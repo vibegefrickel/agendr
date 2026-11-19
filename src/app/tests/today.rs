@@ -180,7 +180,7 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
     assert_eq!(app.query_list().unwrap().query.text(), "t");
     assert_eq!(app.active_date, historical);
 
-    app.reset_modals_to(Modal::InsertLine(crate::text_field::TextField::default()));
+    app.reset_modals_to(Modal::InsertLine(tuilibr::text_field::TextField::default()));
     assert!(app.handle_key_at(key('t'), today).is_none());
     assert_eq!(app.input_line(), Some("t"));
     assert_eq!(app.active_date, historical);

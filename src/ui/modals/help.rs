@@ -16,7 +16,7 @@ const HELP_KEY_GAP: u16 = 3;
 
 /// The key help of every view and overlay. The Calendar Manager opens the same Help, so its keys
 /// are sections of this list. The keys of a palette command come from the palette.
-const HELP_SECTIONS: &[Section] = &[
+const HELP_SECTIONS: &[Section<'static>] = &[
     (
         "Navigation",
         &[
@@ -204,7 +204,7 @@ struct HelpGeometry {
 impl HelpGeometry {
     /// Measures the sections once per frame: the longest key with the gap, the longest row,
     /// and every row with the frame of the box.
-    fn of(sections: &[Section]) -> Self {
+    fn of(sections: &[Section<'_>]) -> Self {
         let longest = |text: &str| u16::try_from(display_width(text)).unwrap_or(u16::MAX);
         let rows = sections.iter().flat_map(|(_, keys)| keys.iter());
         let key_width = rows
@@ -231,7 +231,7 @@ impl HelpGeometry {
     }
 
     /// Gives the rows of the sections that do not fit into the box in `body`.
-    fn scroll_limit(&self, sections: &[Section], body: Rect) -> u16 {
+    fn scroll_limit(&self, sections: &[Section<'_>], body: Rect) -> u16 {
         column_rows(sections).saturating_sub(dialog_rect(body, self.size).height)
     }
 }

@@ -12,9 +12,9 @@ use crate::{
         self, InsertLineContext, InsertLineDraft, InsertLineParseResult, InsertLineStatus,
     },
     model::{Availability, EventDraft, EventTimeInput, NamedTimeZone as _},
-    text_field::TextField,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::text_field::TextField;
 
 impl App {
     /// Opens an empty insert line with an idle save state.

@@ -2,7 +2,6 @@
 //! terminal cursor at the cursor of the field.
 
 use super::width::display_width;
-use crate::text_field::TextField;
 use ratatui::{
     Frame,
     layout::{Position, Rect},
@@ -10,6 +9,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::text_field::TextField;
 
 /// One text input row. The field shows the window that keeps its cursor in view.
 pub(in crate::ui) struct InputRow<'a> {

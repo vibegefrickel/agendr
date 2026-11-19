@@ -261,7 +261,7 @@ async fn palette_modal_navigates_and_runs_commands() {
     );
     assert_eq!(app.mode(), Mode::Palette);
     assert!(app.status().is_none());
-    app.query_list_mut().unwrap().query = crate::text_field::TextField::default();
+    app.query_list_mut().unwrap().query = tuilibr::text_field::TextField::default();
 
     app.query_list_mut().unwrap().selected = palette_row(&app, PaletteCommand::Refresh);
     assert!(matches!(

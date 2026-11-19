@@ -170,7 +170,7 @@ fn attendee_line(attendee: &Attendee) -> Line<'static> {
         metadata.push("you".into());
     }
     Line::from(vec![
-        Span::styled(format!("{marker} "), Style::default().fg(palette().accent)),
+        Span::styled(format!("{marker} "), Style::default().fg(palette().muted)),
         Span::styled(name.to_owned(), Style::default().fg(palette().text)),
         Span::styled(
             format!("  {}", metadata.join(" · ")),
@@ -397,7 +397,7 @@ mod tests {
         assert!(!blank_label, "the second attendee row has no label");
         assert_eq!(
             popup_style_of(&buffer, "Edit Event", "×").0,
-            palette().accent
+            palette().muted
         );
         assert_eq!(
             popup_style_of(&buffer, "Edit Event", "declined").0,

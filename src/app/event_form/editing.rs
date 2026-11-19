@@ -12,9 +12,9 @@ use crate::{
         recurrence_editor::{RecurrenceEditorState, RecurrenceEndMode, WeekdayCursor},
     },
     model::{Availability, CalendarInfo, RecurrenceFrequency},
-    text_field::TextField,
 };
 use chrono::{Datelike, NaiveDate, NaiveDateTime};
+use tuilibr::text_field::TextField;
 
 impl EventForm {
     /// Gives the field that receives the typed keys. The end rows of a rule take text only in

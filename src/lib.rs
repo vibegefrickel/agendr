@@ -25,5 +25,4 @@ pub mod layout;
 pub mod model;
 pub mod range;
 pub mod terminal_input;
-pub mod text_field;
 pub mod ui;

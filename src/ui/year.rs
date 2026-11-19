@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(background_of(8), weekend_style().bg);
         assert_eq!(background_of(9), Some(Color::Reset));
         // The selected day and today keep their own styles.
-        assert_eq!(background_of(10), Some(Color::Reset));
+        assert_eq!(background_of(10), Some(tuilibr::frame::accent()));
     }
 
     #[test]

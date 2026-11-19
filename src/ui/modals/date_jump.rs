@@ -1,4 +1,3 @@
-use crate::text_field::TextField;
 use crate::ui::text::{InputRow, set_cursor};
 use crate::ui::theme::palette;
 use ratatui::{
@@ -9,6 +8,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 use tuilibr::frame::{dialog_box, dialog_rect};
+use tuilibr::text_field::TextField;
 
 /// The title of the box.
 const TITLE: &str = "Go to Date";

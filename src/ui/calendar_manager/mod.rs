@@ -6,7 +6,7 @@ pub(super) use forms::{
 
 use super::calendar_colors::CalendarColors;
 use super::text::{InputRow, detail_line, display_width, draw_empty, truncate_display_width};
-use super::theme::{heading_style, palette, permission_color, selection_style};
+use super::theme::{active_style, heading_style, palette, permission_color, selection_style};
 use crate::{
     app::{App, CalendarDetailsForm, CalendarDetailsRow, Mode},
     layout::{CalendarListLine, CalendarManagerLayout},
@@ -266,10 +266,10 @@ fn label_columns(row: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(LABEL_COLUMNS), Constraint::Min(1)]).areas(row)
 }
 
-/// Gives the label of an editable row. The selected row uses the heading style.
+/// Gives the label of an editable row. The selected row uses the active style.
 fn row_label(label: &str, selected: bool) -> Paragraph<'static> {
     Paragraph::new(label.to_owned()).style(if selected {
-        heading_style()
+        active_style()
     } else {
         Style::default().fg(palette().muted)
     })
@@ -456,8 +456,10 @@ mod tests {
         let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
         let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
         // tuilibr colors the box with the focus and draws the other box dark gray.
-        assert_ne!(buffer[list].fg, Color::DarkGray);
+        assert_eq!(buffer[list].fg, tuilibr::frame::accent());
         assert_eq!(buffer[details].fg, Color::DarkGray);
+        let marker = find_in_buffer(&buffer, "▶").unwrap();
+        assert_eq!(buffer[marker].fg, tuilibr::frame::accent());
         let id = find_in_buffer(&buffer, "work").unwrap();
         assert!(buffer[id].modifier.contains(Modifier::DIM));
 
@@ -465,9 +467,26 @@ mod tests {
         assert_eq!(app.mode(), Mode::CalendarDetails);
         let buffer = render_buffer(&mut app, 120, 40);
         assert_eq!(buffer[list].fg, Color::DarkGray);
-        assert_ne!(buffer[details].fg, Color::DarkGray);
+        assert_eq!(buffer[details].fg, tuilibr::frame::accent());
         let row = find_in_buffer(&buffer, "Personal").unwrap();
         assert!(buffer[row].modifier.contains(Modifier::DIM));
+    }
+
+    #[test]
+    fn the_selected_detail_row_takes_the_accent_for_its_label_and_its_value() {
+        use super::{row_label, value_style};
+        use ratatui::{layout::Rect, widgets::Paragraph};
+        let render = |paragraph: Paragraph<'static>| {
+            let mut buffer = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 8, 1));
+            ratatui::widgets::Widget::render(paragraph, buffer.area, &mut buffer);
+            buffer[(0, 0)].style()
+        };
+        let label = render(row_label("Name", true));
+        assert_eq!(label.fg, Some(tuilibr::frame::accent()));
+        assert!(label.add_modifier.contains(Modifier::BOLD));
+        let value = render(Paragraph::new("v").style(value_style(true)));
+        assert_eq!(value.bg, Some(tuilibr::frame::accent()));
+        assert_eq!(value.fg, Some(Color::Black));
     }
 
     #[tokio::test]

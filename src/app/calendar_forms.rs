@@ -14,8 +14,8 @@ use crate::{
         CalendarCapabilities, CalendarSource, CreateCalendarRequest, RenameCalendarRequest,
         SetCalendarColorRequest,
     },
-    text_field::TextField,
 };
+use tuilibr::text_field::TextField;
 
 /// The pane of the Calendar Manager that has the key focus.
 #[derive(Debug, Clone)]
