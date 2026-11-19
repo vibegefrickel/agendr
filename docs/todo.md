@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: c273834
+- Commit: 616c08f
 - Done: the six steps of the input rewrite (`docs/input-rewrite.md`), then tuilibr: the status
   bar, every popup through `dialog_box`, the two-pane Calendar Manager (`m`) in place of the
   sidebar, the accent rule, the text field from `tuilibr::text_field` with its key map, its
@@ -11,18 +11,18 @@
   `tuilibr::terminal::Session`. Rust 1.100 with its clippy fixes and `rust-version = "1.100"`.
   The version is 0.1.0 like the other four projects. The phewr session merged the dependency
   update f25c1e1. The sample `config/config.toml` holds the real keys again. The pre-commit hook
-  lives in the dotfiles now.
-- Open (agent): the worker `agendr-stricter-checks` runs: the new lint tables, the 26 module
-  moves to `mod.rs`, `CARGO_BUILD_WARNINGS=deny`, the doctest step, the `audit` recipe and the
-  nextest `ci` profile. After its merge: the `AGENTS.md` layout list and the `syn` skip in
-  `deny.toml`.
+  lives in the dotfiles now. The stricter checks of tuilibr (616c08f): the lint union, the 26
+  module moves to `name/mod.rs`, `CARGO_BUILD_WARNINGS=deny`, the doctest step, the `audit`
+  recipe, the nextest `ci` profile and a `syn` skip in `deny.toml`. 628 new docs.
+- Open (agent): no code item. Run `just audit` once after the tools are installed, and fix its
+  findings.
 - Open (user): run `just install` (the installed helper speaks protocol 2, agendr needs protocol
-  3 since 5b89f3d). Install the audit tools: `brew install taplo shellcheck shfmt typos-cli
-  cargo-shear cargo-insta`. The decisions under "Decisions of the maintainer" stay open, among
+  3 since 5b89f3d). Install the audit tools: `brew install taplo typos-cli cargo-shear
+  cargo-insta`. The decisions under "Decisions of the maintainer" stay open, among
   them the chrono replacement and the upstream tags `v1.0.3` to `v1.0.5` with the upstream
   CHANGELOG (the other projects have no tag and no CHANGELOG).
-- Health: `just check` passes with 1242 tests. No open finding. `cargo deny` warns about two
-  `syn` versions. One live worker.
+- Health: `just check` passes with 1242 tests and prints no warning. No open finding. No live
+  worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.

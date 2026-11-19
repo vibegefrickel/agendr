@@ -29,7 +29,11 @@ and build agendr with `just install`.
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, clippy -D warnings, swift-lint, nextest, rustdoc, cargo deny
+just                 # = just check: fmt --check, clippy, swift-lint, nextest, doctests, rustdoc, cargo deny.
+                     # Every warning is an error (CARGO_BUILD_WARNINGS=deny)
+just doc-test        # cargo test --doc --release: nextest does not run doctests
+just audit           # taplo fmt, just --fmt, typos, cargo shear, cargo insta --unreferenced=reject.
+                     # Not in check yet. Tools: brew install taplo typos-cli cargo-shear cargo-insta
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first.
                      # The filter matches test names: `just test --test pty_smoke` runs the PTY tests
@@ -42,8 +46,9 @@ just install         # into PREFIX (default ~/.local): bin/agendr, libexec/agend
 just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
 ```
 
-The shared pre-commit hook of the dotfiles (`core.hooksPath = ~/.config/git/hooks`) runs
-`just check` before each commit. `SKIP_CHECK=1 git commit` or `git commit -n` skips it once.
+The shared hooks of the dotfiles (`core.hooksPath = ~/.config/git/hooks`) run `just fmt-check
+lint` before each commit and `just check` before each push. The worker merge runs `just check`
+too. `git commit -n` skips the pre-commit hook once.
 
 Plain cargo works too. Homebrew's rustup is keg-only, so run
 `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` first. The justfile does this itself.
@@ -147,9 +152,13 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   separately.
 - **Idiomatic, short Rust.** Use `let else`, `is_some_and`, iterators and small functions. Give
   each new function a one-line doc comment that says why, not what.
-- **Lints are configuration, not attributes.** The lint set is in `Cargo.toml`. A local
-  exception is `#[expect(lint, reason = "...")]`, never a bare `#[allow]`. If the exception is no
-  longer necessary, `expect` fails the build.
+- **Lints are configuration, not attributes.** The lint set is in `Cargo.toml`, the union of the
+  tuilibr lints. A local exception is `#[expect(lint, reason = "...")]`, never a bare `#[allow]`.
+  If the exception is no longer necessary, `expect` fails the build. `missing_docs` and
+  `missing_debug_implementations` are on: each public item has a one-line doc, and each public
+  type has `Debug`. `[lints.cargo] unused_dependencies` replaces `unused_crate_dependencies`.
+- **A module with submodules is a folder with `mod.rs`.** `self_named_module_files` refuses a
+  `name.rs` next to a `name/` folder.
 - **No `unwrap` or `expect` outside tests.** clippy enforces this. A panic in the TUI leaves the
   terminal in raw mode. `install_panic_hook_with` in `main.rs` restores the terminal on a panic
   and logs a panic of a worker thread.
