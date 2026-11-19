@@ -6,6 +6,8 @@ mod segments;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use runs::RunClip;
 pub(crate) use runs::TimelineRun;
 #[cfg(test)]
 pub(crate) use runs::timeline_runs;

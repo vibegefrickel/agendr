@@ -4,7 +4,7 @@ use crate::{
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::{display_width, fit_label_lines, time_text, truncate_display_width},
+        text::{display_width, fit_label_lines, hour_text, time_text, truncate_display_width},
         theme::{event_style, palette},
     },
 };
@@ -68,23 +68,109 @@ pub(super) fn draw_thin_now_lines(frame: &mut Frame<'_>, app: &App, layout: &Tim
     }
 }
 
-/// Paints the line of the current time through the full column of today, with `NOW` in its
-/// middle. It comes after the events, so that it stays visible on a busy day.
+/// Paints the line of the current time in the cells of today that no event box covers, with `NOW`
+/// in the widest free segment. It comes after the events and yields to them, so that the title of
+/// the current event stays readable.
 pub(super) fn draw_today_now_line(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout) {
     let Some((today_index, row)) = today_now_row(app, layout) else {
         return;
     };
     let cell = layout.day_cell(today_index);
+    let y = cell.y + row;
+    let covered = layout
+        .day_runs()
+        .get(today_index)
+        .map_or(&[][..], Vec::as_slice);
+    let segments = free_segments(cell, y, covered);
     // The line replaces the reversed colors of an event box with its own.
     let style = Style::default()
         .fg(palette().today)
         .bg(palette().today_shade)
         .add_modifier(Modifier::BOLD)
         .remove_modifier(Modifier::REVERSED);
+    for ((x, width), text) in segments.iter().zip(now_line_texts(&segments)) {
+        frame.render_widget(
+            Paragraph::new(text).style(style),
+            Rect::new(*x, y, *width, 1),
+        );
+    }
+    let free = segments.iter().map(|(_, width)| width).sum::<u16>();
+    if free < cell.width {
+        draw_now_marker(frame, app, layout, y);
+    }
+}
+
+/// Marks the row of the current time in the time column, because a box hides the line of today.
+/// A full hour keeps its label in the style of today. Any other row shows the current time.
+fn draw_now_marker(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout, y: u16) {
+    let now = app.clock.zoned_now();
+    let viewport = layout.viewport;
+    let row = y - layout.grid_y;
+    let minute = viewport
+        .start_minute
+        .saturating_add(row.saturating_mul(viewport.minutes_per_row));
+    let label_column = layout.label_column();
+    let text = if minute.is_multiple_of(60) {
+        hour_text(app, u32::from(minute / 60))
+    } else {
+        time_text(app, &now)
+    };
+    let style = Style::default()
+        .fg(palette().today)
+        .add_modifier(Modifier::BOLD);
     frame.render_widget(
-        Paragraph::new(today_now_text(cell.width)).style(style),
-        Rect::new(cell.x, cell.y + row, cell.width, 1),
+        Paragraph::new(truncate_display_width(
+            &text,
+            usize::from(label_column.width),
+        ))
+        .style(style),
+        Rect::new(label_column.x, y, label_column.width, 1),
     );
+}
+
+/// Gives the text of each free segment: only the widest one, the first on a tie, can hold `NOW`.
+/// The other segments get only the line.
+pub(super) fn now_line_texts(segments: &[(u16, u16)]) -> Vec<String> {
+    let widest = segments
+        .iter()
+        .enumerate()
+        .rev()
+        .max_by_key(|(_, segment)| segment.1)
+        .map(|(index, _)| index);
+    segments
+        .iter()
+        .enumerate()
+        .map(|(index, (_, width))| {
+            if Some(index) == widest {
+                today_now_text(*width)
+            } else {
+                "━".repeat(usize::from(*width))
+            }
+        })
+        .collect()
+}
+
+/// Gives the free segments of one row of a day cell as pairs of the first column and the width.
+/// The boxes of the runs cut the row, so that the line never draws over a box.
+pub(super) fn free_segments(cell: Rect, y: u16, runs: &[TimelineRun]) -> Vec<(u16, u16)> {
+    let mut covered = runs
+        .iter()
+        .filter(|run| run.rect.y <= y && y < run.rect.bottom())
+        .map(|run| (run.rect.x, run.rect.right()))
+        .collect::<Vec<_>>();
+    covered.sort_unstable();
+    let mut segments = Vec::new();
+    let mut next = cell.x;
+    for (start, end) in covered {
+        if start > next && next < cell.right() {
+            segments.push((next, start.min(cell.right()) - next));
+        }
+        next = next.max(end);
+    }
+    if next < cell.right() {
+        segments.push((next, cell.right() - next));
+    }
+    segments
 }
 
 /// Gives the text of the today now line: `NOW` in the middle of a fat line. A column too narrow

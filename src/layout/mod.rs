@@ -32,6 +32,8 @@ pub use hit_geometry::{calendar_hit_geometry, calendar_hit_geometry_of};
 #[cfg(test)]
 pub(crate) use month::day_grid_layout;
 pub(crate) use month::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget};
+#[cfg(test)]
+pub(crate) use timeline::RunClip;
 pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 pub(crate) use timeline::{TimelineLayout, TimelineRun};
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use super::events::today_now_text;
+use super::events::{free_segments, now_line_texts, today_now_text};
 use super::*;
 use crate::hit_test::TimelineHitGeometry;
 use crate::ui::test_support::{FIXTURE_DAY, fixed_berlin_app, render_buffer};
@@ -90,29 +90,130 @@ async fn the_today_now_line_fills_the_column_with_now_in_the_middle() {
     assert_eq!((cell.symbol(), cell.fg), ("━", palette().today));
 }
 
+/// Moves the stand-up of today to the now time, so that the now row is its title row.
+#[expect(
+    clippy::ptr_arg,
+    reason = "the test helper takes the closure type of `week`"
+)]
+fn standup_at_now(events: &mut Vec<Event>) {
+    let standup = events
+        .iter_mut()
+        .find(|event| event.title == "Team stand-up")
+        .unwrap();
+    let length = standup.end - standup.start;
+    // A short title fits the narrow column of a seven-day grid.
+    standup.title = "Standup".into();
+    standup.start = FIXTURE_DAY
+        .and_hms_opt(10, 30, 0)
+        .unwrap()
+        .and_local_timezone(chrono_tz::Europe::Berlin)
+        .single()
+        .unwrap()
+        .to_utc();
+    standup.end = standup.start + length;
+}
+
+/// Gives the grid row of the fixed now time, 10:30.
+fn expected_now_y(geometry: &TimelineHitGeometry) -> u16 {
+    timed_rows(geometry).start
+        + geometry
+            .viewport
+            .row_for(10 * 60 + 30)
+            .expect("10:30 is visible")
+}
+
 #[tokio::test]
-async fn the_today_now_line_stays_on_top_of_an_event() {
-    // The stand-up of today runs from 09:00 to 11:30 and covers the now row at 10:30.
-    let (buffer, geometry) = week(FIXTURE_DAY, |events| {
-        let standup = events
-            .iter_mut()
-            .find(|event| event.title == "Team stand-up")
-            .unwrap();
-        standup.end = standup.start + Duration::minutes(150);
-    })
-    .await;
+async fn the_today_now_line_yields_to_the_title_row_of_an_event() {
+    let (buffer, geometry) = week(FIXTURE_DAY, standup_at_now).await;
     let today = today_index(&geometry);
-    let y = now_y(&buffer, &geometry);
-    let row = day_row(&geometry, today, y);
-    assert_eq!(row_text(&buffer, row), today_now_text(row.width));
+    let title_y = timed_rows(&geometry)
+        .find(|y| row_text(&buffer, day_row(&geometry, today, *y)).contains("Standup"))
+        .expect("the title shows whole");
+    assert_eq!(title_y, expected_now_y(&geometry));
+    let row = day_row(&geometry, today, title_y);
+    // The box keeps its own colors: the line does not recolor any cell of the title row.
     for x in row.x..row.right() {
-        assert_eq!(buffer[(x, y)].fg, palette().today);
-        assert!(!buffer[(x, y)].modifier.contains(Modifier::REVERSED));
+        let cell = &buffer[(x, title_y)];
+        assert_ne!(cell.bg, palette().today_shade, "{x}");
+        assert!(!cell.modifier.contains(Modifier::BOLD) || cell.symbol() != "━");
     }
-    // The event box goes on above and below the line. The stand-up is selected, so its edges
-    // are wide.
-    assert_eq!(buffer[(row.x, y - 1)].symbol(), "▌");
-    assert_eq!(buffer[(row.x, y + 1)].symbol(), "▌");
+}
+
+/// Counts the cells of the today row that no event box covers: the cells of the grid
+/// background that differ from the box colors.
+fn free_cells(buffer: &Buffer, geometry: &TimelineHitGeometry, today: usize, y: u16) -> usize {
+    let row = day_row(geometry, today, y);
+    (row.x..row.right())
+        .filter(|x| buffer[(*x, y)].bg == palette().today_shade)
+        .count()
+}
+
+#[tokio::test]
+async fn a_fully_covered_row_has_no_today_now_line() {
+    let (buffer, geometry) = week(FIXTURE_DAY, standup_at_now).await;
+    let today = today_index(&geometry);
+    let title_y = timed_rows(&geometry)
+        .find(|y| row_text(&buffer, day_row(&geometry, today, *y)).contains("Standup"))
+        .expect("the title shows whole");
+    assert_eq!(title_y, expected_now_y(&geometry));
+    // The box fills the column, so the free cells are none and the line draws nothing.
+    assert_eq!(free_cells(&buffer, &geometry, today, title_y), 0);
+    let row = day_row(&geometry, today, title_y);
+    assert!(!row_text(&buffer, row).contains('━'));
+}
+
+#[tokio::test]
+async fn a_box_on_the_now_row_puts_the_current_time_in_the_time_column() {
+    let mut app = fixed_berlin_app(standup_at_now).await;
+    app.zoom = Zoom::Days(1);
+    app.active_date = FIXTURE_DAY;
+    let buffer = render_buffer(&mut app, 120, 40);
+    let Some(CalendarHitGeometry::Day(geometry)) =
+        calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40))
+    else {
+        panic!("day geometry must be available");
+    };
+    let y = expected_now_y(&geometry);
+    let column = geometry.day_columns[0].rect;
+    assert!(row_text(&buffer, day_row(&geometry, 0, y)).contains("Standup"));
+    let labels = Rect::new(0, y, column.x, 1);
+    let text = row_text(&buffer, labels);
+    let start = text.find("10:30").expect("the time column shows the time");
+    let x = u16::try_from(start).unwrap();
+    assert_eq!(buffer[(x, y)].fg, palette().today);
+    assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
+}
+
+#[test]
+fn the_free_segments_of_a_row_leave_out_the_boxes() {
+    let run = |x, width| crate::layout::TimelineRun {
+        event_index: 0,
+        rect: Rect::new(x, 5, width, 3),
+        is_long: false,
+        clipped: crate::layout::RunClip::default(),
+        labeled: true,
+    };
+    let cell = Rect::new(10, 0, 20, 40);
+    assert_eq!(free_segments(cell, 4, &[run(12, 4)]), [(10, 20)]);
+    assert_eq!(
+        free_segments(cell, 5, &[run(12, 4), run(20, 3)]),
+        [(10, 2), (16, 4), (23, 7)]
+    );
+    assert_eq!(free_segments(cell, 7, &[run(10, 20)]), []);
+    // A box that reaches past the column leaves nothing and does not underflow.
+    assert_eq!(free_segments(cell, 6, &[run(10, 25)]), []);
+}
+
+#[test]
+fn only_the_widest_free_segment_can_hold_now() {
+    // No segment has the seven cells that the word needs: each one gets only the line.
+    assert_eq!(now_line_texts(&[(10, 5), (20, 3)]), ["━━━━━", "━━━"]);
+    // The first of two equal widest segments gets the word.
+    assert_eq!(
+        now_line_texts(&[(0, 3), (5, 9), (20, 9)]),
+        ["━━━", "━━ NOW ━━", "━━━━━━━━━"]
+    );
+    assert!(now_line_texts(&[]).is_empty());
 }
 
 #[tokio::test]
