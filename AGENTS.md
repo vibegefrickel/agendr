@@ -112,7 +112,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
-- **One key map for the text fields.** Every text input holds a `TextField` (`src/text_field.rs`).
+- **One key map for the text fields.** Every text input holds a `TextField`
+  (`tuilibr::text_field::TextField`).
   A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
   `edit_for_key` (`src/app/text_input.rs`). `focused_text_field` is the one list of the inputs.
   The viewport sync gives the field width to `App::scroll_text_into_view`. The draw shows
@@ -155,6 +156,12 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   place that says why a failed send needs no handling. Do not write `let _ = tx.send(..)`.
 - **A renderer builds one `CalendarColors` per draw** and reads it per event.
   `calendar_color_of` is for single lookups in tests.
+- **A highlight of the active state goes through the tuilibr styles, never through an own
+  colour literal.** Use `frame::selection()`, `frame::unfocused_selection()`, `frame::pill()`,
+  `frame::selected_pill()` or `frame::accent()` (`src/ui/theme.rs`: `selection_style`,
+  `active_style`, `accent_style`). Content colours stay agendr's: today, the weekend, the mode
+  blocks, the calendar colours on the event boxes and the error red. Headings are yellow, like
+  the help headings of tuilibr.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
 - **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
@@ -252,7 +259,8 @@ src/app/test_support.rs, src/ui/test_support.rs  the helpers that the unit tests
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
-src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles
+src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles;
+                       active_style, selection_style and accent_style come from tuilibr::frame
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors (red and green last), and CalendarColors, the map of one draw
 src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
 src/ui/month.rs        the day grid of the Month level
@@ -282,7 +290,6 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/text_field.rs      TextField: one-line text with a character cursor, the readline edits and the scrolled window
 src/external_editor.rs edit_text: a text in $VISUAL, $EDITOR or nvim through an owner-only temporary file
 src/insert_line.rs, insert_line/  the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
