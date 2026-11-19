@@ -11,20 +11,20 @@ expression: "render(&mut app, 120, 40)"
         ┄                                                                                                               
  08:00  ─                                                                                                               
         ┄                                                                                                               
- 09:00  ▏Team stand-up                                                                                                ▕ 
+ 09:00  ▌▶ Team stand-up 09:00–09:30                                                                                  ▐ 
         ┄                                                                                                               
  10:00  ─                                                                                                               
         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ NOW ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
  11:00  ─                                                                                                               
         ┄                                                                                                               
  12:00  ─                                                                                                               
-        ┄                      ╭─ Confirm Delete ───────────────────────────────────────╮                               
- 13:00  ▌▶ Architecture review │                                                        │                             ▐ 
-        ▌                      │              Delete “Architecture review”?             │                             ▐ 
- 14:00  ─                      │                                                        │                               
-        ┄                      │                 Scope: This occurrence                 │                               
- 15:00  ─                      │                                                        │                               
-        ┄                      ╰─────────────────── Y / Enter confirm · N / Esc cancel ─╯                               
+        ┄                                                                                                               
+ 13:00  ▏Architecture review                                                                                          ▕ 
+        ▏                                                                                                             ▕ 
+ 14:00  ─                                                                                                               
+        ┄                                                                                                               
+ 15:00  ─                                                                                                               
+        ┄                                                                                                               
  16:00  ─                                                                                                               
         ┄                                                                                                               
  17:00  ─                                                                                                               
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
         ┄                                                                                                               
  23:00  ─                                                                                                               
         ┄                                                                                                               
- CONFIRM  NEXT: 13:00 Architecture review                                              DAY  Wed 14 Jan  10:30  ✓ Cached
+delete recurring event  1 this occurrence  2 this and future  esc cancel

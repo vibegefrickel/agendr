@@ -1,8 +1,6 @@
 mod forms;
 
-pub(super) use forms::{
-    calendar_form_input_width, draw_calendar_create_form, draw_calendar_delete_confirm,
-};
+pub(super) use forms::{calendar_form_input_width, draw_calendar_create_form};
 
 use super::calendar_colors::CalendarColors;
 use super::text::{

@@ -1,0 +1,44 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 120, 40)"
+---
+ W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sat 17          Sun 18          Mon 19          Tue 20      
+ all-day▶ Conference    ▶ Conference                                                                                    
+          ╭─ Create Event ───────────────────────────────────────────────────────────────────────────────────╮          
+ 06:00  ─ │                                                                                                  │          
+        ┄ │ Title:          Design sync                                                                      │          
+ 07:00  ─ │ Calendar:       Work                                                                             │          
+        ┄ │ Start:          2026-01-14 10:30                                                                 │          
+ 08:00  ─ │ End:            2026-01-14 11:30                                                                 │          
+        ┄ │ All day:        no                                                                               │          
+ 09:00  ▏T│ Location:                                                                                        │          
+        ┄ │ Notes:                                                                                           │          
+ 10:00  ─ │                                                                                                  │          
+        ━━│                                                                                                  │┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─ │ URL:                                                                                             │          
+        ┄ │ Alerts:         15m before · > At event time                                                     │          
+ 12:00  ─ │ Repeat:         Weekly                                                                           │          
+        ┄ │ Interval:       1                                                                                │          
+ 13:00  ▏A│ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │          
+        ▏r│ Ends:           Never                                                                            │          
+ 14:00  ─ │ Time zone:      Europe/Berlin                                                                    │          
+        ┄ │ Availability:   busy                                                                             │          
+ 15:00  ─ │ Repeat summary: Repeats every week on Wednesday                                                  │          
+        ┄ │                                                                                                  │          
+ 16:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 17:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 18:00  ▏G│                                                                                                  │          
+        ▏1│                                                                                                  │          
+ 19:00  ▏ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 20:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 21:00  ─ │                                                                                                  │          
+        ┄ │                                                                                                  │          
+ 22:00  ─ │                                                                                                  │          
+        ┄ ╰─────────────────────────────────────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯          
+ 23:00  ─               ─               ─               ─              ─               ─               ─                
+        ┄               ┄               ┄               ┄              ┄               ┄               ┄                
+unsaved changes  y save  n discard  esc keep editing

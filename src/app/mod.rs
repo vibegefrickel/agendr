@@ -17,6 +17,7 @@ mod modal;
 mod move_event;
 mod navigation;
 mod palette;
+mod question;
 mod recurrence_editor;
 mod search;
 mod selection;
@@ -51,6 +52,7 @@ pub(crate) use frame::{FrameWork, count_work, take_work_count};
 pub use history::{MutationState, ReversibleEventDraft, UndoRecord};
 pub use modal::{Modal, Mode, QueryList};
 pub use palette::{PaletteCommand, PaletteEntry};
+pub use question::Question;
 pub use recurrence_editor::{
     RecurrenceEditorData, RecurrenceEditorState, RecurrenceEndMode, RecurrenceValidationError,
     WeekdayCursor, humanize_recurrence, parse_recurrence,

@@ -19,19 +19,19 @@ pub use crate::layout::{calendar_hit_geometry, calendar_hit_geometry_of};
 pub use theme::{Palette, palette};
 
 use crate::{
-    app::{AgendaAnchor, App, AppCommand, FrameView, Modal, RecurrenceMutationAction, Zoom},
+    app::{AgendaAnchor, App, AppCommand, FrameView, Modal, Zoom},
     layout::{AgendaRows, FrameLayout, content_inner},
 };
 use agenda::draw_agenda;
 use calendar_manager::{
     calendar_details_input_width, calendar_form_input_width, draw_calendar_create_form,
-    draw_calendar_delete_confirm, draw_calendar_manager,
+    draw_calendar_manager,
 };
 use chrome::draw_footer;
 use modals::{
-    date_jump_input_width, draw_date_jump, draw_delete, draw_discard_confirm, draw_form, draw_help,
-    draw_insert_line, draw_palette, draw_recurring_scope, draw_search, form_input_width,
-    insert_line_input_width, palette_input_width, search_input_width,
+    date_jump_input_width, draw_date_jump, draw_form, draw_help, draw_insert_line, draw_palette,
+    draw_search, form_input_width, insert_line_input_width, palette_input_width,
+    search_input_width,
 };
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
@@ -90,27 +90,20 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
         return;
     };
     match modal {
-        Modal::CalendarManager(_) => {}
         Modal::CalendarCreate(form) => draw_calendar_create_form(frame, app, form, body),
-        Modal::CalendarDeleteConfirm(confirmation) => {
-            draw_calendar_delete_confirm(frame, app, confirmation, body);
-        }
         Modal::InsertLine(input) => draw_insert_line(frame, app, input, body),
         Modal::Search(search) => draw_search(frame, app, search, body),
         Modal::Palette(palette) => draw_palette(frame, app, palette, body),
         Modal::DateJump(input) => draw_date_jump(frame, input, body),
         Modal::Form(form) => draw_form(frame, app, form, body),
-        Modal::DiscardConfirm => draw_discard_confirm(frame, body),
-        Modal::Delete(flow) => draw_delete(frame, app, flow, body),
-        Modal::RecurringScope(pending) => draw_recurring_scope(
-            frame,
-            if pending.action == RecurrenceMutationAction::Delete {
-                "Delete recurring event"
-            } else {
-                "Edit recurring event"
-            },
-            body,
-        ),
+        // The footer draws the questions. An editor below a question stays visible.
+        Modal::DiscardConfirm | Modal::Delete(_) | Modal::RecurringScope(_) => {
+            if let Some(form) = app.event_form() {
+                draw_form(frame, app, form, body);
+            }
+        }
+        // The Calendar Manager draws its own panes.
+        Modal::CalendarManager(_) | Modal::CalendarDeleteConfirm(_) => {}
         Modal::Help { scroll } => draw_help(frame, *scroll, body),
     }
 }

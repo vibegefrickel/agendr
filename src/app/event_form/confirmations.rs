@@ -5,7 +5,8 @@ use crate::{
     app::{App, AppCommand, Modal, Mode, drag::EventMoveTarget, worker::EventMutation},
     model::{Event, EventSpan, RecurrenceMutationScope},
 };
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
+use tuilibr::frame::Choice;
 
 /// The change that waits for the scope of a recurring event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,9 +99,9 @@ impl App {
 
     /// Answers the delete confirmation. When the user answers yes, the event must still exist.
     pub(in crate::app) fn handle_delete(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('q' | 'n' | 'N') => self.cancel_event_question(),
-            KeyCode::Enter | KeyCode::Char('y') => {
+        match self.question_choice(&key, &['q', 'n', 'N'])? {
+            Choice::Cancel => self.cancel_event_question(),
+            Choice::Picked(_) => {
                 let Some(Modal::Delete(flow)) = self.modal().cloned() else {
                     return None;
                 };
@@ -121,21 +122,19 @@ impl App {
                 }
                 self.set_error("Event no longer exists");
             }
-            _ => {}
         }
         None
     }
 
     /// Answers the scope question: `1` for this event, `2` for this and the future events.
     pub(in crate::app) fn handle_recurring_scope(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
-            self.cancel_event_question();
-            return None;
-        }
-        let span = match key.code {
-            KeyCode::Char('1') => EventSpan::ThisEvent,
-            KeyCode::Char('2') => EventSpan::FutureEvents,
-            _ => return None,
+        let span = match self.question_choice(&key, &['q'])? {
+            Choice::Cancel => {
+                self.cancel_event_question();
+                return None;
+            }
+            Choice::Picked(0) => EventSpan::ThisEvent,
+            Choice::Picked(_) => EventSpan::FutureEvents,
         };
         let Some(Modal::RecurringScope(RecurringMutation { event_id, action })) =
             self.modal().cloned()

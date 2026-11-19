@@ -474,13 +474,6 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
     modals.extend([
         ("help", Modal::Help { scroll: 0 }),
         ("view", Modal::Form(Box::new(read_only))),
-        (
-            "calendar delete",
-            Modal::CalendarDeleteConfirm(crate::app::CalendarDeleteConfirmation {
-                calendar_id: app.snapshot.calendars[0].id.clone(),
-                title: "Work".into(),
-            }),
-        ),
     ]);
     for (name, modal) in modals {
         let (title, hint) = match name {
@@ -495,7 +488,6 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
             ),
             "help" => ("Keyboard Shortcuts", "j/k scroll · Esc close"),
             "view" => ("Event", "j/k scroll · o open · Esc close"),
-            "calendar delete" => ("Delete Calendar", "y delete · n / Esc cancel"),
             _ => panic!("{name} has no expected title"),
         };
         app.close_all_modals();
@@ -634,4 +626,71 @@ async fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
     // The row below the box is the next field, not a fourth row of the note.
     let below = cells(buffer, cursor.x, cursor.y + 3, 5);
     assert!(below != "lorem" && below != "ipsum", "{below}");
+}
+
+/// The text of the last row of a 120x40 frame, the footer row.
+fn footer_row(app: &mut App) -> String {
+    let buffer = test_support::render_buffer(app, 120, 40);
+    (0..buffer.area.width)
+        .map(|x| buffer[(x, buffer.area.height - 1)].symbol().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn each_question_takes_the_footer_row_and_leaves_the_view_visible() {
+    let mut app = dense_day_app(2, false).await;
+    app.zoom = Zoom::Days(1);
+    let cases = [
+        (
+            Modal::DiscardConfirm,
+            "unsaved changes  y save  n discard  esc keep editing",
+        ),
+        (
+            Modal::Delete(crate::app::DeleteFlow {
+                event_id: "dense-1".into(),
+                recurrence_scope: None,
+            }),
+            "delete “Dense event 1”  y delete  esc keep",
+        ),
+        (
+            Modal::Delete(crate::app::DeleteFlow {
+                event_id: "dense-0".into(),
+                recurrence_scope: Some(crate::model::RecurrenceMutationScope::FutureEvents),
+            }),
+            "delete “Dense event 0” (this and future)  y delete  esc keep",
+        ),
+        (
+            Modal::RecurringScope(crate::app::RecurringMutation {
+                event_id: "dense-0".into(),
+                action: crate::app::RecurrenceMutationAction::Edit,
+            }),
+            "edit recurring event  1 this occurrence  2 this and future  esc cancel",
+        ),
+    ];
+    for (modal, expected) in cases {
+        app.close_all_modals();
+        app.enter_modal(modal);
+        let row = footer_row(&mut app);
+        assert!(row.trim_end() == expected, "{row:?}");
+        assert!(!row.contains("CONFIRM"), "{row:?}");
+    }
+    // The editor under the discard question stays drawn.
+    let form = crate::app::EventForm::new(
+        0,
+        &app.snapshot.calendars,
+        app.active_date,
+        9 * 60,
+        60,
+        &app.clock,
+    );
+    app.close_all_modals();
+    app.enter_modal(Modal::Form(Box::new(form)));
+    app.enter_modal(Modal::DiscardConfirm);
+    let buffer = test_support::render_buffer(&mut app, 120, 40);
+    assert!(test_support::find_in_buffer(&buffer, "╭─ Create Event").is_some());
+    assert!(footer_row(&mut app).starts_with("unsaved changes"));
+    app.close_all_modals();
+    // The grid above the row stays.
+    let buffer = test_support::render_buffer(&mut app, 120, 40);
+    assert!(test_support::find_in_buffer(&buffer, "Dense event").is_some());
 }

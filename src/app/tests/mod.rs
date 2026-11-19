@@ -15,6 +15,7 @@ use crate::{
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod navigation;
+mod question;
 mod selection;
 mod snapshot;
 mod today;

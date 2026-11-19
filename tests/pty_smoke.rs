@@ -140,9 +140,9 @@ async fn tui_searches_cached_events_opens_the_editor_and_returns_in_a_pseudo_ter
     // The first Enter jumps to the cached result in the agenda. The second Enter edits the
     // recurring stand-up, so the scope question comes first.
     session.press(b"/Team\r", "● Team stand-up").await;
-    session.press(b"\r", "Edit recurring event").await;
+    session.press(b"\r", "edit recurring event").await;
     session
-        .press_until_gone(b"\x1b", "Edit recurring event")
+        .press_until_gone(b"\x1b", "edit recurring event")
         .await;
     let status = session.quit(b"q").await;
     assert!(status.success());
@@ -198,8 +198,8 @@ async fn tui_adds_a_structured_relative_alarm_in_a_pseudo_terminal() {
         .await;
     session.press(b"jj", "Add: 10 minutes before").await;
     session.press(b"\r", "> 10m before").await;
-    session.press(b"\x1b", "Save changes before closing?").await;
-    session.press_until_gone(b"n", "Unsaved Changes").await;
+    session.press(b"\x1b", "unsaved changes").await;
+    session.press_until_gone(b"n", "unsaved changes").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -286,11 +286,11 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     // delete fixture follows Work.
     session.press(b"m", "─ Calendars ").await;
     session.press(b"j", "calendar-delete-test").await;
-    session.press(b"d", "Delete Calendar").await;
+    session.press(b"d", "delete calendar").await;
     // The test cancels the first confirmation. The second `d` and `y` show that the delete
     // request follows only an explicit consent.
-    session.press_until_gone(b"n", "Delete Calendar").await;
-    session.press(b"d", "Delete Calendar").await;
+    session.press_until_gone(b"n", "delete calendar").await;
+    session.press(b"d", "delete calendar").await;
     // The list entry goes with the calendar list that the worker sends after the save.
     session.press_until_gone(b"y", "[x] ● Delete Test").await;
     session.press_until_gone(b"\x1b", "─ Calendars ").await;
@@ -362,8 +362,8 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
     assert!(form.contains("Occurrences:"), "{form}");
     // The mode switch leaves a changed draft. Discard it before the quit, so that the test shows a
     // normal end of the terminal session.
-    session.press(b"\x1b", "Save changes before closing?").await;
-    session.press_until_gone(b"n", "Unsaved Changes").await;
+    session.press(b"\x1b", "unsaved changes").await;
+    session.press_until_gone(b"n", "unsaved changes").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -372,9 +372,9 @@ async fn tui_cycles_recurrence_ends_and_renders_the_end_date_row_in_a_pseudo_ter
 async fn tui_opens_the_recurring_edit_scope_modal_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // The first event of the deterministic mock is the recurring Team stand-up.
-    let modal = session.press(b"e", "Edit recurring event").await;
-    assert!(modal.contains("This occurrence"), "{modal}");
-    assert!(modal.contains("This and future events"), "{modal}");
+    let modal = session.press(b"e", "edit recurring event").await;
+    assert!(modal.contains("this occurrence"), "{modal}");
+    assert!(modal.contains("this and future"), "{modal}");
     assert!(!modal.contains("Entire series"), "{modal}");
     session.press(b"1", "Edit Event").await;
     // The opened editor has no change, so Esc returns to the calendar before the quit.
@@ -386,12 +386,12 @@ async fn tui_opens_the_recurring_edit_scope_modal_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_cancels_the_recurring_delete_scope_modal_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    let modal = session.press(b"d", "Delete recurring event").await;
-    assert!(modal.contains("This occurrence"), "{modal}");
-    assert!(modal.contains("This and future events"), "{modal}");
+    let modal = session.press(b"d", "delete recurring event").await;
+    assert!(modal.contains("this occurrence"), "{modal}");
+    assert!(modal.contains("this and future"), "{modal}");
     assert!(!modal.contains("Entire series"), "{modal}");
     session
-        .press_until_gone(b"\x1b", "Delete recurring event")
+        .press_until_gone(b"\x1b", "delete recurring event")
         .await;
     let status = session.quit(b"q").await;
     assert!(status.success());

@@ -1,11 +1,9 @@
-use crate::app::{
-    App, CalendarDeleteConfirmation, CalendarForm, CalendarFormField, Modal, MutationState,
-};
+use crate::app::{App, CalendarForm, CalendarFormField, Modal};
 use crate::ui::text::{draw_selected_input, form_label, form_value, input_view};
-use crate::ui::theme::{heading_style, palette};
+use crate::ui::theme::palette;
 use ratatui::{
     Frame,
-    layout::{Alignment, Constraint, Layout, Rect},
+    layout::{Constraint, Layout, Rect},
     style::Style,
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
@@ -110,41 +108,4 @@ fn source_rows(app: &App, form: &CalendarForm) -> Vec<Line<'static>> {
             ))
         })
         .collect()
-}
-
-/// Draws the delete question, or the progress text while the delete runs.
-pub(in crate::ui) fn draw_calendar_delete_confirm(
-    frame: &mut Frame<'_>,
-    app: &App,
-    confirmation: &CalendarDeleteConfirmation,
-    body: Rect,
-) {
-    let deleting = app.mutation_state == MutationState::Deleting;
-    let lines = if deleting {
-        vec![
-            Line::from(Span::styled("Deleting calendar…", heading_style())),
-            Line::from(""),
-            Line::from(confirmation.title.clone()),
-        ]
-    } else {
-        vec![
-            Line::from(format!("Delete calendar “{}”?", confirmation.title)),
-            Line::from(""),
-            Line::from("This action removes the calendar from its EventKit source"),
-            Line::from("and may remove the events contained in it."),
-        ]
-    };
-    let inner = dialog_box(
-        frame,
-        body,
-        "Delete Calendar",
-        (62, 8),
-        (!deleting).then_some("y delete · n / Esc cancel"),
-    );
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: true }),
-        inner,
-    );
 }

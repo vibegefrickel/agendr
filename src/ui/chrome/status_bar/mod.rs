@@ -16,15 +16,20 @@ use ratatui::{
     text::Span,
     widgets::Clear,
 };
-use tuilibr::frame::{BarText, BarView, ModeView, draw_bar};
+use tuilibr::frame::{BarText, BarView, ModeView, draw_bar, draw_question};
 
 /// The days after now in which the status bar looks for the next event.
 const NEXT_EVENT_DAYS: i64 = 7;
 
-/// Draws the status bar through the shared frame, so that agendr has the bar of the other apps.
+/// Draws the question row while a question is open, else the status bar, through the shared frame, so that agendr has the bar of the other apps.
 pub(in crate::ui) fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
     // The texts change length often. The clear removes the glyphs of a longer text.
     frame.render_widget(Clear, area);
+    // A question takes the whole row, so the bar waits until the user answers.
+    if let Some(question) = app.question() {
+        draw_question(frame, area, &question.view());
+        return;
+    }
     // The bar has no mouse target, so the areas of the left parts stay unused.
     draw_bar(frame, bar_view(app), area, 0);
 }

@@ -1,6 +1,7 @@
 //! The keys of the event editor, its save and the paths that open it.
 
 use super::{EventForm, FormAccess, FormField, RecurrenceMutationAction};
+use crate::app::question::folded_case;
 use crate::{
     app::{
         App, AppCommand, Modal,
@@ -11,6 +12,7 @@ use crate::{
     model::Event,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::frame::Choice;
 
 impl App {
     /// Handles a key in the open event editor. Ctrl-S saves from every field.
@@ -148,25 +150,22 @@ impl App {
 
     /// Answers the discard question: `y` saves, `n` discards, Esc goes back to the form.
     pub(in crate::app) fn handle_discard_confirm(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        match key.code {
+        // Both cases of `y` and `n` answer, as before.
+        match self.question_choice(&folded_case(key), &[])? {
             // The details pane of the Calendar Manager asks the same question.
-            KeyCode::Char('y' | 'Y' | 'n' | 'N') if self.calendar_details().is_some() => {
+            Choice::Picked(index) if self.calendar_details().is_some() => {
                 self.leave_modal();
-                return self.answer_calendar_details_question(matches!(
-                    key.code,
-                    KeyCode::Char('y' | 'Y')
-                ));
+                return self.answer_calendar_details_question(index == 0);
             }
-            KeyCode::Char('y' | 'Y') => {
+            Choice::Picked(0) => {
                 self.leave_modal();
                 return self.handle_form(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
             }
-            KeyCode::Char('n' | 'N') => {
+            Choice::Picked(_) => {
                 self.leave_modal();
                 self.finish_editor_cancel();
             }
-            KeyCode::Esc => self.leave_modal(),
-            _ => {}
+            Choice::Cancel => self.leave_modal(),
         }
         None
     }

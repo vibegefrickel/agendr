@@ -18,14 +18,14 @@ expression: "render(&mut app, 120, 40)"
 │ Team Exchange                    ││ Backend capabilities                                                             │
 │   [x] ● Shared Calendar          ││ Create        supported                                                          │
 │                                  ││ Rename        supported                                                          │
-│                            ╭─ Delete Calendar ──────────────────────────────────────────╮                            │
-│                            │                                                            │                            │
-│                            │               Delete calendar “Delete Test”?               │                            │
-│                            │                                                            │                            │
-│                            │  This action removes the calendar from its EventKit source │                            │
-│                            │         and may remove the events contained in it.         │                            │
-│                            │                                                            │                            │
-│                            ╰──────────────────────────────── y delete · n / Esc cancel ─╯                            │
+│                                  ││ Set color     supported                                                          │
+│                                  ││ Delete        supported                                                          │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
+│                                  ││                                                                                  │
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
@@ -41,4 +41,4 @@ expression: "render(&mut app, 120, 40)"
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────╯
- CONFIRM  NEXT: 13:00 Architecture review                                            7-DAY  Wed 14 Jan  10:30  ✓ Cached
+delete calendar “Delete Test” (can remove its events)  y delete  esc keep

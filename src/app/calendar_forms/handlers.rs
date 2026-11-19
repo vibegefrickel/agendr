@@ -6,6 +6,7 @@ use crate::{
     model::DeleteCalendarRequest,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::frame::Choice;
 
 impl App {
     /// Selects the next calendar and stops at the last one.
@@ -165,9 +166,9 @@ impl App {
         if self.mutation_state == MutationState::Deleting {
             return None;
         }
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('n' | 'q') => self.cancel_calendar_modal(),
-            KeyCode::Char('y') => {
+        match self.question_choice(&key, &['n', 'q'])? {
+            Choice::Cancel => self.cancel_calendar_modal(),
+            Choice::Picked(_) => {
                 let Some(Modal::CalendarDeleteConfirm(confirmation)) = self.modal() else {
                     return None;
                 };
@@ -177,7 +178,6 @@ impl App {
                     WorkerCommand::DeleteCalendar(DeleteCalendarRequest { calendar_id }).into(),
                 );
             }
-            _ => {}
         }
         None
     }

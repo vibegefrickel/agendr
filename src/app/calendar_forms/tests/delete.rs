@@ -43,6 +43,16 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
 
+    // The alias `q` keeps the calendar. An unknown key leaves the question open.
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    assert!(
+        app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE))
+            .is_none()
+    );
+    assert_eq!(app.mode(), Mode::CalendarDeleteConfirm);
+    app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::CalendarManager);
+
     app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
     let command = app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     assert!(matches!(
@@ -104,4 +114,45 @@ async fn calendar_delete_removes_metadata_and_uses_next_then_previous_selection(
     );
     let expected_index = deleted_index.min(app.snapshot.calendars.len() - 1);
     assert_eq!(app.selected_calendar, expected_index);
+}
+
+#[tokio::test]
+async fn the_calendar_delete_question_names_the_calendar_and_then_the_progress() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars,
+            events: vec![],
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: Some(Timestamp::now()),
+        },
+    );
+    app.calendar_capabilities.can_delete = true;
+    app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
+    app.selected_calendar = app
+        .snapshot
+        .calendars
+        .iter()
+        .position(|calendar| calendar.id == "calendar-delete-test")
+        .unwrap();
+    let title = app.snapshot.calendars[app.selected_calendar].title.clone();
+    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+
+    let question = app.question().unwrap();
+    let view = question.view();
+    assert_eq!(
+        view.text,
+        format!("delete calendar “{title}” (can remove its events)")
+    );
+    assert_eq!(view.answers, &[('y', "delete")]);
+    assert_eq!(view.cancel, "keep");
+
+    app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    let question = app.question().unwrap();
+    let view = question.view();
+    assert_eq!(view.text, format!("deleting calendar “{title}”…"));
+    assert!(view.answers.is_empty());
+    assert!(view.cancel.is_empty());
 }

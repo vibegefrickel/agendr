@@ -373,3 +373,25 @@ fn every_color_choice_is_a_valid_uppercase_color() {
         assert_eq!(hex, hex.to_ascii_uppercase(), "{name}");
     }
 }
+
+#[tokio::test]
+async fn the_capital_n_and_y_answer_the_details_question_like_the_small_letters() {
+    let mut app = app_in_details_of("work").await;
+    type_text(&mut app, " 2");
+    press(&mut app, KeyCode::Esc);
+    assert!(press(&mut app, KeyCode::Char('N')).is_none());
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    assert_eq!(app.snapshot.calendars[0].title, "Work");
+
+    let mut app = app_in_details_of("work").await;
+    type_text(&mut app, " 2");
+    press(&mut app, KeyCode::Esc);
+    let command = press(&mut app, KeyCode::Char('Y'));
+    assert_eq!(
+        command_text(command.as_ref()),
+        worker_command_text(WorkerCommand::RenameCalendar(RenameCalendarRequest {
+            calendar_id: "work".into(),
+            title: "Work 2".into(),
+        }))
+    );
+}

@@ -2071,6 +2071,7 @@ name = "tuilibr"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "jiff",
  "ratatui",
  "unicode-segmentation",
  "unicode-width",

@@ -320,7 +320,7 @@ fn calendar_manager_modes() {
     }
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.mode(), Mode::CalendarDeleteConfirm);
-    insta::assert_snapshot!("calendar_delete_confirm_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("calendar_delete_question_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
@@ -501,7 +501,7 @@ fn create_form() {
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.mode(), Mode::DiscardConfirm);
-    insta::assert_snapshot!("discard_confirm_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("discard_question_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
@@ -510,7 +510,7 @@ fn edit_form_of_a_recurring_event() {
     select(&mut app, "Team stand-up");
     press(&mut app, KeyCode::Char('e'));
     assert_eq!(app.mode(), Mode::RecurringEditScope);
-    insta::assert_snapshot!("recurring_edit_scope_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("recurring_edit_question_120x40", render(&mut app, 120, 40));
     press(&mut app, KeyCode::Char('1'));
     assert_eq!(app.mode(), Mode::Form);
     insta::assert_snapshot!("form_edit_recurring_120x40", render(&mut app, 120, 40));
@@ -526,13 +526,16 @@ fn delete_confirmations() {
     select(&mut app, "Architecture review");
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.mode(), Mode::Delete);
-    insta::assert_snapshot!("delete_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!("delete_question_120x40", render(&mut app, 120, 40));
 
     let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Team stand-up");
     press(&mut app, KeyCode::Char('d'));
     assert_eq!(app.mode(), Mode::RecurringDeleteScope);
-    insta::assert_snapshot!("recurring_delete_scope_120x40", render(&mut app, 120, 40));
+    insta::assert_snapshot!(
+        "recurring_delete_question_120x40",
+        render(&mut app, 120, 40)
+    );
 }
 
 #[test]
