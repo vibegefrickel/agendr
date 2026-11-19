@@ -3,19 +3,19 @@
 ## Handoff
 
 - Date: 2026-11-19
-- Commit: 69d2628
+- Commit: 9391db5
 - Done: the six steps of the input rewrite (`docs/input-rewrite.md`), then tuilibr: the status
   bar, every popup through `dialog_box`, the two-pane Calendar Manager (`m`) in place of the
-  sidebar, the accent rule, the text field from `tuilibr::text_field` and the phase 4b call sites.
-  The phewr session merged the dependency update f25c1e1. The sample `config/config.toml` had the
-  unknown keys `theme`, `default_view`, `show_week_numbers` and `[colors]`, so it did not parse.
-  It holds the real keys now (uncommitted).
-- Open (agent): no code item. The next shared parts of tuilibr (the TextField draw helper, the
-  multi-line TextField, a shared confirm body) come when the schnattr session sets the order.
-- Open (user): commit `config/config.toml` and this todo. Run `just install`: the installed helper
-  speaks protocol 2, and agendr needs protocol 3 since 5b89f3d. The decisions under "Decisions of
-  the maintainer" stay open, among them the chrono replacement.
-- Health: `just check` passes with 1258 tests. No open finding. `cargo deny` warns about two
+  sidebar, the accent rule, the text field from `tuilibr::text_field`, the phase 4b call sites
+  and `tuilibr::terminal::Session` in place of `TerminalSession`. The phewr session merged the
+  dependency update f25c1e1. The sample `config/config.toml` holds the real keys again.
+- Open (agent): the TextField step 2 switch (the key map, the editor module and the notes box
+  from the crate) as one worker after the maintainer commits the tuilibr step. See "tuilibr".
+- Open (user): commit this todo. Run `just install`: the installed helper speaks protocol 2, and
+  agendr needs protocol 3 since 5b89f3d. Commit tuilibr with step 2 when the tuilibr session
+  reports it ready. The decisions under "Decisions of the maintainer" stay open, among them the
+  chrono replacement.
+- Health: `just check` passes with 1255 tests. No open finding. `cargo deny` warns about two
   `syn` versions. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
@@ -104,7 +104,7 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       tuilibr-82 accepted the file as it is: whitespace word bounds and a per-char width. The
       doc comment of `visible` must name the known limit: a grapheme cluster such as ❤️ counts
       one cell per char, and the terminal draws two. Graphemes come with the multi-line step.
-- [ ] TextField step 2 of tuilibr (`tuilibr/docs/plan.md`, phase 4, "Step 2"), agreed on
+- [x] Merged on 19 November 2026 as c273834. TextField step 2 of tuilibr (`tuilibr/docs/plan.md`, phase 4, "Step 2"), agreed on
       19 November 2026: the crate gets `insert_text`, `insert_newline`, `move_up`, `move_down`,
       `wrap(width)`, grapheme steps, `text_field::keys::edit_for_key(&KeyEvent) -> Option<Edit>`
       with `TextField::apply(Edit)`, and `frame::draw_text_field(frame, area, &TextFieldView)`
@@ -112,7 +112,17 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       becomes a wrapped box of three rows, every other field stays one row with `⏎`, the key
       table tests and the `InputRow::line` tests move into the crate, `src/app/text_input.rs`
       keeps the mode-key precedence, the `Ctrl-G` request and `focused_text_field`. `Edit::Up`
-      and `Down` do nothing in a one-row field. One worker after the maintainer commits the step.
+      and `Down` do nothing in a one-row field. Also from the maintainer: `Ctrl-G` opens the
+      editor with the text in insert mode and the cursor at the end (`insert_mode_arguments` adds
+      `+` and `+startinsert!` for a vim). `src/external_editor.rs` moved into the crate as
+      `tuilibr::text_field::editor` (`edit_text`, `edit_text_with`, `editor_command`,
+      `EditorError`, `finish_text`), so the agendr file and its tests go, `is_editor_key` goes
+      (`edit_for_key` gives `Edit::OpenEditor`), `InputRow` goes in favour of `Rows::One`, and
+      `thiserror` and `uuid` stay only if another agendr part uses them. tuilibr e38b3c2 holds the
+      step. The worker `agendr-text-field-step2` runs since 19 November 2026. It also adds the two
+      clippy lints of the tuilibr union that agendr lacks: `cognitive_complexity` and
+      `tests_outside_test_module`, and the clippy hits of Rust 1.100 (`map_or_default`,
+      `redundant_clone`), which make `just check` red on main since 19 November 2026, 11:22.
 - [x] Done with 9758a96. After the tuilibr commit with the `pictures` feature: `tuilibr = { path = "../tuilibr",
       default-features = false }` in `Cargo.toml`. Remove `BSD-2-Clause` and `BSD-3-Clause` from
       `deny.toml`. The three duplicate warnings (`lru`, `miniz_oxide`, `moxcms`) go with it. The
@@ -134,15 +144,14 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       "active", updates the snapshots after the tuilibr commit, runs `just check` and the
       orchestrator reports the test count to the schnattr session. The brief is
       `~/.local/state/herdr-worktrees/briefs/agendr-tuilibr-accent.md`.
-- [ ] Phase 4 step 1 of tuilibr: `tuilibr::terminal::Session` replaces `src/terminal_session.rs`.
+- [x] Phase 4 step 1 of tuilibr: `tuilibr::terminal::Session` replaces `src/terminal_session.rs`.
       `Session::enter(Modes { mouse: true, ..Modes::default() })`, `session.suspend()` before the
       external editor and `session.resume()` after it, then
       `terminal::repaint_on_next_draw(&mut terminal)`, `session.restore()` or the drop at the end.
       The session owns no `Terminal`: agendr builds `Terminal::new(CrosstermBackend::new(stdout))`
       after `enter`. The mouse modes are 1000, 1002 and 1006 without 1003: agendr needs no plain
       pointer move. `terminal::install_panic_hook(modes)` is available. `src/external_editor.rs`
-      stays in agendr. tuilibr ea4c8ad holds it. The worker `agendr-terminal-session` runs since
-      19 November 2026.
+      stays in agendr. Merged on 19 November 2026 as cffaa1f.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
 

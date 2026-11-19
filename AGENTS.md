@@ -39,9 +39,11 @@ just build           # release binary + release helper, staged in target/release
 just run [ARGS]      # build, then start the TUI (`just run --mock` uses demo calendars)
 just doctor          # build, then `agendr doctor`
 just install         # into PREFIX (default ~/.local): bin/agendr, libexec/agendr/agendr-service
-just hooks           # install the pre-commit hook (fmt + clippy); `git commit -n` skips it once
 just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
 ```
+
+The shared pre-commit hook of the dotfiles (`core.hooksPath = ~/.config/git/hooks`) runs
+`just check` before each commit. `SKIP_CHECK=1 git commit` or `git commit -n` skips it once.
 
 Plain cargo works too. Homebrew's rustup is keg-only, so run
 `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` first. The justfile does this itself.
