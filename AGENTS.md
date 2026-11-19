@@ -18,7 +18,7 @@ One process tree has two parts:
 
 The binary never links EventKit. All calendar access goes through the helper.
 
-The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite), chrono
+The stack is ratatui 0.30, crossterm 0.29, tokio, serde, toml, rusqlite (bundled SQLite), jiff 1
 and tuilibr. tuilibr is the shared terminal UI crate of schnattr, youtr, phewr and agendr. Cargo
 builds it as the path dependency `../tuilibr`, so the tuilibr checkout must sit next to the
 agendr checkout. There is no CI.
@@ -116,8 +116,14 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `draw_view` and `calendar_hit_geometry_of` read it. `draw` and `calendar_hit_geometry` are
   wrappers for the tests. Never compute a rect again in a draw function.
 - **The app clock owns the time and the zone.** App, UI and layout code read
-  `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`). They pass the zone to
-  the `_in` variants. They never read `Local` or `Utc::now()`.
+  `app.clock.zoned_now()`, `today()` and `zone()` (`src/app/clock.rs`). `zone()` gives a
+  `jiff::tz::TimeZone`. They pass `&zone` to the `_in` functions. They never read
+  `TimeZone::system()`, `Timestamp::now()` or `ZonedDateTime::now()`. A local date and time
+  becomes an instant only through `model::local_time::resolve`, so that a DST gap has no instant
+  and each caller picks `single`, `earliest` or `latest`.
+- **Instants keep the text of the old writer.** The cache and the IPC write instants only through
+  `model::instant` (`rfc3339`, `wire`, `serde_wire`), never through the `Display` or the serde
+  form of `jiff::Timestamp`. The forms differ in the fraction, and SQL compares the cache text.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
@@ -208,7 +214,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     a helper and checks the unavailable report.
   - `render_snapshots.rs` renders every zoom level and modal at several sizes into insta snapshots
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
-    Europe/Berlin instant and `MockBackend::seeded_at_in(&Berlin, date)`. After an intended visual change, run `just snapshots` and
+    Europe/Berlin instant and `MockBackend::seeded_at_in(&berlin(), date)` with a
+    `jiff::tz::TimeZone`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged. The fixture
     `dense_day_app` (`src/ui/test_support.rs`) uses a fixed clock at noon of its day in the zone
     of the machine, so no test reads the real clock.
@@ -243,7 +250,7 @@ src/app/frame.rs       FrameView: the visible events of the Agenda, the time gri
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
 src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
-src/app/clock.rs       Clock (the time source) and ClockZone (the machine zone or a named zone)
+src/app/clock.rs       Clock: the time source, a fixed `ZonedDateTime` or the system clock
 src/app/worker/       the background worker: mod.rs (commands, updates, the loop), event_change.rs,
                        calendar.rs, sync.rs (cache window and visible ranges), open_url.rs
 src/app/history/        undo and redo, the mutation session: record.rs (the undo record of a new
@@ -270,7 +277,8 @@ src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs
                        confirmations.rs (delete and recurring-scope questions)
 src/app/alarm_editor/   the alarm editor: keys.rs, text.rs (the alarm text syntax)
 src/app/recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
-src/app/test_support.rs, src/ui/test_support.rs  the helpers that the unit tests of several modules share
+src/app/test_support.rs, src/ui/test_support.rs, src/test_time.rs  the helpers that the unit tests of several modules share;
+                       src/test_time.rs gives the test zones and instants: berlin(), santiago(), utc(..), zoned(..)
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
@@ -311,7 +319,8 @@ src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (versi
 src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
 src/config.rs          config.toml, defaults, validation; tests in config/tests.rs
 src/model/             mod.rs (fetch types, Snapshot), calendar.rs, event.rs, draft.rs, mutation.rs,
-                       recurrence.rs, alarm.rs
+                       recurrence.rs, alarm.rs, instant/ (the cache, wire and compact text of an instant),
+                       local_time.rs (local time to instant, the zone name)
 src/backend/mod.rs     CalendarBackend trait and BackendState; error.rs (BackendError), offline.rs (OfflineBackend)
 src/backend/eventkit/  the IPC client: mod.rs, request.rs (the request path), connection.rs (helper process), protocol.rs (wire
                        format), service_path.rs (helper path search)
@@ -328,6 +337,17 @@ docs/todo.md           the open work
 
 ## Gotchas
 
+- **jiff 1.0 calls the zoned type `ZonedDateTime`** and the method `to_zoned_datetime`.
+  `civil::DateTime::to_zoned_datetime` and `AmbiguousZonedDateTime::earlier` give an instant in a
+  DST gap: use `model::local_time::resolve`.
+- **A `Span` with days on a `Timestamp` panics.** Exact durations on instants use
+  `SignedDuration`. Calendar days and months on `civil::Date` use `Span`. `N.days()` panics beyond
+  7,304,484 days: use `Span::try_days` for an unbounded value.
+- **jiff gives `hour()`, `minute()`, `day()` and `month()` as `i8`.** `hour() * 60` overflows. Use
+  `layout::minute_of_day`.
+- **jiff reads the macOS tz database** (`/usr/share/zoneinfo`). `TimeZone::get` ignores the case of
+  the name. A POSIX rule in `TZ` gives a system zone without an IANA name, so
+  `local_time::zone_name` then reads the `/etc/localtime` link.
 - **ratatui 0.30 `Terminal::clear` asks the terminal for the cursor position.** A
   pseudo-terminal without a reader never answers, and agendr stops with "The cursor position could
   not be read". `tuilibr::terminal::Session` clears the screen through crossterm in `enter` and
