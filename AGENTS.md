@@ -120,9 +120,9 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `visible(width)` through `InputRow` and sets the terminal cursor.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
   `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`,
-  calls `suspend`, runs `external_editor::edit_text` and calls `resume`. Then it makes a new
-  `EventStream` and calls `App::apply_editor_result`. The worker runs on, and its updates wait
-  in the channel.
+  calls `tuilibr::terminal::Session::suspend`, runs `external_editor::edit_text`, calls
+  `Session::resume` and `repaint_on_next_draw`. Then it makes a new `EventStream` and calls
+  `App::apply_editor_result`. The worker runs on, and its updates wait in the channel.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
   tokio signal streams for the whole session. The helper runs in its own process group, so
   terminal signals do not reach it.
@@ -146,7 +146,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   exception is `#[expect(lint, reason = "...")]`, never a bare `#[allow]`. If the exception is no
   longer necessary, `expect` fails the build.
 - **No `unwrap` or `expect` outside tests.** clippy enforces this. A panic in the TUI leaves the
-  terminal in raw mode.
+  terminal in raw mode. `install_panic_hook_with` in `main.rs` restores the terminal on a panic
+  and logs a panic of a worker thread.
 - **No `println!` or `eprintln!` while the TUI runs.** Output to stdout or stderr damages the
   screen. Command-line output goes through `CommandOutput` (`src/cli/output.rs`). A closed
   stdout then ends a command with exit code 0.
@@ -210,8 +211,6 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 
 ```
 src/main.rs            process entry: argument dispatch, the startup notices, the backend connection
-src/terminal_session.rs  TerminalSession: raw mode, the alternate screen and the mouse capture;
-                       suspend and resume around a child process
 src/event_loop.rs      the redraw cycle: input, worker updates and the tick
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
@@ -317,7 +316,8 @@ docs/todo.md           the open work
 
 - **ratatui 0.30 `Terminal::clear` asks the terminal for the cursor position.** A
   pseudo-terminal without a reader never answers, and agendr stops with "The cursor position could
-  not be read". `TerminalSession::enter` clears the screen through crossterm.
+  not be read". `tuilibr::terminal::Session` clears the screen through crossterm in `enter` and
+  `resume`. The session hides the cursor on enter, and its mouse modes are 1000, 1002 and 1006.
 - **The PTY tests wait for the screen.** `tests/pty_smoke.rs` starts agendr through
   `script -q -F` at 120x40 and replays the transcript on a virtual screen. Each step writes keys
   and waits until a text appears or goes away (`Session::press`, `Session::press_until_gone`).
