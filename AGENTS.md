@@ -29,11 +29,13 @@ and build agendr with `just install`.
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, clippy, swift-lint, nextest, doctests, rustdoc, cargo deny.
+just                 # = just check: fmt --check, clippy, swift-lint, audit, doctests, rustdoc, cargo deny.
                      # Every warning is an error (CARGO_BUILD_WARNINGS=deny)
+just audit           # the shared block of the five Rust projects: taplo fmt, just --fmt, typos,
+                     # cargo shear, and the nextest suite through cargo insta --unreferenced=reject.
+                     # It runs the suite in check, so check has no separate test step.
+                     # The tools come from the Brewfile of the dotfiles
 just doc-test        # cargo test --doc --release: nextest does not run doctests
-just audit           # taplo fmt, just --fmt, typos, cargo shear, cargo insta --unreferenced=reject.
-                     # Not in check yet. Tools: brew install taplo typos-cli cargo-shear cargo-insta
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test); builds the debug helper first.
                      # The filter matches test names: `just test --test pty_smoke` runs the PTY tests
