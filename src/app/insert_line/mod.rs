@@ -111,7 +111,7 @@ impl App {
             availability: Availability::Busy,
             attendees: vec![],
             alarms,
-            recurrence: vec![],
+            recurrence: draft.recurrence,
         };
         Some(EventMutation::Create { event }.into())
     }
@@ -190,7 +190,8 @@ impl App {
                 self.config.event.default_duration_minutes,
                 &self.clock,
             )
-        };
+        }
+        .with_recurrence(&draft.recurrence, &zone);
         self.replace_modal(Modal::Form(Box::new(form)));
         if let Some(problem) = problem {
             self.set_error(problem);

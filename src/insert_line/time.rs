@@ -2,7 +2,7 @@
 
 use super::{InsertLineContext, phrases::TimeText};
 use crate::model::{EventTimeInput, local_time};
-use jiff::{SignedDuration, ZonedDateTime, civil::Time};
+use jiff::{SignedDuration, ToSpan, ZonedDateTime, civil::Time};
 
 /// Splits a time word into the start and the optional end. `None` means that the word has no
 /// clock shape, so it is no time.
@@ -28,15 +28,16 @@ pub(super) fn clock_shape(text: &str) -> Option<(u32, u32)> {
 }
 
 /// Builds the event time on the date of the context, in the zone of the app clock. A line
-/// without a time gives an all-day event.
+/// without a time gives an all-day event over `days` days.
 pub(super) fn event_time(
     time: Option<TimeText<'_>>,
+    days: u32,
     context: InsertLineContext<'_>,
 ) -> Result<EventTimeInput, String> {
     let Some((start_text, end_text)) = time else {
         let end_date_exclusive = context
             .date
-            .tomorrow()
+            .checked_add(i64::from(days).days())
             .ok()
             .ok_or_else(|| "The all-day end date is out of range".to_owned())?;
         return EventTimeInput::all_day(context.date, end_date_exclusive);

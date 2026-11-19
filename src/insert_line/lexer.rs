@@ -1,7 +1,9 @@
 //! The lexer of the insert line: it sorts the words of a line into the parts.
 
 use super::{
+    days::{DaysText, days_phrase},
     phrases::{TimeText, calendar_phrase, ends_location, starts_location, time_phrase},
+    repeat::{Repeat, RepeatText, count_phrase, is_repeat_lead, repeat_phrase},
     result::Problem,
 };
 
@@ -30,6 +32,8 @@ pub(super) struct Parts<'a> {
     pub(super) location: Option<Marked<'a>>,
     pub(super) notes: Option<Marked<'a>>,
     pub(super) calendar: Option<Marked<'a>>,
+    pub(super) days: Option<DaysText<'a>>,
+    pub(super) repeat: Option<Repeat>,
 }
 
 impl<'a> Parts<'a> {
@@ -92,10 +96,17 @@ pub(super) fn split(input: &str) -> Parts<'_> {
         depth: 0,
     };
     let mut index = 0;
+    // A bare hour is a time as the first word, or directly after a repeat at the start, so that
+    // `täglich 9 Laufen` is daily at 9:00.
+    let mut hour_start = 0;
     while let Some(rest) = words.get(index..)
         && !rest.is_empty()
     {
-        index += lexer.step(rest, index == 0);
+        let taken = lexer.step(rest, index == hour_start);
+        if index == 0 && lexer.parts.repeat.is_some() {
+            hour_start = taken;
+        }
+        index += taken;
     }
     lexer.parts
 }
@@ -113,6 +124,9 @@ impl<'a> Lexer<'a> {
         if self.current == Part::Notes {
             self.text(&[word]);
             return 1;
+        }
+        if let Some(taken) = self.repeat_or_days(words, first) {
+            return taken;
         }
         if let Some((time, taken)) = time_phrase(words, first) {
             if self.parts.time.is_none() {
@@ -146,6 +160,51 @@ impl<'a> Lexer<'a> {
         }
         self.text(&[word]);
         1
+    }
+
+    /// Takes a repeat phrase, a days phrase or a count at the start of `words`, and gives the
+    /// number of words. The lexer reads them before the time, so `3 Tage` and `5 mal` are no
+    /// time. An invalid phrase, a later phrase of the same kind and a count without a repeat
+    /// stay text.
+    fn repeat_or_days(&mut self, words: &[&'a str], first: bool) -> Option<usize> {
+        let phrase = |taken| words.get(..taken).unwrap_or_default();
+        // A calendar name can contain a repeat word: `im Kalender Daily`. Only a repeat with a
+        // lead such as `jeden` ends the name.
+        if (self.current != Part::Calendar
+            || words.first().is_some_and(|word| is_repeat_lead(word)))
+            && let Some(RepeatText {
+                repeat,
+                taken,
+                standalone,
+            }) = repeat_phrase(words)
+            && (!standalone || starts_part(words.get(taken..).unwrap_or_default(), first))
+        {
+            match repeat {
+                Some(repeat) if self.parts.repeat.is_none() => {
+                    self.parts.repeat = Some(repeat);
+                    self.current = Part::Title;
+                }
+                _ => self.text(phrase(taken)),
+            }
+            return Some(taken);
+        }
+        if let Some((count, taken)) = days_phrase(words) {
+            match count {
+                Some(count) if self.parts.days.is_none() => {
+                    self.parts.days = Some(DaysText {
+                        count,
+                        words: phrase(taken).to_vec(),
+                        position: self.parts.title.len(),
+                    });
+                    self.current = Part::Title;
+                }
+                _ => self.text(phrase(taken)),
+            }
+            return Some(taken);
+        }
+        let (_, taken) = count_phrase(words)?;
+        self.text(phrase(taken));
+        Some(taken)
     }
 
     /// Adds words to the current part as text.
@@ -214,6 +273,23 @@ impl<'a> Lexer<'a> {
             self.text(&[text]);
         }
     }
+}
+
+/// Tells if the words after a repeat word without a lead start a new part: the end of the
+/// line, a marker, a parenthesis, a phrase, or `mit` and `with` as after a location. `first`
+/// tells if a bare hour there is a time.
+fn starts_part(words: &[&str], first: bool) -> bool {
+    let Some(word) = words.first() else {
+        return true;
+    };
+    word.starts_with(['@', '/', '('])
+        || (starts_location(word) && words.len() > 1)
+        || ends_location(word)
+        || calendar_phrase(words).is_some()
+        || time_phrase(words, first).is_some()
+        || days_phrase(words).is_some()
+        || count_phrase(words).is_some()
+        || repeat_phrase(words).is_some()
 }
 
 /// Joins the words of an optional part. A marker without text is an incomplete line, and the

@@ -1,7 +1,8 @@
 //! The German and English phrases of the insert line: one test per example and per rule.
 
-use super::{Line, assert_line, invalid, local, local_range, ready};
-use jiff::civil::DateTime;
+use super::{DATE, Line, assert_line, invalid, local, local_on, local_range, ready};
+use crate::model::{EventTimeInput, RecurrenceFrequency};
+use jiff::civil::{DateTime, date};
 
 #[test]
 fn a_german_line_fills_the_time_the_location_and_the_notes() {
@@ -446,5 +447,173 @@ fn a_keyword_inside_a_word_is_text() {
             title: input,
             ..Line::default()
         },
+    );
+}
+
+/// Gives the period, the interval and the weekday codes of the one rule of a ready line.
+fn rule_of(input: &str) -> (RecurrenceFrequency, u32, Vec<String>, Option<u32>) {
+    let draft = ready(input);
+    assert_eq!(draft.title, "Plan", "{input}");
+    let [rule] = draft.recurrence.as_slice() else {
+        panic!("one rule: {input}: {draft:?}");
+    };
+    (
+        rule.frequency,
+        rule.interval,
+        rule.days_of_week.clone(),
+        rule.occurrence_count,
+    )
+}
+
+#[test]
+fn every_repeat_word_gives_its_period() {
+    let rows = [
+        ("Plan täglich", RecurrenceFrequency::Daily),
+        ("Plan daily", RecurrenceFrequency::Daily),
+        ("Plan jeden Tag", RecurrenceFrequency::Daily),
+        ("Plan every day", RecurrenceFrequency::Daily),
+        ("Plan wöchentlich", RecurrenceFrequency::Weekly),
+        ("Plan weekly", RecurrenceFrequency::Weekly),
+        ("Plan jede Woche", RecurrenceFrequency::Weekly),
+        ("Plan every week", RecurrenceFrequency::Weekly),
+        ("Plan monatlich", RecurrenceFrequency::Monthly),
+        ("Plan monthly", RecurrenceFrequency::Monthly),
+        ("Plan jeden Monat", RecurrenceFrequency::Monthly),
+        ("Plan every month", RecurrenceFrequency::Monthly),
+        ("Plan jährlich", RecurrenceFrequency::Yearly),
+        ("Plan yearly", RecurrenceFrequency::Yearly),
+        ("Plan jedes Jahr", RecurrenceFrequency::Yearly),
+        ("Plan every year", RecurrenceFrequency::Yearly),
+    ];
+    for (input, frequency) in rows {
+        assert_eq!(rule_of(input).0, frequency, "{input}");
+        assert_eq!(rule_of(input).1, 1, "{input}");
+    }
+}
+
+#[test]
+fn every_unit_after_a_number_gives_the_interval() {
+    let rows = [
+        ("Plan alle 2 Tage", RecurrenceFrequency::Daily),
+        ("Plan alle 2 Wochen", RecurrenceFrequency::Weekly),
+        ("Plan alle 2 Monate", RecurrenceFrequency::Monthly),
+        ("Plan alle 2 Jahre", RecurrenceFrequency::Yearly),
+        ("Plan every 2 days", RecurrenceFrequency::Daily),
+        ("Plan every 2 weeks", RecurrenceFrequency::Weekly),
+        ("Plan every 2 months", RecurrenceFrequency::Monthly),
+        ("Plan every 2 years", RecurrenceFrequency::Yearly),
+    ];
+    for (input, frequency) in rows {
+        assert_eq!(rule_of(input).0, frequency, "{input}");
+        assert_eq!(rule_of(input).1, 2, "{input}");
+    }
+}
+
+#[test]
+fn every_weekday_word_gives_its_day() {
+    let codes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+    let german = [
+        "Montag",
+        "Dienstag",
+        "Mittwoch",
+        "Donnerstag",
+        "Freitag",
+        "Samstag",
+        "Sonntag",
+    ];
+    let german_short = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    let english = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    let english_short = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    for (index, code) in codes.into_iter().enumerate() {
+        let inputs = [
+            format!("Plan jeden {}", german[index]),
+            format!("Plan jeden {}", german_short[index]),
+            format!("Plan {}s", german[index].to_lowercase()),
+            format!("Plan every {}", english[index]),
+            format!("Plan every {}", english_short[index]),
+            format!("Plan on {}s", english[index]),
+        ];
+        for input in inputs {
+            let (frequency, _, days, _) = rule_of(&input);
+            assert_eq!(frequency, RecurrenceFrequency::Weekly, "{input}");
+            assert_eq!(days, [code], "{input}");
+        }
+    }
+}
+
+#[test]
+fn a_weekday_list_is_sorted_without_a_repeated_day() {
+    for input in [
+        "Plan jeden Fr, Mo und Fr",
+        "Plan jeden Mo, Fr",
+        "Plan freitags und montags",
+        "Plan every Fri and Mon",
+        "Plan on Fridays, Mondays",
+    ] {
+        assert_eq!(rule_of(input).2, ["MO", "FR"], "{input}");
+    }
+}
+
+#[test]
+fn the_languages_do_not_mix_in_one_repeat() {
+    for input in ["Plan every Mo", "Plan jeden Monday", "Plan every Montag"] {
+        let draft = ready(input);
+        assert!(draft.recurrence.is_empty(), "{input}");
+    }
+    assert_eq!(ready("Plan Mondays").title, "Plan Mondays");
+}
+
+#[test]
+fn every_count_shape_ends_a_repeat() {
+    for input in [
+        "Plan täglich 3 mal",
+        "Plan täglich 3 MAL",
+        "Plan täglich 3 times",
+        "Plan täglich 3x",
+        "Plan täglich 3X",
+        "Plan täglich 3×",
+    ] {
+        assert_eq!(rule_of(input).3, Some(3), "{input}");
+    }
+}
+
+#[test]
+fn every_days_lead_starts_the_days_phrase() {
+    for input in [
+        "Plan 3 Tage",
+        "Plan für 3 Tage",
+        "Plan FÜR 3 tage",
+        "Plan 3 days",
+        "Plan for 3 days",
+    ] {
+        assert_eq!(
+            ready(input).time,
+            EventTimeInput::AllDay {
+                start_date: DATE,
+                end_date_exclusive: date(2026, 11, 8),
+            },
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn a_moved_start_keeps_the_time_on_the_first_listed_day() {
+    // 2026-11-05 is a Thursday. The next Monday is 2026-11-09.
+    let draft = ready("Plan jeden Mo um 9");
+    assert_eq!(
+        local_range(&draft),
+        (
+            local_on(date(2026, 11, 9), "09:00"),
+            local_on(date(2026, 11, 9), "10:00")
+        )
     );
 }

@@ -1,12 +1,15 @@
 use super::*;
 use crate::app::{
     Mode, MutationEffect, UserAction, WorkerUpdate,
+    recurrence_editor::{RecurrenceEditorState, RecurrenceEndMode, WeekdayCursor},
     test_support::{
         FIXED_DAY, app_on_fixed_day, app_with_mock_events, dispatch_session, event_mutation,
     },
 };
+use crate::model::{RecurrenceFrequency, RecurrenceRule};
 use crate::test_time::berlin;
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, civil::date, tz::TimeZone};
+use std::collections::BTreeSet;
 
 fn press(app: &mut App, code: KeyCode) -> Option<AppCommand> {
     app.handle_key(KeyEvent::new(code, KeyModifiers::NONE))
@@ -338,5 +341,138 @@ async fn the_parse_without_an_open_insert_line_parses_an_empty_line() {
             start_date: FIXED_DAY,
             end_date_exclusive: FIXED_DAY.tomorrow().unwrap(),
         }
+    );
+}
+
+#[tokio::test]
+async fn control_s_saves_the_repeat_and_the_multi_day_end() {
+    // `FIXED_DAY` is a Thursday, so a repeat on Mondays starts on the next Monday.
+    let mut app = typed("Urlaub 3 Tage jeden Mo 4 mal").await;
+    let event = created(control(&mut app, 's'));
+    assert_eq!(event.title, "Urlaub");
+    let monday = date(2026, 9, 14);
+    assert_eq!(
+        event.time,
+        EventTimeInput::AllDay {
+            start_date: monday,
+            end_date_exclusive: date(2026, 9, 17),
+        }
+    );
+    assert_eq!(
+        event.recurrence,
+        [RecurrenceRule {
+            frequency: RecurrenceFrequency::Weekly,
+            interval: 1,
+            days_of_week: vec!["MO".into()],
+            occurrence_count: Some(4),
+            end_date: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn control_s_saves_a_timed_repeat_with_an_interval() {
+    let mut app = typed("Yoga um 18 alle 2 Wochen").await;
+    let event = created(control(&mut app, 's'));
+    let EventTimeInput::Timed { start, .. } = event.time else {
+        panic!("a timed event");
+    };
+    assert_eq!(berlin_local(start), "2026-09-10 18:00");
+    assert_eq!(
+        event.recurrence,
+        [RecurrenceRule {
+            frequency: RecurrenceFrequency::Weekly,
+            interval: 2,
+            days_of_week: vec!["TH".into()],
+            occurrence_count: None,
+            end_date: None,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn enter_opens_the_editor_with_the_repeat_rows_filled() {
+    let mut app = typed("Yoga um 18 jeden Mo und Do 5 mal").await;
+    press(&mut app, KeyCode::Enter);
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Enter must open the event form");
+    };
+    assert_eq!(form.start.text(), "2026-09-10 18:00");
+    let RecurrenceEditorState::Structured(data) = &form.recurrence else {
+        panic!("a structured repeat: {:?}", form.recurrence);
+    };
+    assert_eq!(data.rule.frequency, RecurrenceFrequency::Weekly);
+    assert_eq!(data.rule.interval, 1);
+    assert_eq!(data.end_mode, RecurrenceEndMode::AfterOccurrences);
+    assert_eq!(data.occurrence_count_buffer.text(), "5");
+    assert_eq!(data.validated_occurrence_count, Some(5));
+    assert_eq!(
+        form.weekday_selection,
+        BTreeSet::from([WeekdayCursor::Monday, WeekdayCursor::Thursday])
+    );
+    assert_eq!(form.weekday_cursor, WeekdayCursor::Monday);
+}
+
+#[tokio::test]
+async fn enter_opens_the_editor_with_the_interval_and_the_multi_day_dates() {
+    let mut app = typed("Gießen alle 3 Tage für 2 Tage").await;
+    press(&mut app, KeyCode::Enter);
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Enter must open the event form");
+    };
+    assert_eq!(
+        (form.start.text(), form.end.text()),
+        ("2026-09-10", "2026-09-11")
+    );
+    assert!(form.all_day);
+    let RecurrenceEditorState::Structured(data) = &form.recurrence else {
+        panic!("a structured repeat: {:?}", form.recurrence);
+    };
+    assert_eq!(data.rule.frequency, RecurrenceFrequency::Daily);
+    assert_eq!(data.rule.interval, 3);
+    assert_eq!(data.end_mode, RecurrenceEndMode::Never);
+    assert!(form.weekday_selection.is_empty());
+}
+
+#[tokio::test]
+async fn enter_without_a_repeat_opens_the_editor_without_one() {
+    let mut app = typed("Lunch").await;
+    press(&mut app, KeyCode::Enter);
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Enter must open the event form");
+    };
+    assert_eq!(form.recurrence, RecurrenceEditorState::none());
+}
+
+#[tokio::test]
+async fn control_s_refuses_an_event_longer_than_its_repeat() {
+    let mut app = typed("Urlaub 3 Tage täglich").await;
+    assert!(control(&mut app, 's').is_none());
+    assert_eq!(
+        app.status().unwrap().text,
+        "An event of 3 days cannot repeat daily"
+    );
+    assert_eq!(app.mode(), Mode::InsertLine);
+    assert_eq!(app.mutation_state, MutationState::Idle);
+}
+
+#[tokio::test]
+async fn enter_opens_the_editor_with_the_length_and_the_repeat_that_conflict() {
+    let mut app = typed("Messe 10 Tage wöchentlich").await;
+    press(&mut app, KeyCode::Enter);
+    let Some(Modal::Form(form)) = app.modal() else {
+        panic!("Enter must open the event form");
+    };
+    assert_eq!(
+        (form.start.text(), form.end.text()),
+        ("2026-09-10", "2026-09-19")
+    );
+    let RecurrenceEditorState::Structured(data) = &form.recurrence else {
+        panic!("a structured repeat: {:?}", form.recurrence);
+    };
+    assert_eq!(data.rule.frequency, RecurrenceFrequency::Weekly);
+    assert_eq!(
+        app.status().unwrap().text,
+        "An event of 10 days cannot repeat weekly"
     );
 }

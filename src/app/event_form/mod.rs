@@ -20,11 +20,11 @@ use crate::{
     layout::time_of_minute,
     model::{
         Attendee, Availability, CalendarInfo, Event, EventDraft, EventSpan, RecurrenceFrequency,
-        RecurrenceMutationScope, TimeZoneProvenance, local_time,
+        RecurrenceMutationScope, RecurrenceRule, TimeZoneProvenance, local_time,
     },
 };
 use draft::{TIMED_FORMAT, event_zone};
-use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date};
+use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use std::collections::BTreeSet;
 use tuilibr::text_field::TextField;
 
@@ -144,9 +144,8 @@ pub(super) struct AllDayEditorState {
 }
 
 /// Gives the weekday selection of a weekly rule and the cursor on its first day.
-fn weekday_state(event: &Event) -> (WeekdayCursor, BTreeSet<WeekdayCursor>) {
-    let selection = event
-        .recurrence
+fn weekday_state(rules: &[RecurrenceRule]) -> (WeekdayCursor, BTreeSet<WeekdayCursor>) {
+    let selection = rules
         .first()
         .filter(|rule| rule.frequency == RecurrenceFrequency::Weekly)
         .map_or_default(|rule| weekday_selection(&rule.days_of_week));
@@ -242,7 +241,7 @@ impl EventForm {
     /// Opens an edit form with the values of `event`.
     pub fn from_event(event: &Event, calendars: &[CalendarInfo], clock: &Clock) -> Self {
         let trusted_all_day = event.all_day_date_range();
-        let (weekday_cursor, weekday_selection) = weekday_state(event);
+        let (weekday_cursor, weekday_selection) = weekday_state(&event.recurrence);
         let (start, end) = time_text(event, trusted_all_day, clock);
         Self {
             editor_mode: EditorMode::Edit {
@@ -301,6 +300,18 @@ impl EventForm {
             organizer: event.organizer.clone(),
             attendees: event.attendees.clone(),
         }
+    }
+
+    /// Fills the repeat rows from `rules`, so that a new event from the insert line opens with
+    /// its repeat. `zone` reads the end date of a rule.
+    pub(in crate::app) fn with_recurrence(
+        mut self,
+        rules: &[RecurrenceRule],
+        zone: &TimeZone,
+    ) -> Self {
+        self.recurrence = RecurrenceEditorState::from_rules_in(rules, zone);
+        (self.weekday_cursor, self.weekday_selection) = weekday_state(rules);
+        self
     }
 
     /// Opens a create form with the values of `event`, without its identity and recurrence.

@@ -40,6 +40,26 @@ fn is_one_of(word: &str, keywords: &[&str]) -> bool {
         .any(|keyword| word.eq_ignore_ascii_case(keyword))
 }
 
+/// Tells if `word` is `keyword` without case. The keyword is lowercase. The comparison is per
+/// character, so that `TÄGLICH` matches `täglich`.
+pub(super) fn same_word(word: &str, keyword: &str) -> bool {
+    word.chars()
+        .flat_map(char::to_lowercase)
+        .eq(keyword.chars())
+}
+
+/// Tells if `word` is one of the lowercase keywords, with umlauts.
+pub(super) fn is_word_of(word: &str, keywords: &[&str]) -> bool {
+    keywords.iter().any(|keyword| same_word(word, keyword))
+}
+
+/// Reads a word of ASCII digits as a number. A word with another character is no number.
+pub(super) fn number(word: &str) -> Option<u32> {
+    (!word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| word.parse().ok())
+        .flatten()
+}
+
 /// Gives the number of words of the calendar phrase at the start of `words`.
 pub(super) fn calendar_phrase(words: &[&str]) -> Option<usize> {
     CALENDAR

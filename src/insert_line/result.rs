@@ -1,6 +1,6 @@
 //! The result types of the insert line and the rule that turns problems into a status.
 
-use crate::model::EventTimeInput;
+use crate::model::{EventTimeInput, RecurrenceRule};
 
 /// The event that an insert line describes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +15,8 @@ pub struct InsertLineDraft {
     pub location: Option<String>,
     /// The notes that the line gives. It is `None` when the line has no notes.
     pub notes: Option<String>,
+    /// The repeat rule that the line gives. It is empty when the line has no repeat.
+    pub recurrence: Vec<RecurrenceRule>,
 }
 
 /// Tells if the draft is ready to save, or why not.

@@ -6,6 +6,9 @@ tuilibr = "tuilibr"
 ratatui = "ratatui"
 # German test data: an event title "Ohne Ende".
 Ende = "Ende"
+# German keywords of the insert line: "alle 2 Wochen", "3 Tage".
+alle = "alle"
+tage = "tage"
 # A syllable of the hyphenation tests: "De|ve|lop|ment".
 ment = "ment"
 

@@ -1,9 +1,12 @@
 use super::*;
 use crate::model::instant;
 use crate::model::local_time;
-use crate::model::{CalendarPermissions, EventTimeInput};
+use crate::model::{CalendarPermissions, EventTimeInput, RecurrenceRule};
 use crate::test_time::berlin;
-use jiff::civil::{DateTime, Time, date};
+use jiff::{
+    ToSpan,
+    civil::{DateTime, Time, date},
+};
 
 mod corpus;
 mod phrases;
@@ -37,6 +40,7 @@ fn calendars() -> Vec<CalendarInfo> {
         calendar("antje", "Antje", true),
         calendar("familie", "Familie", true),
         calendar("verein", "Verein", true),
+        calendar("daily", "Daily", true),
     ]
 }
 
@@ -84,17 +88,31 @@ fn local_range(draft: &InsertLineDraft) -> (DateTime, DateTime) {
 }
 
 fn local(time: &str) -> DateTime {
-    DateTime::strptime("%Y-%m-%d %H:%M", format!("2026-11-05 {time}")).unwrap()
+    local_on(DATE, time)
+}
+
+/// Gives the local date and time of `time` on `date`. `24:00` is the midnight after the date.
+fn local_on(date: Date, time: &str) -> DateTime {
+    if time == "24:00" {
+        return date.tomorrow().unwrap().to_datetime(Time::midnight());
+    }
+    date.to_datetime(Time::strptime("%H:%M", time).unwrap())
 }
 
 /// The expected draft of a ready line. The time is the local start and end in Berlin on the
-/// test date, and `24:00` is the midnight after it. Without a time, the draft is all-day.
+/// first day, and `24:00` is the midnight after it. Without a time, the draft is all-day over
+/// `days` days.
 struct Line<'a> {
     time: Option<(&'a str, &'a str)>,
     title: &'a str,
     location: Option<&'a str>,
     notes: Option<&'a str>,
     calendar: &'a str,
+    /// The days from the test date to the first day of the event.
+    first_day: i64,
+    /// The length of an all-day event in days.
+    days: i64,
+    recurrence: Vec<RecurrenceRule>,
 }
 
 impl Default for Line<'_> {
@@ -105,19 +123,18 @@ impl Default for Line<'_> {
             location: None,
             notes: None,
             calendar: "work",
+            first_day: 0,
+            days: 1,
+            recurrence: vec![],
         }
     }
 }
 
 impl Line<'_> {
     fn draft(&self) -> InsertLineDraft {
+        let first_day = DATE.checked_add(self.first_day.days()).unwrap();
         let utc = |time| {
-            let local = if time == "24:00" {
-                DATE.tomorrow().unwrap().to_datetime(Time::midnight())
-            } else {
-                local(time)
-            };
-            local_time::resolve(&berlin(), local)
+            local_time::resolve(&berlin(), local_on(first_day, time))
                 .single()
                 .unwrap()
                 .timestamp()
@@ -128,8 +145,8 @@ impl Line<'_> {
                 end: utc(end),
             },
             None => EventTimeInput::AllDay {
-                start_date: DATE,
-                end_date_exclusive: DATE.tomorrow().unwrap(),
+                start_date: first_day,
+                end_date_exclusive: first_day.checked_add(self.days.days()).unwrap(),
             },
         };
         InsertLineDraft {
@@ -138,6 +155,7 @@ impl Line<'_> {
             calendar_id: self.calendar.into(),
             location: self.location.map(Into::into),
             notes: self.notes.map(Into::into),
+            recurrence: self.recurrence.clone(),
         }
     }
 }
@@ -167,6 +185,7 @@ fn a_full_line_fills_every_part() {
             location: Some("Ort"),
             notes: Some("Pulli mitbringen"),
             calendar: "private",
+            ..Line::default()
         },
     );
 }
@@ -295,6 +314,7 @@ fn umlauts_and_emoji_stay_whole_in_every_part() {
             location: Some("Café Müller"),
             notes: Some("🎂 mitbringen"),
             calendar: "berlin",
+            ..Line::default()
         },
     );
     assert_line(
