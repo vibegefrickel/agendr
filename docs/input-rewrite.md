@@ -162,6 +162,9 @@ Each step is one worker or one commit. Each step passes `just check` alone.
    steps of `TerminalSession` with the editor call. No input uses them yet. Independent.
 4. **The text field in every input.** Each input holds a `TextField`. The key handlers map
    the keys of the table. The UI draws the cursor. `Ctrl-G` works in every field. After 3.
+   Two duties from the pre-review of step 3: drop the crossterm `EventStream` before `suspend`
+   and make a new one after `resume`, because a pending poll takes keys from the editor. Ignore
+   SIGINT and SIGQUIT while the editor runs, because raw mode is off and `Ctrl-C` kills agendr.
 5. **The insert line.** The popup loses the preview. `Enter` opens the editor with the parsed
    values. `Ctrl-S` saves. After 1, 2 and 4.
 6. **The removal of the Details.** The read-only editor, the read-only rows, `o`, `Enter`, the
