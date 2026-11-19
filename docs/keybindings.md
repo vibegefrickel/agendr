@@ -223,7 +223,7 @@ on a later day, the same rule holds. A timed event keeps its start time and its 
 `i` or `a` opens one input line for the selected day. The line never holds a date. The grammar is:
 
 ```
-[HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
+title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in calendar name]  [/ notes to the end]
 ```
 
 | Key | Action |
@@ -233,13 +233,30 @@ on a later day, the same rule holds. A timed event keeps its start time and its 
 | `Esc` | Cancel |
 | `Backspace` | Delete the last character |
 
-Time shapes: `9`, `09`, `9:30`, `09:30`, `9-10:30`, `14-16`, `9:30–11`, `22-24`. A line
-without a time creates an all-day event. A start without an end uses
-`event.default_duration_minutes`. A range can end at `24:00`. `@` starts the location, and
-`/` starts the notes, also at the start of a word (`@Cafe`). `IN` in uppercase, as a separate
-word, starts the calendar name. A lowercase `in` stays text. A later marker of a kind that
-already started stays text. The calendar name matches a part of a calendar title, and an exact
-title wins. A timed event gets the default alarm of the full editor.
+The parts can come in any order. A phrase starts a part, and the part runs to the next phrase,
+marker or parenthesis. The other words are the title. The keywords match whole words without
+case, so `Internet` is text. The line never holds a date: `morgen` stays in the title.
+
+Times: `um 9`, `at 9:30`, `9 Uhr`, `9:30`, `12-14`, `9:30–11`, `von 12 bis 14`, `from 12 to 14`,
+`12:00 bis 14`, `12 Uhr bis 14 Uhr`. A clock shape is `9`, `09`, `9:30` or `09:30`. `von` and
+`from` need an end, so `Geschenk von 3 Kollegen` stays text. Without `von`, `from`, `um` or `at`,
+`bis` and `to` need a colon or `Uhr` at one end, or the start as the first word of the line. So
+`12 bis 14 Meeting` is a time, and `Bring 2 to 3 bottles` stays text. A bare hour such as `9` is a
+time only as the first word of the line, so `Raum 3` stays text. Before a clock shape, `at`
+starts a time. Before another word, `at` starts a location. A line without a time creates an
+all-day event. A start without an end uses `event.default_duration_minutes`. A range can end at
+`24:00`.
+
+`im`, `in`, `bei`, `at` and `@` start the location. As the last word of the line, `im`, `in`,
+`bei` and `at` are text, so `Check in` is a title. `mit` and `with` end the location, and they go
+to the title with the words after them. Words in parentheses are the notes. The notes end at the
+closing parenthesis, and punctuation right after it is dropped. `/` starts notes that run to the
+end of the line, so every word after `/` is text. `@` and `/` also work at the start of a word
+(`@Cafe`). `im Kalender`, `in Kalender` and `in calendar` start the calendar name, and they win
+over the location phrase. `Kalender kaufen` stays a title. A later phrase of a part that already
+started stays text. The calendar name matches a part of a calendar title, and an exact title
+wins. Without a calendar name, the event goes into the macOS default calendar. A timed event
+gets the default alarm of the full editor.
 
 ## Search filters
 
