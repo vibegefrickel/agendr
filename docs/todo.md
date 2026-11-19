@@ -189,6 +189,13 @@ place. The create form and the delete confirmation stay as popups.
       Color row cycles the twelve theme hues (the choice of the maintainer in the pane). The
       fixture `dense_day_app` has a fixed clock now, so `just check` no longer fails around 09:00.
 
+## Flaky tests
+
+- [ ] `tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal` times out after 10 s
+      in some full runs and passes alone (seen on 19 November 2026 in two worker runs). The
+      nextest `ci` profile retries the PTY tests once, `just check` does not. Find the cause
+      before a retry hides it.
+
 ## Decisions of the maintainer
 
 - [x] The rewrite of the overlays, the input fields and the modes has no plan document. Done on
