@@ -105,6 +105,19 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
   values back. The UI sends `WorkerCommand` values to the worker.
+- **One key map for the text fields.** Every text input holds a `TextField` (`src/text_field.rs`).
+  A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
+  `edit_for_key` (`src/app/text_input.rs`). `focused_text_field` is the one list of the inputs.
+  The viewport sync gives the field width to `App::scroll_text_into_view`. The draw shows
+  `visible(width)` through `InputRow` and sets the terminal cursor.
+- **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
+  `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`,
+  calls `suspend`, runs `external_editor::edit_text` and calls `resume`. Then it makes a new
+  `EventStream` and calls `App::apply_editor_result`. The worker runs on, and its updates wait
+  in the channel.
+- **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
+  tokio signal streams for the whole session. The helper runs in its own process group, so
+  terminal signals do not reach it.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
   schema and does not delete it.
@@ -217,6 +230,7 @@ src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
 src/app/search.rs      search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
+src/app/text_input.rs  the key map of the text fields (edit_for_key) and the Ctrl-G editor request of the focused field
 src/app/calendar_forms.rs, calendar_forms/  Calendar Manager forms: handlers.rs (keys),
                        changes.rs (the worker results of calendar changes)
 src/app/event_form/    the event editor: mod.rs (state, constructors), fields.rs, editing.rs,
@@ -240,7 +254,8 @@ src/ui/chrome.rs       the sidebar; chrome/status_bar.rs holds the status bar an
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (view, details popup), forms.rs
 src/ui/modals/         one file per popup: insert_line, date_jump, details, query_lists, form, confirm, help
 src/ui/text.rs, text/  shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks), popup.rs (popup rects and blocks),
-                       widgets.rs (content block, form rows, empty state), time.rs (clock text)
+                       widgets.rs (content block, form rows, empty state), time.rs (clock text),
+                       input.rs (InputRow: the field window and the terminal cursor)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: content, sidebar, footer and body (the popup bounds)
 src/layout/timeline/   TimelineLayout: mod.rs (days, all-day lanes, viewport), segments.rs, runs.rs

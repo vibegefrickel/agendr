@@ -218,6 +218,35 @@ A drag moves an event. In the Month grid and in the all-day lanes of the time gr
 on another day moves the event. The event moves by the days that the pointer moved. If you grab a multi-day event
 on a later day, the same rule holds. A timed event keeps its start time and its duration.
 
+## Text fields
+
+Every text input uses these keys: the insert line, the date jump, the search, the palette, the
+text rows of the event editor, the alarm text steps and the calendar forms. If a mode uses a
+key for another purpose, the mode key wins.
+
+| Key | Edit |
+| --- | --- |
+| A character without Ctrl or Alt | Insert it at the cursor |
+| `←` / `→` | Move one character |
+| `Alt-←` / `Alt-→`, `Alt-B` / `Alt-F` | Move one word |
+| `Home` / `End`, `Ctrl-A` / `Ctrl-E` | Move to the start / the end |
+| `Backspace`, `Ctrl-H` | Delete the character before the cursor |
+| `Delete`, `Ctrl-D` | Delete the character under the cursor |
+| `Ctrl-W` | Delete the word before the cursor |
+| `Ctrl-U` | Delete the text before the cursor |
+| `Ctrl-K` | Delete the text from the cursor to the end |
+| `Ctrl-G` | Edit the text in `$VISUAL`, `$EDITOR` or `nvim` |
+
+Only the Notes field keeps its lines in the external editor. The editor joins the lines of
+every other field with one space. A field has one row, and `⏎` shows a line break.
+
+The mode keys that win:
+
+- In the insert line, `Ctrl-E` opens the full editor. `End` moves to the end.
+- In the choice rows of the event editor, `←`, `→` and `Space` change the value.
+- In the event editor, `Tab`, `↑` and `↓` move to another field.
+- In the source row of the calendar create form, `←`, `→` and `Space` change the source.
+
 ## Insert line (INSERT mode)
 
 `i` or `a` opens one input line for the selected day. The line never holds a date. The grammar is:
@@ -231,7 +260,6 @@ title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in
 | `Enter`, `Ctrl-S` | Save the event on the selected day. If the line is not ready, the status line shows the first warning |
 | `Ctrl-E` | Open the full editor with the parsed values |
 | `Esc` | Cancel |
-| `Backspace` | Delete the last character |
 
 The parts can come in any order. A phrase starts a part, and the part runs to the next phrase,
 marker or parenthesis. The other words are the title. The keywords match whole words without
