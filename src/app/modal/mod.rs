@@ -12,7 +12,7 @@ use crate::{
 };
 use tuilibr::text_field::TextField;
 
-/// The kind of the current overlay, without its data. Key routing, the footer and the tests
+/// The kind of the current overlay, without its data. Key routing, the status bar and the tests
 /// match on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {

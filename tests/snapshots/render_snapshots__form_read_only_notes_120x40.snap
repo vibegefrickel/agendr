@@ -5,24 +5,23 @@ expression: "render(&mut app, 120, 40)"
  W03                                                      ▶ WED 14 ◀                                                    
  all-day Conference                                                                                                     
           ╭─ Event ──────────────────────────────────────────────────────────────────────────────────────────╮          
- 06:00  ─ │                                                                                                  │          
-        ┄ │ Title:          Architecture review                                                              │          
- 07:00  ─ │ Calendar:       Work                                                                             │          
-        ┄ │ Start:          2026-01-14 13:00                                                                 │          
- 08:00  ─ │ End:            2026-01-14 14:00                                                                 │          
-        ┄ │ All day:        no                                                                               │          
- 09:00  ▏T│ Location:                                                                                        │        ▕ 
-        ┄ │ Notes:          Dial-in: +49 30 1234567, PIN 4711                                                │          
- 10:00  ─ │                                                                                                  │          
-        ━━│                 Bring the slides of the last review and the open questions of the architecture   │━━━━━━━━━ 
- 11:00  ─ │                 board for the next planning.                                                     │          
-        ┄ │ URL:                                                                                             │          
- 12:00  ─ │ Alerts:         None                                                                             │          
-        ┄ │ Repeat:         Never                                                                            │          
- 13:00  ▌▶│ Time zone:      Europe/Berlin                                                                    │        ▐ 
-        ▌D│ Availability:   busy                                                                             │        ▐ 
- 14:00  ─ │ Repeat summary: Does not repeat                                                                  │          
         ┄ │                                                                                                  │          
+ 07:00  ─ │ Title:          Architecture review                                                              │          
+        ┄ │ Calendar:       Work                                                                             │          
+ 08:00  ─ │ Start:          2026-01-14 13:00                                                                 │          
+        ┄ │ End:            2026-01-14 14:00                                                                 │          
+ 09:00  ▏T│ All day:        no                                                                               │        ▕ 
+        ┄ │ Location:                                                                                        │          
+ 10:00  ─ │ Notes:          Dial-in: +49 30 1234567, PIN 4711                                                │          
+        ━━│                                                                                                  │━━━━━━━━━ 
+ 11:00  ─ │                 Bring the slides of the last review and the open questions of the architecture   │          
+        ┄ │                 board for the next planning.                                                     │          
+ 12:00  ─ │ URL:                                                                                             │          
+        ┄ │ Alerts:         None                                                                             │          
+ 13:00  ▌▶│ Repeat:         Never                                                                            │        ▐ 
+        ▌D│ Time zone:      Europe/Berlin                                                                    │        ▐ 
+ 14:00  ─ │ Availability:   busy                                                                             │          
+        ┄ │ Repeat summary: Does not repeat                                                                  │          
  15:00  ─ │                                                                                                  │          
         ┄ │                                                                                                  │          
  16:00  ─ │                                                                                                  │          
@@ -41,4 +40,5 @@ expression: "render(&mut app, 120, 40)"
         ┄ ╰──────────────────────────────────────────────────────────────── j/k scroll · o open · Esc close ─╯          
  23:00  ─                                                                                                               
         ┄                                                                                                               
- VIEW                           Calendar “Work” is read-only                           DAY  Wed 14 Jan  10:30  ✓ Cached
+ VIEW  NEXT: 13:00 Architecture review                                                 DAY  Wed 14 Jan  10:30  ✓ Cached 
+Calendar “Work” is read-only

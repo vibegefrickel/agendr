@@ -1,39 +1,34 @@
+//! The result lists of the search and the palette. The omnibox holds the typed query, and the
+//! list sits right above it, at the bottom of the body, like the list of a finder.
+
 use crate::{
     app::{App, PaletteEntry, QueryList},
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::{DIALOG_FRAME, dialog_share, input_view},
-        theme::{active_style, emphasis_style, palette, selection_style},
+        text::{DIALOG_FRAME, dialog_share},
+        theme::{emphasis_style, palette, selection_style},
     },
 };
 use ratatui::{
     Frame,
-    layout::{Constraint, Layout, Rect},
+    layout::Rect,
     style::Style,
     text::{Line, Span},
-    widgets::{List, ListItem, ListState, Paragraph},
+    widgets::{List, ListItem, ListState},
 };
-use tuilibr::frame::{TextFieldView, dialog_box, dialog_rect, draw_text_field, text_field_width};
-use tuilibr::text_field::TextField;
+use tuilibr::frame::dialog_box;
 
-/// Draws the search input, the count and the list of matching events.
+/// Draws the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
-    let inner = dialog_box(
+    let list_area = draw_list_box(
         frame,
         body,
         "Global Search",
         search_size(body),
-        Some("↑↓ result · Enter show · Esc close"),
+        "↑↓ result · Enter show · Esc close",
     );
-    let [input, count, list_area] = query_rows(inner);
-    draw_text_field(frame, input, &prompt_row("/ ", &search.query));
     let results = app.resolve_search_results(search);
-    frame.render_widget(
-        Paragraph::new(format!("{} results", results.len()))
-            .style(Style::default().fg(palette().muted)),
-        count,
-    );
     let colors = CalendarColors::new(&app.snapshot.calendars);
     let items = results
         .iter()
@@ -90,22 +85,20 @@ fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'s
     ]))
 }
 
-/// Draws the palette input and the list of matching commands.
+/// Draws the list of matching commands.
 pub(in crate::ui) fn draw_palette(
     frame: &mut Frame<'_>,
     app: &App,
     palette_state: &QueryList,
     body: Rect,
 ) {
-    let inner = dialog_box(
+    let list_area = draw_list_box(
         frame,
         body,
         "Command Palette",
         palette_size(body),
-        Some("↑↓ command · Enter run · Esc close"),
+        "↑↓ command · Enter run · Esc close",
     );
-    let [input, _, list_area] = query_rows(inner);
-    draw_text_field(frame, input, &prompt_row("> ", &palette_state.query));
     let commands = app.palette_entries_for(palette_state.query.text());
     let items = commands.iter().map(palette_item).collect::<Vec<_>>();
     let list = List::new(items)
@@ -119,19 +112,7 @@ pub(in crate::ui) fn draw_palette(
     frame.render_stateful_widget(list, list_area, &mut state);
 }
 
-/// Gives the columns of the search query, so that the viewport sync scrolls it.
-pub(in crate::ui) fn search_input_width(search: &QueryList, body: Rect) -> usize {
-    let [input, _, _] = query_rows(dialog_rect(body, search_size(body)));
-    text_field_width(input, &prompt_row("/ ", &search.query).prefix)
-}
-
-/// Gives the columns of the palette query, so that the viewport sync scrolls it.
-pub(in crate::ui) fn palette_input_width(palette_state: &QueryList, body: Rect) -> usize {
-    let [input, _, _] = query_rows(dialog_rect(body, palette_size(body)));
-    text_field_width(input, &prompt_row("> ", &palette_state.query).prefix)
-}
-
-/// Gives the size of the search box, so that the draw and the input width agree.
+/// Gives the size of the search box from the size of the body.
 fn search_size(body: Rect) -> (u16, u16) {
     dialog_share(body, 78, 72)
 }
@@ -139,32 +120,39 @@ fn search_size(body: Rect) -> (u16, u16) {
 /// The commands that the palette list shows without a scroll.
 const PALETTE_LIST_ROWS: u16 = 10;
 
-/// Gives the size of the palette box, so that the draw and the input width agree. The height
-/// holds the input row, one row below it and `PALETTE_LIST_ROWS` commands.
+/// Gives the size of the palette box. The height holds `PALETTE_LIST_ROWS` commands.
 fn palette_size(body: Rect) -> (u16, u16) {
     (
         body.width.saturating_mul(3).saturating_div(4).max(36),
-        PALETTE_LIST_ROWS + 2 + DIALOG_FRAME,
+        PALETTE_LIST_ROWS + DIALOG_FRAME,
     )
 }
 
-/// Splits the inner rect of a query box into the input row, one row below it and the list.
-fn query_rows(inner: Rect) -> [Rect; 3] {
-    Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Min(0),
-    ])
-    .areas(inner)
+/// Draws a list box at the bottom of the body, right above the bar, and gives the area of the
+/// list inside it.
+fn draw_list_box(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    title: &str,
+    size: (u16, u16),
+    hint: &str,
+) -> Rect {
+    let (area, size) = bottom_anchor(body, size);
+    dialog_box(frame, area, title, size, Some(hint))
 }
 
-/// Builds a prompt row: the bold prefix and the typed query.
-fn prompt_row<'a>(prefix: &'static str, query: &'a TextField) -> TextFieldView<'a> {
-    input_view(
-        Span::styled(prefix, active_style()),
-        query,
-        Style::default().fg(palette().text),
-    )
+/// Gives the area and the size for `dialog_box`, so that the box ends on the last row of the
+/// body. `dialog_box` centers a box that fits with one row of margin above and below it, so
+/// the area starts one row above the box and ends one row under the body. The box never draws
+/// into that last row.
+fn bottom_anchor(body: Rect, (width, height): (u16, u16)) -> (Rect, (u16, u16)) {
+    let height = height.min(body.height.saturating_sub(1));
+    let area = Rect {
+        y: body.bottom().saturating_sub(height).saturating_sub(1),
+        height: height.saturating_add(2),
+        ..body
+    };
+    (area, (width, height))
 }
 
 /// Builds one command row. A disabled command is muted and names its reason.
@@ -203,11 +191,49 @@ mod tests {
     use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 
     #[test]
-    fn the_palette_box_shows_ten_commands_below_the_input() {
-        let body = Rect::new(0, 0, 120, 39);
-        let [_, _, list] = super::query_rows(super::dialog_rect(body, super::palette_size(body)));
+    fn the_palette_box_shows_ten_commands_and_ends_on_the_last_row_of_the_body() {
+        let body = Rect::new(0, 0, 120, 38);
+        let (area, size) = super::bottom_anchor(body, super::palette_size(body));
+        let list = tuilibr::frame::dialog_rect(area, size);
         assert_eq!(list.height, super::PALETTE_LIST_ROWS);
         assert_eq!(super::PALETTE_LIST_ROWS, 10);
+        // The list, one padding row and the bottom border end on the last row of the body.
+        assert_eq!(list.bottom() + 2, body.bottom());
+    }
+
+    #[test]
+    fn a_box_taller_than_the_body_keeps_its_top_border_inside_the_body() {
+        let body = Rect::new(0, 0, 80, 8);
+        let (area, size) = super::bottom_anchor(body, (60, 30));
+        assert_eq!(size, (60, 7));
+        assert_eq!(area, Rect::new(0, 0, 80, 9));
+        let list = tuilibr::frame::dialog_rect(area, size);
+        // The top border on row 1, one padding row, the list, one padding row, the bottom border
+        // on row 7.
+        assert_eq!(list, Rect::new(12, 3, 56, 3));
+    }
+
+    #[tokio::test]
+    async fn the_search_box_has_no_input_row_and_sits_right_above_the_bar() {
+        let mut app = crate::ui::test_support::dense_day_app(2, false).await;
+        app.enter_modal(Modal::Search(QueryList {
+            query: "dense event".into(),
+            ..QueryList::default()
+        }));
+        app.refresh_search_results();
+        let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+        let (_, bottom) = crate::ui::test_support::find_in_buffer(&buffer, "╰")
+            .expect("the search box has a bottom border");
+        // The body ends on row 37, above the bar on row 38 and the omnibox on row 39.
+        assert_eq!(bottom, 37);
+        let rows = crate::ui::test_support::buffer_rows(&buffer);
+        // The box holds the two results and no input row. The omnibox holds the query.
+        let first_row = rows
+            .iter()
+            .position(|row| row.contains("Global Search"))
+            .unwrap();
+        assert!(rows[first_row + 2].contains("Dense event"), "{rows:#?}");
+        assert!(rows[39].starts_with("/dense event"), "{rows:#?}");
     }
 
     #[tokio::test]

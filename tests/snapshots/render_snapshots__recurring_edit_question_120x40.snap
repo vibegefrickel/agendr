@@ -5,7 +5,6 @@ expression: "render(&mut app, 120, 40)"
  W03                                                      ▶ WED 14 ◀                                                    
  all-day Conference                                                                                                     
                                                                                                                         
- 06:00  ─                                                                                                               
         ┄                                                                                                               
  07:00  ─                                                                                                               
         ┄                                                                                                               
@@ -41,4 +40,5 @@ expression: "render(&mut app, 120, 40)"
         ┄                                                                                                               
  23:00  ─                                                                                                               
         ┄                                                                                                               
+ CONFIRM  NEXT: 13:00 Architecture review                                              DAY  Wed 14 Jan  10:30  ✓ Cached 
 edit recurring event  1 this occurrence  2 this and future  esc cancel

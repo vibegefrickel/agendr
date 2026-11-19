@@ -5,17 +5,16 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-day▶ Confere…▶ Confere…                                                    
                                                                                 
- 04:00  ─         ─         ─         ─          ─         ─         ─          
  05:00  ─         ─         ─         ─          ─         ─         ─          
  06:00  ─         ─         ─         ─          ─         ─         ─          
  07:00  ─         ─         ─         ─          ─         ─         ─          
  08:00  ─         ─         ─         ─          ─         ─         ─          
  09:00  ▏Team st…▕─         ─         ─          ─         ─         ─          
- 10:00  ╭─ New event on Wednesday, 14 January 2026 ─────────────────────╮┈┈┈┈┈┈ 
- 11:00  │                                                               │       
- 12:00  │ > w with the whole product team @ Room 3 / Bring the roadmap  │       
- 13:00  │                                                               │       
- 14:00  ╰───────────────────── Enter editor · Ctrl-S save · Esc cancel ─╯       
+ 10:00  ━━ NOW ━━━▏Project…▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─         ─         ─         ─          ─         ─         ─          
+ 12:00  ─         ─         ─         ─          ─         ─         ─          
+ 13:00  ▏Archite…▕─         ─         ─          ─         ─         ─          
+ 14:00  ─         ─         ─         ─          ─         ─         ─          
  15:00  ─         ─         ─         ─          ─         ─         ─          
  16:00  ─         ─         ─         ─          ─         ─         ─          
  17:00  ─         ─         ─         ─          ─         ─         ─          
@@ -26,4 +25,5 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
  INSERT  NEXT: 13:00 Architecture review     7-DAY  Wed 14 Jan  10:30  ✓ Cached 
-cursor at column 70, row 11
++ng review with the whole product team @ Room 3 / Bring the roadmap  Wed 14 Jan 
+cursor at column 67, row 23

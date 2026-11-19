@@ -84,7 +84,7 @@ fn week_navigation_rerenders_the_visible_seven_day_window() {
     app.active_date = date(2026, 9, 10);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
-    // The day header row of the grid names the visible days. A status can hide the footer.
+    // The day header row of the grid names the visible days.
     let first_day = |app: &App| {
         let start = app.view_range().0.to_zoned_datetime(TimeZone::system());
         format!("{} {}", start.strftime("%a"), start.day())

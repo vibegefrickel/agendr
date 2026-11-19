@@ -1,4 +1,4 @@
-//! The split of the screen into the body and the footer.
+//! The split of the screen into the body, the status bar and the omnibox.
 
 use ratatui::{
     layout::{Constraint, Layout, Rect},
@@ -7,28 +7,33 @@ use ratatui::{
 
 /// The minimum rows of the body.
 const MIN_BODY_ROWS: u16 = 6;
-/// The rows of the footer: the status bar.
-const FOOTER_ROWS: u16 = 1;
+/// The rows of the status bar.
+const BAR_ROWS: u16 = 1;
+/// The rows of the omnibox. agendr has no multi-line draft, so the omnibox keeps one row.
+const OMNIBOX_ROWS: u16 = 1;
 
 /// The screen regions that the drawing, the hit testing and the viewport sync share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameLayout {
-    /// The rows above the footer. The active view, the Calendar Manager and the popups stay
+    /// The rows above the status bar. The active view, the Calendar Manager and the popups stay
     /// in it. They start at the top of the screen.
     pub(crate) body: Rect,
-    /// The footer bar.
-    pub(crate) footer: Rect,
+    /// The status bar, under the body.
+    pub(crate) bar: Rect,
+    /// The omnibox, the last row: a question, a typed line or the status text.
+    pub(crate) omnibox: Rect,
 }
 
 impl FrameLayout {
     /// Splits the screen once, so that every consumer of a frame gets the same rectangles.
     pub(crate) fn new(area: Rect) -> Self {
-        let [body, footer] = Layout::vertical([
+        let [body, bar, omnibox] = Layout::vertical([
             Constraint::Min(MIN_BODY_ROWS),
-            Constraint::Length(FOOTER_ROWS),
+            Constraint::Length(BAR_ROWS),
+            Constraint::Length(OMNIBOX_ROWS),
         ])
         .areas(area);
-        Self { body, footer }
+        Self { body, bar, omnibox }
     }
 }
 
@@ -64,10 +69,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_body_takes_every_row_above_the_footer() {
+    fn the_body_takes_every_row_above_the_bar_and_the_omnibox() {
         let layout = FrameLayout::new(Rect::new(0, 0, 120, 40));
-        assert_eq!(layout.body, Rect::new(0, 0, 120, 39));
-        assert_eq!(layout.footer, Rect::new(0, 39, 120, 1));
+        assert_eq!(layout.body, Rect::new(0, 0, 120, 38));
+        assert_eq!(layout.bar, Rect::new(0, 38, 120, 1));
+        assert_eq!(layout.omnibox, Rect::new(0, 39, 120, 1));
+    }
+
+    #[test]
+    fn a_low_screen_keeps_the_minimum_body_above_the_two_rows() {
+        let layout = FrameLayout::new(Rect::new(0, 0, 80, 8));
+        assert_eq!(layout.body, Rect::new(0, 0, 80, 6));
+        assert_eq!(layout.bar, Rect::new(0, 6, 80, 1));
+        assert_eq!(layout.omnibox, Rect::new(0, 7, 80, 1));
     }
 
     #[test]

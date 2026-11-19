@@ -1,12 +1,10 @@
-//! The footer: one status bar in the shape of the vim status line, drawn by
-//! `tuilibr::frame::draw_bar`. The mode block, the next event at the left, the status text and
-//! the typed query in the middle, the zoom, the date and the time at the right, and the sync
-//! state at the right edge.
+//! The status bar in the shape of the vim status line, drawn by `tuilibr::frame::draw_bar`:
+//! the mode block and the next event at the left, the zoom, the date and the time at the right,
+//! and the sync state at the right edge. The omnibox under it shows the question, the typed line
+//! and the status text.
 
-use super::super::modals::PALETTE_KEY;
 use super::super::text::time_text;
-use super::super::theme::palette;
-use crate::app::{App, Modal, Mode, PaletteCommand, VisibleStatus};
+use crate::app::{App, Mode};
 use crate::model::Event;
 use jiff::SignedDuration;
 use ratatui::{
@@ -16,20 +14,16 @@ use ratatui::{
     text::Span,
     widgets::Clear,
 };
-use tuilibr::frame::{BarText, BarView, ModeView, draw_bar, draw_question};
+use tuilibr::frame::{BarView, ModeView, draw_bar};
+use tuilibr::time::bar_date;
 
 /// The days after now in which the status bar looks for the next event.
 const NEXT_EVENT_DAYS: i64 = 7;
 
-/// Draws the question row while a question is open, else the status bar, through the shared frame, so that agendr has the bar of the other apps.
-pub(in crate::ui) fn draw_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
+/// Draws the status bar through the shared frame, so that agendr has the bar of the other apps.
+pub(in crate::ui) fn draw_status_bar(frame: &mut Frame<'_>, app: &App, area: Rect) {
     // The texts change length often. The clear removes the glyphs of a longer text.
     frame.render_widget(Clear, area);
-    // A question takes the whole row, so the bar waits until the user answers.
-    if let Some(question) = app.question() {
-        draw_question(frame, area, &question.view());
-        return;
-    }
     // The bar has no mouse target, so the areas of the left parts stay unused.
     draw_bar(frame, bar_view(app), area, 0);
 }
@@ -39,17 +33,9 @@ fn bar_view(app: &App) -> BarView {
     let now = app.clock.zoned_now();
     BarView {
         mode: mode_view(app.mode()),
-        left: next_event_span(app)
-            // The bar fits the left part before the middle, so the next event gives its room to
-            // a message for its 8 s and to an open query.
-            .filter(|_| app.visible_message().is_none() && query_echo(app).is_none())
-            .into_iter()
-            .collect(),
-        middle: middle_texts(app),
-        right: vec![
-            app.zoom.name().to_ascii_uppercase(),
-            now.strftime("%a %-d %b").to_string(),
-        ],
+        left: next_event_span(app).into_iter().collect(),
+        middle: Vec::new(),
+        right: vec![app.zoom.name().to_ascii_uppercase(), bar_date(&now)],
         time: time_text(app, &now),
         icons: vec![sync_icon(app)],
     }
@@ -123,38 +109,6 @@ fn next_event_span(app: &App) -> Option<Span<'static>> {
     )))
 }
 
-/// Gives the middle: the typed query of an open prompt first, so that a long message never
-/// hides it, then the notice or the error.
-fn middle_texts(app: &App) -> Vec<BarText> {
-    let mut middle = Vec::with_capacity(2);
-    if let Some((prefix, query)) = query_echo(app) {
-        middle.push(BarText {
-            parts: vec![format!("{prefix}{query}")],
-            style: Style::default(),
-            keep_end: true,
-        });
-    }
-    if let Some(status) = app.visible_message() {
-        middle.push(status_text(status));
-    }
-    middle
-}
-
-/// Gives a notice in the text color and an error in red.
-fn status_text(status: VisibleStatus<'_>) -> BarText {
-    let (text, style) = match status {
-        VisibleStatus::Error(text) => (text, Style::default().fg(Color::Red)),
-        VisibleStatus::Notice(text) | VisibleStatus::Backend { text, .. } => {
-            (text, Style::default().fg(palette().text))
-        }
-    };
-    BarText {
-        parts: vec![text.to_owned()],
-        style,
-        keep_end: false,
-    }
-}
-
 /// Finds the first timed event of an enabled calendar that starts after now, within 7 days.
 /// An all-day event has no start time, so it is never the next event.
 fn next_event(app: &App) -> Option<&Event> {
@@ -200,16 +154,6 @@ fn sync_text(app: &App) -> &'static str {
         }
     } else {
         "○ Offline cache"
-    }
-}
-
-/// Gives the prefix and the text of the open query: the palette, the search or the date jump.
-fn query_echo(app: &App) -> Option<(&'static str, &str)> {
-    match app.modal() {
-        Some(Modal::Palette(list)) => Some((PALETTE_KEY, list.query.text())),
-        Some(Modal::Search(list)) => Some((PaletteCommand::Search.key_hint(), list.query.text())),
-        Some(Modal::DateJump(input)) => Some(("", input.text())),
-        _ => None,
     }
 }
 

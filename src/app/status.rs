@@ -8,10 +8,11 @@ use crate::{
 use jiff::{SignedDuration, ZonedDateTime};
 use std::time::Instant;
 
-/// A status text disappears from the footer after this time.
+/// A status text disappears from the omnibox after this time.
 const STATUS_LIFETIME: SignedDuration = SignedDuration::from_secs(8);
 
-/// Tells a confirmation from a problem, because the footer gives them other colors and priorities.
+/// Tells a confirmation from a problem, because the omnibox gives them other colors and the
+/// error comes first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
     /// A confirmation or a hint, for example "Event created".
@@ -20,10 +21,10 @@ pub enum StatusKind {
     Error,
 }
 
-/// One status message and the time of its write, so that the footer can expire it.
+/// One status message and the time of its write, so that the omnibox can expire it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusLine {
-    /// The text for the footer.
+    /// The text for the omnibox.
     pub text: String,
     /// The kind selects the color and the priority.
     pub kind: StatusKind,
@@ -34,7 +35,7 @@ pub struct StatusLine {
 }
 
 impl StatusLine {
-    /// Keeps the expiry rule in one place for the footer and the tests. On the system clock,
+    /// Keeps the expiry rule in one place for the omnibox and the tests. On the system clock,
     /// the monotonic mark measures the age, so that a wall clock jump cannot extend it.
     fn is_visible_on(&self, clock: &Clock) -> bool {
         match (clock, self.started) {
@@ -45,8 +46,8 @@ impl StatusLine {
     }
 }
 
-/// One visible status text. The status bar shows a notice or an error in its middle, before a
-/// typed query. A range or backend state shows only in the sync state at the right edge.
+/// One visible status text. The omnibox shows a notice or an error while no question and no
+/// typed line take it. A range or backend state shows only in the sync state of the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisibleStatus<'a> {
     /// A status error. It shows in the error color.
@@ -73,7 +74,7 @@ impl App {
         self.set_status(text.into(), StatusKind::Error);
     }
 
-    /// Removes the status text, so that the bar shows the typed query or nothing.
+    /// Removes the status text, so that the omnibox shows the typed line or nothing.
     pub fn clear_status(&mut self) {
         self.status = None;
     }
@@ -99,7 +100,7 @@ impl App {
         current.map(|status| VisibleStatus::Notice(&status.text))
     }
 
-    /// Holds the expiry rule of the notice or the error, so that the footer only formats it.
+    /// Holds the expiry rule of the notice or the error, so that the omnibox only formats it.
     /// The range and backend states do not hide it, because the sync text shows them.
     pub fn visible_message(&self) -> Option<VisibleStatus<'_>> {
         self.status

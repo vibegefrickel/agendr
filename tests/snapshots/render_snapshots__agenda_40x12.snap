@@ -3,7 +3,6 @@ source: tests/render_snapshots.rs
 expression: screen
 ---
                                         
-                                        
        TODAY  Wednesday, January 14     
       ─────────────────────────────     
                                         

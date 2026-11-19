@@ -5,17 +5,16 @@ expression: "render(&mut app, 80, 24)"
  W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-day▶ Confere…▶ Confere…                                                    
                                                                                 
- 04:00  ─         ─         ─         ─          ─         ─         ─          
  05:00  ─         ─         ─         ─          ─         ─         ─          
  06:00  ─         ─         ─         ─          ─         ─         ─          
  07:00  ─         ─         ─         ─          ─         ─         ─          
  08:00  ─         ─         ─         ─          ─         ─         ─          
  09:00  ▏Team st…▕─         ─         ─          ─         ─         ─          
- 10:00  ╭─ New event on Wednesday, 14 January 2026 ─────────────────────╮┈┈┈┈┈┈ 
- 11:00  │                                                               │       
- 12:00  │ > 14:00 Stand-up @ Room 3                                     │       
- 13:00  │                                                               │       
- 14:00  ╰───────────────────── Enter editor · Ctrl-S save · Esc cancel ─╯       
+ 10:00  ━━ NOW ━━━▏Project…▕┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ─         ─         ─         ─          ─         ─         ─          
+ 12:00  ─         ─         ─         ─          ─         ─         ─          
+ 13:00  ▏Archite…▕─         ─         ─          ─         ─         ─          
+ 14:00  ─         ─         ─         ─          ─         ─         ─          
  15:00  ─         ─         ─         ─          ─         ─         ─          
  16:00  ─         ─         ─         ─          ─         ─         ─          
  17:00  ─         ─         ─         ─          ─         ─         ─          
@@ -25,4 +24,5 @@ expression: "render(&mut app, 80, 24)"
  21:00  ─         ─         ─         ─          ─         ─         ─          
  22:00  ─         ─         ─         ─          ─         ─         ─          
  23:00  ─         ─         ─         ─          ─         ─         ─          
- INSERT  NEXT: 13:00 Architecture review     7-DAY  Wed 14 Jan  10:30  ✓ Cached
+ INSERT  NEXT: 13:00 Architecture review     7-DAY  Wed 14 Jan  10:30  ✓ Cached 
++14:00 Stand-up @ Room 3                                             Wed 14 Jan

@@ -349,21 +349,6 @@ fn popup_inner(buffer: &Buffer, title: &str) -> PopupInner {
     }
 }
 
-/// Gives the rows inside the popup border with `title`, without the trailing blanks.
-pub(crate) fn popup_rows(buffer: &Buffer, title: &str) -> Vec<String> {
-    let inner = popup_inner(buffer, title);
-    (inner.top..inner.bottom)
-        .map(|y| {
-            visible_cells(buffer, y, inner.left, inner.right)
-                .into_iter()
-                .map(|(_, symbol)| symbol)
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
-        })
-        .collect()
-}
-
 /// Gives the foreground and the modifiers of the first cell of `needle` inside the popup with
 /// `title`. The search never leaves the popup, so text next to it cannot match.
 pub(crate) fn popup_style_of(buffer: &Buffer, title: &str, needle: &str) -> (Color, Modifier) {

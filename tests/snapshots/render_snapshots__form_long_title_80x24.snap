@@ -5,25 +5,25 @@ expression: "render_with_cursor(&mut app, 80, 24)"
  W03    ▶ WED 14 ◀  Thu 15    Fri 16    Sat 17     Sun 18    Mon 19    Tue 20   
  all-da╭─ Create Event ──────────────────────────────────────────────────╮      
        │                                                                 │      
- 04:00 │ Title:          th the whole product team and the design guild  │      
- 05:00 │ Calendar:       Work                                            │      
- 06:00 │ Start:          2026-01-14 10:30                                │      
- 07:00 │ End:            2026-01-14 11:30                                │      
- 08:00 │ All day:        no                                              │      
- 09:00 │ Location:                                                       │      
- 10:00 │ Notes:                                                          │┈┈┈┈┈ 
- 11:00 │                                                                 │      
+ 05:00 │ Title:          th the whole product team and the design guild  │      
+ 06:00 │ Calendar:       Work                                            │      
+ 07:00 │ Start:          2026-01-14 10:30                                │      
+ 08:00 │ End:            2026-01-14 11:30                                │      
+ 09:00 │ All day:        no                                              │      
+ 10:00 │ Location:                                                       │┈┈┈┈┈ 
+ 11:00 │ Notes:                                                          │      
  12:00 │                                                                 │      
- 13:00 │ URL:                                                            │      
- 14:00 │ Alerts:         > 15m before                                    │      
- 15:00 │ Repeat:         Never                                           │      
- 16:00 │ Time zone:      Europe/Berlin                                   │      
- 17:00 │ Availability:   busy                                            │      
- 18:00 │ Repeat summary: Does not repeat                                 │      
- 19:00 │                                                                 │      
+ 13:00 │                                                                 │      
+ 14:00 │ URL:                                                            │      
+ 15:00 │ Alerts:         > 15m before                                    │      
+ 16:00 │ Repeat:         Never                                           │      
+ 17:00 │ Time zone:      Europe/Berlin                                   │      
+ 18:00 │ Availability:   busy                                            │      
+ 19:00 │ Repeat summary: Does not repeat                                 │      
  20:00 │                                                                 │      
  21:00 │                                                                 │      
  22:00 ╰────────────────────────── Tab field · Ctrl-S save · Esc cancel ─╯      
  23:00  ─         ─         ─         ─          ─         ─         ─          
  EDIT  NEXT: 13:00 Architecture review       7-DAY  Wed 14 Jan  10:30  ✓ Cached 
+                                                                                
 cursor at column 71, row 3

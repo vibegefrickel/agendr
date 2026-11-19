@@ -73,8 +73,8 @@ impl Zoom {
     }
 
     /// Tells whether a content area of `width` columns and `height` rows can show the level.
-    /// The content area is the frame without the block padding and the footer. The zoom keys
-    /// and the resize read this one rule.
+    /// The content area is the frame without the block padding, the bar and the omnibox. The
+    /// zoom keys and the resize read this one rule.
     pub fn fits(self, width: u16, height: u16) -> bool {
         let (columns, rows) = self.minimum_size();
         width >= columns && height >= rows
@@ -130,7 +130,7 @@ impl Zoom {
         !matches!(self, Self::Year | Self::Years)
     }
 
-    /// Gives the name of the level for the status line and the footer.
+    /// Gives the name of the level for the status bar and the status texts.
     pub fn name(self) -> &'static str {
         match self {
             Self::Agenda => "Agenda",

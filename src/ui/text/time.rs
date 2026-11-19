@@ -19,11 +19,7 @@ pub(in crate::ui) fn iso_week_of_row(first_day: Date) -> u32 {
 
 /// Formats a time of day in the 12-hour or the 24-hour form of the config.
 pub(in crate::ui) fn time_text(app: &App, time: &ZonedDateTime) -> String {
-    if app.config.time_format.eq_ignore_ascii_case("12h") {
-        time.strftime("%-I:%M %p").to_string()
-    } else {
-        time.strftime("%H:%M").to_string()
-    }
+    tuilibr::time::clock(time, app.config.time_format.eq_ignore_ascii_case("12h"))
 }
 
 /// Formats the label of a full hour in the form of the config, right-aligned to one width.

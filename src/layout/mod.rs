@@ -4,8 +4,8 @@
 //! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
 //! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
 //!
-//! - `frame` splits the screen into the body and the footer. It also holds the
-//!   title row and the even block spread that the Year and the Years share.
+//! - `frame` splits the screen into the body, the status bar and the omnibox. It also holds
+//!   the title row and the even block spread that the Year and the Years share.
 //! - `timeline` lays out the time grid of the day levels and its event segments.
 //! - `month` lays out the day grid of the Fortnight and the Month level, and the cell budget.
 //! - `year` lays out the twelve months of the Year level and gives its mouse targets.

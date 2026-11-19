@@ -26,7 +26,8 @@ pub struct Palette {
     pub error: Color,
     /// Block borders.
     pub border: Color,
-    /// Subtle separators: the footer rule and the month grid. Dimmer than the text.
+    /// Subtle separators: the rule between the two Fortnight grids and the month grid. Dimmer
+    /// than the text.
     pub border_muted: Color,
     /// Hour and half-hour rules in the timeline. Dimmer than the text, so events stand out.
     pub grid: Color,

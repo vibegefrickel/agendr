@@ -469,16 +469,15 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
     );
     read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
     let mut modals = text_inputs(&app);
-    // The Name field of the Calendar Manager lies in a pane, not in a dialog box.
-    modals.retain(|(name, _)| *name != "calendar name");
+    // The Name field of the Calendar Manager lies in a pane, not in a dialog box. The insert
+    // line and the date jump lie in the omnibox.
+    modals.retain(|(name, _)| !["calendar name", "insert line", "date jump"].contains(name));
     modals.extend([
         ("help", Modal::Help { scroll: 0 }),
         ("view", Modal::Form(Box::new(read_only))),
     ]);
     for (name, modal) in modals {
         let (title, hint) = match name {
-            "insert line" => ("New event on", "Enter editor · Ctrl-S save · Esc cancel"),
-            "date jump" => ("Go to Date", "Enter jump · Esc cancel"),
             "search" => ("Global Search", "↑↓ result · Enter show · Esc close"),
             "palette" => ("Command Palette", "↑↓ command · Enter run · Esc close"),
             "event form" => ("Create Event", "Tab field · Ctrl-S save · Esc cancel"),
@@ -628,16 +627,21 @@ async fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
     assert!(below != "lorem" && below != "ipsum", "{below}");
 }
 
-/// The text of the last row of a 120x40 frame, the footer row.
-fn footer_row(app: &mut App) -> String {
+/// The text of row `y` of a 120x40 frame. Row 38 is the bar, row 39 the omnibox.
+fn frame_row(app: &mut App, y: u16) -> String {
     let buffer = test_support::render_buffer(app, 120, 40);
     (0..buffer.area.width)
-        .map(|x| buffer[(x, buffer.area.height - 1)].symbol().to_owned())
+        .map(|x| buffer[(x, y)].symbol().to_owned())
         .collect()
 }
 
+/// The text of the omnibox row of a 120x40 frame.
+fn footer_row(app: &mut App) -> String {
+    frame_row(app, 39)
+}
+
 #[tokio::test]
-async fn each_question_takes_the_footer_row_and_leaves_the_view_visible() {
+async fn each_question_takes_the_omnibox_row_and_leaves_the_bar_and_the_view_visible() {
     let mut app = dense_day_app(2, false).await;
     app.zoom = Zoom::Days(1);
     let cases = [
@@ -673,6 +677,8 @@ async fn each_question_takes_the_footer_row_and_leaves_the_view_visible() {
         let row = footer_row(&mut app);
         assert!(row.trim_end() == expected, "{row:?}");
         assert!(!row.contains("CONFIRM"), "{row:?}");
+        let bar = frame_row(&mut app, 38);
+        assert!(bar.starts_with(" CONFIRM "), "{bar:?}");
     }
     // The editor under the discard question stays drawn.
     let form = crate::app::EventForm::new(

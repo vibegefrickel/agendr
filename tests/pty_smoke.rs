@@ -162,12 +162,11 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
 
 #[tokio::test]
 async fn tui_opens_and_cancels_the_insert_line_in_a_pseudo_terminal() {
-    let today = ZonedDateTime::now().date();
     let mut session = Session::start_mock().await;
-    let title = format!("New event on {}", today.strftime("%A, %-d %B %Y"));
-    session.press(b"i", &title).await;
-    session.press(b"Lunch", "> Lunch").await;
-    session.press_until_gone(b"\x1b", &title).await;
+    // The insert line lies in the omnibox under the bar, after its prompt `+`.
+    session.press(b"i", " INSERT ").await;
+    session.press(b"Lunch", "+Lunch").await;
+    session.press_until_gone(b"\x1b", "+Lunch").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -310,14 +309,14 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
     let selected_day = ZonedDateTime::now().date();
     let expected_start = selected_day.at(14, 0, 0, 0);
     let mut session = Session::start_mock().await;
-    session.press(b"a", "New event on").await;
+    session.press(b"a", " INSERT ").await;
     session
         .press(
             b"14:00 PTY insert @ Room in Kalender work / note",
-            "14:00 PTY insert @ Room in Kalender work / note",
+            "+14:00 PTY insert @ Room in Kalender work / note",
         )
         .await;
-    session.press_until_gone(b"\x13", "New event on").await;
+    session.press_until_gone(b"\x13", "+14:00 PTY insert").await;
     session
         .wait_for_cache("the inserted event in the cache", |snapshot| {
             snapshot.events.iter().any(|event| {

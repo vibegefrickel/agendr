@@ -149,7 +149,7 @@ async fn the_status_bar_never_names_the_start_of_a_long_event() {
         let screen = rendered(&terminal);
         // The status bar shows the zoom and today, not the start of the long event.
         let footer = (0..120)
-            .map(|x| terminal.backend().buffer()[(x, 39)].symbol())
+            .map(|x| terminal.backend().buffer()[(x, 38)].symbol())
             .collect::<String>();
         assert!(footer.starts_with(" NORMAL "), "{zoom:?}: {footer:?}");
         assert!(!screen.contains("Mon 20 Jul"), "{zoom:?}: {screen:?}");

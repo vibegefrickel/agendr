@@ -27,12 +27,8 @@ use calendar_manager::{
     calendar_details_input_width, calendar_form_input_width, draw_calendar_create_form,
     draw_calendar_manager,
 };
-use chrome::draw_footer;
-use modals::{
-    date_jump_input_width, draw_date_jump, draw_form, draw_help, draw_insert_line, draw_palette,
-    draw_search, form_input_width, insert_line_input_width, palette_input_width,
-    search_input_width,
-};
+use chrome::{draw_omnibox_row, draw_status_bar, omnibox_input_width};
+use modals::{draw_form, draw_help, draw_palette, draw_search, form_input_width};
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
@@ -46,7 +42,7 @@ pub fn draw(frame: &mut Frame<'_>, app: &App) {
 }
 
 /// Draws one frame from the state and the view of the viewport sync: the view of the zoom level
-/// or the Calendar Manager, the footer and the top overlay.
+/// or the Calendar Manager, the status bar, the omnibox and the top overlay.
 pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
     // A resize between the sync and the draw changes the frame area. Then the stored layouts do
     // not fit, and the draw computes a view for the new area.
@@ -80,42 +76,46 @@ pub fn draw_view(frame: &mut Frame<'_>, app: &App, view: &FrameView) {
             Zoom::Years => draw_years(frame, app, view.years(), layout.body),
         }
     }
-    draw_footer(frame, app, layout.footer);
+    draw_status_bar(frame, app, layout.bar);
+    draw_omnibox_row(frame, app, layout.omnibox);
     draw_modal(frame, app, layout.body);
 }
 
-/// Draws the top overlay from the state that it owns. A tall overlay stays inside `body`.
+/// Draws the top overlay from the state that it owns. A tall overlay stays inside `body`. The
+/// omnibox draws the typed lines and the questions.
 fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
     let Some(modal) = app.modal() else {
         return;
     };
     match modal {
         Modal::CalendarCreate(form) => draw_calendar_create_form(frame, app, form, body),
-        Modal::InsertLine(input) => draw_insert_line(frame, app, input, body),
         Modal::Search(search) => draw_search(frame, app, search, body),
         Modal::Palette(palette) => draw_palette(frame, app, palette, body),
-        Modal::DateJump(input) => draw_date_jump(frame, input, body),
         Modal::Form(form) => draw_form(frame, app, form, body),
-        // The footer draws the questions. An editor below a question stays visible.
+        // An editor below a question stays visible.
         Modal::DiscardConfirm | Modal::Delete(_) | Modal::RecurringScope(_) => {
             if let Some(form) = app.event_form() {
                 draw_form(frame, app, form, body);
             }
         }
-        // The Calendar Manager draws its own panes.
-        Modal::CalendarManager(_) | Modal::CalendarDeleteConfirm(_) => {}
+        // The Calendar Manager draws its own panes. The omnibox holds the whole insert line and
+        // the whole date jump.
+        Modal::CalendarManager(_)
+        | Modal::CalendarDeleteConfirm(_)
+        | Modal::InsertLine(_)
+        | Modal::DateJump(_) => {}
         Modal::Help { scroll } => draw_help(frame, *scroll, body),
     }
 }
 
-/// Gives the columns of the focused text field of the top overlay. The draw of the overlay
-/// shows the same window.
-fn text_input_width(app: &App, body: Rect) -> Option<usize> {
+/// Gives the columns of the focused text field of the top overlay. The draw of the overlay or
+/// of the omnibox shows the same window.
+fn text_input_width(app: &App, layout: &FrameLayout) -> Option<usize> {
+    let body = layout.body;
     match app.modal()? {
-        Modal::InsertLine(input) => Some(insert_line_input_width(input, body)),
-        Modal::DateJump(input) => Some(date_jump_input_width(input, body)),
-        Modal::Search(search) => Some(search_input_width(search, body)),
-        Modal::Palette(palette) => Some(palette_input_width(palette, body)),
+        Modal::InsertLine(_) | Modal::DateJump(_) | Modal::Search(_) | Modal::Palette(_) => {
+            omnibox_input_width(app, layout.omnibox)
+        }
         Modal::Form(form) => form_input_width(form, body),
         Modal::CalendarCreate(_) => calendar_form_input_width(app, body),
         _ => None,
@@ -147,7 +147,7 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     if let Some(limit) = modals::form_scroll_limit(app, layout.body) {
         app.limit_form_scroll(limit);
     }
-    if let Some(width) = text_input_width(app, layout.body) {
+    if let Some(width) = text_input_width(app, &layout) {
         app.scroll_text_into_view(width);
     }
     let in_manager = app.in_calendar_manager();

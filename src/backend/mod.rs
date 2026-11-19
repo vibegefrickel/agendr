@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::broadcast;
 
-/// The connection state of the helper, which the footer and the worker show and react to.
+/// The connection state of the helper, which the status bar and the worker show and react to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendState {
     /// The helper process is starting.

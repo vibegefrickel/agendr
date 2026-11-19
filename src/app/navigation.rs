@@ -353,13 +353,13 @@ impl App {
     }
 
     /// Gives the columns and the rows of the content area of the last frame. That area is the
-    /// frame without the footer and the block padding. The layouts draw into it.
+    /// frame without the bar, the omnibox and the block padding. The layouts draw into it.
     fn content_size(&self) -> Option<(u16, u16)> {
         let content = content_inner(self.content_rect()?);
         Some((content.width, content.height))
     }
 
-    /// Gives the content area of the last frame: the frame without the footer.
+    /// Gives the content area of the last frame: the frame without the bar and the omnibox.
     fn content_rect(&self) -> Option<Rect> {
         let (width, height) = self.frame_size?;
         Some(FrameLayout::new(Rect::new(0, 0, width, height)).body)

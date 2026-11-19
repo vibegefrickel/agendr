@@ -1,4 +1,4 @@
-//! The question row: the text and the answers of the confirm modals. The footer draws the row.
+//! The question row: the text and the answers of the confirm modals. The omnibox draws the row.
 //! The handlers read their answer keys from the same value, so the row and the keys cannot differ.
 
 use crate::{
