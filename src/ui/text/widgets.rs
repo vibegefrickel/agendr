@@ -1,7 +1,7 @@
 //! The blocks, rows and empty states that several views share.
 
 use super::wrap_words;
-use crate::ui::theme::{active_style, emphasis_style, palette, selection_style};
+use crate::ui::theme::{emphasis_style, palette, selection_style};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -10,7 +10,7 @@ use ratatui::{
     widgets::{Block, Padding, Paragraph},
 };
 use tuilibr::{
-    frame::{Rows, TextFieldView, draw_text_field},
+    frame::{self, Rows, TextFieldView, draw_text_field},
     text_field::TextField,
 };
 
@@ -22,7 +22,7 @@ pub(in crate::ui) fn content_block() -> Block<'static> {
 /// Builds the label of a form row. The selected row uses the accent color.
 pub(in crate::ui) fn form_label(label: &str, selected: bool) -> Paragraph<'static> {
     Paragraph::new(format!("{label}:")).style(if selected {
-        active_style()
+        frame::accent_bold()
     } else {
         Style::default().fg(palette().muted)
     })

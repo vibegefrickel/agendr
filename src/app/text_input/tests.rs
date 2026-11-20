@@ -116,6 +116,33 @@ async fn the_palette_edits_in_the_middle_of_its_query() {
     assert_eq!(app.query_list().unwrap().query.text(), "vXew");
 }
 
+/// Gives a key with Alt.
+fn alt(character: char) -> KeyEvent {
+    with(KeyCode::Char(character), KeyModifiers::ALT)
+}
+
+#[tokio::test]
+async fn alt_with_a_letter_types_the_letter_in_each_input() {
+    // Alt plus a letter types the letter in every focused text field (the maintainer,
+    // 2026-11-20). Alt-B and Alt-F stay the word moves of readline.
+    let (mut app, _) = app_with_mock_events().await;
+    app.handle_key(key('i'));
+    app.handle_key(alt('x'));
+    assert_eq!(app.input_line(), Some("x"));
+    app.handle_key(plain(KeyCode::Esc));
+
+    app.handle_key(key('/'));
+    app.handle_key(alt('x'));
+    assert_eq!(app.query_list().unwrap().query.text(), "x");
+    app.handle_key(plain(KeyCode::Esc));
+
+    app.begin_new_form();
+    focus(&mut app, FormField::Location);
+    app.handle_key(alt('x'));
+    assert_eq!(app.event_form().unwrap().location.text(), "x");
+    assert!(app.event_form().unwrap().dirty);
+}
+
 /// Moves the focus of the open event form to `field`.
 fn focus(app: &mut App, field: FormField) {
     for _ in 0..30 {

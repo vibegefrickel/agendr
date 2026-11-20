@@ -4,6 +4,7 @@ use crate::test_time::berlin;
 use jiff::SignedDuration;
 use jiff::civil::date;
 use jiff::{Timestamp, tz::TimeZone};
+use tuilibr::frame::buffer;
 
 #[tokio::test]
 async fn weekend_columns_get_the_shade_from_the_header_to_the_last_grid_row() {
@@ -41,7 +42,11 @@ async fn timeline_reports_all_day_overflow_instead_of_hiding_lanes() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 11)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(rendered(&terminal).contains("more"));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("more")
+    );
 }
 
 #[tokio::test]
@@ -51,12 +56,12 @@ async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
     app.zoom = Zoom::Days(1);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(contents.contains("W35"), "{contents}");
 
     app.zoom = Zoom::Days(7);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(contents.contains("W35"), "{contents}");
 }
 
@@ -70,11 +75,20 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
         app.zoom = Zoom::Days(7);
         app.active_date = date(first_day.0, first_day.1, first_day.2);
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        assert!(rendered(&terminal).contains("W45"), "{week_start}");
+        assert!(
+            buffer::rows(terminal.backend().buffer())
+                .concat()
+                .contains("W45"),
+            "{week_start}"
+        );
     }
     app.zoom = Zoom::Days(1);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(rendered(&terminal).contains("W44"));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("W44")
+    );
 }
 
 #[test]
@@ -91,13 +105,17 @@ fn week_navigation_rerenders_the_visible_seven_day_window() {
     };
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let before = first_day(&app);
-    assert!(rendered(&terminal).contains(&before));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains(&before)
+    );
 
     app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
     let after = first_day(&app);
     assert_ne!(before, after);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let screen = rendered(&terminal);
+    let screen = buffer::rows(terminal.backend().buffer()).concat();
     assert!(screen.contains(&after), "{screen:?}");
 }
 
@@ -149,7 +167,7 @@ async fn a_time_grid_without_room_for_its_columns_says_so() {
     app.zoom = Zoom::Days(11);
     let mut terminal = Terminal::new(TestBackend::new(60, 30)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(
         contents.contains("The time grid needs more space"),
         "{contents}"
@@ -158,9 +176,7 @@ async fn a_time_grid_without_room_for_its_columns_says_so() {
 
 #[tokio::test]
 async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
-    use crate::ui::test_support::{
-        FIXTURE_DAY, find_in_buffer, fixed_berlin_app, press, render_buffer,
-    };
+    use crate::ui::test_support::{FIXTURE_DAY, fixed_berlin_app, press, render_buffer};
     let midnight = |date: Date| {
         local_time::resolve(&berlin(), date.at(0, 0, 0, 0))
             .single()
@@ -197,8 +213,7 @@ async fn j_walks_the_all_day_lanes_and_the_timed_events_in_the_drawn_order() {
     let mut drawn = titles
         .iter()
         .map(|title| {
-            let (_, y) =
-                find_in_buffer(&buffer, title).unwrap_or_else(|| panic!("{title} is drawn"));
+            let (_, y) = buffer::find(&buffer, title).unwrap_or_else(|| panic!("{title} is drawn"));
             (y, *title)
         })
         .collect::<Vec<_>>();

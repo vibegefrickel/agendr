@@ -9,7 +9,7 @@ use crate::{
     model::Snapshot,
     ui::{
         calendar_hit_geometry, draw,
-        test_support::{dense_day_app, fixture_local_time, fixture_local_utc, rendered},
+        test_support::{dense_day_app, fixture_local_time, fixture_local_utc},
     },
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -18,6 +18,7 @@ use jiff::{
     civil::{Weekday, date},
 };
 use ratatui::{Terminal, backend::TestBackend, style::Color};
+use tuilibr::frame::buffer;
 use unicode_width::UnicodeWidthChar;
 
 #[tokio::test]
@@ -46,7 +47,7 @@ async fn month_cell_reports_dense_event_overflow_inside_the_cell() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 19)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(
         contents.contains(&format!("▶ {} +10", app.active_date.day())),
         "{contents:?}"
@@ -91,7 +92,7 @@ async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 35)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = rendered(&terminal);
+    let rendered = buffer::rows(terminal.backend().buffer()).concat();
     assert!(rendered.contains("+8 more"), "{rendered:?}");
     let prefix = time_text(
         &app,
@@ -122,11 +123,17 @@ async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(rendered(&terminal).contains('…'));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains('…')
+    );
     app.snapshot.events.clear();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        !rendered(&terminal).contains("Überprüfung"),
+        !buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("Überprüfung"),
         "a redraw with fewer rows must clear old month text"
     );
 }
@@ -210,7 +217,11 @@ async fn month_cells_and_event_rows_stay_in_bounds_on_narrow_and_wide_terminals(
         }
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        assert!(rendered(&terminal).contains(&app.active_date.day().to_string()));
+        assert!(
+            buffer::rows(terminal.backend().buffer())
+                .concat()
+                .contains(&app.active_date.day().to_string())
+        );
     }
 }
 
@@ -335,13 +346,7 @@ fn month_renderer_marks_the_active_date_without_relying_on_color() {
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = terminal
-        .backend()
-        .buffer()
-        .content
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect::<String>();
+    let rendered = buffer::rows(terminal.backend().buffer()).concat();
     assert!(rendered.contains("▶ 10"), "{rendered:?}");
 }
 
@@ -407,11 +412,7 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
 
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: start }));
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let contents = buffer
-        .content
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect::<String>();
+    let contents = buffer::rows(&buffer).concat();
     assert!(!contents.contains('▷'), "{contents}");
 }
 
@@ -498,8 +499,7 @@ async fn the_month_shows_its_name_as_a_block_and_only_its_own_days() {
     let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
     app.zoom = Zoom::Month;
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let (x, y) = crate::ui::test_support::find_in_buffer(&buffer, " JANUARY 2026 ")
-        .expect("the month name shows on top");
+    let (x, y) = buffer::find(&buffer, " JANUARY 2026 ").expect("the month name shows on top");
     assert_eq!(y, 0);
     assert_eq!(buffer[(x, y)].fg, title_block_style().fg.unwrap());
     assert!(buffer[(x, y)].modifier.contains(Modifier::REVERSED));
@@ -511,7 +511,7 @@ async fn the_month_shows_its_name_as_a_block_and_only_its_own_days() {
     // January 2026 has five week rows from Monday, 29 December. Only its 31 days get a cell.
     assert_eq!(geometry.cells.len(), 31);
     assert!(geometry.cells.iter().all(|cell| cell.date.month() == 1));
-    let rows = crate::ui::test_support::buffer_rows(&buffer);
+    let rows = buffer::rows(&buffer);
     assert!(
         !rows
             .iter()
@@ -567,10 +567,7 @@ async fn the_drawn_overflow_row_follows_the_real_cell_height() {
         assert!(hidden > 0, "{width}x{height}");
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let position = crate::ui::test_support::find_in_buffer(
-            terminal.backend().buffer(),
-            &format!("+{hidden} more"),
-        );
+        let position = buffer::find(terminal.backend().buffer(), &format!("+{hidden} more"));
         let expected = cell.event_row(shown);
         assert_eq!(position, Some((expected.x, expected.y)), "{width}x{height}");
     }
@@ -691,11 +688,7 @@ async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
 #[tokio::test]
 async fn a_month_without_room_for_the_grid_says_so() {
     let (_, buffer) = small_month(120, 8).await;
-    let text = buffer
-        .content
-        .iter()
-        .map(ratatui::buffer::Cell::symbol)
-        .collect::<String>();
+    let text = buffer::rows(&buffer).concat();
     assert!(text.contains("The day grid needs more space"), "{text}");
 }
 
@@ -741,7 +734,10 @@ fn a_grid_without_cells_paints_no_lines() {
     terminal
         .draw(|frame| draw_grid_lines(frame, &layout))
         .unwrap();
-    assert_eq!(rendered(&terminal).trim(), "");
+    assert_eq!(
+        buffer::rows(terminal.backend().buffer()).concat().trim(),
+        ""
+    );
 }
 
 #[tokio::test]
@@ -750,11 +746,8 @@ async fn the_selected_day_of_the_month_takes_the_accent() {
     app.zoom = Zoom::Month;
     app.active_date += SignedDuration::from_hours(24);
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let (x, y) = crate::ui::test_support::find_in_buffer(
-        &buffer,
-        &app.active_date.strftime("▶ %-d").to_string(),
-    )
-    .expect("the selected day shows its marker");
+    let (x, y) = buffer::find(&buffer, &app.active_date.strftime("▶ %-d").to_string())
+        .expect("the selected day shows its marker");
     assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());
     assert_eq!(buffer[(x, y)].fg, Color::Black);
 }

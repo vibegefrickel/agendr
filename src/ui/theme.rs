@@ -44,12 +44,12 @@ pub struct Palette {
 /// The one palette of the process.
 const PALETTE: Palette = Palette {
     text: Color::Reset,
-    muted: Color::DarkGray,
+    muted: frame::dim_color(),
     accent: frame::accent(),
     fallback: Color::Blue,
     today: Color::Red,
     success: Color::Green,
-    error: Color::Red,
+    error: frame::alert_color(),
     border: Color::Reset,
     border_muted: Color::DarkGray,
     grid: Color::DarkGray,
@@ -88,13 +88,6 @@ pub(super) const fn accent_style() -> Style {
     frame::selection().add_modifier(Modifier::BOLD)
 }
 
-/// The style of an active label or prompt: the accent color in bold.
-pub(super) fn active_style() -> Style {
-    Style::default()
-        .fg(frame::accent())
-        .add_modifier(Modifier::BOLD)
-}
-
 /// The style of the header of today and the `TODAY` block: the today color as the background,
 /// the terminal background as the text, like the mode block of the status bar.
 pub(super) fn today_style() -> Style {
@@ -110,14 +103,6 @@ pub(super) fn title_block_style() -> Style {
     Style::default()
         .fg(palette().text)
         .add_modifier(Modifier::REVERSED | Modifier::BOLD)
-}
-
-/// The style of a section title: yellow in bold, like the headings of the tuilibr help. A title
-/// is no active state, so it does not take the accent.
-pub(super) fn heading_style() -> Style {
-    Style::default()
-        .fg(Color::Yellow)
-        .add_modifier(Modifier::BOLD)
 }
 
 /// The style of a title that stands out from the body text: the text color in bold.
@@ -256,8 +241,8 @@ mod tests {
         assert_eq!(selection_style().bg, Some(frame::accent()));
         assert_eq!(accent_style().bg, Some(frame::accent()));
         assert_eq!(accent_style().fg, Some(Color::Black));
-        assert_eq!(active_style().fg, Some(frame::accent()));
-        assert_eq!(heading_style().fg, Some(Color::Yellow));
+        assert_eq!(palette().muted, frame::dim_color());
+        assert_eq!(palette().error, frame::alert_color());
     }
 
     #[test]

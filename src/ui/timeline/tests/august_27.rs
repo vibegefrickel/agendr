@@ -1,5 +1,6 @@
 use super::*;
 use jiff::tz::TimeZone;
+use tuilibr::frame::buffer;
 
 #[tokio::test]
 async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable() {
@@ -140,7 +141,7 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     let (maria_x, maria_top) = top_left(&segments, maria_index);
     let (lena_x, lena_top) = top_left(&segments, lena_index);
     let buffer = terminal.backend().buffer();
@@ -261,7 +262,7 @@ async fn compact_timeline_keeps_nas_and_dev_on_separate_painted_rows() {
 
     let mut terminal = Terminal::new(TestBackend::new(160, 35)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(contents.contains("NAS Backup Disk Check Run 1"));
     assert!(contents.contains("Dev Stand-up"));
     assert!(

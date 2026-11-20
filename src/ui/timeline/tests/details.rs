@@ -1,11 +1,10 @@
 use super::events::{LabelFlow, LabelRow};
 use super::*;
 use crate::layout::TimelineRun;
-use crate::ui::test_support::{
-    FIXTURE_DAY, buffer_rows, find_in_buffer, fixed_berlin_app, press, render_buffer,
-};
+use crate::ui::test_support::{FIXTURE_DAY, fixed_berlin_app, press, render_buffer};
 use jiff::SignedDuration;
 use jiff::ToSpan as _;
+use tuilibr::frame::buffer;
 
 /// Builds the app of the fixture day with only the stand-up, changed by `change`.
 async fn standup_app(change: impl FnOnce(&mut Event)) -> App {
@@ -156,7 +155,7 @@ async fn draw_standup() -> ratatui::buffer::Buffer {
 async fn the_screen_shows_the_title_in_bold_and_the_times_and_details_plain() {
     let buffer = draw_standup().await;
     let find = |needle: &str| {
-        let (x, y) = find_in_buffer(&buffer, needle).unwrap_or_else(|| panic!("{needle} is drawn"));
+        let (x, y) = buffer::find(&buffer, needle).unwrap_or_else(|| panic!("{needle} is drawn"));
         (y, buffer[(x, y)].modifier.contains(Modifier::BOLD))
     };
     let (title_y, title_bold) = find("Team stand-up 09:00–12:00");
@@ -185,9 +184,9 @@ async fn the_wide_part_of_an_overlapped_box_shows_the_details() {
     app.zoom = Zoom::Days(1);
     app.selected_event = usize::MAX;
     let buffer = render_buffer(&mut app, 120, 40);
-    let (title_x, title_y) = find_in_buffer(&buffer, "Team stand-up").expect("the title is drawn");
+    let (title_x, title_y) = buffer::find(&buffer, "Team stand-up").expect("the title is drawn");
     let (detail_x, detail_y) =
-        find_in_buffer(&buffer, "Leipzig").expect("the wide part shows the details");
+        buffer::find(&buffer, "Leipzig").expect("the wide part shows the details");
     assert!(detail_y > title_y + 1, "the details sit in the wide part");
     assert!(detail_x <= title_x);
 }
@@ -238,7 +237,7 @@ async fn a_selected_all_day_event_keeps_the_details_of_the_timed_boxes() {
         Some("Holiday")
     );
     let buffer = render_buffer(&mut app, 120, 40);
-    assert!(find_in_buffer(&buffer, "09:00–09:30").is_some());
+    assert!(buffer::find(&buffer, "09:00–09:30").is_some());
 }
 
 #[tokio::test]
@@ -246,10 +245,10 @@ async fn a_selected_timed_box_hides_the_details_of_the_other_boxes() {
     let mut app = day_with_all_day_event().await;
     select_title(&mut app, "Later");
     let buffer = render_buffer(&mut app, 120, 40);
-    assert!(find_in_buffer(&buffer, "Later").is_some());
-    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
-    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
-    assert!(find_in_buffer(&buffer, "Augustusplatz 1").is_none());
+    assert!(buffer::find(&buffer, "Later").is_some());
+    assert!(buffer::find(&buffer, "Team stand-up").is_some());
+    assert!(buffer::find(&buffer, "09:00–09:30").is_none());
+    assert!(buffer::find(&buffer, "Augustusplatz 1").is_none());
 }
 
 #[tokio::test]
@@ -267,9 +266,9 @@ async fn a_selected_timed_box_hides_the_details_of_the_boxes_of_other_days() {
     app.zoom = Zoom::Days(3);
     select_title(&mut app, "Next day");
     let buffer = render_buffer(&mut app, 120, 40);
-    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
-    assert!(find_in_buffer(&buffer, "14:00–14:30").is_some());
-    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
+    assert!(buffer::find(&buffer, "Team stand-up").is_some());
+    assert!(buffer::find(&buffer, "14:00–14:30").is_some());
+    assert!(buffer::find(&buffer, "09:00–09:30").is_none());
 }
 
 #[tokio::test]
@@ -292,9 +291,9 @@ async fn a_selected_box_in_one_fortnight_grid_keeps_the_details_in_the_other_gri
     app.zoom = Zoom::Fortnight;
     select_title(&mut app, "Next week");
     let buffer = render_buffer(&mut app, 120, 40);
-    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
+    assert!(buffer::find(&buffer, "Team stand-up").is_some());
     assert_eq!(
-        buffer_rows(&buffer)
+        buffer::rows(&buffer)
             .iter()
             .filter(|row| row.contains("09:00–12:00"))
             .count(),
@@ -320,9 +319,9 @@ async fn a_selected_box_scrolled_out_of_view_still_hides_the_details_of_the_othe
     app.scroll_timeline(24 * 60);
     let buffer = render_buffer(&mut app, 120, 40);
     assert!(
-        find_in_buffer(&buffer, "Early").is_none(),
+        buffer::find(&buffer, "Early").is_none(),
         "the box is out of view"
     );
-    assert!(find_in_buffer(&buffer, "Team stand-up").is_some());
-    assert!(find_in_buffer(&buffer, "09:00–09:30").is_none());
+    assert!(buffer::find(&buffer, "Team stand-up").is_some());
+    assert!(buffer::find(&buffer, "09:00–09:30").is_none());
 }

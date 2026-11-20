@@ -6,7 +6,7 @@ use super::calendar_colors::CalendarColors;
 use super::text::{
     detail_line, display_width, draw_empty, draw_selected_input, input_view, truncate_width,
 };
-use super::theme::{active_style, heading_style, palette, permission_color, selection_style};
+use super::theme::{palette, permission_color, selection_style};
 use crate::{
     app::{App, CalendarDetailsForm, CalendarDetailsRow, Mode},
     layout::{CalendarListLine, CalendarManagerLayout},
@@ -20,7 +20,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use std::borrow::Cow;
-use tuilibr::frame::{TextFieldView, dim_pane, pane_box, text_field_width};
+use tuilibr::frame::{self, TextFieldView, dim_pane, pane_box, text_field_width};
 
 /// The columns of a row label in the details pane, as `detail_line` writes them.
 const LABEL_COLUMNS: u16 = 14;
@@ -269,7 +269,7 @@ fn label_columns(row: Rect) -> [Rect; 2] {
 /// Gives the label of an editable row. The selected row uses the active style.
 fn row_label(label: &str, selected: bool) -> Paragraph<'static> {
     Paragraph::new(label.to_owned()).style(if selected {
-        active_style()
+        frame::accent_bold()
     } else {
         Style::default().fg(palette().muted)
     })
@@ -290,7 +290,7 @@ fn calendar_detail_lines(calendar: &CalendarInfo, app: &App) -> Vec<Line<'static
         detail_line("Source", &calendar_source(calendar), palette().text),
         detail_line("ID", &calendar.id, palette().muted),
         Line::from(""),
-        Line::from(Span::styled("Permissions", heading_style())),
+        Line::from(Span::styled("Permissions", frame::heading())),
         permission_line("Create events", calendar.permissions.can_create_events),
         permission_line("Modify events", calendar.permissions.can_modify_events),
         permission_line("Metadata", calendar.permissions.can_modify_metadata),
@@ -330,7 +330,7 @@ fn backend_capability_lines(app: &App) -> Vec<Line<'static>> {
         detail_line(label, text, permission_color(supported))
     };
     vec![
-        Line::from(Span::styled("Backend capabilities", heading_style())),
+        Line::from(Span::styled("Backend capabilities", frame::heading())),
         capability_line("Create", capabilities.can_create),
         capability_line("Rename", capabilities.can_update),
         capability_line("Set color", capabilities.can_change_color),
@@ -345,16 +345,14 @@ mod tests {
         backend::CalendarBackend,
         config::Config,
         model::{AuthorizationStatus, Snapshot},
-        ui::{
-            draw,
-            test_support::{buffer_rows, find_in_buffer, render_buffer, rendered},
-        },
+        ui::{draw, test_support::render_buffer},
     };
     use ratatui::{
         Terminal,
         backend::TestBackend,
         style::{Color, Modifier},
     };
+    use tuilibr::frame::buffer;
 
     /// Gives an app with the seeded calendars and every helper capability.
     async fn seeded_app() -> App {
@@ -403,7 +401,7 @@ mod tests {
             .unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("Shared Calendar"), "{contents}");
         assert!(contents.contains("not allowed"), "{contents}");
         assert!(contents.contains("Backend capabilities"), "{contents}");
@@ -416,7 +414,7 @@ mod tests {
         // The list takes three tenths of the width, so the hint fits on one row at 200 columns.
         let mut terminal = Terminal::new(TestBackend::new(200, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("No calendars"), "{contents}");
         assert!(
             contents.contains("Refresh calendar metadata to try again"),
@@ -434,14 +432,14 @@ mod tests {
         let mut app = seeded_app().await;
         app.open_calendar_manager();
         let buffer = render_buffer(&mut app, 50, 40);
-        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
-        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
+        let list = buffer::find(&buffer, "─ Calendars ").unwrap();
+        let details = buffer::find(&buffer, "─ Calendar ").unwrap();
         assert_eq!(list.0, details.0, "the panes start in the same column");
         assert!(details.1 > list.1, "the details pane is below the list");
 
         let buffer = render_buffer(&mut app, 120, 40);
-        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
-        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
+        let list = buffer::find(&buffer, "─ Calendars ").unwrap();
+        let details = buffer::find(&buffer, "─ Calendar ").unwrap();
         assert_eq!(
             list.1, details.1,
             "a wide terminal shows the panes side by side"
@@ -453,14 +451,14 @@ mod tests {
         let mut app = seeded_app().await;
         app.open_calendar_manager();
         let buffer = render_buffer(&mut app, 120, 40);
-        let list = find_in_buffer(&buffer, "─ Calendars ").unwrap();
-        let details = find_in_buffer(&buffer, "─ Calendar ").unwrap();
+        let list = buffer::find(&buffer, "─ Calendars ").unwrap();
+        let details = buffer::find(&buffer, "─ Calendar ").unwrap();
         // tuilibr colors the box with the focus and draws the other box dark gray.
         assert_eq!(buffer[list].fg, tuilibr::frame::accent());
         assert_eq!(buffer[details].fg, Color::DarkGray);
-        let marker = find_in_buffer(&buffer, "▶").unwrap();
+        let marker = buffer::find(&buffer, "▶").unwrap();
         assert_eq!(buffer[marker].fg, tuilibr::frame::accent());
-        let id = find_in_buffer(&buffer, "work").unwrap();
+        let id = buffer::find(&buffer, "work").unwrap();
         assert!(buffer[id].modifier.contains(Modifier::DIM));
 
         app.focus_calendar_details();
@@ -468,7 +466,7 @@ mod tests {
         let buffer = render_buffer(&mut app, 120, 40);
         assert_eq!(buffer[list].fg, Color::DarkGray);
         assert_eq!(buffer[details].fg, tuilibr::frame::accent());
-        let row = find_in_buffer(&buffer, "Personal").unwrap();
+        let row = buffer::find(&buffer, "Personal").unwrap();
         assert!(buffer[row].modifier.contains(Modifier::DIM));
     }
 
@@ -493,7 +491,7 @@ mod tests {
     async fn the_list_keeps_the_selected_calendar_visible() {
         let mut app = app_with_many_calendars().await;
         app.open_calendar_manager();
-        let contents = buffer_rows(&render_buffer(&mut app, 100, 24)).join("\n");
+        let contents = buffer::rows(&render_buffer(&mut app, 100, 24)).join("\n");
         assert!(contents.contains("▶ [x] ● Zone 29"), "{contents}");
     }
 
@@ -504,7 +502,7 @@ mod tests {
             calendar.title = format!("A very long calendar title {}", calendar.title);
         }
         app.open_calendar_manager();
-        let rows = buffer_rows(&render_buffer(&mut app, 100, 24));
+        let rows = buffer::rows(&render_buffer(&mut app, 100, 24));
         let selected = rows
             .iter()
             .find(|row| row.contains("▶ [x] ● A very long"))
@@ -528,8 +526,8 @@ mod tests {
             app.handle_key(crossterm::event::KeyEvent::from(code));
         }
         let buffer = render_buffer(&mut app, 120, 40);
-        assert!(find_in_buffer(&buffer, "Name          Work!").is_some());
-        assert!(find_in_buffer(&buffer, "Red  #CC2222").is_some());
+        assert!(buffer::find(&buffer, "Name          Work!").is_some());
+        assert!(buffer::find(&buffer, "Red  #CC2222").is_some());
         // The list shows the chosen color before the save.
         let calendars =
             super::calendars_with_chosen_color(&app.snapshot.calendars, app.calendar_details());

@@ -110,7 +110,7 @@ async fn the_insert_line_types_into_the_omnibox_and_draws_no_popup() {
     assert!(omnibox.trim_end().ends_with(" Wed 14 Jan"), "{omnibox:?}");
     assert_eq!(cursor, Position::new(15, 39));
     assert!(row(&buffer, 38).starts_with(" INSERT "));
-    let rows = crate::ui::test_support::buffer_rows(&buffer);
+    let rows = tuilibr::frame::buffer::rows(&buffer);
     assert!(
         !rows.iter().any(|text| text.contains("New event on")),
         "{rows:#?}"

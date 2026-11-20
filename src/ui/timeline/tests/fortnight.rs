@@ -23,8 +23,7 @@ async fn the_fortnight_shows_the_now_marker_only_in_the_grid_of_today() {
         let grid = &grids[grid_index];
         let day_index = grid.days.iter().position(|day| *day == today).unwrap();
         let cell = grid.day_cell(day_index);
-        let (x, y) =
-            crate::ui::test_support::find_in_buffer(&buffer, "━").expect("the now marker is drawn");
+        let (x, y) = tuilibr::frame::buffer::find(&buffer, "━").expect("the now marker is drawn");
         assert_eq!(x, cell.x, "{active_date}");
         assert!(row_text(&buffer, Rect::new(cell.x, y, cell.width, 1)).contains(" NOW "));
         assert!((cell.y..cell.bottom()).contains(&y), "{active_date}");

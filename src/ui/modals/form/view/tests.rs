@@ -1,8 +1,9 @@
 use crate::{
     app::{App, EventForm, FormAccess, Modal, Zoom},
     model::{Attendee, InvitationStatus},
-    ui::test_support::{buffer_rows, dense_day_app, render_buffer},
+    ui::test_support::{dense_day_app, render_buffer},
 };
+use tuilibr::frame::buffer;
 
 /// Gives `count` attendees with the names `Person 00`, `Person 01` and so on.
 fn attendees(count: usize) -> Vec<Attendee> {
@@ -33,14 +34,14 @@ async fn form_app(notes: &str, count: usize, read_only: bool) -> App {
 
 /// Gives the rendered rows of `app` as one text.
 fn screen(app: &mut App, width: u16, height: u16) -> String {
-    buffer_rows(&render_buffer(app, width, height)).join("\n")
+    buffer::rows(&render_buffer(app, width, height)).join("\n")
 }
 
 #[tokio::test]
 async fn the_read_only_form_shows_every_line_of_the_notes_and_wraps_a_long_line() {
     let long = "word ".repeat(30);
     let mut app = form_app(&format!("Dial-in\n\n{long}end"), 0, true).await;
-    let rows = buffer_rows(&render_buffer(&mut app, 120, 40));
+    let rows = buffer::rows(&render_buffer(&mut app, 120, 40));
     let notes = rows.iter().position(|row| row.contains("Notes:")).unwrap();
     assert!(rows[notes].contains("Notes:          Dial-in"), "{rows:#?}");
     // The blank note line keeps its row, and the long line wraps into the value column.

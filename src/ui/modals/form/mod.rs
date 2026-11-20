@@ -310,6 +310,7 @@ fn first_visible_row(heights: &[u16], selected: usize, height: u16) -> usize {
 mod tests {
     use crate::{app::Zoom, ui::draw};
     use ratatui::{Terminal, backend::TestBackend};
+    use tuilibr::frame::buffer;
 
     #[test]
     fn the_form_scrolls_to_keep_the_selected_field_visible() {
@@ -347,7 +348,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = crate::ui::test_support::rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("ENDMARK"), "{contents}");
     }
 
@@ -361,7 +362,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = crate::ui::test_support::rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains(" Duplicate Event "), "{contents}");
         assert!(!contents.contains(" Edit Event "), "{contents}");
     }
@@ -383,7 +384,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = crate::ui::test_support::rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("STARTMARK"), "{contents}");
     }
 
@@ -429,13 +430,13 @@ mod tests {
     #[tokio::test]
     async fn the_organizer_and_the_attendees_follow_the_url_as_read_only_rows() {
         use crate::ui::{
-            test_support::{buffer_rows, find_in_buffer, popup_style_of, render_buffer},
+            test_support::{popup_style_of, render_buffer},
             theme::palette,
         };
         let mut app = people_form_app().await;
         let buffer = render_buffer(&mut app, 120, 40);
         let row_of = |needle: &str| {
-            find_in_buffer(&buffer, needle)
+            buffer::find(&buffer, needle)
                 .unwrap_or_else(|| panic!("{needle:?} is not shown"))
                 .1
         };
@@ -454,7 +455,7 @@ mod tests {
         );
         assert_eq!(organizer, url + 1);
         assert_eq!(row_of("Alerts:"), organizer + 3);
-        let blank_label = buffer_rows(&buffer)[usize::from(organizer + 2)].contains(" :  ");
+        let blank_label = buffer::rows(&buffer)[usize::from(organizer + 2)].contains(" :  ");
         assert!(!blank_label, "the second attendee row has no label");
         assert_eq!(
             popup_style_of(&buffer, "Edit Event", "×").0,
@@ -487,10 +488,8 @@ mod tests {
         let event = app.snapshot.events[0].clone();
         let form = crate::app::EventForm::from_event(&event, &app.snapshot.calendars, &app.clock);
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
-        let contents = crate::ui::test_support::buffer_rows(
-            &crate::ui::test_support::render_buffer(&mut app, 120, 40),
-        )
-        .join("\n");
+        let contents =
+            buffer::rows(&crate::ui::test_support::render_buffer(&mut app, 120, 40)).join("\n");
         assert!(contents.contains("URL:"), "{contents}");
         assert!(!contents.contains("Organizer"), "{contents}");
         assert!(!contents.contains("Attendees"), "{contents}");
@@ -507,10 +506,8 @@ mod tests {
         assert_eq!(super::form_input_width(&read_only, area), None);
         app.close_all_modals();
         app.enter_modal(crate::app::Modal::Form(Box::new(read_only)));
-        let contents = crate::ui::test_support::buffer_rows(
-            &crate::ui::test_support::render_buffer(&mut app, 120, 40),
-        )
-        .join("\n");
+        let contents =
+            buffer::rows(&crate::ui::test_support::render_buffer(&mut app, 120, 40)).join("\n");
         assert!(contents.contains(" Event "), "{contents}");
         assert!(!contents.contains(" Edit Event "), "{contents}");
         assert!(contents.contains("Organizer:"), "{contents}");

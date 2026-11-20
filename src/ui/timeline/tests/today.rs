@@ -341,11 +341,9 @@ async fn the_selected_day_header_takes_the_accent() {
     app.zoom = Zoom::Fortnight;
     app.active_date += SignedDuration::from_hours(24);
     let buffer = render_buffer(&mut app, 160, 40);
-    let (x, y) = crate::ui::test_support::find_in_buffer(
-        &buffer,
-        &app.active_date.strftime("▶ %a %-d").to_string(),
-    )
-    .expect("the selected day shows its marker");
+    let (x, y) =
+        tuilibr::frame::buffer::find(&buffer, &app.active_date.strftime("▶ %a %-d").to_string())
+            .expect("the selected day shows its marker");
     assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());
     assert_eq!(buffer[(x, y)].fg, Color::Black);
 }

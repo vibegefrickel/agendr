@@ -209,7 +209,7 @@ async fn a_click_on_a_drawn_calendar_row_selects_it_and_a_second_click_toggles_i
     app.open_calendar_manager();
     let area = Rect::new(0, 0, 120, 40);
     let buffer = crate::ui::test_support::render_buffer(&mut app, area.width, area.height);
-    let personal = crate::ui::test_support::find_in_buffer(&buffer, "Personal").unwrap();
+    let personal = tuilibr::frame::buffer::find(&buffer, "Personal").unwrap();
     let index = app
         .snapshot
         .calendars
@@ -243,7 +243,7 @@ async fn a_click_on_a_drawn_calendar_row_selects_it_and_a_second_click_toggles_i
     );
 
     // A click in the details pane moves the key focus there.
-    let details = crate::ui::test_support::find_in_buffer(&buffer, "Backend capabilities").unwrap();
+    let details = tuilibr::frame::buffer::find(&buffer, "Backend capabilities").unwrap();
     assert_eq!(
         geometry.hit_test(details.0, details.1),
         CalendarHitTarget::CalendarDetails

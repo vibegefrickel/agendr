@@ -189,6 +189,7 @@ mod tests {
     };
     use jiff::SignedDuration;
     use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+    use tuilibr::frame::buffer;
 
     #[test]
     fn the_palette_box_shows_ten_commands_and_ends_on_the_last_row_of_the_body() {
@@ -222,11 +223,10 @@ mod tests {
         }));
         app.refresh_search_results();
         let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-        let (_, bottom) = crate::ui::test_support::find_in_buffer(&buffer, "╰")
-            .expect("the search box has a bottom border");
+        let (_, bottom) = buffer::find(&buffer, "╰").expect("the search box has a bottom border");
         // The body ends on row 37, above the bar on row 38 and the omnibox on row 39.
         assert_eq!(bottom, 37);
-        let rows = crate::ui::test_support::buffer_rows(&buffer);
+        let rows = buffer::rows(&buffer);
         // The box holds the two results and no input row. The omnibox holds the query.
         let first_row = rows
             .iter()
@@ -250,7 +250,7 @@ mod tests {
         app.refresh_search_results();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = crate::ui::test_support::rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("02:30 PM  Dense event 0"), "{contents}");
     }
 
@@ -266,7 +266,7 @@ mod tests {
         app.snapshot.events[0].title = "Zebra".into();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = crate::ui::test_support::rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains("2 results"), "{contents}");
     }
 }

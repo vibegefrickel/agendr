@@ -13,7 +13,7 @@ use crate::{
     model::{AuthorizationStatus, Snapshot},
     ui::{
         calendar_hit_geometry, draw,
-        test_support::{august_27_mixed_event_app, dense_day_app, fixture_local_utc, rendered},
+        test_support::{august_27_mixed_event_app, dense_day_app, fixture_local_utc},
     },
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

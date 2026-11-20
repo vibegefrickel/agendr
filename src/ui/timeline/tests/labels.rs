@@ -1,5 +1,6 @@
 use super::*;
 use jiff::civil::date;
+use tuilibr::frame::buffer;
 
 #[tokio::test]
 async fn one_row_timeline_events_keep_an_identifying_label() {
@@ -17,9 +18,11 @@ async fn one_row_timeline_events_keep_an_identifying_label() {
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        rendered(&terminal).contains("▏Dense event 1"),
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("▏Dense event 1"),
         "{}",
-        rendered(&terminal)
+        buffer::rows(terminal.backend().buffer()).concat()
     );
 }
 
@@ -31,7 +34,7 @@ async fn day_timeline_writes_short_event_labels_into_the_final_buffer() {
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     for title in ["NAS", "Dev Stand-up", "Service Review"] {
         assert!(
             contents.contains(title),
@@ -124,7 +127,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
 
         let mut terminal = Terminal::new(TestBackend::new(width, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(
             contents.contains('▶'),
             "selected marker missing at width {width}: {contents:?}"

@@ -3,11 +3,12 @@ use crate::{
     app::Zoom,
     ui::{
         draw,
-        test_support::{august_27_mixed_event_app, fixture_local_utc, rendered},
+        test_support::{august_27_mixed_event_app, fixture_local_utc},
     },
 };
 use jiff::civil::date;
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, text::Line};
+use tuilibr::frame::buffer;
 
 #[test]
 fn a_timeline_label_keeps_its_marker_and_the_display_width() {
@@ -146,7 +147,7 @@ async fn the_status_bar_never_names_the_start_of_a_long_event() {
     for zoom in [Zoom::Agenda, Zoom::Month] {
         app.zoom = zoom;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let screen = rendered(&terminal);
+        let screen = buffer::rows(terminal.backend().buffer()).concat();
         // The status bar shows the zoom and today, not the start of the long event.
         let footer = (0..120)
             .map(|x| terminal.backend().buffer()[(x, 38)].symbol())
@@ -158,10 +159,10 @@ async fn the_status_bar_never_names_the_start_of_a_long_event() {
 
 #[test]
 fn the_shared_styles_keep_their_colors_and_modifiers() {
-    use crate::ui::theme::{emphasis_style, heading_style, palette, selection_style};
+    use crate::ui::theme::{emphasis_style, palette, selection_style};
     use ratatui::style::{Modifier, Style};
     assert_eq!(
-        heading_style(),
+        tuilibr::frame::heading(),
         Style::default()
             .fg(ratatui::style::Color::Yellow)
             .add_modifier(Modifier::BOLD)
@@ -227,12 +228,19 @@ fn a_one_row_area_shows_no_empty_state() {
     terminal
         .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 1), "No events", "Add one"))
         .unwrap();
-    assert_eq!(rendered(&terminal).trim(), "");
+    assert_eq!(
+        buffer::rows(terminal.backend().buffer()).concat().trim(),
+        ""
+    );
     let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
     terminal
         .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 2), "No events", "Add one"))
         .unwrap();
-    assert!(rendered(&terminal).contains("No events"));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("No events")
+    );
 }
 
 #[test]

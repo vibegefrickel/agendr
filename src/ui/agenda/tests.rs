@@ -6,12 +6,13 @@ use crate::{
         draw, sync_timeline_viewport,
         test_support::{
             agenda_frame_log, august_27_mixed_event_app, dense_day_app, fixture_local_time,
-            fixture_local_utc, rendered,
+            fixture_local_utc,
         },
     },
 };
 use jiff::{ToSpan as _, civil::date};
 use ratatui::{Terminal, backend::TestBackend};
+use tuilibr::frame::buffer;
 
 #[tokio::test]
 async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus() {
@@ -43,7 +44,11 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         terminal
             .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
-        assert!(!rendered(&terminal).contains("October appointment 0"));
+        assert!(
+            !buffer::rows(terminal.backend().buffer())
+                .concat()
+                .contains("October appointment 0")
+        );
         app.go_to_today_at(today);
         sync_timeline_viewport(&mut app, area);
         assert_eq!(app.active_date, today);
@@ -51,7 +56,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         terminal
             .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
-        let text = rendered(&terminal);
+        let text = buffer::rows(terminal.backend().buffer()).concat();
         assert!(text.contains("October appointment 0"), "{text}");
         assert!(text.contains("↑–10:00"), "{text}");
     }
@@ -199,7 +204,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = rendered(&terminal);
+    let output = buffer::rows(terminal.backend().buffer()).concat();
     assert_eq!(output.matches("Colleague Homeoffice").count(), 1);
     assert!(output.contains("Teammate Homeoffice"));
     assert!(output.contains("↑–18:07"));
@@ -219,7 +224,7 @@ async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     for title in &titles {
         assert!(
             contents.contains(title),
@@ -234,7 +239,9 @@ async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
     let mut short_terminal = Terminal::new(TestBackend::new(120, 8)).unwrap();
     short_terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        rendered(&short_terminal).contains(selected_title),
+        buffer::rows(short_terminal.backend().buffer())
+            .concat()
+            .contains(selected_title),
         "the existing stateful agenda list must scroll to the selected event"
     );
 }
@@ -305,7 +312,7 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = rendered(&terminal);
+    let output = buffer::rows(terminal.backend().buffer()).concat();
     let holiday = output.find("Holiday").unwrap();
     let timed = output.find("09:00–10:00").unwrap();
     assert!(holiday < timed, "{output}");
@@ -321,13 +328,11 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     assert_eq!(markers.len(), 1, "{output}");
     let width = usize::from(buffer.area.width);
     let (marker_row, list_left) = (markers[0] / width, markers[0] % width);
-    let row_text = |row: usize| {
-        buffer.content[row * width..(row + 1) * width]
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>()
-    };
-    assert!(row_text(marker_row).contains("Timed meeting"), "{output}");
+    let marker_y = u16::try_from(marker_row).unwrap();
+    assert!(
+        buffer::row(buffer, marker_y).contains("Timed meeting"),
+        "{output}"
+    );
     // The selection style covers the whole row of the list, and no other row.
     let row_is_reversed = |row: usize, column: usize| {
         buffer.content[row * width + column].bg == tuilibr::frame::accent()
@@ -366,8 +371,8 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = rendered(&terminal);
-    let lines = crate::ui::test_support::buffer_rows(terminal.backend().buffer());
+    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let lines = buffer::rows(terminal.backend().buffer());
     let label = date.strftime("%A, %B %-d").to_string();
     let header = lines.iter().position(|line| line.contains(&label)).unwrap();
     // The drawn label can start with the TODAY block, so the test reads it from the row. The
@@ -422,7 +427,7 @@ async fn a_day_without_events_shows_no_events_and_its_date() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = rendered(&terminal);
+    let output = buffer::rows(terminal.backend().buffer()).concat();
     assert!(output.contains("No events"), "{output}");
     assert!(output.contains("Wednesday, January 2"), "{output}");
 }
@@ -441,7 +446,7 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = rendered(&terminal);
+    let output = buffer::rows(terminal.backend().buffer()).concat();
     assert!(output.contains("12:00 PM–11:30 PM  ● Long day"), "{output}");
 }
 
@@ -449,7 +454,7 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
 async fn the_header_of_today_starts_with_the_today_block() {
     let mut app = crate::ui::test_support::fixed_berlin_app(|_| {}).await;
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let lines = crate::ui::test_support::buffer_rows(&buffer);
+    let lines = buffer::rows(&buffer);
     let y = lines
         .iter()
         .position(|line| line.contains(" TODAY  Wednesday, January 14 "))
@@ -486,12 +491,19 @@ fn a_one_row_area_shows_no_empty_state() {
     terminal
         .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 1), date, date))
         .unwrap();
-    assert_eq!(rendered(&terminal).trim(), "");
+    assert_eq!(
+        buffer::rows(terminal.backend().buffer()).concat().trim(),
+        ""
+    );
     let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
     terminal
         .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 2), date, date))
         .unwrap();
-    assert!(rendered(&terminal).contains("No events"));
+    assert!(
+        buffer::rows(terminal.backend().buffer())
+            .concat()
+            .contains("No events")
+    );
 }
 
 #[test]

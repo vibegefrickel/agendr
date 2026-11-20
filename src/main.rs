@@ -123,7 +123,6 @@ async fn run_tui(
     install_panic_hook_with(modes, |info| {
         tracing::error!("panic on a worker thread: {info}");
     });
-    event_loop::end_update_on_panic();
     let mut session = Session::enter(modes)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     let result = event_loop::run(&mut app, &mut terminal, &mut session, &commands, updates).await;

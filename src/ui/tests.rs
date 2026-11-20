@@ -3,9 +3,10 @@ use crate::{
     app::{FrameWork, Mode, take_work_count},
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
     layout::TimelineLayout,
-    ui::test_support::{august_27_mixed_event_app, dense_day_app, rendered},
+    ui::test_support::{august_27_mixed_event_app, dense_day_app},
 };
 use ratatui::{Terminal, backend::TestBackend};
+use tuilibr::frame::buffer;
 
 #[tokio::test]
 async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
@@ -25,7 +26,7 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
     app.zoom = Zoom::Agenda;
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     for index in 0..10 {
         assert!(
             contents.contains(&format!("Dense event {index}")),
@@ -68,7 +69,7 @@ async fn an_untitled_event_shows_a_placeholder_in_every_view() {
     for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
         app.zoom = view;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         // The narrow month cell cuts the label after the time.
         assert!(contents.contains("(Untit"), "{view:?}: {contents}");
     }
@@ -144,7 +145,7 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
         sync_timeline_viewport(&mut app, area);
         let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = rendered(&terminal);
+        let contents = buffer::rows(terminal.backend().buffer()).concat();
         assert!(contents.contains(text), "{zoom:?}: {contents}");
     }
 }
@@ -334,7 +335,10 @@ async fn a_resize_after_the_sync_draws_a_view_for_the_new_area() {
     shared.draw(|frame| draw_view(frame, &app, &view)).unwrap();
     let mut fresh = Terminal::new(TestBackend::new(120, 40)).unwrap();
     fresh.draw(|frame| draw(frame, &app)).unwrap();
-    assert_eq!(rendered(&shared), rendered(&fresh));
+    assert_eq!(
+        buffer::rows(shared.backend().buffer()).concat(),
+        buffer::rows(fresh.backend().buffer()).concat()
+    );
 }
 
 #[tokio::test]
@@ -391,8 +395,8 @@ async fn the_help_above_the_calendar_manager_keeps_the_manager_as_the_background
     take_work_count(FrameWork::TimelineLayout);
     let buffer = test_support::render_buffer(&mut app, 160, 50);
     assert_eq!(take_work_count(FrameWork::TimelineLayout), 0);
-    assert!(test_support::find_in_buffer(&buffer, "─ Calendars ").is_some());
-    assert!(test_support::find_in_buffer(&buffer, "Keyboard Shortcuts").is_some());
+    assert!(buffer::find(&buffer, "─ Calendars ").is_some());
+    assert!(buffer::find(&buffer, "Keyboard Shortcuts").is_some());
 }
 
 #[tokio::test]
@@ -409,8 +413,8 @@ async fn the_event_form_shows_its_title_and_the_key_hint_in_the_bottom_border() 
     );
     app.enter_modal(Modal::Form(Box::new(form)));
     let buffer = test_support::render_buffer(&mut app, 120, 40);
-    assert!(test_support::find_in_buffer(&buffer, "╭─ Create Event ─").is_some());
-    let rows = test_support::buffer_rows(&buffer)
+    assert!(buffer::find(&buffer, "╭─ Create Event ─").is_some());
+    let rows = buffer::rows(&buffer)
         .into_iter()
         .filter(|row| row.contains('╰'))
         .collect::<Vec<_>>();
@@ -493,11 +497,11 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
         app.enter_modal(modal);
         let buffer = test_support::render_buffer(&mut app, 120, 40);
         assert!(
-            test_support::find_in_buffer(&buffer, &format!("╭─ {title}")).is_some(),
+            buffer::find(&buffer, &format!("╭─ {title}")).is_some(),
             "{name}: {title}"
         );
         assert!(
-            test_support::find_in_buffer(&buffer, &format!(" {hint} ─╯")).is_some(),
+            buffer::find(&buffer, &format!(" {hint} ─╯")).is_some(),
             "{name}: {hint}"
         );
     }
@@ -586,7 +590,7 @@ async fn the_notes_box_shows_the_last_three_rows_with_the_cursor_at_the_end() {
     assert_eq!(cells(buffer, x, cursor.y, 4), "end ");
     assert_eq!(cells(buffer, x, cursor.y - 1, 4), "four");
     assert_eq!(cells(buffer, x, cursor.y - 2, 5), "three");
-    assert!(test_support::find_in_buffer(buffer, "two").is_none());
+    assert!(buffer::find(buffer, "two").is_none());
 }
 
 #[tokio::test]
@@ -597,12 +601,12 @@ async fn the_notes_box_without_the_focus_shows_the_start_of_the_note() {
     })
     .await;
     let buffer = terminal.backend().buffer();
-    let (x, y) = test_support::find_in_buffer(buffer, "Notes:").unwrap();
+    let (x, y) = buffer::find(buffer, "Notes:").unwrap();
     let value_x = x + 16;
     assert_eq!(cells(buffer, value_x, y, 5), "first");
     assert_eq!(cells(buffer, value_x, y + 1, 6), "second");
     assert_eq!(cells(buffer, value_x, y + 2, 5), "third");
-    assert!(test_support::find_in_buffer(buffer, "fifth").is_none());
+    assert!(buffer::find(buffer, "fifth").is_none());
 }
 
 #[tokio::test]
@@ -621,7 +625,7 @@ async fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
         let text = cells(buffer, cursor.x, cursor.y + row, 5);
         assert!(text == "lorem" || text == "ipsum", "row {row}: {text}");
     }
-    assert!(test_support::find_in_buffer(buffer, "END").is_none());
+    assert!(buffer::find(buffer, "END").is_none());
     // The row below the box is the next field, not a fourth row of the note.
     let below = cells(buffer, cursor.x, cursor.y + 3, 5);
     assert!(below != "lorem" && below != "ipsum", "{below}");
@@ -693,10 +697,10 @@ async fn each_question_takes_the_omnibox_row_and_leaves_the_bar_and_the_view_vis
     app.enter_modal(Modal::Form(Box::new(form)));
     app.enter_modal(Modal::DiscardConfirm);
     let buffer = test_support::render_buffer(&mut app, 120, 40);
-    assert!(test_support::find_in_buffer(&buffer, "╭─ Create Event").is_some());
+    assert!(buffer::find(&buffer, "╭─ Create Event").is_some());
     assert!(footer_row(&mut app).starts_with("unsaved changes"));
     app.close_all_modals();
     // The grid above the row stays.
     let buffer = test_support::render_buffer(&mut app, 120, 40);
-    assert!(test_support::find_in_buffer(&buffer, "Dense event").is_some());
+    assert!(buffer::find(&buffer, "Dense event").is_some());
 }

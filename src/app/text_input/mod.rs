@@ -30,9 +30,7 @@ pub(in crate::app) fn text_key(key: &KeyEvent, field: &mut TextField) -> Option<
     if edit == Edit::OpenEditor {
         return Some(TextKey::OpenEditor);
     }
-    let before = field.text().to_owned();
-    field.apply(edit);
-    Some(TextKey::Edited(field.text() != before))
+    Some(TextKey::Edited(field.edit_text(edit)))
 }
 
 /// The text that the event loop opens in the external editor.

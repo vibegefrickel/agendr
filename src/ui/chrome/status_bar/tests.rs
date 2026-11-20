@@ -3,10 +3,11 @@ use crate::app::{EventForm, Modal, QueryList, VisibleRangeError, VisibleRangeSta
 use crate::test_time;
 use crate::ui::{
     draw,
-    test_support::{dense_day_app, fixed_berlin_app, rendered},
+    test_support::{dense_day_app, fixed_berlin_app},
 };
 use jiff::{Timestamp, civil::date};
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Modifier};
+use tuilibr::frame::buffer;
 
 /// Gives a January 2026 instant in Europe/Berlin, the zone of the fixed fixture clock.
 fn berlin(day: i8, hour: i8, minute: i8) -> Timestamp {
@@ -299,7 +300,7 @@ async fn the_bar_has_no_border_and_the_omnibox_clears_an_old_message() {
     app.clear_status();
     app.enter_modal(Modal::Form(Box::new(form)));
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = rendered(&terminal);
+    let contents = buffer::rows(terminal.backend().buffer()).concat();
     assert!(!contents.contains("transient footer"), "{contents}");
     assert!(contents.contains(" EDIT "), "{contents}");
 }

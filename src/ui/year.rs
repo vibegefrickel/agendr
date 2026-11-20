@@ -3,8 +3,7 @@
 use super::{
     text::{content_block, draw_empty},
     theme::{
-        emphasis_style, heading_style, is_weekend, selection_style, title_block_style, today_style,
-        weekend_style,
+        emphasis_style, is_weekend, selection_style, title_block_style, today_style, weekend_style,
     },
 };
 use crate::{
@@ -19,6 +18,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::frame;
 
 /// Draws the twelve months of the year of the active date.
 pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, layout: Option<&YearLayout>, area: Rect) {
@@ -55,7 +55,7 @@ fn weekday_row(layout: &YearLayout) -> Line<'static> {
         .iter()
         .map(|weekday| {
             let label = format!("{} ", weekday_label(*weekday));
-            Span::styled(format!("{label:>width$}"), heading_style())
+            Span::styled(format!("{label:>width$}"), frame::heading())
         })
         .collect()
 }
@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(background_of(8), weekend_style().bg);
         assert_eq!(background_of(9), Some(Color::Reset));
         // The selected day and today keep their own styles.
-        assert_eq!(background_of(10), Some(tuilibr::frame::accent()));
+        assert_eq!(background_of(10), Some(frame::accent()));
     }
 
     #[test]
