@@ -1,4 +1,4 @@
-use super::{event_change::refresh_mutation_effect, open_url::is_openable_link, *};
+use super::{event_change::refresh_mutation_effect, *};
 use crate::model::local_time;
 use crate::test_time::berlin;
 use crate::{
@@ -9,6 +9,7 @@ use crate::{
     range::{RangePriority, RangeReason},
 };
 use jiff::{SignedDuration, Timestamp, ToSpan as _};
+use tuilibr::programs::is_openable_link;
 
 mod calendar;
 mod event_change;

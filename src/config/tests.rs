@@ -180,46 +180,6 @@ fn rejects_numbers_outside_the_field_type() {
 }
 
 #[test]
-fn xdg_directory_with_a_config_file_wins_over_the_platform_directory() {
-    let xdg = tempfile::tempdir().unwrap();
-    fs::create_dir_all(xdg.path().join("agendr")).unwrap();
-    fs::write(xdg.path().join("agendr/config.toml"), "").unwrap();
-    let directory = Config::directory_in(
-        Some(xdg.path().into()),
-        Some("/home/unused".into()),
-        Some("/platform".into()),
-    );
-    assert_eq!(directory, xdg.path().join("agendr"));
-}
-
-#[test]
-fn relative_xdg_directory_is_ignored_in_favor_of_the_home_config_directory() {
-    let home = tempfile::tempdir().unwrap();
-    fs::create_dir_all(home.path().join(".config/agendr")).unwrap();
-    fs::write(home.path().join(".config/agendr/config.toml"), "").unwrap();
-    let directory = Config::directory_in(
-        Some("relative/xdg".into()),
-        Some(home.path().into()),
-        Some("/platform".into()),
-    );
-    assert_eq!(directory, home.path().join(".config/agendr"));
-}
-
-#[test]
-fn xdg_directory_without_a_config_file_falls_back_to_the_platform_directory() {
-    let home = tempfile::tempdir().unwrap();
-    fs::create_dir_all(home.path().join(".config/agendr")).unwrap();
-    assert_eq!(
-        Config::directory_in(None, Some(home.path().into()), Some("/platform".into())),
-        PathBuf::from("/platform/agendr")
-    );
-    assert_eq!(
-        Config::directory_in(None, None, None),
-        PathBuf::from("./agendr")
-    );
-}
-
-#[test]
 fn example_config_creates_missing_parents_and_loads_back_as_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Kalender-ü 📅/nested/config.toml");
@@ -253,14 +213,4 @@ fn example_config_reports_a_parent_that_is_a_file() {
             .write_example_at(&blocker.join("config.toml"))
             .is_err()
     );
-}
-
-#[test]
-fn the_data_directory_is_an_agendr_folder() {
-    let directory = Config::data_directory();
-    assert_eq!(
-        directory.file_name().and_then(|name| name.to_str()),
-        Some("agendr")
-    );
-    assert!(directory.is_absolute(), "{}", directory.display());
 }

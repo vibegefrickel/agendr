@@ -10,7 +10,6 @@ pub(crate) use debug_events::run as run_debug_events;
 pub(crate) use doctor::run_doctor;
 pub(crate) use output::{CommandOutput, end_on_closed_pipe};
 
-use crate::log_file::{CappedLog, LOG_CAP};
 use agendr::{cache::Cache, config::Config};
 use anyhow::Result;
 use jiff::{SignedDuration, Timestamp};
@@ -21,6 +20,7 @@ use std::{
     sync::Arc,
 };
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _};
+use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
 /// Writes the help, the version or the usage error of clap. A usage error ends agendr with exit
 /// code 1. A closed stdout ends `--help` without an error.
@@ -59,7 +59,7 @@ const LOG_FILTER_VARIABLE: &str = "AGENDR_LOG";
 /// The filter without `AGENDR_LOG`. No event at this level contains an event title.
 const DEFAULT_LOG_FILTER: &str = "warn";
 
-/// The name of the log file in the data directory.
+/// The name of the log file in the log folder.
 const LOG_FILE_NAME: &str = "agendr.log";
 
 /// Answers `config path` before the configuration file exists.
@@ -85,9 +85,9 @@ fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
 /// Sends diagnostics to `agendr.log`, because the TUI owns the screen. If `stderr` is true, a
 /// command also logs to stderr. A log problem does not stop agendr. The return value carries the
 /// problem to the status line or stderr.
-pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String> {
+pub(crate) fn init_logging(log_folder: &Path, stderr: bool) -> Option<String> {
     let (filter, invalid) = log_filter(std::env::var(LOG_FILTER_VARIABLE).ok().as_deref());
-    let (file_layer, problem) = match open_log(data_directory) {
+    let (file_layer, problem) = match open_log(log_folder) {
         Ok(file) => (
             Some(fmt::layer().with_ansi(false).with_writer(Arc::new(file))),
             None,
@@ -111,10 +111,10 @@ pub(crate) fn init_logging(data_directory: &Path, stderr: bool) -> Option<String
     problem
 }
 
-/// Creates the data directory first, because the log opens before the cache.
-fn open_log(data_directory: &Path) -> io::Result<CappedLog> {
-    std::fs::create_dir_all(data_directory)?;
-    CappedLog::open(data_directory.join(LOG_FILE_NAME), LOG_CAP)
+/// Creates the log folder first, because the log is the first file that agendr opens.
+fn open_log(log_folder: &Path) -> io::Result<CappedLog> {
+    std::fs::create_dir_all(log_folder)?;
+    CappedLog::open(log_folder.join(LOG_FILE_NAME), DEFAULT_CAP)
 }
 
 /// Parses the `AGENDR_LOG` value. An empty or invalid value gives the default filter. An invalid

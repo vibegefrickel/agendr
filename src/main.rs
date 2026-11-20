@@ -2,7 +2,6 @@
 
 mod cli;
 mod event_loop;
-mod log_file;
 
 use agendr::{
     app::{App, WorkerUpdate, spawn_worker},
@@ -11,6 +10,7 @@ use agendr::{
     },
     cache::{Cache, CacheRecovery},
     config::Config,
+    folders::{self, Folders},
 };
 use anyhow::{Context, Result};
 use clap::Parser as _;
@@ -18,7 +18,6 @@ use cli::{Cli, Command, ConfigAction};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::{
     io::{self, IsTerminal as _},
-    path::PathBuf,
     process::ExitCode,
     sync::Arc,
 };
@@ -44,16 +43,19 @@ async fn run(arguments: Cli) -> Result<()> {
         return cli::end_on_closed_pipe(cli::print_config_path());
     }
 
+    // The move runs before agendr opens a file in the folders. The log keeps its steps later.
+    let folders = Folders::from_env();
+    let moves = folders::old_folder(|name| std::env::var_os(name))
+        .map_or_else(Vec::new, |old| folders::move_old_folder(&old, &folders));
     let config = Config::load().context("loading configuration")?;
-    let data_directory =
-        std::env::var_os("AGENDR_DATA_DIR").map_or_else(Config::data_directory, PathBuf::from);
     // The TUI owns the screen, so only a command logs to a terminal stderr.
     let is_command = arguments.is_logging_command();
-    let log_problem = cli::init_logging(&data_directory, is_command && io::stderr().is_terminal());
+    let log_problem = cli::init_logging(&folders.log, is_command && io::stderr().is_terminal());
+    folders::log_moves(&moves);
     if is_command && let Some(problem) = &log_problem {
         cli::print_notice(problem).context("writing the log file notice")?;
     }
-    let (cache, cache_recovery) = Cache::open_with_recovery(data_directory.join("cache.sqlite3"))
+    let (cache, cache_recovery) = Cache::open_with_recovery(folders.cache.join("cache.sqlite3"))
         .context("opening local calendar cache")?;
     if let Some(recovery) = &cache_recovery {
         cli::print_notice(&cli::cache_recovery_notice(&recovery.quarantined_paths))

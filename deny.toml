@@ -11,8 +11,7 @@ unmaintained = "workspace"
 ignore = []
 
 [licenses]
-# agendr is MIT, so dependencies must be permissive. MPL-2.0 (option-ext, through dirs) is
-# file-level copyleft: agendr ships it unchanged, and its source stays on crates.io.
+# agendr is MIT, so dependencies must be permissive.
 # If a new dependency needs a license, add it here. An unused entry is a warning.
 allow = [
   "MIT",
@@ -22,7 +21,6 @@ allow = [
   "BSL-1.0",
   "Unlicense",
   "Unicode-3.0",
-  "MPL-2.0",
 ]
 confidence-threshold = 0.8
 # This crate is not published (publish = false).

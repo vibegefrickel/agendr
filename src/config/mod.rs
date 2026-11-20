@@ -1,5 +1,6 @@
 //! `config.toml`: the defaults, the file location and the validation.
 
+use crate::folders::{CONFIG_FILE_VARIABLE, Folders};
 use anyhow::{Context, Result};
 use jiff::civil::Time;
 use serde::{Deserialize, Serialize};
@@ -129,40 +130,12 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The configuration directory. If `~/.config/agendr` (or `$XDG_CONFIG_HOME/agendr`) holds a
-    /// `config.toml`, it wins, so that dotfile setups work on macOS too. Else the platform
-    /// directory applies.
-    pub fn directory() -> PathBuf {
-        Self::directory_in(
-            std::env::var_os("XDG_CONFIG_HOME"),
-            dirs::home_dir(),
-            dirs::config_dir(),
-        )
-    }
-
-    /// Chooses the directory from given base paths, so that tests need no environment change.
-    fn directory_in(
-        xdg_config_home: Option<std::ffi::OsString>,
-        home: Option<PathBuf>,
-        platform: Option<PathBuf>,
-    ) -> PathBuf {
-        let xdg = xdg_config_home
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| home.map(|home| home.join(".config")))
-            .map(|base| base.join("agendr"));
-        if let Some(directory) = xdg.filter(|directory| directory.join("config.toml").is_file()) {
-            return directory;
-        }
-        platform
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("agendr")
-    }
-
     /// The active config file. `AGENDR_CONFIG` overrides it for tests and other install paths.
     pub fn path() -> PathBuf {
-        std::env::var_os("AGENDR_CONFIG")
-            .map_or_else(|| Self::directory().join("config.toml"), PathBuf::from)
+        std::env::var_os(CONFIG_FILE_VARIABLE).map_or_else(
+            || Folders::from_env().config.join("config.toml"),
+            PathBuf::from,
+        )
     }
 
     /// Loads the active config file.
@@ -200,13 +173,6 @@ impl Config {
         }
         fs::write(path, toml::to_string_pretty(self)?)
             .with_context(|| format!("writing {}", path.display()))
-    }
-
-    /// The directory of the cache and the log.
-    pub fn data_directory() -> PathBuf {
-        dirs::data_local_dir()
-            .unwrap_or_else(Self::directory)
-            .join("agendr")
     }
 
     /// Rejects values that the app cannot use, with a message that names the key.

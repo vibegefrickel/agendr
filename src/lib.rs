@@ -7,6 +7,7 @@ pub mod backend;
 pub mod cache;
 pub mod channel;
 pub mod config;
+pub mod folders;
 pub mod hit_test;
 pub mod input;
 pub mod insert_line;
