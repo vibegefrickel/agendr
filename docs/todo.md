@@ -2,20 +2,19 @@
 
 ## Handoff
 
-- Date: 2026-11-19
-- Commit: 56dda9d
-- Done: the input rewrite (`docs/input-rewrite.md`) and the tuilibr chrome: the status bar, the
-  omnibox row under it, every popup through `dialog_box`, the confirm questions in the omnibox,
-  the two-pane Calendar Manager (`m`), the text field, the terminal session and the accent rule
-  from tuilibr. The insert line reads German and English phrases, multi-day lengths and repeats.
-  The move from chrono to jiff 1, Rust 1.100, the version 0.1.0, the stricter checks of tuilibr
-  with the shared `audit` block in `check`, the NOW line that yields to event boxes. The upstream
-  CHANGELOG is gone.
+- Date: 2026-11-20
+- Commit: 53c64cf
+- Done: the input rewrite (`docs/input-rewrite.md`): the text field with `Ctrl-G`, the insert
+  line with German and English phrases, multi-day lengths and repeats, the read-only editor
+  `VIEW`. The tuilibr chrome: the status bar, the omnibox row, the confirm questions in it, every
+  popup through `dialog_box`, the two-pane Calendar Manager (`m`), the terminal session.
+- Done: chrono to jiff 1, Rust 1.100, version 0.1.0, the stricter checks with `audit` in `check`,
+  the NOW line that yields to event boxes, the grid marks `▔` and `⠉` at the top of the row,
+  the dialog padding of tuilibr. The upstream CHANGELOG is gone.
 - Open (agent): the flaky PTY test (see "Flaky tests").
-- Open (user): run `just install` (the installed helper speaks protocol 2, agendr needs protocol
-  3 since 5b89f3d). Delete the upstream tags: `git tag -d v1.0.0 v1.0.1 v1.0.2 v1.0.3 v1.0.4
-  v1.0.5`. Commit this todo.
-- Health: `just check` passes with 1301 tests and prints no warning. One flaky PTY test. No live
+- Open (user): delete the upstream tags: `git tag -d v1.0.0 v1.0.1 v1.0.2 v1.0.3 v1.0.4 v1.0.5`.
+  Run `just install` again for the grid marks. Commit this todo.
+- Health: `just check` passes with 1303 tests and prints no warning. One flaky PTY test. No live
   worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
