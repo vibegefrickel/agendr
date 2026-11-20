@@ -149,7 +149,8 @@ async fn run_editor(
     // cooked mode, so it tries `resume` one more time and ends when the session stays inactive.
     let active = session.is_active();
     let (result, take_back) = keep_lent_value(lent, active, || {
-        session.resume().map(|()| session.is_active())
+        let resumed = session.resume();
+        (resumed, session.is_active())
     })?;
     signals.discard_pending().await;
     Ok((result, take_back))
@@ -159,13 +160,14 @@ async fn run_editor(
 /// that a terminal error does not drop the edited text.
 ///
 /// `active` is the state of the session after the lend. When it is false, `take_back_again`
-/// runs `resume` once more and gives the state after it. A session that stays inactive gives
-/// a lost-terminal error, because agendr must not run in cooked mode. A failed release stays an
-/// error, because the editor did not run.
+/// runs `resume` once more and gives its result and the state after it. Only the state decides:
+/// a `resume` that fails after raw mode leaves the session active, and agendr runs on. A session
+/// that stays inactive gives a lost-terminal error, because agendr must not run in cooked mode.
+/// A failed release stays an error, because the editor did not run.
 fn keep_lent_value<T>(
     lent: Result<T, LendError<T>>,
     active: bool,
-    take_back_again: impl FnOnce() -> std::io::Result<bool>,
+    take_back_again: impl FnOnce() -> (std::io::Result<()>, bool),
 ) -> std::io::Result<(T, Option<std::io::Error>)> {
     match lent {
         Ok(value) => Ok((value, None)),
@@ -178,9 +180,8 @@ fn keep_lent_value<T>(
                 return Ok((value, Some(error)));
             }
             match take_back_again() {
-                Ok(true) => Ok((value, Some(error))),
-                Ok(false) => Err(lost_terminal(&error, None)),
-                Err(retry) => Err(lost_terminal(&error, Some(&retry))),
+                (_, true) => Ok((value, Some(error))),
+                (retry, false) => Err(lost_terminal(&error, retry.err().as_ref())),
             }
         }
     }
@@ -311,9 +312,12 @@ mod tests {
         })
     }
 
-    /// A second take-back that the test must not reach: it fails.
-    fn no_second_take_back() -> io::Result<bool> {
-        Err(io::Error::other("an unexpected second take-back"))
+    /// A second take-back that the test must not reach: it fails and leaves the session inactive.
+    fn no_second_take_back() -> (io::Result<()>, bool) {
+        (
+            Err(io::Error::other("an unexpected second take-back")),
+            false,
+        )
     }
 
     #[test]
@@ -329,7 +333,7 @@ mod tests {
         let mut retries = 0;
         let (value, take_back) = keep_lent_value(failed_take_back(), false, || {
             retries += 1;
-            Ok(true)
+            (Ok(()), true)
         })
         .unwrap();
         assert_eq!(retries, 1);
@@ -338,9 +342,19 @@ mod tests {
     }
 
     #[test]
+    fn a_second_take_back_that_fails_after_raw_mode_keeps_the_text() {
+        let (value, take_back) = keep_lent_value(failed_take_back(), false, || {
+            (Err(io::Error::other("no alternate screen")), true)
+        })
+        .unwrap();
+        assert_eq!(value, "edited text");
+        assert_eq!(take_back.unwrap().to_string(), "no terminal");
+    }
+
+    #[test]
     fn a_failed_second_take_back_ends_agendr_with_a_lost_terminal() {
         let error = keep_lent_value(failed_take_back(), false, || {
-            Err(io::Error::other("still no terminal"))
+            (Err(io::Error::other("still no terminal")), false)
         })
         .unwrap_err();
         assert_eq!(
@@ -352,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_session_that_stays_inactive_after_the_second_take_back_ends_agendr() {
-        let error = keep_lent_value(failed_take_back(), false, || Ok(false)).unwrap_err();
+        let error = keep_lent_value(failed_take_back(), false, || (Ok(()), false)).unwrap_err();
         assert_eq!(
             error.to_string(),
             "agendr lost the terminal after the editor, and the edited text is lost: no terminal"
@@ -368,7 +382,7 @@ mod tests {
         let mut retries = 0;
         let error = keep_lent_value(lent, false, || {
             retries += 1;
-            Ok(true)
+            (Ok(()), true)
         })
         .unwrap_err();
         assert_eq!(retries, 0);

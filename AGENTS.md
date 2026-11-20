@@ -157,9 +157,11 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   cursor at the end). `lend_keeping` gives the terminal to the editor, takes it back and
   repaints every cell on the next draw. Then it makes a new `EventStream` and calls
   `App::apply_editor_result`. The worker runs on, and its updates wait in the channel. When
-  the take-back fails after the editor ran, `keep_lent_value` keeps the edited text. agendr
-  applies the text, shows the error in the status line, repaints on the next draw and runs on.
-  A failed draw then ends agendr. A failed release ends agendr.
+  the take-back fails after the editor ran, `keep_lent_value` decides through
+  `Session::is_active`. If the session is not active, agendr calls `resume` one more time. If
+  the session is then active, agendr applies the text, shows the first error in the status line
+  and runs on. If the session stays inactive, agendr ends with a lost-terminal error, and the
+  edited text is lost. agendr never runs in cooked mode. A failed release ends agendr.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
   tokio signal streams for the whole session. The helper runs in its own process group, so
   terminal signals do not reach it.
