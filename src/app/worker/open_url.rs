@@ -50,7 +50,7 @@ mod tests {
         assert!(matches!(
             &update,
             WorkerUpdate::Error(text)
-                if text == "Could not open link: /usr/bin/false failed: exit status: 1"
+                if text == "Could not open link: /usr/bin/false exited with status 1"
         ));
     }
 
@@ -62,7 +62,8 @@ mod tests {
         assert!(matches!(
             &update,
             WorkerUpdate::Error(text)
-                if text == "Could not open link: No such file or directory (os error 2)"
+                if text.starts_with("Could not open link: start ")
+                    && text.ends_with("missing-open: No such file or directory (os error 2)")
         ));
     }
 
