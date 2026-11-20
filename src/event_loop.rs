@@ -18,7 +18,7 @@ use tokio::{
     sync::mpsc,
 };
 use tuilibr::{
-    terminal::{LendError, Session, draw_synchronized, repaint_on_next_draw},
+    terminal::{LendError, Session, draw_synchronized},
     text_field::editor::{self, EditorError},
 };
 
@@ -68,7 +68,8 @@ pub(crate) async fn run(
             events = EventStream::new();
             // The worker updates of the edit wait in the channel. The next turns apply them.
             app.apply_editor_result(result);
-            // The next draw shows whether the terminal works. A failed draw ends agendr.
+            // After a failed take-back, the session is active again here. The next draw shows
+            // whether the terminal works. A failed draw ends agendr.
             if let Some(error) = take_back {
                 tracing::error!(%error, "agendr cannot take the terminal back from the editor");
                 app.set_error(format!(
@@ -125,9 +126,11 @@ async fn next_wake(
 
 /// Gives the terminal to the external editor for one text and takes it back.
 ///
-/// The outer error is a failed release of the terminal. The editor did not run, the error ends
-/// agendr, and `main` restores the terminal. The first value is the edit. The second value is the
-/// error of a failed take-back, so that the edited text stays and agendr runs on.
+/// The outer error ends agendr, and `main` restores the terminal. It is a failed release, when
+/// the editor did not run. It is also a lost terminal: the take-back failed before raw mode,
+/// and a second `resume` did not make the session active. Then the edited text is lost. The
+/// first value is the edit. The second value is the error of a failed take-back when the session
+/// is active, so that the edited text stays and agendr runs on.
 async fn run_editor(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     session: &mut Session,
@@ -136,34 +139,62 @@ async fn run_editor(
 ) -> Result<(Result<String, EditorError>, Option<std::io::Error>)> {
     // The editor holds this thread until it exits. The other worker threads of the runtime
     // run on. The loop does not read the signals, so a Ctrl-C in the editor does nothing.
-    // If the take-back fails, the session stays active, and the next draw paints every cell.
-    // Then `restore` or the drop of the session ends raw mode.
+    // `lend_keeping` makes the next draw paint every cell, also after a failed take-back.
     let lent = tokio::task::block_in_place(|| {
         session.lend_keeping(terminal, None, || {
             editor::edit_text(&request.text, request.multi_line)
         })
     });
-    let (result, take_back) = keep_lent_value(lent)?;
-    if take_back.is_some() {
-        repaint_on_next_draw(terminal);
-    }
+    // A take-back that fails before raw mode leaves the session inactive. agendr never runs in
+    // cooked mode, so it tries `resume` one more time and ends when the session stays inactive.
+    let active = session.is_active();
+    let (result, take_back) = keep_lent_value(lent, active, || {
+        session.resume().map(|()| session.is_active())
+    })?;
     signals.discard_pending().await;
     Ok((result, take_back))
 }
 
-/// Keeps the value of a lend after a failed take-back, so that a terminal error does not drop the
-/// edited text. A failed release stays an error, because the editor did not run.
+/// Keeps the value of a lend after a failed take-back while the session holds the terminal, so
+/// that a terminal error does not drop the edited text.
+///
+/// `active` is the state of the session after the lend. When it is false, `take_back_again`
+/// runs `resume` once more and gives the state after it. A session that stays inactive gives
+/// a lost-terminal error, because agendr must not run in cooked mode. A failed release stays an
+/// error, because the editor did not run.
 fn keep_lent_value<T>(
     lent: Result<T, LendError<T>>,
+    active: bool,
+    take_back_again: impl FnOnce() -> std::io::Result<bool>,
 ) -> std::io::Result<(T, Option<std::io::Error>)> {
     match lent {
         Ok(value) => Ok((value, None)),
+        Err(LendError { error, value: None }) => Err(error),
         Err(LendError {
             error,
             value: Some(value),
-        }) => Ok((value, Some(error))),
-        Err(LendError { error, value: None }) => Err(error),
+        }) => {
+            if active {
+                return Ok((value, Some(error)));
+            }
+            match take_back_again() {
+                Ok(true) => Ok((value, Some(error))),
+                Ok(false) => Err(lost_terminal(&error, None)),
+                Err(retry) => Err(lost_terminal(&error, Some(&retry))),
+            }
+        }
     }
+}
+
+/// The error that ends agendr after the editor when the terminal stays out of raw mode, with the
+/// first take-back error and the error of the second `resume`.
+fn lost_terminal(error: &std::io::Error, retry: Option<&std::io::Error>) -> std::io::Error {
+    let lost = "agendr lost the terminal after the editor, and the edited text is lost";
+    let message = match retry {
+        Some(retry) => format!("{lost}: {error}. The second take-back failed too: {retry}"),
+        None => format!("{lost}: {error}"),
+    };
+    std::io::Error::new(error.kind(), message)
 }
 
 /// SIGINT and SIGQUIT of the whole session. Outside the editor, they end agendr like `q`.
@@ -272,15 +303,60 @@ mod tests {
     use tokio::sync::mpsc;
     use tuilibr::terminal::LendError;
 
-    #[test]
-    fn a_failed_take_back_keeps_the_edited_text_and_gives_the_error() {
-        let lent = Err(LendError {
+    /// A lend whose take-back failed after the editor gave "edited text".
+    fn failed_take_back() -> Result<&'static str, LendError<&'static str>> {
+        Err(LendError {
             error: io::Error::other("no terminal"),
             value: Some("edited text"),
-        });
-        let (value, take_back) = keep_lent_value(lent).unwrap();
+        })
+    }
+
+    /// A second take-back that the test must not reach: it fails.
+    fn no_second_take_back() -> io::Result<bool> {
+        Err(io::Error::other("an unexpected second take-back"))
+    }
+
+    #[test]
+    fn a_failed_take_back_of_an_active_session_keeps_the_edited_text_and_gives_the_error() {
+        let (value, take_back) =
+            keep_lent_value(failed_take_back(), true, no_second_take_back).unwrap();
         assert_eq!(value, "edited text");
         assert_eq!(take_back.unwrap().to_string(), "no terminal");
+    }
+
+    #[test]
+    fn a_second_take_back_that_activates_the_session_keeps_the_text_and_names_the_first_error() {
+        let mut retries = 0;
+        let (value, take_back) = keep_lent_value(failed_take_back(), false, || {
+            retries += 1;
+            Ok(true)
+        })
+        .unwrap();
+        assert_eq!(retries, 1);
+        assert_eq!(value, "edited text");
+        assert_eq!(take_back.unwrap().to_string(), "no terminal");
+    }
+
+    #[test]
+    fn a_failed_second_take_back_ends_agendr_with_a_lost_terminal() {
+        let error = keep_lent_value(failed_take_back(), false, || {
+            Err(io::Error::other("still no terminal"))
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "agendr lost the terminal after the editor, and the edited text is lost: no \
+             terminal. The second take-back failed too: still no terminal"
+        );
+    }
+
+    #[test]
+    fn a_session_that_stays_inactive_after_the_second_take_back_ends_agendr() {
+        let error = keep_lent_value(failed_take_back(), false, || Ok(false)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "agendr lost the terminal after the editor, and the edited text is lost: no terminal"
+        );
     }
 
     #[test]
@@ -289,12 +365,20 @@ mod tests {
             error: io::Error::other("no release"),
             value: None,
         });
-        assert_eq!(keep_lent_value(lent).unwrap_err().to_string(), "no release");
+        let mut retries = 0;
+        let error = keep_lent_value(lent, false, || {
+            retries += 1;
+            Ok(true)
+        })
+        .unwrap_err();
+        assert_eq!(retries, 0);
+        assert_eq!(error.to_string(), "no release");
     }
 
     #[test]
     fn a_lend_with_a_take_back_gives_the_value_without_an_error() {
-        let (value, take_back) = keep_lent_value(Ok::<_, LendError<&str>>("edited text")).unwrap();
+        let lent = Ok::<_, LendError<&str>>("edited text");
+        let (value, take_back) = keep_lent_value(lent, true, no_second_take_back).unwrap();
         assert_eq!(value, "edited text");
         assert!(take_back.is_none());
     }
