@@ -5,22 +5,22 @@ expression: "render(&mut app, 80, 24)"
  W03                                  ▶ WED 14 ◀                                
  all-da╭─ Event ─────────────────────────────────────────────────────────╮      
        │                                                                 │      
- 05:00 │ Title:          Architecture review                             │      
- 06:00 │ Calendar:       Work                                            │      
- 07:00 │ Start:          2026-01-14 13:00                                │      
- 08:00 │ End:            2026-01-14 14:00                                │      
- 09:00 │ All day:        no                                              │    ▕ 
- 10:00 │ Location:                                                       │━━━━━ 
- 11:00 │ Notes:          Dial-in: +49 30 1234567, PIN 4711               │      
+ 05:00 │  Title:          Architecture review                            │      
+ 06:00 │  Calendar:       Work                                           │      
+ 07:00 │  Start:          2026-01-14 13:00                               │      
+ 08:00 │  End:            2026-01-14 14:00                               │      
+ 09:00 │  All day:        no                                             │    ▕ 
+ 10:00 │  Location:                                                      │━━━━━ 
+ 11:00 │  Notes:          Dial-in: +49 30 1234567, PIN 4711              │      
  12:00 │                                                                 │      
- 13:00 │                 Bring the slides of the last review and the     │    ▐ 
- 14:00 │                 open questions of the architecture board for    │      
- 15:00 │                 the next planning.                              │      
- 16:00 │ URL:                                                            │      
- 17:00 │ Alerts:         None                                            │      
- 18:00 │ Repeat:         Never                                           │    ▕ 
- 19:00 │ Time zone:      Europe/Berlin                                   │    ▕ 
- 20:00 │ Availability:   busy                                            │      
+ 13:00 │                  Bring the slides of the last review and the    │    ▐ 
+ 14:00 │                  open questions of the architecture board for   │      
+ 15:00 │                  the next planning.                             │      
+ 16:00 │  URL:                                                           │      
+ 17:00 │  Alerts:         None                                           │      
+ 18:00 │  Repeat:         Never                                          │    ▕ 
+ 19:00 │  Time zone:      Europe/Berlin                                  │    ▕ 
+ 20:00 │  Availability:   busy                                           │      
  21:00 │                                                                 │      
  22:00 ╰─────────────────────────────── j/k scroll · o open · Esc close ─╯      
  23:00  ▔                                                                       

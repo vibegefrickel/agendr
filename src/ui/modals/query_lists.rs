@@ -6,7 +6,7 @@ use crate::{
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::{DIALOG_FRAME, dialog_share},
+        text::dialog_share,
         theme::{emphasis_style, palette, selection_style},
     },
 };
@@ -17,7 +17,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{List, ListItem, ListState},
 };
-use tuilibr::frame::dialog_box;
+use tuilibr::frame::{DIALOG_FRAME_ROWS, dialog_box};
 
 /// Draws the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
@@ -124,7 +124,7 @@ const PALETTE_LIST_ROWS: u16 = 10;
 fn palette_size(body: Rect) -> (u16, u16) {
     (
         body.width.saturating_mul(3).saturating_div(4).max(36),
-        PALETTE_LIST_ROWS + DIALOG_FRAME,
+        PALETTE_LIST_ROWS + DIALOG_FRAME_ROWS,
     )
 }
 
@@ -210,7 +210,7 @@ mod tests {
         let list = tuilibr::frame::dialog_rect(area, size);
         // The top border on row 1, one padding row, the list, one padding row, the bottom border
         // on row 7.
-        assert_eq!(list, Rect::new(12, 3, 56, 3));
+        assert_eq!(list, Rect::new(13, 3, 54, 3));
     }
 
     #[tokio::test]

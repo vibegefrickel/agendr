@@ -8,7 +8,10 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
-use tuilibr::frame::{TextFieldView, dialog_box, dialog_rect, text_field_width};
+use tuilibr::frame::{
+    DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, TextFieldView, dialog_box, dialog_rect,
+    text_field_width,
+};
 use tuilibr::text_field::TextField;
 
 /// Draws the create form with its fields and the list of sources.
@@ -68,8 +71,9 @@ pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<
     Some(text_field_width(value, &input_row(text).prefix))
 }
 
-/// The size of the create form box, so that the draw and the input width agree.
-const CREATE_FORM_SIZE: (u16, u16) = (66, 13);
+/// The size of the create form box: a body of 62 columns and 9 rows plus the frame. The draw and
+/// the input width read it, so they agree.
+const CREATE_FORM_SIZE: (u16, u16) = (62 + DIALOG_FRAME_COLUMNS, 9 + DIALOG_FRAME_ROWS);
 
 /// Splits a form row into the label and the value.
 fn field_columns(row: Rect) -> [Rect; 2] {

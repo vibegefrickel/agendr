@@ -545,6 +545,7 @@ fn help() {
     assert_eq!(app.mode(), Mode::Help);
     insta::assert_snapshot!("help_120x40", render(&mut app, 120, 40));
     insta::assert_snapshot!("help_80x24", render(&mut app, 80, 24));
+    insta::assert_snapshot!("help_78x24", render(&mut app, 78, 24));
 
     let mut app = calendar_manager();
     press(&mut app, KeyCode::Char('?'));

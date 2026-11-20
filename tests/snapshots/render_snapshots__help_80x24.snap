@@ -2,26 +2,26 @@
 source: tests/render_snapshots.rs
 expression: "render(&mut app, 80, 24)"
 ---
- W0╭─ Keyboard Shortcuts ───────────────────────────────────────────────────╮   
- al│ Navigation                                                             │   
-   │ h/l ←/→      Agenda, days, fortnight and month: day                    │   
- 05│              Year: the cell left / right · Years: year                 │   
- 06│ j/k ↑/↓      Agenda and days: event of the selected day                │   
- 07│              Fortnight and month: week                                 │   
- 08│              Year: the cell below / above · Years: ten years           │   
- 09│ Enter        Fortnight, month and year: 7 days from the selected day   │   
- 10│              Years: the Year of the selected year                      │┈┈ 
- 11│ gg / t       Today                                                     │   
- 12│ + = / -      Zoom out / zoom in                                        │   
- 13│ H/L          Previous / next period of the zoom level                  │   
- 14│ Tab          Next event of the selected day                            │   
- 15│              Not in the Year and the Years                             │   
- 16│                                                                        │   
- 17│ Events                                                                 │   
- 18│ n            New event                                                 │   
- 19│ i / a        Insert line on the selected day                           │   
- 20│ e            Edit selected event                                       │   
- 21│ D            Duplicate selected event                                  │   
- 22│ d            Delete selected event                                     │   
- 23╰─────────────────────────────────────────────── j/k scroll · Esc close ─╯   
+ W03 ╭─ Keyboard Shortcuts ────────────────────────────────────────────────╮0   
+ all-│  Navigation                                                         │    
+     │  h/l ←/→      Agenda, days, fortnight and month: day                │    
+ 05:0│               Year: the cell left / right · Years: year             │    
+ 06:0│  j/k ↑/↓      Agenda and days: event of the selected day            │    
+ 07:0│               Fortnight and month: week                             │    
+ 08:0│               Year: the cell below / above · Years: ten years       │    
+ 09:0│  Enter        Fortnight, month, year: 7 days from the selected day  │    
+ 10:0│               Years: the Year of the selected year                  │┈┈┈ 
+ 11:0│  gg / t       Today                                                 │    
+ 12:0│  + = / -      Zoom out / zoom in                                    │    
+ 13:0│  H/L          Previous / next period of the zoom level              │    
+ 14:0│  Tab          Next event of the selected day                        │    
+ 15:0│               Not in the Year and the Years                         │    
+ 16:0│                                                                     │    
+ 17:0│  Events                                                             │    
+ 18:0│  n            New event                                             │    
+ 19:0│  i / a        Insert line on the selected day                       │    
+ 20:0│  e            Edit selected event                                   │    
+ 21:0│  D            Duplicate selected event                              │    
+ 22:0│  d            Delete selected event                                 │    
+ 23:0╰──────────────────────────────────────────── j/k scroll · Esc close ─╯    
  HELP  NEXT: 13:00 Architecture review       7-DAY  Wed 14 Jan  10:30  ✓ Cached

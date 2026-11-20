@@ -5,22 +5,22 @@ expression: "render(&mut app, 80, 24)"
  W03                                  ▶ WED 14 ◀                                
  all-da╭─ Event ─────────────────────────────────────────────────────────╮      
        │                                                                 │      
- 05:00 │ Title:          Architecture review                             │      
- 06:00 │ Calendar:       Work                                            │      
- 07:00 │ Start:          2026-01-14 13:00                                │      
- 08:00 │ End:            2026-01-14 14:00                                │      
- 09:00 │ All day:        no                                              │    ▕ 
- 10:00 │ Location:                                                       │━━━━━ 
- 11:00 │ Notes:                                                          │      
- 12:00 │ URL:            https://example.com/review                      │      
- 13:00 │ Organizer:      Ada ada@example.com                             │    ▐ 
- 14:00 │ Attendees:      ? Grace  maybe · required · person              │      
- 15:00 │                 × Linus  declined · required · person           │      
- 16:00 │ Alerts:         None                                            │      
- 17:00 │ Repeat:         Never                                           │      
- 18:00 │ Time zone:      Europe/Berlin                                   │    ▕ 
- 19:00 │ Availability:   busy                                            │    ▕ 
- 20:00 │ Repeat summary: Does not repeat                                 │      
+ 05:00 │  Title:          Architecture review                            │      
+ 06:00 │  Calendar:       Work                                           │      
+ 07:00 │  Start:          2026-01-14 13:00                               │      
+ 08:00 │  End:            2026-01-14 14:00                               │      
+ 09:00 │  All day:        no                                             │    ▕ 
+ 10:00 │  Location:                                                      │━━━━━ 
+ 11:00 │  Notes:                                                         │      
+ 12:00 │  URL:            https://example.com/review                     │      
+ 13:00 │  Organizer:      Ada ada@example.com                            │    ▐ 
+ 14:00 │  Attendees:      ? Grace  maybe · required · person             │      
+ 15:00 │                  × Linus  declined · required · person          │      
+ 16:00 │  Alerts:         None                                           │      
+ 17:00 │  Repeat:         Never                                          │      
+ 18:00 │  Time zone:      Europe/Berlin                                  │    ▕ 
+ 19:00 │  Availability:   busy                                           │    ▕ 
+ 20:00 │  Repeat summary: Does not repeat                                │      
  21:00 │                                                                 │      
  22:00 ╰─────────────────────────────── j/k scroll · o open · Esc close ─╯      
  23:00  ▔                                                                       

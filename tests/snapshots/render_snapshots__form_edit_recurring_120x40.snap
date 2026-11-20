@@ -6,24 +6,24 @@ expression: "render(&mut app, 120, 40)"
  all-day Conference                                                                                                     
           ╭─ Edit Event ─────────────────────────────────────────────────────────────────────────────────────╮          
         ⠉ │                                                                                                  │          
- 07:00  ▔ │ Title:          Team stand-up                                                                    │          
-        ⠉ │ Calendar:       Work                                                                             │          
- 08:00  ▔ │ Start:          2026-01-14 09:00                                                                 │          
-        ⠉ │ End:            2026-01-14 09:30                                                                 │          
- 09:00  ▌▶│ All day:        no                                                                               │        ▐ 
-        ⠉ │ Location:       Video call                                                                       │          
- 10:00  ▔ │ Notes:                                                                                           │          
+ 07:00  ▔ │  Title:          Team stand-up                                                                   │          
+        ⠉ │  Calendar:       Work                                                                            │          
+ 08:00  ▔ │  Start:          2026-01-14 09:00                                                                │          
+        ⠉ │  End:            2026-01-14 09:30                                                                │          
+ 09:00  ▌▶│  All day:        no                                                                              │        ▐ 
+        ⠉ │  Location:       Video call                                                                      │          
+ 10:00  ▔ │  Notes:                                                                                          │          
         ━━│                                                                                                  │━━━━━━━━━ 
  11:00  ▔ │                                                                                                  │          
-        ⠉ │ URL:                                                                                             │          
- 12:00  ▔ │ Alerts:         > 15m before                                                                     │          
-        ⠉ │ Repeat:         Weekly                                                                           │          
- 13:00  ▏A│ Interval:       1                                                                                │        ▕ 
-        ▏ │ Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                             │        ▕ 
- 14:00  ▔ │ Ends:           Never                                                                            │          
-        ⠉ │ Time zone:      Europe/Berlin                                                                    │          
- 15:00  ▔ │ Availability:   busy                                                                             │          
-        ⠉ │ Repeat summary: Repeats every week on Wednesday                                                  │          
+        ⠉ │  URL:                                                                                            │          
+ 12:00  ▔ │  Alerts:         > 15m before                                                                    │          
+        ⠉ │  Repeat:         Weekly                                                                          │          
+ 13:00  ▏A│  Interval:       1                                                                               │        ▕ 
+        ▏ │  Days:            Mon  Tue >[Wed]  Thu  Fri  Sat  Sun                                            │        ▕ 
+ 14:00  ▔ │  Ends:           Never                                                                           │          
+        ⠉ │  Time zone:      Europe/Berlin                                                                   │          
+ 15:00  ▔ │  Availability:   busy                                                                            │          
+        ⠉ │  Repeat summary: Repeats every week on Wednesday                                                 │          
  16:00  ▔ │                                                                                                  │          
         ⠉ │                                                                                                  │          
  17:00  ▔ │                                                                                                  │          

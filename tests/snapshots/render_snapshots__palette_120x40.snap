@@ -28,16 +28,16 @@ expression: "render(&mut app, 120, 40)"
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  17:00  ▔      ╭─ Command Palette ──────────────────────────────────────────────────────────────────────╮               
         ⠉      │                                                                                        │               
- 18:00  ▏Gym   │ ▶ Go to today  [gg / t]                                                                │               
-        ▏18:00–│   Go to date                                                                           │               
- 19:00  ▏      │   New event  [n]                                                                       │               
-        ⠉      │   Insert event  [i / a]                                                                │               
- 20:00  ▔      │   Edit selected event  [e]                                                             │               
-        ⠉      │   Duplicate selected event  [D]                                                        │               
- 21:00  ▔      │   Delete selected event  [d]                                                           │               
-        ⠉      │   Undo  [u]  — Nothing to undo                                                         │               
- 22:00  ▔      │   Redo  [Ctrl-R]  — Nothing to redo                                                    │               
-        ⠉      │   Search events  [/]                                                                   │               
+ 18:00  ▏Gym   │  ▶ Go to today  [gg / t]                                                               │               
+        ▏18:00–│    Go to date                                                                          │               
+ 19:00  ▏      │    New event  [n]                                                                      │               
+        ⠉      │    Insert event  [i / a]                                                               │               
+ 20:00  ▔      │    Edit selected event  [e]                                                            │               
+        ⠉      │    Duplicate selected event  [D]                                                       │               
+ 21:00  ▔      │    Delete selected event  [d]                                                          │               
+        ⠉      │    Undo  [u]  — Nothing to undo                                                        │               
+ 22:00  ▔      │    Redo  [Ctrl-R]  — Nothing to redo                                                   │               
+        ⠉      │    Search events  [/]                                                                  │               
  23:00  ▔      │                                                                                        │               
         ⠉      ╰─────────────────────────────────────────────────── ↑↓ command · Enter run · Esc close ─╯               
  COMMAND  NEXT: 13:00 Architecture review                                            7-DAY  Wed 14 Jan  10:30  ✓ Cached 

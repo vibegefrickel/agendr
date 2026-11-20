@@ -109,9 +109,6 @@ pub(in crate::ui) fn detail_line(label: &str, value: &str, color: Color) -> Line
     ])
 }
 
-/// The columns of the two borders and the two padding cells of a `dialog_box`.
-pub(in crate::ui) const DIALOG_FRAME: u16 = 4;
-
 /// Gives a dialog size as a share of `area`, with a floor of 20 columns and 6 rows, for a box
 /// that grows with the screen.
 pub(in crate::ui) fn dialog_share(

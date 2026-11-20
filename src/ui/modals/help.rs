@@ -1,7 +1,10 @@
 use crate::app::{App, Mode, PaletteCommand};
-use crate::ui::text::{DIALOG_FRAME, display_width};
+use crate::ui::text::display_width;
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
-use tuilibr::frame::{Section, column_rows, dialog_box, dialog_rect, section_lines};
+use tuilibr::frame::{
+    DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, Section, column_rows, dialog_box, dialog_rect,
+    section_lines,
+};
 
 /// The key that opens the command palette. The status bar also uses it as the query prefix.
 pub(in crate::ui) const PALETTE_KEY: &str = ":";
@@ -27,7 +30,7 @@ const HELP_SECTIONS: &[Section<'static>] = &[
             ("", "Year: the cell below / above · Years: ten years"),
             (
                 "Enter",
-                "Fortnight, month and year: 7 days from the selected day",
+                "Fortnight, month, year: 7 days from the selected day",
             ),
             ("", "Years: the Year of the selected year"),
             (PaletteCommand::Today.key_hint(), "Today"),
@@ -66,13 +69,10 @@ const HELP_SECTIONS: &[Section<'static>] = &[
         &[
             (PaletteCommand::Search.key_hint(), "Search events"),
             (PALETTE_KEY, "Command palette"),
-            (
-                "PgUp/PgDn",
-                "Scroll the time grid of the day levels and the Fortnight",
-            ),
+            ("PgUp/PgDn", "Scroll the time grid of the day levels"),
             (
                 PaletteCommand::CalendarManager.key_hint(),
-                "Calendar Manager: visibility, name, color, create, delete",
+                "Calendars: show, rename, recolor, create, delete",
             ),
             (PaletteCommand::Refresh.key_hint(), "Refresh"),
             (
@@ -222,8 +222,8 @@ impl HelpGeometry {
         let width = key_width
             .saturating_add(text_width)
             .max(heading_width)
-            .saturating_add(DIALOG_FRAME);
-        let height = column_rows(sections).saturating_add(DIALOG_FRAME);
+            .saturating_add(DIALOG_FRAME_COLUMNS);
+        let height = column_rows(sections).saturating_add(DIALOG_FRAME_ROWS);
         Self {
             key_width,
             size: (width, height),
@@ -257,16 +257,24 @@ pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
 mod tests {
     use super::{HELP_SECTIONS, HelpGeometry};
     use crate::app::PaletteCommand;
-    use crate::ui::text::DIALOG_FRAME;
     use ratatui::layout::Rect;
-    use tuilibr::frame::{column_rows, dialog_rect};
+    use tuilibr::frame::{DIALOG_FRAME_ROWS, column_rows, dialog_rect};
+
+    #[test]
+    fn the_help_box_fits_a_terminal_of_78_columns() {
+        // `dialog_box` keeps a margin of 2 columns at each side.
+        assert!(HelpGeometry::of(HELP_SECTIONS).size.0 <= 78 - 4);
+    }
 
     #[test]
     fn the_help_scroll_limit_is_the_column_rows_without_the_inner_height() {
         let geometry = HelpGeometry::of(HELP_SECTIONS);
         let body = Rect::new(0, 0, 120, 30);
         let inner = dialog_rect(body, geometry.size);
-        assert_eq!(geometry.size.1, column_rows(HELP_SECTIONS) + DIALOG_FRAME);
+        assert_eq!(
+            geometry.size.1,
+            column_rows(HELP_SECTIONS) + DIALOG_FRAME_ROWS
+        );
         assert_eq!(
             geometry.scroll_limit(HELP_SECTIONS, body),
             column_rows(HELP_SECTIONS) - inner.height

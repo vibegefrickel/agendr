@@ -1,0 +1,27 @@
+---
+source: tests/render_snapshots.rs
+expression: "render(&mut app, 78, 24)"
+---
+ W03╭─ Keyboard Shortcuts ────────────────────────────────────────────────╮   
+ all│  Navigation                                                         │   
+    │  h/l ←/→      Agenda, days, fortnight and month: day                │   
+ 05:│               Year: the cell left / right · Years: year             │   
+ 06:│  j/k ↑/↓      Agenda and days: event of the selected day            │   
+ 07:│               Fortnight and month: week                             │   
+ 08:│               Year: the cell below / above · Years: ten years       │   
+ 09:│  Enter        Fortnight, month, year: 7 days from the selected day  │   
+ 10:│               Years: the Year of the selected year                  │┈┈ 
+ 11:│  gg / t       Today                                                 │   
+ 12:│  + = / -      Zoom out / zoom in                                    │   
+ 13:│  H/L          Previous / next period of the zoom level              │   
+ 14:│  Tab          Next event of the selected day                        │   
+ 15:│               Not in the Year and the Years                         │   
+ 16:│                                                                     │   
+ 17:│  Events                                                             │   
+ 18:│  n            New event                                             │   
+ 19:│  i / a        Insert line on the selected day                       │   
+ 20:│  e            Edit selected event                                   │   
+ 21:│  D            Duplicate selected event                              │   
+ 22:│  d            Delete selected event                                 │   
+ 23:╰──────────────────────────────────────────── j/k scroll · Esc close ─╯   
+ HELP  NEXT: 13:00 Architecture review     7-DAY  Wed 14 Jan  10:30  ✓ Cached

@@ -15,19 +15,19 @@ expression: "render(&mut app, 120, 40)"
 │ On My Mac                        ││ Metadata      allowed                                                            │
 │   [x] ● Delete Test              ││ Delete        allowed                                                            │
 │                                  ││                                                                                  │
-│ Team Exchange            ╭─ Create Calendar ──────────────────────────────────────────────╮                          │
-│   [x] ● Shared Calendar  │                                                                │                          │
-│                          │ Title:      Side project                                       │                          │
-│                          │ Color:      #5E9EFF                                            │                          │
-│                          │ Source:     Select a source                                    │                          │
-│                          │                                                                │                          │
-│                          │ Google Workspace (caldav)                                      │                          │
-│                          │ iCloud (icloud)                                                │                          │
-│                          │ Subscriptions (subscribed)  unavailable                        │                          │
-│                          │ On My Mac (local)                                              │                          │
-│                          │ Team Exchange (exchange)                                       │                          │
-│                          │                                                                │                          │
-│                          ╰──────────── Tab field · ←/→ source · Ctrl-S save · Esc cancel ─╯                          │
+│ Team Exchange           ╭─ Create Calendar ────────────────────────────────────────────────╮                         │
+│   [x] ● Shared Calendar │                                                                  │                         │
+│                         │  Title:      Side project                                        │                         │
+│                         │  Color:      #5E9EFF                                             │                         │
+│                         │  Source:     Select a source                                     │                         │
+│                         │                                                                  │                         │
+│                         │  Google Workspace (caldav)                                       │                         │
+│                         │  iCloud (icloud)                                                 │                         │
+│                         │  Subscriptions (subscribed)  unavailable                         │                         │
+│                         │  On My Mac (local)                                               │                         │
+│                         │  Team Exchange (exchange)                                        │                         │
+│                         │                                                                  │                         │
+│                         ╰────────────── Tab field · ←/→ source · Ctrl-S save · Esc cancel ─╯                         │
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │
 │                                  ││                                                                                  │

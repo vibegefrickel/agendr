@@ -6,22 +6,22 @@ expression: "render(&mut app, 120, 40)"
  all-day Conference                                                                                                     
           ╭─ Event ──────────────────────────────────────────────────────────────────────────────────────────╮          
         ⠉ │                                                                                                  │          
- 07:00  ▔ │ Title:          Architecture review                                                              │          
-        ⠉ │ Calendar:       Work                                                                             │          
- 08:00  ▔ │ Start:          2026-01-14 13:00                                                                 │          
-        ⠉ │ End:            2026-01-14 14:00                                                                 │          
- 09:00  ▏T│ All day:        no                                                                               │        ▕ 
-        ⠉ │ Location:                                                                                        │          
- 10:00  ▔ │ Notes:                                                                                           │          
-        ━━│ URL:            https://example.com/review                                                       │━━━━━━━━━ 
- 11:00  ▔ │ Organizer:      Ada ada@example.com                                                              │          
-        ⠉ │ Attendees:      ? Grace  maybe · required · person                                               │          
- 12:00  ▔ │                 × Linus  declined · required · person                                            │          
-        ⠉ │ Alerts:         None                                                                             │          
- 13:00  ▌▶│ Repeat:         Never                                                                            │        ▐ 
-        ▌ │ Time zone:      Europe/Berlin                                                                    │        ▐ 
- 14:00  ▔ │ Availability:   busy                                                                             │          
-        ⠉ │ Repeat summary: Does not repeat                                                                  │          
+ 07:00  ▔ │  Title:          Architecture review                                                             │          
+        ⠉ │  Calendar:       Work                                                                            │          
+ 08:00  ▔ │  Start:          2026-01-14 13:00                                                                │          
+        ⠉ │  End:            2026-01-14 14:00                                                                │          
+ 09:00  ▏T│  All day:        no                                                                              │        ▕ 
+        ⠉ │  Location:                                                                                       │          
+ 10:00  ▔ │  Notes:                                                                                          │          
+        ━━│  URL:            https://example.com/review                                                      │━━━━━━━━━ 
+ 11:00  ▔ │  Organizer:      Ada ada@example.com                                                             │          
+        ⠉ │  Attendees:      ? Grace  maybe · required · person                                              │          
+ 12:00  ▔ │                  × Linus  declined · required · person                                           │          
+        ⠉ │  Alerts:         None                                                                            │          
+ 13:00  ▌▶│  Repeat:         Never                                                                           │        ▐ 
+        ▌ │  Time zone:      Europe/Berlin                                                                   │        ▐ 
+ 14:00  ▔ │  Availability:   busy                                                                            │          
+        ⠉ │  Repeat summary: Does not repeat                                                                 │          
  15:00  ▔ │                                                                                                  │          
         ⠉ │                                                                                                  │          
  16:00  ▔ │                                                                                                  │          
