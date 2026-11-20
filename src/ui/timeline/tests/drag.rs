@@ -28,7 +28,7 @@ async fn an_all_day_drag_paints_the_ghost_on_the_target_lane() {
         CalendarHitTarget::AllDayRow { date: target },
     );
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let contents = buffer::rows(&buffer).concat();
+    let contents = buffer::joined(&buffer);
     assert!(row_text(&buffer, lane).starts_with("▷ Dense"), "{contents}");
     let cell = &buffer[(lane.x, lane.y)];
     assert_eq!(Some(cell.fg), accent_style().fg);
@@ -80,5 +80,5 @@ async fn a_timed_drag_back_to_the_start_paints_no_ghost() {
 
 /// Renders `app` at 120x60 and gives the symbols of the whole screen.
 fn rendered_text(app: &mut App) -> String {
-    buffer::rows(&crate::ui::test_support::render_buffer(app, 120, 60)).concat()
+    buffer::joined(&crate::ui::test_support::render_buffer(app, 120, 60))
 }

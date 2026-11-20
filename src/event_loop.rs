@@ -18,7 +18,7 @@ use tokio::{
     sync::mpsc,
 };
 use tuilibr::{
-    terminal::{Session, draw_synchronized},
+    terminal::{LendError, Session, draw_synchronized, repaint_on_next_draw},
     text_field::editor::{self, EditorError},
 };
 
@@ -64,10 +64,17 @@ pub(crate) async fn run(
             // editor. A new stream starts after the edit.
             drop(events);
             take_stale_stream_wake();
-            let result = run_editor(terminal, session, &mut signals, &request).await?;
+            let (result, take_back) = run_editor(terminal, session, &mut signals, &request).await?;
             events = EventStream::new();
             // The worker updates of the edit wait in the channel. The next turns apply them.
             app.apply_editor_result(result);
+            // The next draw shows whether the terminal works. A failed draw ends agendr.
+            if let Some(error) = take_back {
+                tracing::error!(%error, "agendr cannot take the terminal back from the editor");
+                app.set_error(format!(
+                    "agendr cannot take the terminal back from the editor: {error}"
+                ));
+            }
         }
         if app.should_quit {
             break;
@@ -118,33 +125,53 @@ async fn next_wake(
 
 /// Gives the terminal to the external editor for one text and takes it back.
 ///
-/// The outer error is a failed release or take-back of the terminal. It ends agendr, and `main`
-/// restores the terminal. The inner result is the edit.
+/// The outer error is a failed release of the terminal. The editor did not run, the error ends
+/// agendr, and `main` restores the terminal. The first value is the edit. The second value is the
+/// error of a failed take-back, so that the edited text stays and agendr runs on.
 async fn run_editor(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     session: &mut Session,
     signals: &mut QuitSignals,
     request: &EditorRequest,
-) -> Result<Result<String, EditorError>> {
+) -> Result<(Result<String, EditorError>, Option<std::io::Error>)> {
     // The editor holds this thread until it exits. The other worker threads of the runtime
     // run on. The loop does not read the signals, so a Ctrl-C in the editor does nothing.
-    // If the take-back fails after raw mode is on, the session stays active. Then `restore` or
-    // the drop of the session ends raw mode.
-    let result = tokio::task::block_in_place(|| {
-        session.lend(terminal, None, || {
+    // If the take-back fails, the session stays active, and the next draw paints every cell.
+    // Then `restore` or the drop of the session ends raw mode.
+    let lent = tokio::task::block_in_place(|| {
+        session.lend_keeping(terminal, None, || {
             editor::edit_text(&request.text, request.multi_line)
         })
-    })?;
+    });
+    let (result, take_back) = keep_lent_value(lent)?;
+    if take_back.is_some() {
+        repaint_on_next_draw(terminal);
+    }
     signals.discard_pending().await;
-    Ok(result)
+    Ok((result, take_back))
+}
+
+/// Keeps the value of a lend after a failed take-back, so that a terminal error does not drop the
+/// edited text. A failed release stays an error, because the editor did not run.
+fn keep_lent_value<T>(
+    lent: Result<T, LendError<T>>,
+) -> std::io::Result<(T, Option<std::io::Error>)> {
+    match lent {
+        Ok(value) => Ok((value, None)),
+        Err(LendError {
+            error,
+            value: Some(value),
+        }) => Ok((value, Some(error))),
+        Err(LendError { error, value: None }) => Err(error),
+    }
 }
 
 /// SIGINT and SIGQUIT of the whole session. Outside the editor, they end agendr like `q`.
 ///
-/// A tokio signal stream replaces the default action of its signal. `Session::lend` ends the raw
-/// mode, so the terminal sends `Ctrl-C` and `Ctrl-\` as signals to agendr and to the editor. The
-/// loop does not read the streams while the editor runs, and it drops these signals after the
-/// edit. In raw mode, `Ctrl-C` is a key and sends no signal.
+/// A tokio signal stream replaces the default action of its signal. `Session::lend_keeping` ends
+/// the raw mode, so the terminal sends `Ctrl-C` and `Ctrl-\` as signals to agendr and to the
+/// editor. The loop does not read the streams while the editor runs, and it drops these signals
+/// after the edit. In raw mode, `Ctrl-C` is a key and sends no signal.
 struct QuitSignals {
     interrupt: Signal,
     quit: Signal,
@@ -239,10 +266,38 @@ fn apply_update(
 
 #[cfg(test)]
 mod tests {
-    use super::{Wake, WorkerUpdate, next_wake};
+    use super::{Wake, WorkerUpdate, keep_lent_value, next_wake};
     use crossterm::event::{Event, KeyCode, KeyEvent};
-    use std::future::pending;
+    use std::{future::pending, io};
     use tokio::sync::mpsc;
+    use tuilibr::terminal::LendError;
+
+    #[test]
+    fn a_failed_take_back_keeps_the_edited_text_and_gives_the_error() {
+        let lent = Err(LendError {
+            error: io::Error::other("no terminal"),
+            value: Some("edited text"),
+        });
+        let (value, take_back) = keep_lent_value(lent).unwrap();
+        assert_eq!(value, "edited text");
+        assert_eq!(take_back.unwrap().to_string(), "no terminal");
+    }
+
+    #[test]
+    fn a_failed_release_stays_an_error_because_the_editor_did_not_run() {
+        let lent = Err(LendError::<&str> {
+            error: io::Error::other("no release"),
+            value: None,
+        });
+        assert_eq!(keep_lent_value(lent).unwrap_err().to_string(), "no release");
+    }
+
+    #[test]
+    fn a_lend_with_a_take_back_gives_the_value_without_an_error() {
+        let (value, take_back) = keep_lent_value(Ok::<_, LendError<&str>>("edited text")).unwrap();
+        assert_eq!(value, "edited text");
+        assert!(take_back.is_none());
+    }
 
     #[tokio::test]
     async fn a_waiting_worker_update_wakes_the_loop_before_a_waiting_key() {

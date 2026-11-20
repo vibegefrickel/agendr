@@ -348,7 +348,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("ENDMARK"), "{contents}");
     }
 
@@ -362,7 +362,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains(" Duplicate Event "), "{contents}");
         assert!(!contents.contains(" Edit Event "), "{contents}");
     }
@@ -384,7 +384,7 @@ mod tests {
         app.enter_modal(crate::app::Modal::Form(Box::new(form)));
         let mut terminal = Terminal::new(TestBackend::new(80, 30)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("STARTMARK"), "{contents}");
     }
 

@@ -47,7 +47,7 @@ async fn month_cell_reports_dense_event_overflow_inside_the_cell() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 19)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(
         contents.contains(&format!("▶ {} +10", app.active_date.day())),
         "{contents:?}"
@@ -92,7 +92,7 @@ async fn month_uses_shared_visible_rows_for_overflow_and_hit_identity() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 35)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = buffer::rows(terminal.backend().buffer()).concat();
+    let rendered = buffer::joined(terminal.backend().buffer());
     assert!(rendered.contains("+8 more"), "{rendered:?}");
     let prefix = time_text(
         &app,
@@ -123,17 +123,11 @@ async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains('…')
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains('…'));
     app.snapshot.events.clear();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        !buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains("Überprüfung"),
+        !buffer::joined(terminal.backend().buffer()).contains("Überprüfung"),
         "a redraw with fewer rows must clear old month text"
     );
 }
@@ -218,8 +212,7 @@ async fn month_cells_and_event_rows_stay_in_bounds_on_narrow_and_wide_terminals(
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(
-            buffer::rows(terminal.backend().buffer())
-                .concat()
+            buffer::joined(terminal.backend().buffer())
                 .contains(&app.active_date.day().to_string())
         );
     }
@@ -346,7 +339,7 @@ fn month_renderer_marks_the_active_date_without_relying_on_color() {
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
 
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = buffer::rows(terminal.backend().buffer()).concat();
+    let rendered = buffer::joined(terminal.backend().buffer());
     assert!(rendered.contains("▶ 10"), "{rendered:?}");
 }
 
@@ -412,7 +405,7 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
 
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: start }));
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let contents = buffer::rows(&buffer).concat();
+    let contents = buffer::joined(&buffer);
     assert!(!contents.contains('▷'), "{contents}");
 }
 
@@ -688,7 +681,7 @@ async fn a_collapsed_cell_shows_the_day_on_its_grid_line_and_marks_today() {
 #[tokio::test]
 async fn a_month_without_room_for_the_grid_says_so() {
     let (_, buffer) = small_month(120, 8).await;
-    let text = buffer::rows(&buffer).concat();
+    let text = buffer::joined(&buffer);
     assert!(text.contains("The day grid needs more space"), "{text}");
 }
 
@@ -734,10 +727,7 @@ fn a_grid_without_cells_paints_no_lines() {
     terminal
         .draw(|frame| draw_grid_lines(frame, &layout))
         .unwrap();
-    assert_eq!(
-        buffer::rows(terminal.backend().buffer()).concat().trim(),
-        ""
-    );
+    assert_eq!(buffer::joined(terminal.backend().buffer()).trim(), "");
 }
 
 #[tokio::test]

@@ -66,7 +66,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = buffer::rows(terminal.backend().buffer()).concat();
+    let rendered = buffer::joined(terminal.backend().buffer());
     assert!(rendered.contains("Drag preview"));
     assert!(rendered.contains("Architecture review"));
     assert!(rendered.contains("From"));
@@ -75,7 +75,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
 
     app.cancel_drag_session();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = buffer::rows(terminal.backend().buffer()).concat();
+    let rendered = buffer::joined(terminal.backend().buffer());
     assert!(!rendered.contains("Drag preview"));
     assert_eq!(app.snapshot.events, original_events);
 }
@@ -124,7 +124,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let rendered = buffer::rows(terminal.backend().buffer()).concat();
+    let rendered = buffer::joined(terminal.backend().buffer());
     assert!(rendered.contains("Drag preview"));
     assert!(rendered.contains(&format!(
         "From  [{start}, {})",
@@ -172,7 +172,7 @@ async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date }));
 
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
-    let rendered = buffer::rows(&buffer).concat();
+    let rendered = buffer::joined(&buffer);
     let expected = format!(
         "Target  {} {}",
         date.strftime("%a %-d %b"),
@@ -237,7 +237,7 @@ async fn an_area_below_32_columns_shows_no_preview_box() {
                 );
             })
             .unwrap();
-        buffer::rows(terminal.backend().buffer()).concat()
+        buffer::joined(terminal.backend().buffer())
     };
     assert!(!draw_at(31).contains("Drag preview"));
     assert!(draw_at(32).contains("Drag preview"));

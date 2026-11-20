@@ -300,7 +300,7 @@ async fn the_bar_has_no_border_and_the_omnibox_clears_an_old_message() {
     app.clear_status();
     app.enter_modal(Modal::Form(Box::new(form)));
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(!contents.contains("transient footer"), "{contents}");
     assert!(contents.contains(" EDIT "), "{contents}");
 }

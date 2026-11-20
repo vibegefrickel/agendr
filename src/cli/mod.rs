@@ -111,9 +111,9 @@ pub(crate) fn init_logging(log_folder: &Path, stderr: bool) -> Option<String> {
     problem
 }
 
-/// Creates the log folder first, because the log is the first file that agendr opens.
+/// Opens the log in its folder. `CappedLog::open` makes the folder, because the log is the first
+/// file that agendr opens.
 fn open_log(log_folder: &Path) -> io::Result<CappedLog> {
-    std::fs::create_dir_all(log_folder)?;
     CappedLog::open(log_folder.join(LOG_FILE_NAME), DEFAULT_CAP)
 }
 

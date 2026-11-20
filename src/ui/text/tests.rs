@@ -147,7 +147,7 @@ async fn the_status_bar_never_names_the_start_of_a_long_event() {
     for zoom in [Zoom::Agenda, Zoom::Month] {
         app.zoom = zoom;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let screen = buffer::rows(terminal.backend().buffer()).concat();
+        let screen = buffer::joined(terminal.backend().buffer());
         // The status bar shows the zoom and today, not the start of the long event.
         let footer = (0..120)
             .map(|x| terminal.backend().buffer()[(x, 38)].symbol())
@@ -228,19 +228,12 @@ fn a_one_row_area_shows_no_empty_state() {
     terminal
         .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 1), "No events", "Add one"))
         .unwrap();
-    assert_eq!(
-        buffer::rows(terminal.backend().buffer()).concat().trim(),
-        ""
-    );
+    assert_eq!(buffer::joined(terminal.backend().buffer()).trim(), "");
     let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
     terminal
         .draw(|frame| super::draw_empty(frame, Rect::new(0, 0, 30, 2), "No events", "Add one"))
         .unwrap();
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains("No events")
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains("No events"));
 }
 
 #[test]

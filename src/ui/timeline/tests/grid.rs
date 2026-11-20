@@ -42,11 +42,7 @@ async fn timeline_reports_all_day_overflow_instead_of_hiding_lanes() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 11)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains("more")
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains("more"));
 }
 
 #[tokio::test]
@@ -56,12 +52,12 @@ async fn the_timeline_corner_shows_the_iso_week_of_the_first_day() {
     app.zoom = Zoom::Days(1);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(contents.contains("W35"), "{contents}");
 
     app.zoom = Zoom::Days(7);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(contents.contains("W35"), "{contents}");
 }
 
@@ -76,19 +72,13 @@ async fn a_rolling_week_shows_the_iso_week_of_its_fourth_day() {
         app.active_date = date(first_day.0, first_day.1, first_day.2);
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(
-            buffer::rows(terminal.backend().buffer())
-                .concat()
-                .contains("W45"),
+            buffer::joined(terminal.backend().buffer()).contains("W45"),
             "{week_start}"
         );
     }
     app.zoom = Zoom::Days(1);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains("W44")
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains("W44"));
 }
 
 #[test]
@@ -105,17 +95,13 @@ fn week_navigation_rerenders_the_visible_seven_day_window() {
     };
     terminal.draw(|frame| draw(frame, &app)).unwrap();
     let before = first_day(&app);
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains(&before)
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains(&before));
 
     app.handle_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
     let after = first_day(&app);
     assert_ne!(before, after);
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let screen = buffer::rows(terminal.backend().buffer()).concat();
+    let screen = buffer::joined(terminal.backend().buffer());
     assert!(screen.contains(&after), "{screen:?}");
 }
 
@@ -167,7 +153,7 @@ async fn a_time_grid_without_room_for_its_columns_says_so() {
     app.zoom = Zoom::Days(11);
     let mut terminal = Terminal::new(TestBackend::new(60, 30)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(
         contents.contains("The time grid needs more space"),
         "{contents}"

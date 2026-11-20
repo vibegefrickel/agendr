@@ -26,7 +26,7 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
     app.zoom = Zoom::Agenda;
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     for index in 0..10 {
         assert!(
             contents.contains(&format!("Dense event {index}")),
@@ -69,7 +69,7 @@ async fn an_untitled_event_shows_a_placeholder_in_every_view() {
     for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
         app.zoom = view;
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         // The narrow month cell cuts the label after the time.
         assert!(contents.contains("(Untit"), "{view:?}: {contents}");
     }
@@ -145,7 +145,7 @@ async fn every_zoom_level_draws_its_own_title_and_content() {
         sync_timeline_viewport(&mut app, area);
         let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains(text), "{zoom:?}: {contents}");
     }
 }
@@ -336,8 +336,8 @@ async fn a_resize_after_the_sync_draws_a_view_for_the_new_area() {
     let mut fresh = Terminal::new(TestBackend::new(120, 40)).unwrap();
     fresh.draw(|frame| draw(frame, &app)).unwrap();
     assert_eq!(
-        buffer::rows(shared.backend().buffer()).concat(),
-        buffer::rows(fresh.backend().buffer()).concat()
+        buffer::joined(shared.backend().buffer()),
+        buffer::joined(fresh.backend().buffer())
     );
 }
 

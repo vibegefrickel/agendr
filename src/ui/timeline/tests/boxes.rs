@@ -86,7 +86,7 @@ async fn long_events_with_the_same_start_keep_their_own_labels() {
     let app = two_long_events_app().await;
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(contents.contains("Marathon 0"), "{contents}");
     assert!(contents.contains("Marathon 1"), "{contents}");
 }
@@ -164,7 +164,7 @@ async fn selected_timeline_events_take_the_partner_color_and_use_the_hit_test_id
 
     let mut terminal = Terminal::new(TestBackend::new(160, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(
         contents.contains("▶ NAS Backup Disk Check Run 1"),
         "{contents:?}"
@@ -197,9 +197,7 @@ async fn selected_timeline_events_take_the_partner_color_and_use_the_hit_test_id
             .unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         assert!(
-            buffer::rows(terminal.backend().buffer())
-                .concat()
-                .contains(marker),
+            buffer::joined(terminal.backend().buffer()).contains(marker),
             "selected {title:?} needs an explicit marker"
         );
     }
@@ -275,9 +273,7 @@ async fn a_long_event_paints_a_full_box_with_its_title_wrapped_in_the_week() {
         "▕"
     );
     assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains('↓'),
+        buffer::joined(terminal.backend().buffer()).contains('↓'),
         "the event continues below the view"
     );
 }
@@ -374,7 +370,7 @@ async fn a_long_event_that_starts_above_the_viewport_gets_a_clipped_rail() {
     app.scroll_timeline(12 * 60);
     let mut terminal = Terminal::new(TestBackend::new(160, 14)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     assert!(
         contents.contains('↑'),
         "a clipped Day rail needs a continuous-run start marker: {contents:?}"
@@ -414,7 +410,7 @@ async fn the_selected_box_covers_the_full_column_and_the_others_show_only_their_
     ));
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     let selected_title = app.visible_events()[0].title.clone();
     let covered_title = app.visible_events()[1].title.clone();
     assert!(

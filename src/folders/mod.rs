@@ -50,13 +50,15 @@ impl Folders {
     /// `AGENDR_DATA_DIR` puts the cache and the log in one folder. Without `HOME`, the folders
     /// are below `agendr` in the current folder.
     pub fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> Self {
-        let folders = AppDirs::from_vars(APP_NAME, None, &lookup)
+        let mut folders = AppDirs::from_vars(APP_NAME, None, &lookup)
             .unwrap_or_else(|_| AppDirs::below(Path::new(APP_NAME), PathBuf::from(".")));
-        let data = lookup(DATA_FOLDER_VARIABLE).map(PathBuf::from);
+        if let Some(data) = lookup(DATA_FOLDER_VARIABLE) {
+            folders = folders.in_one_folder(Path::new(&data));
+        }
         Self {
             config: folders.config,
-            cache: data.clone().unwrap_or(folders.cache),
-            log: data.unwrap_or(folders.state),
+            cache: folders.cache,
+            log: folders.state,
         }
     }
 }

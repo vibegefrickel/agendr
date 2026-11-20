@@ -401,7 +401,7 @@ mod tests {
             .unwrap();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("Shared Calendar"), "{contents}");
         assert!(contents.contains("not allowed"), "{contents}");
         assert!(contents.contains("Backend capabilities"), "{contents}");
@@ -414,7 +414,7 @@ mod tests {
         // The list takes three tenths of the width, so the hint fits on one row at 200 columns.
         let mut terminal = Terminal::new(TestBackend::new(200, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("No calendars"), "{contents}");
         assert!(
             contents.contains("Refresh calendar metadata to try again"),

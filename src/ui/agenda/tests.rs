@@ -44,11 +44,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         terminal
             .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
-        assert!(
-            !buffer::rows(terminal.backend().buffer())
-                .concat()
-                .contains("October appointment 0")
-        );
+        assert!(!buffer::joined(terminal.backend().buffer()).contains("October appointment 0"));
         app.go_to_today_at(today);
         sync_timeline_viewport(&mut app, area);
         assert_eq!(app.active_date, today);
@@ -56,7 +52,7 @@ async fn agenda_today_reanchors_the_rendered_list_and_retains_only_visible_focus
         terminal
             .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), area))
             .unwrap();
-        let text = buffer::rows(terminal.backend().buffer()).concat();
+        let text = buffer::joined(terminal.backend().buffer());
         assert!(text.contains("October appointment 0"), "{text}");
         assert!(text.contains("↑–10:00"), "{text}");
     }
@@ -204,7 +200,7 @@ async fn agenda_daily_rows_preserve_spans_and_simultaneous_occurrences_through_c
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let output = buffer::joined(terminal.backend().buffer());
     assert_eq!(output.matches("Colleague Homeoffice").count(), 1);
     assert!(output.contains("Teammate Homeoffice"));
     assert!(output.contains("↑–18:07"));
@@ -224,7 +220,7 @@ async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
 
     let mut terminal = Terminal::new(TestBackend::new(120, 60)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    let contents = buffer::rows(terminal.backend().buffer()).concat();
+    let contents = buffer::joined(terminal.backend().buffer());
     for title in &titles {
         assert!(
             contents.contains(title),
@@ -239,9 +235,7 @@ async fn agenda_keeps_every_visible_event_and_places_spans_on_its_first_day() {
     let mut short_terminal = Terminal::new(TestBackend::new(120, 8)).unwrap();
     short_terminal.draw(|frame| draw(frame, &app)).unwrap();
     assert!(
-        buffer::rows(short_terminal.backend().buffer())
-            .concat()
-            .contains(selected_title),
+        buffer::joined(short_terminal.backend().buffer()).contains(selected_title),
         "the existing stateful agenda list must scroll to the selected event"
     );
 }
@@ -312,7 +306,7 @@ async fn the_agenda_shows_the_header_all_day_first_ranges_and_the_selection() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let output = buffer::joined(terminal.backend().buffer());
     let holiday = output.find("Holiday").unwrap();
     let timed = output.find("09:00–10:00").unwrap();
     assert!(holiday < timed, "{output}");
@@ -371,7 +365,7 @@ async fn the_header_rule_matches_the_date_and_the_details_start_in_one_column() 
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let output = buffer::joined(terminal.backend().buffer());
     let lines = buffer::rows(terminal.backend().buffer());
     let label = date.strftime("%A, %B %-d").to_string();
     let header = lines.iter().position(|line| line.contains(&label)).unwrap();
@@ -427,7 +421,7 @@ async fn a_day_without_events_shows_no_events_and_its_date() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let output = buffer::joined(terminal.backend().buffer());
     assert!(output.contains("No events"), "{output}");
     assert!(output.contains("Wednesday, January 2"), "{output}");
 }
@@ -446,7 +440,7 @@ async fn the_12_hour_range_column_is_17_columns_wide() {
     terminal
         .draw(|frame| draw_agenda(frame, &app, &app.visible_events(), frame.area()))
         .unwrap();
-    let output = buffer::rows(terminal.backend().buffer()).concat();
+    let output = buffer::joined(terminal.backend().buffer());
     assert!(output.contains("12:00 PM–11:30 PM  ● Long day"), "{output}");
 }
 
@@ -491,19 +485,12 @@ fn a_one_row_area_shows_no_empty_state() {
     terminal
         .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 1), date, date))
         .unwrap();
-    assert_eq!(
-        buffer::rows(terminal.backend().buffer()).concat().trim(),
-        ""
-    );
+    assert_eq!(buffer::joined(terminal.backend().buffer()).trim(), "");
     let mut terminal = Terminal::new(TestBackend::new(30, 2)).unwrap();
     terminal
         .draw(|frame| draw_no_events(frame, Rect::new(0, 0, 30, 2), date, date))
         .unwrap();
-    assert!(
-        buffer::rows(terminal.backend().buffer())
-            .concat()
-            .contains("No events")
-    );
+    assert!(buffer::joined(terminal.backend().buffer()).contains("No events"));
 }
 
 #[test]

@@ -250,7 +250,7 @@ mod tests {
         app.refresh_search_results();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("02:30 PM  Dense event 0"), "{contents}");
     }
 
@@ -266,7 +266,7 @@ mod tests {
         app.snapshot.events[0].title = "Zebra".into();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
-        let contents = buffer::rows(terminal.backend().buffer()).concat();
+        let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("2 results"), "{contents}");
     }
 }
