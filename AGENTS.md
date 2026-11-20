@@ -152,11 +152,14 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`
   and takes the wake-up that the drop leaves in the input reader of crossterm
   (`take_stale_stream_wake`), else a key right after the editor waits until the next key.
-  Inside `tokio::task::block_in_place`, it calls `Session::lend(terminal, None, ..)` with
-  `tuilibr::text_field::editor::edit_text` (the editor opens in insert mode with the cursor at
-  the end). `lend` gives the terminal to the editor, takes it back and repaints every cell on
-  the next draw. Then it makes a new `EventStream` and calls
-  `App::apply_editor_result`. The worker runs on, and its updates wait in the channel.
+  Inside `tokio::task::block_in_place`, it calls `Session::lend_keeping(terminal, None, ..)`
+  with `tuilibr::text_field::editor::edit_text` (the editor opens in insert mode with the
+  cursor at the end). `lend_keeping` gives the terminal to the editor, takes it back and
+  repaints every cell on the next draw. Then it makes a new `EventStream` and calls
+  `App::apply_editor_result`. The worker runs on, and its updates wait in the channel. When
+  the take-back fails after the editor ran, `keep_lent_value` keeps the edited text. agendr
+  applies the text, shows the error in the status line, repaints on the next draw and runs on.
+  A failed draw then ends agendr. A failed release ends agendr.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
   tokio signal streams for the whole session. The helper runs in its own process group, so
   terminal signals do not reach it.
@@ -253,8 +256,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
   `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`.
-- **Tests read a drawn buffer through `tuilibr::frame::buffer`** (`rows`, `row`, `find`). The
-  text of the whole screen is `buffer::rows(..).concat()`.
+- **Tests read a drawn buffer through `tuilibr::frame::buffer`** (`rows`, `row`, `find`,
+  `joined`). The text of the whole screen is `buffer::joined(..)`.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   file with low coverage gets tests before a refactor.
 
