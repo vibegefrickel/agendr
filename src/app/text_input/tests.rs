@@ -33,13 +33,14 @@ fn text_key_reports_a_changed_text_a_cursor_move_and_the_editor_key() {
         text_key(&control('u'), &mut field),
         Some(TextKey::Edited(true))
     );
-    assert_eq!(field.text(), "c");
+    // Ctrl-U clears the whole input in every app (the maintainer, 2026-11-20).
+    assert_eq!(field.text(), "");
     assert_eq!(
         text_key(&control('g'), &mut field),
         Some(TextKey::OpenEditor)
     );
     assert_eq!(text_key(&plain(KeyCode::Enter), &mut field), None);
-    assert_eq!(field.text(), "c");
+    assert_eq!(field.text(), "");
 }
 
 /// Types `text`, moves two characters to the left, deletes one and types `X`. The old code
@@ -102,7 +103,8 @@ async fn the_search_edits_in_the_middle_and_refreshes_only_on_a_text_change() {
     app.handle_key(plain(KeyCode::Left));
     assert_eq!(app.query_list().unwrap().selected, 1);
     app.handle_key(control('u'));
-    assert_eq!(app.query_list().unwrap().query.text(), "Xre");
+    // Ctrl-U clears the whole query in every app (the maintainer, 2026-11-20).
+    assert_eq!(app.query_list().unwrap().query.text(), "");
     assert_eq!(app.query_list().unwrap().selected, 0);
 }
 

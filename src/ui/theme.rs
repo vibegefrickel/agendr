@@ -79,12 +79,12 @@ pub(super) fn is_weekend(date: Date) -> bool {
 
 /// The style of a selected row, the active date and the highlighted list item: the selection
 /// of tuilibr, the black of the palette on the accent.
-pub(super) fn selection_style() -> Style {
+pub(super) const fn selection_style() -> Style {
     frame::selection()
 }
 
 /// The style of the drag preview: the selection of tuilibr in bold.
-pub(super) fn accent_style() -> Style {
+pub(super) const fn accent_style() -> Style {
     frame::selection().add_modifier(Modifier::BOLD)
 }
 
