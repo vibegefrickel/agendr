@@ -271,14 +271,14 @@ key for another purpose, the mode key wins.
 
 | Key | Edit |
 | --- | --- |
-| A character without Ctrl or Alt | Insert it at the cursor |
+| A character without Ctrl, or Alt plus a letter other than B and F | Insert it at the cursor |
 | `←` / `→` | Move one character |
 | `Alt-←` / `Alt-→`, `Alt-B` / `Alt-F` | Move one word |
 | `Home` / `End`, `Ctrl-A` / `Ctrl-E` | Move to the start / the end |
 | `Backspace`, `Ctrl-H` | Delete the character before the cursor |
 | `Delete`, `Ctrl-D` | Delete the character under the cursor |
 | `Ctrl-W` | Delete the word before the cursor |
-| `Ctrl-U` | Delete the text before the cursor |
+| `Ctrl-U` | Delete the whole text |
 | `Ctrl-K` | Delete the text from the cursor to the end |
 | `Ctrl-G` | Edit the text in `$VISUAL`, `$EDITOR` or `nvim`. A vim opens in insert mode with the cursor at the end |
 

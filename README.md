@@ -116,8 +116,11 @@ Recurrence rules:
 ## Configuration
 
 If `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) exists, agendr reads
-that file. Otherwise it creates `~/Library/Application Support/agendr/config.toml`.
-`agendr config path` shows the file in use. These are the defaults:
+that file. Otherwise it creates that file.
+`agendr config path` shows the file in use. Older versions kept the config, the cache and the
+log in `~/Library/Application Support/agendr`. At the first start, agendr moves these files to
+the new folders. When a new folder already exists, agendr keeps it and leaves the old files.
+These are the defaults:
 
 ```toml
 week_start = "monday"          # "monday" or "sunday"
@@ -154,7 +157,7 @@ These environment variables override paths, for tests and other install paths: `
 ## Cache
 
 agendr keeps an offline copy of your events in
-`~/Library/Application Support/agendr/cache.sqlite3`. The cache holds no passwords or tokens, but
+`~/.cache/agendr/cache.sqlite3`. The cache holds no passwords or tokens, but
 it holds your event data without encryption. If that matters to you, use FileVault.
 
 You can delete the cache at any time. agendr loads the events again from EventKit. Only the
@@ -170,8 +173,8 @@ them by hand.
 
 ## Logs
 
-agendr writes warnings and errors to `~/Library/Application Support/agendr/agendr.log`. At 10 MB,
-the log moves to `agendr.log.1`. `AGENDR_LOG` sets the level with
+agendr writes warnings and errors to `~/.local/state/agendr/agendr.log`. At 10 MiB, the log
+moves to `agendr.log.1`. `AGENDR_LOG` sets the level with
 [`EnvFilter`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html)
 directives:
 

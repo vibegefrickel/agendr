@@ -72,13 +72,18 @@ The repository pins the toolchain, the formatter and the lints:
 
 Files at run time:
 
-- Config: the first of `~/.config/agendr/config.toml` and
-  `~/Library/Application Support/agendr/config.toml` that exists. `agendr config path` shows the
-  active file.
-- Cache: `~/Library/Application Support/agendr/cache.sqlite3` (SQLite WAL, schema v4).
-- Log: `agendr.log` in the data directory. At 10 MB, it moves to `agendr.log.1`. The files are
-  owner-only (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
-- Overrides for tests and other install paths: `AGENDR_CONFIG`, `AGENDR_DATA_DIR`, `AGENDR_SERVICE`, `AGENDR_LOG`.
+- Config: `~/.config/agendr/config.toml` (`$XDG_CONFIG_HOME/agendr`). `agendr config path`
+  shows the active file.
+- Cache: `~/.cache/agendr/cache.sqlite3` (`$XDG_CACHE_HOME/agendr`, SQLite WAL, schema v4).
+- Log: `agendr.log` in `~/.local/state/agendr` (`$XDG_STATE_HOME/agendr`). At 10 MiB
+  (`tuilibr::log_file::DEFAULT_CAP`), it moves to `agendr.log.1`. The files are owner-only
+  (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
+- At the first start, agendr moves the files of `~/Library/Application Support/agendr` to these
+  folders, one kind at a time (`src/folders/old_folder.rs`). A kind stays when its new folder
+  exists. A symlink always counts as an existing folder. `AGENDR_DATA_DIR` or `AGENDR_CONFIG`
+  stops the move.
+- Overrides for tests and other install paths: `AGENDR_CONFIG` (the config file),
+  `AGENDR_DATA_DIR` (one folder for the cache and the log), `AGENDR_SERVICE`, `AGENDR_LOG`.
 
 ### Install layout
 
@@ -146,14 +151,17 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
   `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`
   and takes the wake-up that the drop leaves in the input reader of crossterm
-  (`take_stale_stream_wake`), else a key right after the editor waits until the next key. It
-  calls `tuilibr::terminal::Session::suspend`, runs `tuilibr::text_field::editor::edit_text`
-  (the editor opens in insert mode with the cursor at the end), calls
-  `Session::resume` and `repaint_on_next_draw`. Then it makes a new `EventStream` and calls
+  (`take_stale_stream_wake`), else a key right after the editor waits until the next key.
+  Inside `tokio::task::block_in_place`, it calls `Session::lend(terminal, None, ..)` with
+  `tuilibr::text_field::editor::edit_text` (the editor opens in insert mode with the cursor at
+  the end). `lend` gives the terminal to the editor, takes it back and repaints every cell on
+  the next draw. Then it makes a new `EventStream` and calls
   `App::apply_editor_result`. The worker runs on, and its updates wait in the channel.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
   tokio signal streams for the whole session. The helper runs in its own process group, so
   terminal signals do not reach it.
+- **The folders come from `agendr::folders`.** `Folders::from_env` gives the config, the cache
+  and the log folder through `tuilibr::dirs::AppDirs`. No other code builds these paths.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
   schema and does not delete it.
@@ -193,10 +201,11 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `calendar_color_of` is for single lookups in tests.
 - **A highlight of the active state goes through the tuilibr styles, never through an own
   colour literal.** Use `frame::selection()`, `frame::unfocused_selection()`, `frame::pill()`,
-  `frame::selected_pill()` or `frame::accent()` (`src/ui/theme.rs`: `selection_style`,
-  `active_style`, `accent_style`). Content colours stay agendr's: today, the weekend, the mode
-  blocks, the calendar colours on the event boxes and the error red. Headings are yellow, like
-  the help headings of tuilibr.
+  `frame::selected_pill()`, `frame::accent()` or `frame::accent_bold()` (`src/ui/theme.rs`:
+  `selection_style`, `accent_style`). Content colours stay agendr's: today, the weekend, the
+  mode blocks and the calendar colours on the event boxes. The muted and the error colours of
+  the palette are `frame::dim_color()` and `frame::alert_color()`. Headings use
+  `frame::heading()`, like the help headings of tuilibr.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
 - **Convert integers with `try_from` or `tuilibr::cells`, not `as`.** clippy enforces this. A
@@ -222,6 +231,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`. The session
     helper is `tests/common/pty.rs`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
+  - `cli_folders.rs` starts the binary with `HOME` in a temp folder and checks the XDG paths
+    and the move of the old folder.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
   - `debug_events_without_helper.rs` starts `agendr debug-events` from a binary copy without
@@ -242,6 +253,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
   `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`.
+- **Tests read a drawn buffer through `tuilibr::frame::buffer`** (`rows`, `row`, `find`). The
+  text of the whole screen is `buffer::rows(..).concat()`.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   file with low coverage gets tests before a refactor.
 
@@ -255,7 +268,8 @@ src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `agendr doctor`
 src/cli/debug_events/  `agendr debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
-src/log_file.rs        CappedLog: the capped agendr.log of the tracing subscriber
+src/folders/           the XDG folders of the config, the cache and the log (mod.rs), the one-time
+                       move from the old folder (old_folder.rs)
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection and the calendars across a snapshot
@@ -299,7 +313,7 @@ src/app/tests/         App tests by topic. The editors and the worker keep their
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
 src/ui/theme.rs        the palette (ANSI roles, the weekend and today shades), the selected colors, the shared styles;
-                       active_style, selection_style and accent_style come from tuilibr::frame
+                       selection_style and accent_style come from tuilibr::frame
 src/ui/calendar_colors.rs  the map from the calendar colors to the twelve theme colors (red and green last), and CalendarColors, the map of one draw
 src/ui/timeline/       the time grids of the day levels and the Fortnight: mod.rs (grid, headers), events.rs (event boxes), tests/ (by topic)
 src/ui/month.rs        the day grid of the Month level
@@ -384,7 +398,9 @@ docs/todo.md           the open work
     changed list or grid, or poll the cache (`Session::wait_for_cache`). The event loop applies
     a waiting worker update before a key (`biased;`), so a key after the cache wait sees the
     success of the save.
-  - agendr draws each frame between the DEC 2026 synchronized-update marks. `Session::screen`
+  - agendr draws each frame between the DEC 2026 synchronized-update marks
+    (`tuilibr::terminal::draw_synchronized`). The panic hook of tuilibr ends an open update.
+    `Session::screen`
     shows only complete frames, so a wait never returns on a half-drawn screen.
   - Do not run a second cargo command in the same target directory while the PTY tests run.
     Each cargo run re-links `target/release/agendr`, also when nothing changed, and a test that
@@ -401,6 +417,9 @@ docs/todo.md           the open work
   `macos-calendar-service/.build/{release,debug}` below the start folder. A test that needs
   "no helper" copies the binary into an empty `tempfile` directory, starts it there and
   removes `AGENDR_SERVICE` (`tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal`).
+- **A test that starts the binary without `AGENDR_DATA_DIR` and `AGENDR_CONFIG` sets `HOME` to a
+  temp folder and removes the `XDG_*_HOME` variables.** Else the folder move reaches the real
+  folders.
 - **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
   it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).
 

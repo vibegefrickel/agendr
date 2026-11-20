@@ -122,9 +122,7 @@ async fn run_tui(
     };
     // A panic in the TUI must not leave the terminal in raw mode, so the hook restores it first.
     // A panic on another thread goes to the log, because stderr damages the screen.
-    install_panic_hook_with(modes, |info| {
-        tracing::error!("panic on a worker thread: {info}");
-    });
+    install_panic_hook_with(modes, |info| log_worker_panic(info));
     let mut session = Session::enter(modes)?;
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     let result = event_loop::run(&mut app, &mut terminal, &mut session, &commands, updates).await;
@@ -132,6 +130,14 @@ async fn run_tui(
     let restored = session.restore();
     result?;
     Ok(restored?)
+}
+
+/// Logs a panic of a worker thread, but not a panic inside the log writer: that thread holds the
+/// log lock, and a second lock on it waits for ever.
+fn log_worker_panic(info: &impl std::fmt::Display) {
+    if !tuilibr::log_file::writing() {
+        tracing::error!("panic on a worker thread: {info}");
+    }
 }
 
 /// Shows the startup problems in the status line, because the TUI hides stderr. The status line
@@ -180,10 +186,49 @@ fn offline_fallback(error: &BackendError) -> (Arc<dyn CalendarBackend>, Option<S
 mod tests {
     use super::{
         App, BackendError, BackendState, StartupNotices, WorkerUpdate, apply_startup_state, cli,
-        offline_fallback,
+        log_worker_panic, offline_fallback,
     };
     use agendr::{app::StatusKind, cache::CacheRecovery, config::Config, model::Snapshot};
     use std::path::PathBuf;
+
+    /// A log writer that keeps the text for the assertions.
+    struct SharedBuffer(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SharedBuffer {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_worker_panic_inside_the_log_writer_writes_no_log_line() {
+        let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let writer = std::sync::Arc::clone(&buffer);
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || SharedBuffer(std::sync::Arc::clone(&writer)))
+            .finish();
+
+        tracing::subscriber::with_default(subscriber, || {
+            {
+                let _writing = tuilibr::log_file::Writing::enter();
+                log_worker_panic(&"inside the writer");
+            }
+            log_worker_panic(&"outside the writer");
+        });
+
+        let log = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("panic on a worker thread: outside the writer"));
+        assert!(!log.contains("inside the writer"));
+    }
 
     #[test]
     fn the_tui_shows_the_same_cache_recovery_notice_as_stderr() {
