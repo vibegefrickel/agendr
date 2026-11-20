@@ -13,7 +13,9 @@
 
 mod common;
 
-use common::pty::{FIRST_FRAME_TITLE, Session, mouse_report, poll_until, render_screen};
+use common::pty::{
+    FIRST_FRAME_TITLE, Session, complete_frames, mouse_report, poll_until, render_screen,
+};
 use jiff::{ToSpan as _, ZonedDateTime, tz::TimeZone};
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
@@ -31,6 +33,13 @@ fn the_virtual_screen_places_text_at_the_cursor_and_keeps_old_cells() {
 fn the_virtual_screen_ignores_window_titles_and_short_escapes() {
     let output = "\u{1b}]0;Title one\u{7}A\u{1b}]2;Title two\u{1b}\\B\u{1b}7C";
     assert_eq!(render_screen(output).lines().next(), Some("ABC"));
+}
+
+#[test]
+fn the_virtual_screen_shows_only_the_complete_frames() {
+    let output = b"\x1b[?2026hOld\x1b[?2026l\x1b[?2026h\x1b[1;1HNe";
+    assert_eq!(complete_frames(output), b"\x1b[?2026hOld\x1b[?2026l");
+    assert!(complete_frames(b"\x1b[?2026hHalf").is_empty());
 }
 
 #[cfg(unix)]
@@ -271,8 +280,9 @@ async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal()
                 .any(|calendar| calendar.id == "work" && calendar.color == "#CC2222")
         })
         .await;
-    // The worker sends the success before it saves the cache, so the save leaves no change.
-    // Tab returns to the list without a question, and `q` closes the manager.
+    // The worker sends the success before it saves the cache, and the event loop applies a
+    // waiting update before a key. Thus the save leaves no change when Tab arrives. Tab returns
+    // to the list without a question, and `q` closes the manager.
     session.press_until_gone(b"\tq", "─ Calendars ").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
@@ -553,6 +563,82 @@ fn fake_editor(directory: &Path, text: &str) -> std::io::Result<PathBuf> {
         .arg(&probe)
         .status()?;
     Ok(editor)
+}
+
+/// Writes an editor script that writes `text` and then waits until the file `go` exists. A
+/// test types keys while the editor runs and then lets the editor end.
+fn waiting_editor(directory: &Path, text: &str) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let editor = directory.join("waiting-editor.sh");
+    let started = directory.join("started");
+    let go = directory.join("go");
+    std::fs::write(
+        &editor,
+        format!(
+            "#!/bin/sh\nprintf '%s' {text:?} > \"$1\"\n: > {started:?}\nwhile [ ! -f {go:?} ]; do sleep 0.05; done\n",
+            started = started.display().to_string(),
+            go = go.display().to_string(),
+        ),
+    )?;
+    let mut permissions = std::fs::metadata(&editor)?.permissions();
+    permissions.set_mode(0o700);
+    std::fs::set_permissions(&editor, permissions)?;
+    // A first start keeps the slow first exec of a new file out of the waits of the session.
+    std::fs::write(&go, "")?;
+    std::process::Command::new(&editor)
+        .arg(directory.join("probe.txt"))
+        .status()?;
+    std::fs::remove_file(&go)?;
+    std::fs::remove_file(&started)?;
+    Ok((editor, started, go))
+}
+
+#[tokio::test]
+async fn tui_takes_a_key_that_comes_right_after_the_editor_of_the_user_in_a_pseudo_terminal() {
+    let directory = tempdir().unwrap();
+    let (editor, started, go) = waiting_editor(directory.path(), "Edited in the editor").unwrap();
+    let mut session = Session::launch(
+        directory,
+        "backend = \"mock\"\n",
+        &["--mock"],
+        &[("VISUAL", editor.as_os_str())],
+        Path::new(env!("CARGO_BIN_EXE_agendr")),
+        None,
+    );
+    session.wait_for(FIRST_FRAME_TITLE).await;
+    session.press(b"n", "Create Event").await;
+    session.press(b"Draft", "Draft").await;
+    session.send(b"\x07").await;
+    poll_until("the start of the editor", || {
+        if started.exists() {
+            Ok(())
+        } else {
+            Err(String::from("no start file"))
+        }
+    })
+    .await;
+    std::fs::write(&go, "").unwrap();
+    // The second entry into the alternate screen is the resume after the editor. agendr then
+    // waits for the signals of the edit before it reads keys again, so the key comes in raw
+    // mode before the first read.
+    poll_until("the resume after the editor", || {
+        let output = std::fs::read(&session.transcript).unwrap_or_default();
+        let entries = output
+            .windows(8)
+            .filter(|window| *window == b"\x1b[?1049h")
+            .count();
+        if entries >= 2 {
+            Ok(())
+        } else {
+            Err(format!("{entries} entries into the alternate screen"))
+        }
+    })
+    .await;
+    session.send(b"!").await;
+    session.wait_for("Edited in the editor!").await;
+    let status = session.quit(b"\x03").await;
+    assert!(status.success());
 }
 
 #[tokio::test]

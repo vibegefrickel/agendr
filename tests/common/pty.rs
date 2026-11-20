@@ -57,6 +57,18 @@ fn skip_operating_system_command(characters: &mut std::str::Chars<'_>) {
     }
 }
 
+/// The mark after each frame of agendr: the end of a synchronized update (DEC mode 2026).
+const FRAME_END: &[u8] = b"\x1b[?2026l";
+
+/// Cuts the output after the last complete frame. `script` copies a frame in several chunks,
+/// and a read between two chunks shows a half-drawn screen.
+pub(crate) fn complete_frames(output: &[u8]) -> &[u8] {
+    output
+        .windows(FRAME_END.len())
+        .rposition(|window| window == FRAME_END)
+        .map_or(&[], |start| &output[..start + FRAME_END.len()])
+}
+
 /// Replays terminal output on a virtual screen, because ratatui writes only the changed cells.
 pub(crate) fn render_screen(output: &str) -> String {
     let blank = || vec![String::from(" "); COLUMNS];
@@ -223,10 +235,10 @@ impl Session {
         }
     }
 
-    /// Returns the current screen as lines of text.
+    /// Returns the screen of the last complete frame as lines of text.
     pub(crate) fn screen(&self) -> String {
         let output = std::fs::read(&self.transcript).unwrap_or_default();
-        render_screen(&String::from_utf8_lossy(&output))
+        render_screen(&String::from_utf8_lossy(complete_frames(&output)))
     }
 
     /// Waits until the screen satisfies `condition`, and fails with the screen on timeout.
@@ -239,11 +251,25 @@ impl Session {
             let screen = self.screen();
             if condition(&screen) {
                 Ok(screen)
+            } else if screen.trim().is_empty() {
+                Err(self.transcript_end())
             } else {
                 Err(screen)
             }
         })
         .await
+    }
+
+    /// Gives the end of the raw transcript. Without a complete frame, the screen is empty, and
+    /// the raw output tells why, for example a shell error about a missing binary.
+    fn transcript_end(&self) -> String {
+        let output = std::fs::read(&self.transcript).unwrap_or_default();
+        let start = output.len().saturating_sub(600);
+        format!(
+            "no complete frame; the transcript has {} bytes and ends with:\n{:?}",
+            output.len(),
+            String::from_utf8_lossy(&output[start..])
+        )
     }
 
     /// Waits until the screen shows `text`.
