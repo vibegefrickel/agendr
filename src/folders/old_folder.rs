@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tracing::Level;
+use tuilibr::dirs::{Moved, OtherVolume, move_once_with};
 
 /// One step of the move. The move runs before the logger starts, so the caller logs the steps
 /// later.
@@ -25,6 +26,16 @@ pub enum FolderMove {
         old: PathBuf,
         /// The new folder that agendr uses.
         new: PathBuf,
+    },
+    /// The new file is a complete copy, but agendr cannot remove the old file. The old file
+    /// stays.
+    OldStays {
+        /// The old file that stays.
+        from: PathBuf,
+        /// The new file.
+        to: PathBuf,
+        /// The text of the error.
+        error: String,
     },
     /// The move failed, and the old file stays.
     Failed {
@@ -78,6 +89,12 @@ impl fmt::Display for FolderMove {
                 "{} exists, so agendr keeps it and does not move {}",
                 new.display(),
                 old.display()
+            ),
+            Self::OldStays { from, to, error } => write!(
+                f,
+                "agendr copied {} to {}, but cannot remove the old file: {error}",
+                from.display(),
+                to.display()
             ),
             Self::Failed { from, to, error } => write!(
                 f,
@@ -174,15 +191,22 @@ pub(super) fn move_old_folder_with(
             continue;
         }
         let to = folder.join(name);
-        let result = fs::create_dir_all(folder).and_then(|()| move_file(&file, &to, &rename));
-        moves.push(match result {
-            Ok(()) => FolderMove::Moved { from: file, to },
-            Err(error) => FolderMove::Failed {
+        let result = move_once_with(&file, &to, OtherVolume::Copy { remove_old: true }, &rename);
+        match result {
+            Ok(Moved::Renamed | Moved::Copied) => moves.push(FolderMove::Moved { from: file, to }),
+            Ok(Moved::NewExists) => moves.push(FolderMove::BothExist { old: file, new: to }),
+            Ok(Moved::CopiedOldStays(error)) => moves.push(FolderMove::OldStays {
                 from: file,
                 to,
                 error: error.to_string(),
-            },
-        });
+            }),
+            Ok(Moved::NoOld | Moved::LeftOnOtherVolume) => {}
+            Err(error) => moves.push(FolderMove::Failed {
+                from: file,
+                to,
+                error: error.to_string(),
+            }),
+        }
     }
     let moved = moves
         .iter()
@@ -208,23 +232,6 @@ fn files_of(old: &Path) -> Vec<(Kind, PathBuf, String)> {
         .collect();
     files.sort_by(|left, right| left.2.cmp(&right.2));
     files
-}
-
-/// Renames the file. A rename to another volume fails: then agendr copies the file and deletes
-/// the old file only after a successful copy.
-fn move_file(
-    from: &Path,
-    to: &Path,
-    rename: &impl Fn(&Path, &Path) -> io::Result<()>,
-) -> io::Result<()> {
-    match rename(from, to) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            // The new folder did not exist before the move, so `to` is only a part of a copy.
-            fs::copy(from, to).inspect_err(|_| fs::remove_file(to).unwrap_or_default())?;
-            fs::remove_file(from)
-        }
-        result => result,
-    }
 }
 
 /// Whether `folder` exists and holds no entry.

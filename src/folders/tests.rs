@@ -228,6 +228,12 @@ fn both_exist_is_a_warning_only_in_the_run_that_moved_a_file() {
     assert_eq!(kept.level(false), Level::DEBUG);
     assert_eq!(moved.level(true), Level::WARN);
     assert_eq!(failed.level(false), Level::ERROR);
+    let stays = FolderMove::OldStays {
+        from: "/old/a".into(),
+        to: "/new/a".into(),
+        error: "denied".into(),
+    };
+    assert_eq!(stays.level(false), Level::WARN);
 }
 
 #[test]
@@ -310,6 +316,22 @@ fn a_failed_copy_keeps_the_old_file() {
 }
 
 #[test]
+fn a_copy_whose_old_file_cannot_go_gives_old_stays() {
+    let home = tempfile::tempdir().unwrap();
+    let old = home.path().join("old");
+    write_files(&old, &["cache.sqlite3"]);
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o500)).unwrap();
+    let folders = xdg_folders(home.path());
+
+    let moves = move_old_folder_with(&old, &folders, other_volume);
+
+    fs::set_permissions(&old, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(matches!(moves.as_slice(), [FolderMove::OldStays { .. }]));
+    assert!(old.join("cache.sqlite3").is_file());
+    assert!(folders.cache.join("cache.sqlite3").is_file());
+}
+
+#[test]
 fn a_rename_error_of_another_kind_keeps_the_old_file_without_a_copy() {
     let home = tempfile::tempdir().unwrap();
     let old = home.path().join("old");
@@ -351,6 +373,15 @@ fn the_log_text_names_both_paths() {
     assert_eq!(
         failed.to_string(),
         "agendr cannot move /old/a to /new/a, the old file stays: denied"
+    );
+    let stays = FolderMove::OldStays {
+        from: "/old/a".into(),
+        to: "/new/a".into(),
+        error: "denied".into(),
+    };
+    assert_eq!(
+        stays.to_string(),
+        "agendr copied /old/a to /new/a, but cannot remove the old file: denied"
     );
     assert_eq!(
         FolderMove::RemovedOldFolder("/old".into()).to_string(),
