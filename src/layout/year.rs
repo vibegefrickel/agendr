@@ -156,23 +156,23 @@ pub(crate) struct YearScale {
 
 impl YearScale {
     /// The columns of the day grid of one block.
-    pub(crate) fn block_width(self) -> u16 {
+    pub(crate) const fn block_width(self) -> u16 {
         7 * self.cell_width
     }
 
     /// The rows of one block: the title, the weekday row and six week rows with their gaps.
-    pub(crate) fn block_height(self) -> u16 {
+    pub(crate) const fn block_height(self) -> u16 {
         BLOCK_HEIGHT + 5 * self.row_gap
     }
 
     /// Tells whether the blocks need the even spread, because the scale is above the smallest one.
-    fn is_grown(self) -> bool {
+    const fn is_grown(self) -> bool {
         self.cell_width > DAY_CELL_WIDTH || self.row_gap > 0
     }
 }
 
 /// Gives the place of a cell in the reading order of the screen: the row first, then the column.
-fn reading_key(rect: Rect) -> (u16, u16) {
+const fn reading_key(rect: Rect) -> (u16, u16) {
     (rect.y, rect.x)
 }
 

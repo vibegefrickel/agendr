@@ -12,9 +12,11 @@ use crate::{
 };
 use ratatui::layout::Rect;
 
-/// The shared values of one frame. The event loop keeps it only from the viewport sync to the
-/// hit geometry of the same frame, and the app does not change between these steps. Only the
-/// viewport sync makes a view, and a view has no `Clone`, so that no caller keeps it longer.
+/// The shared values of one frame.
+///
+/// The event loop keeps it only from the viewport sync to the hit geometry of the same frame,
+/// and the app does not change between these steps. Only the viewport sync makes a view, and a
+/// view has no `Clone`, so that no caller keeps it longer.
 #[derive(Debug)]
 pub struct FrameView {
     /// The frame area that the layouts use.
@@ -92,7 +94,7 @@ impl FrameView {
     }
 
     /// Gives the frame area.
-    pub(crate) fn area(&self) -> Rect {
+    pub(crate) const fn area(&self) -> Rect {
         self.area
     }
 
@@ -111,27 +113,27 @@ impl FrameView {
     }
 
     /// Gives the day grid of the Month level. A level without a usable grid gives none.
-    pub(crate) fn month(&self) -> Option<&MonthGrid> {
+    pub(crate) const fn month(&self) -> Option<&MonthGrid> {
         self.month.as_ref()
     }
 
     /// Gives the month blocks of the Year level. A level without a usable layout gives none.
-    pub(crate) fn year(&self) -> Option<&YearLayout> {
+    pub(crate) const fn year(&self) -> Option<&YearLayout> {
         self.year.as_ref()
     }
 
     /// Gives the year cells of the Years level. A level without a usable layout gives none.
-    pub(crate) fn years(&self) -> Option<&YearsLayout> {
+    pub(crate) const fn years(&self) -> Option<&YearsLayout> {
         self.years.as_ref()
     }
 
     /// Gives the panes of the Calendar Manager. The calendar views give none.
-    pub(crate) fn calendar_manager(&self) -> Option<&CalendarManagerLayout> {
+    pub(crate) const fn calendar_manager(&self) -> Option<&CalendarManagerLayout> {
         self.calendar_manager.as_ref()
     }
 
     /// Gives the proposed target of an active drag.
-    pub(crate) fn drag_preview(&self) -> Option<&DragPreview> {
+    pub(crate) const fn drag_preview(&self) -> Option<&DragPreview> {
         self.drag_preview.as_ref()
     }
 }

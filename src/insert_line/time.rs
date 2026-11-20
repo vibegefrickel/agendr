@@ -9,7 +9,7 @@ use jiff::{SignedDuration, ToSpan, ZonedDateTime, civil::Time};
 pub(super) fn time_range(word: &str) -> Option<(&str, Option<&str>)> {
     match word.split_once(['-', '–']) {
         Some((start, end)) => clock_shape(start)
-            .and(clock_shape(end))
+            .and_then(|_| clock_shape(end))
             .map(|_| (start, Some(end))),
         None => clock_shape(word).map(|_| (word, None)),
     }

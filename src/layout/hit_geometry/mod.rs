@@ -67,7 +67,7 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
 }
 
 /// Converts a Ratatui rectangle into the provider-neutral rectangle of the hit testing.
-pub(super) fn screen_rect(rect: Rect) -> ScreenRect {
+pub(super) const fn screen_rect(rect: Rect) -> ScreenRect {
     ScreenRect::new(rect.x, rect.y, rect.width, rect.height)
 }
 

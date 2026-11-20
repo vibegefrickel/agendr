@@ -176,7 +176,7 @@ fn draw_grid_lines(frame: &mut Frame<'_>, layout: &DayGridLayout) {
 
 /// Gives the box-drawing glyph of a crossing from the lines that leave it: `(up, down)` and
 /// `(left, right)`.
-fn grid_junction(vertical: (bool, bool), horizontal: (bool, bool)) -> &'static str {
+const fn grid_junction(vertical: (bool, bool), horizontal: (bool, bool)) -> &'static str {
     match (vertical, horizontal) {
         ((false, true), (false, true)) => "┌",
         ((false, true), (true, true)) => "┬",

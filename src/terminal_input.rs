@@ -6,7 +6,7 @@ use crate::input::{PointerAction, PointerButton, PointerEvent, PointerPosition};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
 /// Converts one Crossterm mouse event into a provider-neutral pointer event.
-pub fn pointer_event_from_crossterm(event: MouseEvent) -> PointerEvent {
+pub const fn pointer_event_from_crossterm(event: MouseEvent) -> PointerEvent {
     let position = Some(PointerPosition {
         x: event.column,
         y: event.row,
@@ -57,7 +57,7 @@ pub const fn pointer_cancel_from_focus_loss() -> PointerEvent {
     PointerEvent::cancel()
 }
 
-fn pointer_button(button: MouseButton) -> PointerButton {
+const fn pointer_button(button: MouseButton) -> PointerButton {
     match button {
         MouseButton::Left => PointerButton::Primary,
         MouseButton::Right => PointerButton::Secondary,

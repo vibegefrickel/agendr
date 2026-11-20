@@ -149,7 +149,7 @@ impl TimelineLayout {
 
     /// Tells whether a timed event of this grid is the selected event. Then only the selected
     /// box shows the times and the details.
-    pub(crate) fn shows_timed_selection(&self) -> bool {
+    pub(crate) const fn shows_timed_selection(&self) -> bool {
         self.shows_timed_selection
     }
 }

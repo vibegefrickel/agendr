@@ -95,7 +95,7 @@ impl App {
     }
 
     /// Tells whether the zoom level draws one cell for each day instead of a list or a grid.
-    pub(crate) fn zoom_has_day_cells(&self) -> bool {
+    pub(crate) const fn zoom_has_day_cells(&self) -> bool {
         matches!(self.zoom, Zoom::Fortnight | Zoom::Month | Zoom::Year)
     }
 
@@ -123,7 +123,7 @@ impl App {
 
     /// Selects no event. The index `usize::MAX` is out of range, so `selected_event_ref` gives
     /// `None` and never a neighbor. No second selection state is necessary.
-    pub(super) fn clear_event_selection(&mut self) {
+    pub(super) const fn clear_event_selection(&mut self) {
         self.selected_event = usize::MAX;
     }
 

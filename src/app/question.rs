@@ -48,7 +48,7 @@ fn is_plain_key(key: &KeyEvent, keys: &[char]) -> bool {
 
 /// Gives `key` with a capital ASCII letter as its small letter. The answer keys match as typed,
 /// so a question that accepts both cases folds the case before it reads the key.
-pub(in crate::app) fn folded_case(key: KeyEvent) -> KeyEvent {
+pub(in crate::app) const fn folded_case(key: KeyEvent) -> KeyEvent {
     match key.code {
         KeyCode::Char(pressed) => KeyEvent {
             code: KeyCode::Char(pressed.to_ascii_lowercase()),

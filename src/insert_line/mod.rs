@@ -1,6 +1,7 @@
-//! The insert line parser. One line of text describes a new event on the active date. The line
-//! never parses a date, and the caller gives all context, so the result never depends on the
-//! machine clock or `EventKit`.
+//! The insert line parser.
+//!
+//! One line of text describes a new event on the active date. The line never parses a date, and
+//! the caller gives all context, so the result never depends on the machine clock or `EventKit`.
 //!
 //! German and English phrases start the parts, anywhere in the line: a time (`um 12`, `12 Uhr`,
 //! `from 12 to 14`, `12-14`), a location (`im`, `in`, `bei`, `at`, `@`), the notes (`( … )`, `/`)

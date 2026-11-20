@@ -30,7 +30,7 @@ pub struct RecurringMutation {
 
 impl RecurringMutation {
     /// Gives the mode of the scope question. A delete asks another title than an edit or a move.
-    pub(in crate::app) fn mode(&self) -> Mode {
+    pub(in crate::app) const fn mode(&self) -> Mode {
         match self.action {
             RecurrenceMutationAction::Delete => Mode::RecurringDeleteScope,
             RecurrenceMutationAction::Edit | RecurrenceMutationAction::Move(_) => {
@@ -52,7 +52,7 @@ pub struct DeleteFlow {
 
 impl DeleteFlow {
     /// Gives the span of the delete. Only a recurring delete can cover the future events.
-    pub fn span(&self) -> EventSpan {
+    pub const fn span(&self) -> EventSpan {
         match self.recurrence_scope {
             Some(RecurrenceMutationScope::FutureEvents) => EventSpan::FutureEvents,
             Some(RecurrenceMutationScope::ThisEvent) | None => EventSpan::ThisEvent,
@@ -61,7 +61,7 @@ impl DeleteFlow {
 }
 
 /// Gives the mutation scope that matches the chosen span of a recurring event.
-fn recurrence_scope_for(span: EventSpan) -> RecurrenceMutationScope {
+const fn recurrence_scope_for(span: EventSpan) -> RecurrenceMutationScope {
     match span {
         EventSpan::ThisEvent => RecurrenceMutationScope::ThisEvent,
         EventSpan::FutureEvents => RecurrenceMutationScope::FutureEvents,

@@ -310,7 +310,7 @@ impl TimelineLayout {
     }
 
     /// Gives the first row of the all-day block.
-    pub(crate) fn all_day_y(&self) -> u16 {
+    pub(crate) const fn all_day_y(&self) -> u16 {
         self.inner.y + DAY_HEADER_ROWS
     }
 

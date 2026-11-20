@@ -159,7 +159,7 @@ fn weekday_state(rules: &[RecurrenceRule]) -> (WeekdayCursor, BTreeSet<WeekdayCu
 
 impl EventForm {
     /// Tells whether the form shows the event without a way to change it.
-    pub fn is_read_only(&self) -> bool {
+    pub const fn is_read_only(&self) -> bool {
         matches!(self.access, FormAccess::ReadOnly { .. })
     }
 

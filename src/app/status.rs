@@ -80,7 +80,7 @@ impl App {
     }
 
     /// Gives the last status text, also after its expiry, so that a test can read its kind.
-    pub fn status(&self) -> Option<&StatusLine> {
+    pub const fn status(&self) -> Option<&StatusLine> {
         self.status.as_ref()
     }
 
@@ -123,7 +123,7 @@ impl App {
     }
 
     /// Names the range or backend state for the sync text. `true` marks a failure.
-    pub fn backend_status(&self) -> Option<(&'static str, bool)> {
+    pub const fn backend_status(&self) -> Option<(&'static str, bool)> {
         if matches!(self.visible_range_state, VisibleRangeState::Failed(_)) {
             Some(("RANGE FAILED · R retry", true))
         } else if matches!(self.backend.state, BackendState::ProtocolMismatch) {

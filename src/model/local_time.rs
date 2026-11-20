@@ -70,9 +70,10 @@ pub fn start_of_day(zone: &TimeZone, date: Date) -> Option<ZonedDateTime> {
 /// The symlink that holds the zone setting of macOS.
 const MACHINE_ZONE_LINK: &str = "/etc/localtime";
 
-/// Gives the IANA name of a zone for the helper. A zone without a name, for example a POSIX rule
-/// in `TZ`, gives the name of the macOS zone setting, as the old zone crate did. Without that
-/// setting, the name is `UTC`.
+/// Gives the IANA name of a zone for the helper.
+///
+/// A zone without a name, for example a POSIX rule in `TZ`, gives the name of the macOS zone
+/// setting, as the old zone crate did. Without that setting, the name is `UTC`.
 pub fn zone_name(zone: &TimeZone) -> String {
     zone.iana_name()
         .map(str::to_owned)

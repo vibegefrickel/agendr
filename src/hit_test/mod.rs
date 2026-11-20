@@ -31,7 +31,7 @@ impl ScreenRect {
     }
 
     /// Tells whether the terminal cell at `x` and `y` lies inside the rectangle.
-    pub fn contains(self, x: u16, y: u16) -> bool {
+    pub const fn contains(self, x: u16, y: u16) -> bool {
         x >= self.x
             && x < self.x.saturating_add(self.width)
             && y >= self.y

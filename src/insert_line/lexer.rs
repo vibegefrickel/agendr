@@ -49,7 +49,7 @@ impl<'a> Parts<'a> {
     }
 
     /// Tells if a marker already started `part`. A later marker of that part stays text.
-    fn started(&self, part: Part) -> bool {
+    const fn started(&self, part: Part) -> bool {
         match part {
             Part::Title => true,
             Part::Location => self.location.is_some(),

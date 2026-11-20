@@ -117,7 +117,7 @@ pub(super) struct Repeat {
 
 impl Repeat {
     /// Gives a repeat of every `interval` periods without listed days.
-    fn every(frequency: RecurrenceFrequency, interval: u32) -> Self {
+    const fn every(frequency: RecurrenceFrequency, interval: u32) -> Self {
         Self {
             frequency,
             interval,

@@ -18,7 +18,7 @@ pub(in crate::app) enum CalendarChange {
 
 impl CalendarChange {
     /// Gives the mode of the form that sends this change.
-    fn form_mode(self) -> Mode {
+    const fn form_mode(self) -> Mode {
         match self {
             Self::Create => Mode::CalendarCreate,
             Self::Rename | Self::Color => Mode::CalendarDetails,
@@ -27,7 +27,7 @@ impl CalendarChange {
     }
 
     /// Gives the status text after the provider accepted the change.
-    pub(super) fn success_message(self) -> &'static str {
+    pub(super) const fn success_message(self) -> &'static str {
         match self {
             Self::Create => "Calendar created",
             Self::Rename => "Calendar renamed",
@@ -37,7 +37,7 @@ impl CalendarChange {
     }
 
     /// Gives the status text for a provider error. Each change knows other errors.
-    pub(super) fn error_message(self, error: &CalendarError) -> &'static str {
+    pub(super) const fn error_message(self, error: &CalendarError) -> &'static str {
         match self {
             Self::Create => match error {
                 CalendarError::InvalidTitle => "Calendar title is required",

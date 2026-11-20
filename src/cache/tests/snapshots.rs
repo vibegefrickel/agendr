@@ -138,14 +138,20 @@ fn broad_refresh_keeps_each_recurring_occurrence_with_a_shared_provider_id() {
     cache.replace_events(start, end, &events).unwrap();
     let snapshot = cache.load_snapshot().unwrap();
     assert_eq!(snapshot.events.len(), events.len());
-    assert_eq!(cache.stats().unwrap().event_count as usize, events.len());
+    assert_eq!(
+        usize::try_from(cache.stats().unwrap().event_count).unwrap(),
+        events.len()
+    );
     assert!(snapshot.events.iter().any(|event| {
         event.start == "2026-08-27T07:00:00Z".parse::<Timestamp>().unwrap()
             && event.provider_id.as_deref() == Some("dev-provider")
     }));
     // The same response a second time changes nothing.
     cache.replace_events(start, end, &events).unwrap();
-    assert_eq!(cache.stats().unwrap().event_count as usize, events.len());
+    assert_eq!(
+        usize::try_from(cache.stats().unwrap().event_count).unwrap(),
+        events.len()
+    );
 }
 
 #[test]

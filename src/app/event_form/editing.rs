@@ -89,7 +89,7 @@ impl EventForm {
     }
 
     /// If `field` is free text, gives its text.
-    fn text_mut(&mut self, field: FormField) -> Option<&mut TextField> {
+    const fn text_mut(&mut self, field: FormField) -> Option<&mut TextField> {
         match field {
             FormField::Title => Some(&mut self.title),
             FormField::Start => Some(&mut self.start),

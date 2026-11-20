@@ -37,12 +37,12 @@ pub struct RecurrenceRule {
 }
 
 /// A rule without an interval repeats every period.
-fn one() -> u32 {
+const fn one() -> u32 {
     1
 }
 
 /// Gives the iCalendar code (`MO` to `SU`) that `RecurrenceRule::days_of_week` holds.
-pub fn weekday_code(day: Weekday) -> &'static str {
+pub const fn weekday_code(day: Weekday) -> &'static str {
     match day {
         Weekday::Monday => "MO",
         Weekday::Tuesday => "TU",

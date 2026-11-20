@@ -60,7 +60,7 @@ impl CalendarFormField {
     pub const ALL: [Self; 3] = [Self::Title, Self::Color, Self::Source];
 
     /// Gives the label of the row.
-    pub fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Title => "Title",
             Self::Color => "Color",
@@ -102,17 +102,17 @@ impl CalendarForm {
     }
 
     /// Gives the selected row.
-    pub fn field(&self) -> CalendarFormField {
+    pub const fn field(&self) -> CalendarFormField {
         CalendarFormField::ALL[self.selected]
     }
 
     /// Selects the next row and wraps at the end.
-    pub fn next_field(&mut self) {
+    pub const fn next_field(&mut self) {
         self.selected = (self.selected + 1) % CalendarFormField::ALL.len();
     }
 
     /// Selects the previous row and wraps at the start.
-    pub fn previous_field(&mut self) {
+    pub const fn previous_field(&mut self) {
         self.selected =
             (self.selected + CalendarFormField::ALL.len() - 1) % CalendarFormField::ALL.len();
     }
@@ -144,7 +144,7 @@ impl CalendarForm {
 
     /// Gives the text of a text row, so that the renderer can draw its cursor. The source row
     /// is a choice.
-    pub fn text_field(&self, field: CalendarFormField) -> Option<&TextField> {
+    pub const fn text_field(&self, field: CalendarFormField) -> Option<&TextField> {
         match field {
             CalendarFormField::Title => Some(&self.title),
             CalendarFormField::Color => Some(&self.color),
@@ -153,7 +153,7 @@ impl CalendarForm {
     }
 
     /// Gives the text row that receives the typed keys. The source row is a choice.
-    pub(in crate::app) fn focused_text_field_mut(&mut self) -> Option<&mut TextField> {
+    pub(in crate::app) const fn focused_text_field_mut(&mut self) -> Option<&mut TextField> {
         match self.field() {
             CalendarFormField::Title => Some(&mut self.title),
             CalendarFormField::Color => Some(&mut self.color),
@@ -212,7 +212,7 @@ pub enum CalendarAttribute {
 
 impl CalendarAttribute {
     /// Tells whether the backend can change this attribute at all.
-    fn is_supported(self, capabilities: &CalendarCapabilities) -> bool {
+    const fn is_supported(self, capabilities: &CalendarCapabilities) -> bool {
         match self {
             Self::Title => capabilities.can_update,
             Self::Color => capabilities.can_change_color,
@@ -220,7 +220,7 @@ impl CalendarAttribute {
     }
 
     /// Gives the error for a backend that cannot change this attribute.
-    fn unsupported_message(self) -> &'static str {
+    const fn unsupported_message(self) -> &'static str {
         match self {
             Self::Title => "Calendar renaming is not supported",
             Self::Color => "Calendar color changes are not supported",
@@ -228,7 +228,7 @@ impl CalendarAttribute {
     }
 
     /// Gives the error for a calendar whose metadata is read-only.
-    fn read_only_message(self) -> &'static str {
+    const fn read_only_message(self) -> &'static str {
         match self {
             Self::Title => "This calendar's metadata cannot be modified",
             Self::Color => "Calendar metadata is read-only",

@@ -126,9 +126,9 @@ fn calendar_colors(calendars: &[CalendarInfo]) -> HashMap<String, Color> {
                 let color = ranked
                     .iter()
                     .find(|color| !taken.contains(*color))
-                    .or(ranked.first())
+                    .or_else(|| ranked.first())
                     .copied()
-                    .unwrap_or(palette().fallback);
+                    .unwrap_or_else(|| palette().fallback);
                 taken.push(color);
                 color
             }
@@ -150,7 +150,10 @@ impl CalendarColors {
 
     /// Gives the color of one calendar, or the accent for a calendar that is not known.
     pub(super) fn of(&self, id: &str) -> Color {
-        self.0.get(id).copied().unwrap_or(palette().fallback)
+        self.0
+            .get(id)
+            .copied()
+            .unwrap_or_else(|| palette().fallback)
     }
 
     /// Gives the color of the calendar that holds the event.

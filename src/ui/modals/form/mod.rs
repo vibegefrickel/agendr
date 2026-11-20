@@ -41,7 +41,7 @@ enum FormRow {
 
 impl FormRow {
     /// Gives the terminal rows of the row, so that the scroll keeps the whole Notes box in view.
-    fn height(&self) -> u16 {
+    const fn height(&self) -> u16 {
         match self {
             Self::Field {
                 field: FormField::Notes,
@@ -218,7 +218,7 @@ fn form_inner(body: Rect) -> Rect {
 }
 
 /// Gives the title of the form box from the editor mode.
-fn form_title(form: &EventForm) -> &'static str {
+const fn form_title(form: &EventForm) -> &'static str {
     match &form.editor_mode {
         _ if form.is_read_only() => "Event",
         EditorMode::Create => "Create Event",

@@ -175,7 +175,7 @@ impl App {
     }
 
     /// Picks the stack of an undo or a redo step for a change. Both steps share one code path.
-    fn history_stack_mut(&mut self, undo: bool) -> &mut Vec<UndoRecord> {
+    const fn history_stack_mut(&mut self, undo: bool) -> &mut Vec<UndoRecord> {
         if undo {
             &mut self.undo_stack
         } else {

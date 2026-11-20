@@ -68,3 +68,12 @@ fn plain_rule(frequency: RecurrenceFrequency, interval: u32, days: &[&str]) -> R
         end_date: None,
     }
 }
+
+#[test]
+fn wrapped_index_wraps_at_both_ends() {
+    assert_eq!(wrapped_index(0, 1, 3), 1);
+    assert_eq!(wrapped_index(2, 1, 3), 0);
+    assert_eq!(wrapped_index(0, -1, 3), 2);
+    assert_eq!(wrapped_index(6, 8, 7), 0);
+    assert_eq!(wrapped_index(0, -15, 7), 6);
+}

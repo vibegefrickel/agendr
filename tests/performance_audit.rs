@@ -50,8 +50,8 @@ fn events(count: usize) -> Vec<Event> {
     let start_date = date(2026, 9, 1);
     (0..count)
         .map(|index| {
-            let start = (start_date + ((index % 42) as i64).days())
-                .at((index % 24) as i8, 0, 0, 0)
+            let start = (start_date + i64::try_from(index % 42).unwrap().days())
+                .at(i8::try_from(index % 24).unwrap(), 0, 0, 0)
                 .to_zoned_datetime(TimeZone::UTC)
                 .unwrap()
                 .timestamp();

@@ -224,7 +224,7 @@ impl SearchQuery {
     }
 
     /// Tells whether the query has no word and no filter. An empty query shows no results.
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.terms.is_empty()
             && self.calendar.is_none()
             && self.location.is_none()

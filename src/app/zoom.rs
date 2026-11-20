@@ -120,18 +120,18 @@ impl Zoom {
 
     /// Tells whether the level draws the time grid, so that the scroll keys and the wheel move
     /// its rows.
-    pub fn has_time_grid(self) -> bool {
+    pub const fn has_time_grid(self) -> bool {
         matches!(self, Self::Days(_) | Self::Fortnight)
     }
 
     /// Tells whether the level draws events, so that the event keys, Tab and the wheel select
     /// one. The Year and the Years level only select a date.
-    pub fn shows_events(self) -> bool {
+    pub const fn shows_events(self) -> bool {
         !matches!(self, Self::Year | Self::Years)
     }
 
     /// Gives the name of the level for the status bar and the status texts.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Agenda => "Agenda",
             Self::Days(1) => "Day",

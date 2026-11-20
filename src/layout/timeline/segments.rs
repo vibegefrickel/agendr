@@ -42,7 +42,7 @@ struct RowLayers {
 }
 
 impl RowLayers {
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.backgrounds.is_empty() && self.foreground.is_empty()
     }
 

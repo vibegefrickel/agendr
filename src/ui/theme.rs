@@ -58,7 +58,7 @@ const PALETTE: Palette = Palette {
 };
 
 /// The palette that every renderer shares.
-pub fn palette() -> &'static Palette {
+pub const fn palette() -> &'static Palette {
     &PALETTE
 }
 
@@ -128,7 +128,7 @@ pub(super) fn emphasis_style() -> Style {
 }
 
 /// Gives the color of a granted or an enabled state, and the muted color of the opposite.
-pub(super) fn permission_color(allowed: bool) -> Color {
+pub(super) const fn permission_color(allowed: bool) -> Color {
     if allowed {
         palette().success
     } else {
@@ -153,7 +153,7 @@ pub(super) fn event_style(color: Color, selected: bool) -> Style {
 /// Gives the background of a selected event block: the partner of its theme color, the bright
 /// slot for a normal slot and the normal slot for a bright one. The partner keeps the family of
 /// the color and changes its brightness. A color without a partner stays.
-pub(super) fn selected_color(color: Color) -> Color {
+pub(super) const fn selected_color(color: Color) -> Color {
     match color {
         Color::Red => Color::LightRed,
         Color::LightRed => Color::Red,

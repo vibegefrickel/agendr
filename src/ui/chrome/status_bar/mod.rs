@@ -42,7 +42,7 @@ fn bar_view(app: &App) -> BarView {
 }
 
 /// Names the mode in the vim style. The modes of the Calendar Manager share one name.
-fn mode_name(mode: Mode) -> &'static str {
+const fn mode_name(mode: Mode) -> &'static str {
     match mode {
         Mode::Normal => "NORMAL",
         Mode::InsertLine => "INSERT",
@@ -63,7 +63,7 @@ fn mode_name(mode: Mode) -> &'static str {
 
 /// Gives the color of the mode block from the semantic families of a vim status line. Only the
 /// ANSI palette, so that the terminal theme picks the shades.
-fn mode_color(mode: Mode) -> Color {
+const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
         Mode::InsertLine => Color::LightGreen,

@@ -96,7 +96,7 @@ fn default_color() -> String {
     "#5E9EFF".into()
 }
 
-fn default_true() -> bool {
+const fn default_true() -> bool {
     true
 }
 

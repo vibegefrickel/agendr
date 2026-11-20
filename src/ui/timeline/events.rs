@@ -269,7 +269,7 @@ fn draw_edge_column(frame: &mut Frame<'_>, x: u16, rect: Rect, glyph: &str, styl
 }
 
 /// Gives the text area of a box: the rows between the two edges.
-pub(super) fn box_inner(rect: Rect) -> Rect {
+pub(super) const fn box_inner(rect: Rect) -> Rect {
     Rect::new(
         rect.x.saturating_add(1),
         rect.y,
@@ -287,7 +287,7 @@ pub(super) struct LabelRow {
 
 impl LabelRow {
     /// Gives a row with only a plain part.
-    fn plain(text: String) -> Self {
+    const fn plain(text: String) -> Self {
         Self {
             bold: String::new(),
             plain: text,

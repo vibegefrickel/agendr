@@ -197,7 +197,7 @@ impl MutationEffect {
     }
 
     /// Gives the status text of the change.
-    pub(super) fn label(&self) -> &'static str {
+    pub(super) const fn label(&self) -> &'static str {
         match self {
             Self::Created { .. } => "Event created",
             Self::Updated { .. } => "Event updated",

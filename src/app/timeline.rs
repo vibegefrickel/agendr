@@ -22,7 +22,7 @@ impl App {
     /// changes.
     pub fn scroll_timeline(&mut self, delta: i32) {
         let next = (i32::from(self.timeline_start_minute) + delta).clamp(0, 24 * 60 - 60);
-        self.timeline_start_minute = next as u16;
+        self.timeline_start_minute = u16::try_from(next).unwrap_or_default();
         self.timeline_viewport_owner = TimelineViewportOwner::Manual;
     }
 
@@ -42,7 +42,7 @@ impl App {
     }
 
     /// Gives the time grid back to the automatic position, because it shows other days.
-    pub(super) fn reset_timeline_viewport(&mut self) {
+    pub(super) const fn reset_timeline_viewport(&mut self) {
         if self.zoom.has_time_grid() {
             self.timeline_viewport_owner = TimelineViewportOwner::Auto;
         }
@@ -72,7 +72,7 @@ impl App {
                     let now = self.clock.zoned_now();
                     if self.active_date == now.date() {
                         round_minute(
-                            minute_of_day(now.time()) as u16,
+                            u16::try_from(minute_of_day(now.time())).unwrap_or_default(),
                             self.config.event.time_rounding_minutes,
                         )
                     } else {
@@ -81,7 +81,7 @@ impl App {
                 },
                 |event| {
                     let time = event.start.to_zoned_datetime(zone.clone());
-                    minute_of_day(time.time()) as u16
+                    u16::try_from(minute_of_day(time.time())).unwrap_or_default()
                 },
             )
     }

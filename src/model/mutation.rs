@@ -66,7 +66,7 @@ impl EventTimeInput {
     }
 
     /// Tells if the range is an all-day range, also a legacy one.
-    pub fn is_all_day(&self) -> bool {
+    pub const fn is_all_day(&self) -> bool {
         !matches!(self, Self::Timed { .. })
     }
 
@@ -212,7 +212,7 @@ pub enum EventTimeMutation {
 
 impl UpdateEventRequest {
     /// Refuses a recurring update without a scope.
-    pub fn validate(&self) -> Result<(), EventMutationValidationError> {
+    pub const fn validate(&self) -> Result<(), EventMutationValidationError> {
         if !self.event.recurrence.is_empty() && self.recurrence_scope.is_none() {
             return Err(EventMutationValidationError::RecurrenceScopeRequired);
         }
@@ -248,7 +248,7 @@ pub struct EventMutationTarget {
 
 impl DeleteEventRequest {
     /// Refuses a recurring delete without a scope.
-    pub fn validate(&self, is_recurring: bool) -> Result<(), EventMutationValidationError> {
+    pub const fn validate(&self, is_recurring: bool) -> Result<(), EventMutationValidationError> {
         if is_recurring && self.recurrence_scope.is_none() {
             return Err(EventMutationValidationError::RecurrenceScopeRequired);
         }

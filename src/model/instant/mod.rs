@@ -1,6 +1,8 @@
-//! The text forms of an instant. The cache and the IPC protocol store instants as text, and SQL
-//! compares the cache text as strings. These forms are the forms of the date crate before
-//! `jiff`, so that the cache and the wire format stay byte-identical.
+//! The text forms of an instant.
+//!
+//! The cache and the IPC protocol store instants as text, and SQL compares the cache text as
+//! strings. These forms are the forms of the date crate before `jiff`, so that the cache and the
+//! wire format stay byte-identical.
 
 use jiff::{Timestamp, civil, tz::Offset};
 
@@ -44,10 +46,11 @@ pub fn parse(text: &str) -> Result<Timestamp, jiff::Error> {
     text.parse()
 }
 
-/// Reads an instant in the strict RFC 3339 grammar of the alarm text: a date, `T`, `t` or a
-/// space, a time with seconds, an optional fraction and `Z`, `z` or `+HH:MM`. The `jiff` parser
-/// also takes shorter forms, so the shape check keeps the old set of valid texts. A fraction
-/// with more than nine digits loses the rest.
+/// Reads an instant in the strict RFC 3339 grammar of the alarm text.
+///
+/// The grammar is a date, `T`, `t` or a space, a time with seconds, an optional fraction and
+/// `Z`, `z` or `+HH:MM`. The `jiff` parser also takes shorter forms, so the shape check keeps
+/// the old set of valid texts. A fraction with more than nine digits loses the rest.
 pub fn parse_rfc3339(text: &str) -> Option<Timestamp> {
     let bytes = text.as_bytes();
     if !has_date_and_time(bytes) {
@@ -120,17 +123,18 @@ pub fn utc_datetime(instant: Timestamp) -> civil::DateTime {
     Offset::UTC.to_datetime(instant)
 }
 
-/// Gives the instant of a date and a time in UTC, the old `and_utc`. A date and time outside
-/// the range of `Timestamp` (before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00Z) gives
-/// the nearest end of the range.
+/// Gives the instant of a date and a time in UTC, the old `and_utc`.
+///
+/// A date and time outside the range of `Timestamp` (before -9999-01-02T01:59:59Z or after
+/// 9999-12-30T22:00:00Z) gives the nearest end of the range.
 pub fn from_utc(datetime: civil::DateTime) -> Timestamp {
-    Offset::UTC
-        .to_timestamp(datetime)
-        .unwrap_or(if datetime.year() > 0 {
+    Offset::UTC.to_timestamp(datetime).unwrap_or_else(|_| {
+        if datetime.year() > 0 {
             Timestamp::MAX
         } else {
             Timestamp::MIN
-        })
+        }
+    })
 }
 
 /// Gives the date and the time of day in UTC without a fraction, the common part of both forms.

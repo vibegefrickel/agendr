@@ -70,7 +70,7 @@ impl FormField {
     ];
 
     /// Gives the label of the row.
-    pub fn label(self) -> &'static str {
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Title => "Title",
             Self::Calendar => "Calendar",

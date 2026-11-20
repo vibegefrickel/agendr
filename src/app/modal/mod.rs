@@ -52,7 +52,7 @@ pub enum Mode {
 
 impl Mode {
     /// Tells the screens that replace the calendar view with the Calendar Manager.
-    pub fn is_calendar_manager(self) -> bool {
+    pub const fn is_calendar_manager(self) -> bool {
         matches!(
             self,
             Self::CalendarManager
@@ -85,7 +85,7 @@ impl QueryList {
     }
 
     /// Moves the selection up, but not past the first row.
-    pub(super) fn select_previous(&mut self) {
+    pub(super) const fn select_previous(&mut self) {
         self.selected = self.selected.saturating_sub(1);
     }
 }
@@ -232,7 +232,7 @@ impl App {
     }
 
     /// Forgets the saving editor at the open of a new editor, so that an old reply cannot close it.
-    fn release_editor_session_for(&mut self, modal: &Modal) {
+    const fn release_editor_session_for(&mut self, modal: &Modal) {
         if matches!(modal, Modal::Form(_) | Modal::InsertLine(_)) {
             self.editor_mutation_session = None;
         }

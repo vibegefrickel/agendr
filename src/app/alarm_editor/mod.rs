@@ -96,7 +96,7 @@ impl fmt::Display for AlarmValidationError {
 
 impl EditableAlarm {
     /// Reads an alarm from the helper. An alarm that does not round-trip gives an error.
-    fn from_alarm(alarm: &Alarm) -> Result<Self, AlarmValidationError> {
+    const fn from_alarm(alarm: &Alarm) -> Result<Self, AlarmValidationError> {
         if !alarm.is_editable {
             return Err(AlarmValidationError::InvalidPayload);
         }
@@ -113,7 +113,7 @@ impl EditableAlarm {
     }
 
     /// Gives the alarm that the save sends to the helper.
-    fn to_alarm(&self) -> Result<Alarm, AlarmValidationError> {
+    const fn to_alarm(&self) -> Result<Alarm, AlarmValidationError> {
         match self {
             Self::Relative { relative_seconds } if *relative_seconds <= 0 => Ok(Alarm {
                 relative_seconds: Some(*relative_seconds),
@@ -279,7 +279,7 @@ impl AlarmEditorState {
     }
 
     /// Gives the field of the open text step, so that the typed keys and the editor reach it.
-    pub(super) fn text_field_mut(&mut self) -> Option<&mut TextField> {
+    pub(super) const fn text_field_mut(&mut self) -> Option<&mut TextField> {
         match self {
             Self::NoAlarms { data } | Self::EditableBasic { data } => data.text_field_mut(),
             Self::ProtectedExisting => None,
@@ -314,7 +314,7 @@ impl AlarmEditorState {
     }
 
     /// Tells whether the editor keeps the alarms of the event untouched.
-    pub(super) fn is_protected(&self) -> bool {
+    pub(super) const fn is_protected(&self) -> bool {
         matches!(self, Self::ProtectedExisting)
     }
 
@@ -333,7 +333,7 @@ impl AlarmEditorState {
 
 impl EditableAlarmData {
     /// Gives a list in the browse step with the first alarm selected.
-    fn browse(original: Vec<Alarm>, alarms: Vec<EditableAlarm>) -> Self {
+    const fn browse(original: Vec<Alarm>, alarms: Vec<EditableAlarm>) -> Self {
         Self {
             original,
             alarms,
@@ -435,7 +435,7 @@ impl EditableAlarmData {
     }
 
     /// Gives the field of a text step that receives the typed keys.
-    fn text_field_mut(&mut self) -> Option<&mut TextField> {
+    const fn text_field_mut(&mut self) -> Option<&mut TextField> {
         match &mut self.interaction {
             AlarmInteraction::Custom { buffer } | AlarmInteraction::Edit { buffer } => Some(buffer),
             AlarmInteraction::AbsoluteEdit {

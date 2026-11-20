@@ -152,7 +152,7 @@ enum DragSessionError {
 
 impl DragSessionError {
     /// Gives the text for the status line. A drag shows its errors nowhere else.
-    fn message(self) -> &'static str {
+    const fn message(self) -> &'static str {
         match self {
             Self::NoActiveSession => "No active drag session",
             Self::InvalidOrigin => "Drag must start on the selected event",

@@ -122,11 +122,13 @@ fn text_input_width(app: &App, layout: &FrameLayout) -> Option<usize> {
     }
 }
 
-/// Gives the application the frame size and the viewport height before a draw. It is the only
-/// bridge from the layout to the state. If the level does not fit, it zooms in, and then it
-/// gives the request of the new range for the worker. It clears the Agenda focus that blocks
-/// Today. It puts an automatic timeline at the day start. The timeline rectangles stay pure
-/// geometry. It also gives the `FrameView` that the draw and the hit geometry of this frame use.
+/// Gives the application the frame size and the viewport height before a draw.
+///
+/// It is the only bridge from the layout to the state. If the level does not fit, it zooms in,
+/// and then it gives the request of the new range for the worker. It clears the Agenda focus
+/// that blocks Today. It puts an automatic timeline at the day start. The timeline rectangles
+/// stay pure geometry. It also gives the `FrameView` that the draw and the hit geometry of this
+/// frame use.
 pub fn sync_timeline_viewport(app: &mut App, frame_area: Rect) -> (Option<AppCommand>, FrameView) {
     let range_before = app.view_range();
     app.fit_zoom_to_frame(frame_area.width, frame_area.height);

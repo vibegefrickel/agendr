@@ -87,7 +87,7 @@ pub(crate) enum ConfigAction {
 
 impl Cli {
     /// Tells if agendr uses the demo calendars: `--mock` before or after the subcommand.
-    pub(crate) fn use_mock(&self) -> bool {
+    pub(crate) const fn use_mock(&self) -> bool {
         self.mock
             || match &self.command {
                 Some(
@@ -99,7 +99,7 @@ impl Cli {
 
     /// Tells if the subcommand logs to a terminal stderr. The TUI owns the screen, and
     /// `config path` writes no log.
-    pub(crate) fn is_logging_command(&self) -> bool {
+    pub(crate) const fn is_logging_command(&self) -> bool {
         matches!(
             self.command,
             Some(Command::Doctor { .. } | Command::DebugEvents(_) | Command::Cache { .. })

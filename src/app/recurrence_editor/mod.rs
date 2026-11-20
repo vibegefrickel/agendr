@@ -200,7 +200,7 @@ impl RecurrenceEditorData {
                 }
             }
         };
-        self.end_mode = modes[(current + direction).rem_euclid(modes.len() as i32) as usize];
+        self.end_mode = modes[wrapped_index(current, direction, modes.len())];
     }
 
     /// Parses the end date text again after an edit.
@@ -224,6 +224,14 @@ impl RecurrenceEditorData {
             .flatten()
             .filter(|count| *count > 0);
     }
+}
+
+/// Gives the index `direction` steps away from `index` in a list of `len` items, so that a
+/// cycle wraps around at both ends.
+fn wrapped_index(index: usize, direction: i32, len: usize) -> usize {
+    let len = i64::try_from(len).unwrap_or(i64::MAX).max(1);
+    let index = i64::try_from(index).unwrap_or_default();
+    usize::try_from((index + i64::from(direction)).rem_euclid(len)).unwrap_or_default()
 }
 
 /// Parses the end date text of the form.
@@ -265,7 +273,7 @@ impl WeekdayCursor {
     ];
 
     /// Gives the iCalendar code of the day, the form that `RecurrenceRule::days_of_week` holds.
-    pub fn code(self) -> &'static str {
+    pub const fn code(self) -> &'static str {
         match self {
             Self::Monday => "MO",
             Self::Tuesday => "TU",
@@ -283,7 +291,7 @@ impl WeekdayCursor {
     }
 
     /// Gives the day of a weekday.
-    pub(super) fn from_weekday(day: Weekday) -> Self {
+    pub(super) const fn from_weekday(day: Weekday) -> Self {
         match day {
             Weekday::Monday => Self::Monday,
             Weekday::Tuesday => Self::Tuesday,
@@ -299,13 +307,13 @@ impl WeekdayCursor {
     #[must_use]
     pub fn move_by(self, direction: i32) -> Self {
         let index = Self::ALL.iter().position(|day| *day == self).unwrap_or(0);
-        Self::ALL[(index as i32 + direction).rem_euclid(7) as usize]
+        Self::ALL[wrapped_index(index, direction, Self::ALL.len())]
     }
 }
 
 impl RecurrenceEditorState {
     /// Gives the state of an event that does not repeat.
-    pub fn none() -> Self {
+    pub const fn none() -> Self {
         Self::None
     }
 
@@ -365,7 +373,7 @@ impl RecurrenceEditorState {
     }
 
     /// Gives the value of the repeat row.
-    pub fn picker_label(&self) -> &'static str {
+    pub const fn picker_label(&self) -> &'static str {
         match self {
             Self::None => "Never",
             Self::Structured(data) => match data.rule.frequency {
@@ -396,7 +404,7 @@ impl RecurrenceEditorState {
                 .unwrap_or(0),
             Self::Unsupported { .. } => return,
         };
-        let next = (current as i32 + direction).rem_euclid(modes.len() as i32) as usize;
+        let next = wrapped_index(current, direction, modes.len());
         *self = match modes[next] {
             None => Self::None,
             Some(frequency) => Self::Structured(RecurrenceEditorData::from_rule(RecurrenceRule {

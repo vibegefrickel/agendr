@@ -61,7 +61,7 @@ fn weekday_row(layout: &YearLayout) -> Line<'static> {
 }
 
 /// Gives the two-letter name of a weekday.
-fn weekday_label(weekday: Weekday) -> &'static str {
+const fn weekday_label(weekday: Weekday) -> &'static str {
     match weekday {
         Weekday::Monday => "Mo",
         Weekday::Tuesday => "Tu",

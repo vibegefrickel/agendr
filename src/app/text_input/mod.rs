@@ -68,7 +68,7 @@ impl App {
     }
 
     /// Gives the open editor request to the event loop once.
-    pub fn take_editor_request(&mut self) -> Option<EditorRequest> {
+    pub const fn take_editor_request(&mut self) -> Option<EditorRequest> {
         self.editor_request.take()
     }
 
