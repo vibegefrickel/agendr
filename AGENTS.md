@@ -144,7 +144,9 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `frame::draw_text_field` with `Rows::One`, and the Notes field of the editor with
   `Rows::Wrapped` in three rows. The returned position sets the terminal cursor.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
-  `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`,
+  `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`
+  and takes the wake-up that the drop leaves in the input reader of crossterm
+  (`take_stale_stream_wake`), else a key right after the editor waits until the next key. It
   calls `tuilibr::terminal::Session::suspend`, runs `tuilibr::text_field::editor::edit_text`
   (the editor opens in insert mode with the cursor at the end), calls
   `Session::resume` and `repaint_on_next_draw`. Then it makes a new `EventStream` and calls
@@ -375,7 +377,15 @@ docs/todo.md           the open work
     A backend state changes only the icon at the right edge of the bar. The mode block
     (` INSERT `) and the typed text of the omnibox (`+Lunch`) are stable signals.
   - After a save, the worker sends the success update before it saves the cache. Wait for the
-    changed list or grid, or poll the cache (`Session::wait_for_cache`).
+    changed list or grid, or poll the cache (`Session::wait_for_cache`). The event loop applies
+    a waiting worker update before a key (`biased;`), so a key after the cache wait sees the
+    success of the save.
+  - agendr draws each frame between the DEC 2026 synchronized-update marks. `Session::screen`
+    shows only complete frames, so a wait never returns on a half-drawn screen.
+  - Do not run a second cargo command in the same target directory while the PTY tests run.
+    Each cargo run re-links `target/release/agendr`, also when nothing changed, and a test that
+    starts agendr in that moment gets a blank screen. Run a parallel load from another
+    `CARGO_TARGET_DIR`.
 - **rusqlite 0.38 and newer read no `u64`.** Read `COUNT(*)` as `i64` and convert it.
 - **Tests must not depend on the Calendar permission.** The permission state differs from
   machine to machine. Only `agendr doctor` and the live app read it.
