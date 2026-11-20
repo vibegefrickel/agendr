@@ -313,7 +313,7 @@ src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane box
 src/ui/modals/         one file per popup: query_lists (the result lists of the search and the palette, at the bottom
                        of the body), form (form/view.rs: the read-only VIEW), help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
-src/ui/text/            shared text helpers: width.rs (width, cut, wrap), hyphen.rs (word breaks),
+src/ui/text/            shared text helpers: width.rs (label fit, wrap), hyphen.rs (word breaks),
                        widgets.rs (content block, form rows, empty state, the dialog share of the body), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds), the bar and the omnibox
