@@ -3,18 +3,19 @@
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: 53c64cf
+- Commit: 5341e2e
 - Done: the input rewrite (`docs/input-rewrite.md`): the text field with `Ctrl-G`, the insert
   line with German and English phrases, multi-day lengths and repeats, the read-only editor
   `VIEW`. The tuilibr chrome: the status bar, the omnibox row, the confirm questions in it, every
   popup through `dialog_box`, the two-pane Calendar Manager (`m`), the terminal session.
 - Done: chrono to jiff 1, Rust 1.100, version 0.1.0, the stricter checks with `audit` in `check`,
   the NOW line that yields to event boxes, the grid marks `▔` and `⠉` at the top of the row,
-  the dialog padding of tuilibr. The upstream CHANGELOG is gone.
-- Open (agent): the flaky PTY test (see "Flaky tests").
-- Open (user): delete the upstream tags: `git tag -d v1.0.0 v1.0.1 v1.0.2 v1.0.3 v1.0.4 v1.0.5`.
-  Run `just install` again for the grid marks. Commit this todo.
-- Health: `just check` passes with 1303 tests and prints no warning. One flaky PTY test. No live
+  the dialog padding of tuilibr. The upstream CHANGELOG is gone. The flaky PTY tests are fixed
+  at the cause: the key order in the event loop, the lost key after the editor, torn frames.
+- Open (agent): no item.
+- Open (user): commit this todo. Push the 2 local commits. The upstream tags are deleted, and
+  the installed agendr is current.
+- Health: `just check` passes with 1309 tests and prints no warning. No known flaky test. No live
   worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
@@ -184,11 +185,12 @@ place. The create form and the delete confirmation stay as popups.
 
 ## Flaky tests
 
-- [ ] `tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal` times out after 10 s
-      in some full runs and passes alone (seen on 19 November 2026 in two worker runs, then in 4
-      of 13 runs of the parser worker). The
-      nextest `ci` profile retries the PTY tests once, `just check` does not. Find the cause
-      before a retry hides it.
+- [x] Fixed on 20 November 2026 (93152ef): the event loop applies a waiting worker update before a
+      key, takes the stale input wake-up after the editor, and draws each frame between the DEC
+      2026 marks. 0 failures in 50 PTY runs under load, before 5 to 10. The failing test was
+      `tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal`. It timed out after
+      10 s in some full runs and passed alone. The nextest `ci` profile no longer retries the PTY
+      tests, so a new flaky test fails at once.
 
 ## Decisions of the maintainer
 

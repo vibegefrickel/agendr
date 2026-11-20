@@ -10,8 +10,3 @@ fail-fast = false
 
 [profile.ci.junit]
 path = "junit.xml"
-
-# The PTY tests wait for a real pseudo-terminal. A slow machine can miss a screen once.
-[[profile.ci.overrides]]
-filter = "binary(pty_smoke)"
-retries = 1
