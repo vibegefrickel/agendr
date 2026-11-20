@@ -51,6 +51,7 @@ use jiff::{
     civil::{Date, Time},
     tz::TimeZone,
 };
+use tuilibr::cells::to_u16;
 
 /// The number of minutes in one day.
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
@@ -210,11 +211,11 @@ pub fn layout_overlaps(items: &[TimelineItem]) -> Vec<PositionedItem> {
                 event_index: item.event_index,
                 start_minute: item.start_minute,
                 end_minute: item.end_minute,
-                column: u16::try_from(column).unwrap_or(u16::MAX),
+                column: to_u16(column),
                 columns: 0,
             });
         }
-        let columns = u16::try_from(column_ends.len()).unwrap_or(u16::MAX);
+        let columns = to_u16(column_ends.len());
         for positioned in &mut output[position_start..] {
             positioned.columns = columns;
         }

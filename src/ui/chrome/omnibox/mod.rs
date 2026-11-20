@@ -9,6 +9,7 @@ use super::super::modals::PALETTE_KEY;
 use crate::app::{App, Modal, PaletteCommand, Question, VisibleStatus};
 use crate::model::local_time::start_of_day;
 use ratatui::{Frame, layout::Rect, text::Span, widgets::Clear};
+use tuilibr::cells::to_u16;
 use tuilibr::frame::{OmniboxView, Tone, display_width, draw_omnibox, text_field_width};
 use tuilibr::text_field::TextField;
 use tuilibr::time::bar_date;
@@ -59,11 +60,10 @@ pub(in crate::ui) fn omnibox_input_width(app: &App, area: Rect) -> Option<usize>
 /// then the prompt and the text.
 fn text_columns(line: &TypedLine<'_>, width: u16) -> usize {
     let row = width.saturating_sub(1);
-    let right = line.right.as_deref().map_or(0, |text| {
-        u16::try_from(display_width(text))
-            .unwrap_or(u16::MAX)
-            .min(row)
-    });
+    let right = line
+        .right
+        .as_deref()
+        .map_or(0, |text| to_u16(display_width(text)).min(row));
     let gap = u16::from(right > 0 && right < row);
     let field = Rect::new(0, 0, row.saturating_sub(right).saturating_sub(gap), 1);
     text_field_width(field, &Span::raw(line.prompt))

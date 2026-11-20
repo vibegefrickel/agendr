@@ -8,6 +8,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
+use tuilibr::cells::to_u16;
 use tuilibr::frame::{
     DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, TextFieldView, dialog_box, dialog_rect,
     text_field_width,
@@ -44,7 +45,7 @@ pub(in crate::ui) fn draw_calendar_create_form(
 /// Draws one row per field of the create form: the label and the value.
 fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inner: Rect) {
     for (index, field) in CalendarFormField::ALL.iter().copied().enumerate() {
-        let offset = u16::try_from(index).unwrap_or(u16::MAX);
+        let offset = to_u16(index);
         let row = Rect::new(inner.x, inner.y.saturating_add(offset), inner.width, 1);
         let [label, value] = field_columns(row);
         let selected = index == form.selected;

@@ -1,12 +1,7 @@
-//! The display width of text, and the cuts and wraps that keep text inside its cells.
+//! The label fits and the word wraps that keep text inside its cells.
 
 use super::hyphen::break_points;
-use unicode_width::UnicodeWidthStr;
-
-/// Measures a whole string like ratatui does. A sum over characters misses emoji sequences.
-pub(in crate::ui) fn display_width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
-}
+use tuilibr::frame::{display_width, truncate_width};
 
 /// Gives the longest start of `text` that is at most `limit` columns wide. It measures each
 /// candidate as a string, so that an emoji sequence keeps its width.
@@ -27,22 +22,6 @@ fn fitting_part(text: &str, limit: usize) -> &str {
     part(fitting)
 }
 
-/// Cuts `text` to `max_width` columns and ends it with an ellipsis.
-pub(in crate::ui) fn truncate_display_width(text: &str, max_width: usize) -> String {
-    if display_width(text) <= max_width {
-        return text.to_owned();
-    }
-    if max_width == 0 {
-        return String::new();
-    }
-    if max_width == 1 {
-        return "…".into();
-    }
-    // A trailing joiner binds the ellipsis to the emoji.
-    let start = fitting_part(text, max_width - 1).trim_end_matches('\u{200d}');
-    format!("{start}…")
-}
-
 /// Cuts a timeline label to `width` columns. A selection or bullet marker stays visible, because
 /// a narrow Week column can be only a few cells wide.
 pub(in crate::ui) fn fit_timeline_label(label: &str, width: u16) -> String {
@@ -56,13 +35,10 @@ pub(in crate::ui) fn fit_timeline_label(label: &str, width: u16) -> String {
             if width <= marker_width {
                 return marker.chars().next().unwrap_or(' ').to_string();
             }
-            return format!(
-                "{marker}{}",
-                truncate_display_width(title, width - marker_width)
-            );
+            return format!("{marker}{}", truncate_width(title, width - marker_width));
         }
     }
-    truncate_display_width(label, width)
+    truncate_width(label, width)
 }
 
 /// Wraps a label into the rows of its box. When the text needs more rows, the last row holds
@@ -77,7 +53,7 @@ pub(in crate::ui) fn fit_label_lines(label: &str, width: u16, height: u16) -> Ve
     if lines.len() > height {
         let rest = joined(&lines.split_off(height - 1));
         lines.push(WrappedLine {
-            text: truncate_display_width(&rest, width),
+            text: truncate_width(&rest, width),
             join: Join::Space,
         });
     }

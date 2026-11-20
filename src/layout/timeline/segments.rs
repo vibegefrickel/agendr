@@ -2,6 +2,7 @@
 
 use crate::{layout::TimelineItem, layout::TimelineViewport, model::Event};
 use ratatui::layout::Rect;
+use tuilibr::cells::to_u16;
 
 /// An event of this length or longer paints as a quiet background.
 const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
@@ -55,7 +56,7 @@ impl RowLayers {
             0
         } else {
             (cell_width / 3)
-                .max(u16::try_from(self.backgrounds.len()).unwrap_or(u16::MAX))
+                .max(to_u16(self.backgrounds.len()))
                 .min(cell_width.saturating_sub(1))
         }
     }
@@ -175,10 +176,7 @@ fn append_partitioned_segments(
     if items.is_empty() || width == 0 {
         return;
     }
-    let columns = u16::try_from(items.len())
-        .unwrap_or(u16::MAX)
-        .min(width)
-        .max(1);
+    let columns = to_u16(items.len()).min(width).max(1);
     let column_width = (width / columns).max(1);
     for (column, item) in (0..columns).zip(items) {
         let left = x.saturating_add(column.saturating_mul(column_width));

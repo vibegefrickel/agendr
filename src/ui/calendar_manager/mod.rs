@@ -4,7 +4,7 @@ pub(super) use forms::{calendar_form_input_width, draw_calendar_create_form};
 
 use super::calendar_colors::CalendarColors;
 use super::text::{
-    detail_line, display_width, draw_empty, draw_selected_input, input_view, truncate_display_width,
+    detail_line, display_width, draw_empty, draw_selected_input, input_view, truncate_width,
 };
 use super::theme::{active_style, heading_style, palette, permission_color, selection_style};
 use crate::{
@@ -160,7 +160,7 @@ fn calendar_row(
         ),
         Span::styled("● ", Style::default().fg(color)),
         Span::styled(
-            truncate_display_width(&calendar.title, title_width),
+            truncate_width(&calendar.title, title_width),
             Style::default()
                 .fg(palette().text)
                 .add_modifier(if selected {

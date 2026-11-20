@@ -27,7 +27,7 @@ fn the_width_of_a_string_counts_emoji_sequences_like_ratatui() {
     assert_eq!(super::display_width("👨‍👩‍👧"), 2);
     for text in ["❤️ Party", "👨‍👩‍👧 Family day", "Übergrößenträger"] {
         for max in 0..12 {
-            let fitted = super::truncate_display_width(text, max);
+            let fitted = super::truncate_width(text, max);
             assert!(super::display_width(&fitted) <= max, "{fitted:?} in {max}");
         }
     }

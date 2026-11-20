@@ -11,6 +11,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::cells::to_u16;
 use tuilibr::frame::dialog_box;
 
 /// The hint of the read-only form.
@@ -39,7 +40,7 @@ pub(in crate::ui) fn form_scroll_limit(app: &App, body: Rect) -> Option<u16> {
     let form = app.event_form().filter(|form| form.is_read_only())?;
     let inner = form_inner(body);
     let lines = read_only_lines(app, form, value_width(inner));
-    let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+    let rows = to_u16(lines.len());
     Some(rows.saturating_sub(inner.height))
 }
 

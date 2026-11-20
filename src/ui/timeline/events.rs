@@ -4,7 +4,7 @@ use crate::{
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::{display_width, fit_label_lines, hour_text, time_text, truncate_display_width},
+        text::{display_width, fit_label_lines, hour_text, time_text, truncate_width},
         theme::{event_style, palette},
     },
 };
@@ -119,11 +119,7 @@ fn draw_now_marker(frame: &mut Frame<'_>, app: &App, layout: &TimelineLayout, y:
         .fg(palette().today)
         .add_modifier(Modifier::BOLD);
     frame.render_widget(
-        Paragraph::new(truncate_display_width(
-            &text,
-            usize::from(label_column.width),
-        ))
-        .style(style),
+        Paragraph::new(truncate_width(&text, usize::from(label_column.width))).style(style),
         Rect::new(label_column.x, y, label_column.width, 1),
     );
 }
@@ -298,10 +294,10 @@ impl LabelRow {
     fn cut_to(&mut self, width: usize) {
         let bold = display_width(&self.bold);
         if bold >= width {
-            self.bold = truncate_display_width(&self.bold, width);
+            self.bold = truncate_width(&self.bold, width);
             self.plain.clear();
         } else {
-            self.plain = truncate_display_width(&self.plain, width - bold);
+            self.plain = truncate_width(&self.plain, width - bold);
         }
     }
 }
@@ -354,12 +350,12 @@ impl<'a> LabelFlow<'a> {
         if rows.len() < height
             && let Some(times) = self.times.take()
         {
-            rows.push(LabelRow::plain(truncate_display_width(&times, width)));
+            rows.push(LabelRow::plain(truncate_width(&times, width)));
         }
         let free = height.saturating_sub(rows.len());
         let next = self.details.iter().skip(self.details_shown).take(free);
         let before = rows.len();
-        rows.extend(next.map(|detail| LabelRow::plain(truncate_display_width(detail, width))));
+        rows.extend(next.map(|detail| LabelRow::plain(truncate_width(detail, width))));
         self.details_shown += rows.len() - before;
         if run.clipped.bottom
             && rows.len() == height

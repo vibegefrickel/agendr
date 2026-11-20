@@ -1,5 +1,5 @@
 use super::calendar_colors::CalendarColors;
-use super::text::{content_block, display_width, time_text, truncate_display_width};
+use super::text::{content_block, display_width, time_text, truncate_width};
 use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
     app::{AgendaAnchor, App},
@@ -12,6 +12,8 @@ use jiff::{
     tz::TimeZone,
 };
 use std::borrow::Cow;
+use tuilibr::cells::to_u16;
+use tuilibr::frame::spans_width;
 
 use ratatui::{
     Frame,
@@ -98,9 +100,7 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, events: &[&Event], a
 /// Gives the block of the list. It is centered, at most `MAX_LIST_WIDTH` wide and as tall as its
 /// rows. If the rows do not fit, the block takes the full height and the list scrolls.
 fn agenda_list_area(inner: Rect, row_count: usize) -> Rect {
-    let height = u16::try_from(row_count)
-        .unwrap_or(u16::MAX)
-        .min(inner.height);
+    let height = to_u16(row_count).min(inner.height);
     middle_of(inner, inner.width.min(MAX_LIST_WIDTH), height)
 }
 
@@ -152,7 +152,7 @@ fn day_label(date: Date, today: Date, style: Style) -> Vec<Span<'static>> {
 /// and a blank row before the events.
 fn date_header_item(date: Date, today: Date) -> ListItem<'static> {
     let label = day_label(date, today, emphasis_style());
-    let width = label.iter().map(|span| display_width(&span.content)).sum();
+    let width = spans_width(&label);
     let rule = "─".repeat(width);
     ListItem::new(vec![
         Line::from(label).centered(),
@@ -259,16 +259,12 @@ fn event_item(
         time_range_text(app, event, date, zone)
     };
     let range = format!("  {range:<width$}  ", width = columns.range);
-    let title = truncate_display_width(event.display_title(), columns.title);
+    let title = truncate_width(event.display_title(), columns.title);
     let detail = event_detail(event)
         .filter(|_| columns.detail > 0)
         .map(|detail| {
             let padding = columns.title.saturating_sub(display_width(&title)) + COLUMN_GAP;
-            format!(
-                "{:padding$}{}",
-                "",
-                truncate_display_width(&detail, columns.detail)
-            )
+            format!("{:padding$}{}", "", truncate_width(&detail, columns.detail))
         });
     let mut spans = vec![
         Span::styled(range, muted),

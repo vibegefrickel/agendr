@@ -1,6 +1,7 @@
 use crate::app::{App, Mode, PaletteCommand};
 use crate::ui::text::display_width;
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use tuilibr::cells::to_u16;
 use tuilibr::frame::{
     DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, Section, column_rows, dialog_box, dialog_rect,
     section_lines,
@@ -205,7 +206,7 @@ impl HelpGeometry {
     /// Measures the sections once per frame: the longest key with the gap, the longest row,
     /// and every row with the frame of the box.
     fn of(sections: &[Section<'_>]) -> Self {
-        let longest = |text: &str| u16::try_from(display_width(text)).unwrap_or(u16::MAX);
+        let longest = |text: &str| to_u16(display_width(text));
         let rows = sections.iter().flat_map(|(_, keys)| keys.iter());
         let key_width = rows
             .clone()

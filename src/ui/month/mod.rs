@@ -2,7 +2,7 @@ use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
     TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
-    truncate_display_width,
+    truncate_width,
 };
 use super::theme::{
     event_style, is_weekend, palette, selection_style, title_block_style, today_shade_style,
@@ -27,6 +27,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Paragraph},
 };
+use tuilibr::cells::to_u16;
 
 fn month_event_continues_from_previous(event: &Event, date: Date, zone: &TimeZone) -> bool {
     event.all_day_date_range().map_or_else(
@@ -40,7 +41,7 @@ const CONTINUED_TITLE_MIN_WIDTH: u16 = 12;
 
 /// Gives the text of an event row without the location, cut to the cell width.
 fn month_event_label(app: &App, event: &Event, date: Date, selected: bool, width: u16) -> String {
-    truncate_display_width(
+    truncate_width(
         &month_event_text(app, event, date, selected, width),
         usize::from(width),
     )
@@ -316,7 +317,7 @@ fn draw_collapsed_cell(
         Style::default().fg(palette().text)
     };
     let text = format!("{marker}{}{count}", cell.date.day());
-    let width = u16::try_from(display_width(&text)).unwrap_or(u16::MAX);
+    let width = to_u16(display_width(&text));
     frame.render_widget(
         Paragraph::new(text).style(style),
         Rect::new(cell.rect.x, cell.rect.y, width.min(cell.rect.width), 1),
@@ -342,11 +343,7 @@ fn draw_cell_date(frame: &mut Frame<'_>, app: &App, cell: &MonthCellLayout, even
     };
     let header = format!("{marker} {}{count}", cell.date.day());
     frame.render_widget(
-        Paragraph::new(truncate_display_width(
-            &header,
-            usize::from(cell.content.width),
-        ))
-        .style(if today {
+        Paragraph::new(truncate_width(&header, usize::from(cell.content.width))).style(if today {
             today_style()
         } else if active_date {
             selection_style().add_modifier(Modifier::BOLD)
@@ -383,7 +380,7 @@ fn draw_cell_events(
     }
     if hidden_count > 0 && cell.content.height >= 2 {
         frame.render_widget(
-            Paragraph::new(truncate_display_width(
+            Paragraph::new(truncate_width(
                 &format!("+{hidden_count} more"),
                 usize::from(cell.content.width),
             ))

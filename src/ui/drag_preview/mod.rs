@@ -1,4 +1,4 @@
-use super::text::{time_text, truncate_display_width};
+use super::text::{time_text, truncate_width};
 use super::theme::{accent_style, emphasis_style, palette};
 use crate::{
     app::{App, DragPreview},
@@ -72,7 +72,7 @@ pub(super) fn draw_drag_ghost_rect(frame: &mut Frame<'_>, title: &str, rect: Rec
     let style = accent_style();
     frame.render_widget(Clear, rect);
     frame.render_widget(Block::default().style(style), rect);
-    let label = truncate_display_width(&format!("▷ {title}"), usize::from(rect.width));
+    let label = truncate_width(&format!("▷ {title}"), usize::from(rect.width));
     frame.render_widget(
         Paragraph::new(label).style(style),
         Rect::new(rect.x, rect.y, rect.width, 1),

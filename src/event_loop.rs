@@ -181,15 +181,9 @@ async fn run_editor(
     // run on. The loop does not read the signals, so a Ctrl-C in the editor does nothing.
     let result =
         tokio::task::block_in_place(|| editor::edit_text(&request.text, request.multi_line));
-    if let Err(error) = session.resume() {
-        // A failed resume can leave raw mode on, and `restore` then does nothing.
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the resume error matters more than a failed raw mode reset"
-        )]
-        let _ = crossterm::terminal::disable_raw_mode();
-        return Err(error.into());
-    }
+    // If `resume` fails after raw mode is on, the session stays active. Then `restore` or the
+    // drop of the session ends raw mode.
+    session.resume()?;
     repaint_on_next_draw(terminal);
     signals.discard_pending().await;
     Ok(result)

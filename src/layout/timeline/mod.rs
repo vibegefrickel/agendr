@@ -21,6 +21,7 @@ use crate::{
 };
 use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use ratatui::layout::{Constraint, Layout, Rect};
+use tuilibr::cells::to_u16;
 
 /// The possible minutes of one grid row, from the finest zoom to the coarsest.
 const ROW_STEPS: [u16; 5] = [10, 15, 20, 30, 60];
@@ -93,13 +94,10 @@ fn all_day_lane_layout(total_lanes: usize, inner_height: u16) -> (u16, usize) {
     // The last of these rows holds `+N more`.
     let capacity = usize::from(inner_height.saturating_sub(4));
     if total_lanes <= capacity {
-        (u16::try_from(total_lanes).unwrap_or(u16::MAX), 0)
+        (to_u16(total_lanes), 0)
     } else {
         let displayed = capacity.saturating_sub(1);
-        (
-            u16::try_from(displayed).unwrap_or(u16::MAX),
-            total_lanes.saturating_sub(displayed),
-        )
+        (to_u16(displayed), total_lanes.saturating_sub(displayed))
     }
 }
 
@@ -138,7 +136,7 @@ fn timeline_grid_days(app: &App) -> Option<Vec<Vec<Date>>> {
 /// Splits the inner area into `count` grid areas of the same height, `GRID_GAP_ROWS` apart, so
 /// that all grids get the same rows. A spare row stays below the last grid.
 fn grid_areas(inner: Rect, count: usize) -> Vec<Rect> {
-    let count = u16::try_from(count.max(1)).unwrap_or(u16::MAX);
+    let count = to_u16(count.max(1));
     let gaps = (count - 1).saturating_mul(GRID_GAP_ROWS);
     let height = inner.height.saturating_sub(gaps) / count;
     (0..count)
@@ -275,7 +273,7 @@ impl TimelineLayout {
 
     /// Tells whether every day column gets its minimum width next to the time label.
     pub(crate) fn fits_width(&self) -> bool {
-        let day_count = u16::try_from(self.days.len()).unwrap_or(u16::MAX);
+        let day_count = to_u16(self.days.len());
         self.inner.width
             >= day_count
                 .saturating_mul(MIN_DAY_COLUMNS)

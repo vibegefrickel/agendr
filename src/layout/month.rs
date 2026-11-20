@@ -8,6 +8,7 @@ use crate::{
 };
 use jiff::{ToSpan as _, civil::Date};
 use ratatui::layout::{Constraint, Layout, Rect};
+use tuilibr::cells::to_u16;
 
 /// One cell of the month grid.
 #[derive(Debug, Clone, Copy)]
@@ -25,7 +26,7 @@ pub(crate) struct MonthCellLayout {
 impl MonthCellLayout {
     /// Gives the row of the event at `line`, so that the painter and the hit testing agree.
     pub(crate) fn event_row(&self, line: usize) -> Rect {
-        let offset = u16::try_from(line).unwrap_or(u16::MAX);
+        let offset = to_u16(line);
         Rect::new(
             self.content.x,
             self.content.y.saturating_add(1).saturating_add(offset),
