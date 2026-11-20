@@ -175,6 +175,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   If the exception is no longer necessary, `expect` fails the build. `missing_docs` and
   `missing_debug_implementations` are on: each public item has a one-line doc, and each public
   type has `Debug`. `[lints.cargo] unused_dependencies` replaces `unused_crate_dependencies`.
+  The table equals the table of tuilibr, with the cast lints on. A function that can be `const`
+  is a `const fn`. The first paragraph of a doc comment is one short summary line.
 - **A module with submodules is a folder with `mod.rs`.** `self_named_module_files` refuses a
   `name.rs` next to a `name/` folder.
 - **No `unwrap` or `expect` outside tests.** clippy enforces this. A panic in the TUI leaves the
@@ -197,8 +199,10 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   the help headings of tuilibr.
 - **Slice text by character, never by byte.** Event titles and notes contain umlauts and
   emoji. Byte slicing of `&str` panics on them (`clippy::string_slice`).
-- **Convert terminal coordinates with `try_from`, not `as`.** The layout and hit-test code
-  moves between `i64`, `usize` and `u16`.
+- **Convert integers with `try_from` or `tuilibr::cells`, not `as`.** clippy enforces this. A
+  cell count goes through `tuilibr::cells::to_u16` or `to_usize`. Another value goes through
+  `try_from` with a stated fallback. A cast that is right by the math keeps
+  `#[expect(clippy::cast_..., reason = "...")]`.
 - **The lints deny `unsafe`.** A single exception needs `#[expect(unsafe_code, reason = "...")]`
   and a `// SAFETY:` comment.
 - **One formatter, one style.** Use rustfmt with `rustfmt.toml`. The hook runs
