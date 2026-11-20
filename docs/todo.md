@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: 5341e2e
+- Commit: 547bad2
 - Done: the input rewrite (`docs/input-rewrite.md`): the text field with `Ctrl-G`, the insert
   line with German and English phrases, multi-day lengths and repeats, the read-only editor
   `VIEW`. The tuilibr chrome: the status bar, the omnibox row, the confirm questions in it, every
@@ -12,9 +12,10 @@
   the NOW line that yields to event boxes, the grid marks `▔` and `⠉` at the top of the row,
   the dialog padding of tuilibr. The upstream CHANGELOG is gone. The flaky PTY tests are fixed
   at the cause: the key order in the event loop, the lost key after the editor, torn frames.
-- Open (agent): no item.
-- Open (user): commit this todo. Push the 2 local commits. The upstream tags are deleted, and
-  the installed agendr is current.
+  The nextest `ci` profile no longer retries the PTY tests.
+- Open (agent): no item. The maintainer names the next goal.
+- Open (user): push the 3 local commits. The upstream tags are deleted, and the installed agendr
+  is current.
 - Health: `just check` passes with 1309 tests and prints no warning. No known flaky test. No live
   worker.
 
