@@ -31,17 +31,17 @@ fn the_start_zoom_is_seven_days() {
 }
 
 #[test]
-fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
+fn minus_zooms_out_and_plus_and_equals_zoom_in_with_a_new_range() {
     let mut app = zoom_app();
     assert_eq!(
-        press_range(&mut app, '+'),
+        press_range(&mut app, '-'),
         Some((FIXED_DAY, FIXED_DAY + 9.days()))
     );
     assert_eq!(app.zoom, Zoom::Days(9));
-    assert!(press_range(&mut app, '=').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Days(11));
     assert_eq!(
-        press_range(&mut app, '-'),
+        press_range(&mut app, '='),
         Some((FIXED_DAY, FIXED_DAY + 9.days()))
     );
     assert_eq!(app.zoom, Zoom::Days(9));
@@ -49,33 +49,33 @@ fn plus_and_equals_zoom_out_and_minus_zooms_in_with_a_new_range() {
 }
 
 #[test]
-fn plus_reaches_the_years_on_a_large_terminal_and_stops_there() {
+fn minus_reaches_the_years_on_a_large_terminal_and_stops_there() {
     let mut app = zoom_app();
     app.fit_zoom_to_frame(160, 50);
     let mut presses = 0;
     while app.zoom != Zoom::Years {
-        assert!(press_range(&mut app, '+').is_some(), "{:?}", app.zoom);
+        assert!(press_range(&mut app, '-').is_some(), "{:?}", app.zoom);
         presses += 1;
     }
     // Days(9) and Days(11), then the Fortnight, the Month, the Year and the Years.
     assert_eq!(presses, 6);
-    assert!(app.handle_key(key('+')).is_none());
+    assert!(app.handle_key(key('-')).is_none());
     assert_eq!(app.zoom, Zoom::Years);
     assert_eq!(app.status(), None);
 }
 
 #[test]
-fn plus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
+fn minus_skips_the_wide_day_levels_and_stops_at_the_last_level_that_fits() {
     let mut app = zoom_app();
     // The content of an 80x24 frame is 78x22: Days(11) is the widest day level that fits.
     app.fit_zoom_to_frame(80, 24);
     for _ in 0..2 {
-        assert!(press_range(&mut app, '+').is_some());
+        assert!(press_range(&mut app, '-').is_some());
     }
     assert_eq!(app.zoom, Zoom::Days(11));
-    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Fortnight);
-    assert!(app.handle_key(key('+')).is_none());
+    assert!(app.handle_key(key('-')).is_none());
     assert_eq!(app.zoom, Zoom::Fortnight);
     assert_eq!(
         status_text(&app),
@@ -90,36 +90,36 @@ fn a_zoom_key_skips_only_the_day_levels_that_do_not_fit() {
     // The content of a 72x30 frame is 70 columns wide. Days(9) fits, and Days(11) needs 73.
     // The Fortnight and the Month fit again.
     app.fit_zoom_to_frame(72, 30);
-    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
-    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Fortnight);
-    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Month);
     // A zoom in from the Fortnight skips Days(11) too, and a wider frame reaches it.
-    assert!(press_range(&mut app, '-').is_some());
-    assert!(press_range(&mut app, '-').is_some());
+    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Days(9));
     app.zoom = Zoom::Fortnight;
     app.fit_zoom_to_frame(120, 40);
-    assert!(press_range(&mut app, '-').is_some());
+    assert!(press_range(&mut app, '+').is_some());
     assert_eq!(app.zoom, Zoom::Days(11));
 }
 
 #[test]
-fn minus_goes_back_to_the_agenda_and_stops_there() {
+fn plus_goes_back_to_the_agenda_and_stops_there() {
     let mut app = zoom_app();
     for _ in 0..3 {
-        assert!(press_range(&mut app, '-').is_some());
+        assert!(press_range(&mut app, '+').is_some());
     }
     assert_eq!(app.zoom, Zoom::Agenda);
-    assert!(app.handle_key(key('-')).is_none());
+    assert!(app.handle_key(key('+')).is_none());
     assert_eq!(app.zoom, Zoom::Agenda);
 
     // A terminal below the Agenda minimum keeps the time grid.
     app.zoom = Zoom::Days(3);
     app.fit_zoom_to_frame(30, 20);
-    assert!(app.handle_key(key('-')).is_none());
+    assert!(app.handle_key(key('+')).is_none());
     assert_eq!(app.zoom, Zoom::Days(3));
     assert_eq!(
         status_text(&app),
@@ -506,7 +506,7 @@ fn a_zoom_out_to_the_years_moves_a_year_outside_the_grid_to_the_nearest_edge() {
         app.fit_zoom_to_frame(160, 50);
         app.zoom = Zoom::Year;
         app.active_date = date(year, 3, 5);
-        let Some((start, _)) = press_range(&mut app, '+') else {
+        let Some((start, _)) = press_range(&mut app, '-') else {
             panic!("+ loads the range of the Years");
         };
         assert_eq!(app.zoom, Zoom::Years);
@@ -583,7 +583,7 @@ fn enter_in_the_years_opens_the_year_of_the_selected_year_on_the_same_day() {
     );
     // `-` also steps back to the Year.
     app.zoom = Zoom::Years;
-    assert!(app.handle_key(key('-')).is_some());
+    assert!(app.handle_key(key('+')).is_some());
     assert_eq!(app.zoom, Zoom::Year);
 }
 
@@ -784,7 +784,7 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
     app.zoom = Zoom::Month;
     app.selected_event = 0;
     assert!(app.selected_event_ref().is_some());
-    assert!(press_range(&mut app, '+').is_some());
+    assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Year);
     assert_eq!(app.selected_event_ref(), None);
     for key_character in ['e', 'd', 'D'] {

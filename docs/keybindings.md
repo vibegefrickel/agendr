@@ -9,8 +9,8 @@ Year and the Years.
 
 | Key | Action |
 | --- | --- |
-| `+` / `=` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year, Years |
-| `-` | Zoom in |
+| `-` | Zoom out: Agenda, 3, 5, 7, 9 and 11 days, Fortnight, Month, Year, Years |
+| `+` / `=` | Zoom in |
 | `h` / `l`, `←` / `→` | Previous / next day. Year: the cell left / right on the screen, at the end of a row the next row. Years: the previous / next year |
 | `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. Fortnight and Month: one week back / forward. Year: the cell above / below in the same column. Years: ten years back / forward |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day, not in the Year and the Years |
@@ -24,7 +24,7 @@ then the timed events. In the Year, `h` and `l` follow the screen, also across a
 `l` on 31 December can go to a November cell in the same row. In the Years, the move stops at
 1970 and at 2069.
 
-If the terminal cannot show a level, that level is not reachable. `+` skips the levels that do
+If the terminal cannot show a level, that level is not reachable. `-` skips the levels that do
 not fit. If no larger level fits, the status line says so. After a resize, agendr zooms in until
 the level fits again.
 

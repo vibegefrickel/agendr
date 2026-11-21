@@ -12,7 +12,7 @@ expression: "render(&mut app, 120, 40)"
         ⠉               ⠉│  Enter        Fortnight, month, year: 7 days from the selected day  │       ⠉                
  09:00  ▏Team stand-up ▕▔│               Years: the Year of the selected year                  │       ▔                
         ⠉               ⠉│  gg / t       Today                                                 │       ⠉                
- 10:00  ▔               ▏│  + = / -      Zoom out / zoom in                                    │       ▔                
+ 10:00  ▔               ▏│  + = / -      Zoom in / zoom out                                    │       ▔                
         ━━━━━ NOW ━━━━━━▏│  H/L          Previous / next period of the zoom level              │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
  11:00  ▔               ▔│  Tab          Next event of the selected day                        │       ▔                
         ⠉               ⠉│               Not in the Year and the Years                         │       ⠉                

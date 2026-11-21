@@ -82,8 +82,8 @@ impl App {
         let step = i64::from(self.config.event.move_step_minutes);
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Char('+' | '=') => return self.execute_action(UserAction::ZoomOut),
-            KeyCode::Char('-') => return self.execute_action(UserAction::ZoomIn),
+            KeyCode::Char('+' | '=') => return self.execute_action(UserAction::ZoomIn),
+            KeyCode::Char('-') => return self.execute_action(UserAction::ZoomOut),
             KeyCode::PageUp if self.zoom.has_time_grid() => self.scroll_timeline(-120),
             KeyCode::PageDown if self.zoom.has_time_grid() => self.scroll_timeline(120),
             KeyCode::Char('g') => self.pending_prefix = Some(KeyPrefix::G),

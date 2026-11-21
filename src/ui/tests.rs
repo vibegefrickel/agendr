@@ -125,7 +125,7 @@ async fn the_frame_sync_zooms_in_when_the_level_no_longer_fits() {
             .is_none()
     );
     // The zoom key reads the size of the last frame.
-    app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE));
     assert_eq!(app.zoom, Zoom::Fortnight);
 }
 

@@ -12,7 +12,7 @@ expression: "render(&mut app, 120, 40)"
 │ Subscriptions          │  Enter        Fortnight, month, year: 7 days from the selected day  │                       │
 │   [x] ● Holidays  🔒    │               Years: the Year of the selected year                  │                       │
 │                        │  gg / t       Today                                                 │                       │
-│ On My Mac              │  + = / -      Zoom out / zoom in                                    │                       │
+│ On My Mac              │  + = / -      Zoom in / zoom out                                    │                       │
 │   [x] ● Delete Test    │  H/L          Previous / next period of the zoom level              │                       │
 │                        │  Tab          Next event of the selected day                        │                       │
 │ Team Exchange          │               Not in the Year and the Years                         │                       │

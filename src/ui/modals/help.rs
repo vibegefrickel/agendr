@@ -35,7 +35,7 @@ const HELP_SECTIONS: &[Section<'static>] = &[
             ),
             ("", "Years: the Year of the selected year"),
             (PaletteCommand::Today.key_hint(), "Today"),
-            ("+ = / -", "Zoom out / zoom in"),
+            ("+ = / -", "Zoom in / zoom out"),
             ("H/L", "Previous / next period of the zoom level"),
             ("Tab", "Next event of the selected day"),
             ("", "Not in the Year and the Years"),
@@ -303,8 +303,8 @@ mod tests {
         );
         let zoom = format!(
             "{} = / {}",
-            PaletteCommand::ZoomOut.key_hint(),
-            PaletteCommand::ZoomIn.key_hint()
+            PaletteCommand::ZoomIn.key_hint(),
+            PaletteCommand::ZoomOut.key_hint()
         );
         assert!(keys.contains(&undo_redo.as_str()), "{undo_redo}");
         assert!(keys.contains(&zoom.as_str()), "{zoom}");

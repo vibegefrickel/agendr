@@ -87,16 +87,15 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
     // The right edge of the status bar names the zoom level. The Month title names the month of
     // the selected day.
-    session.press(b"++++", " MONTH  ").await;
+    session.press(b"----", " MONTH  ").await;
     let title = next_month.strftime("%B %Y").to_string().to_uppercase();
     session.press(b"L", &title).await;
     // The next steps reach the Year and the Years, and the zoom stops there.
-    session.press(b"+", "Mo Tu We Th Fr Sa Su").await;
-    session.press(b"++", " YEARS  ").await;
-    // `-` steps back to the Year and the Month, and `=` zooms out like `+`.
     session.press(b"-", "Mo Tu We Th Fr Sa Su").await;
-    session.press(b"-", " MONTH  ").await;
-    session.press(b"=", "Mo Tu We Th Fr Sa Su").await;
+    session.press(b"--", " YEARS  ").await;
+    // `+` steps back to the Year, and `=` zooms in like `+` to the Month.
+    session.press(b"+", "Mo Tu We Th Fr Sa Su").await;
+    session.press(b"=", " MONTH  ").await;
     session.press(b"m", "─ Calendars ").await;
     session.press(b"j", "calendar-delete-test").await;
     session.press_until_gone(b"\x1b", "─ Calendars ").await;
@@ -115,7 +114,7 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
     session.wait_for(FIRST_FRAME_TITLE).await;
     // The Agenda level sends the agenda events, and the startup sync sends the pipeline events.
     // The dot before the title shows only in the agenda rows, not in the time grid.
-    session.press(b"------", "● Team stand-up").await;
+    session.press(b"++++++", "● Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 
@@ -185,7 +184,7 @@ async fn tui_opens_and_cancels_the_editor_with_enter_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // Skip the recurring stand-up in the agenda. Enter opens the editor of a normal event. Esc
     // cancels it, and the agenda shows the event again.
-    session.press(b"------", "● Team stand-up").await;
+    session.press(b"++++++", "● Team stand-up").await;
     session.press(b"j", "▶  13:00").await;
     let editor = session.press(b"\r", "Edit Event").await;
     assert!(editor.contains("Architecture review"), "{editor}");

@@ -198,8 +198,8 @@ impl PaletteCommand {
             Self::Refresh => "r",
             Self::RetryVisibleRange => "R",
             Self::CalendarManager => "m",
-            Self::ZoomIn => "-",
-            Self::ZoomOut => "+",
+            Self::ZoomIn => "+",
+            Self::ZoomOut => "-",
         }
     }
 
@@ -334,8 +334,8 @@ mod tests {
     fn palette_key_hints_match_effective_keyboard_actions() {
         assert_eq!(PaletteCommand::NewEvent.key_hint(), "n");
         assert_eq!(PaletteCommand::Search.key_hint(), "/");
-        assert_eq!(PaletteCommand::ZoomIn.key_hint(), "-");
-        assert_eq!(PaletteCommand::ZoomOut.key_hint(), "+");
+        assert_eq!(PaletteCommand::ZoomIn.key_hint(), "+");
+        assert_eq!(PaletteCommand::ZoomOut.key_hint(), "-");
         assert_eq!(PaletteCommand::InsertEvent.key_hint(), "i / a");
         assert_eq!(PaletteCommand::RetryVisibleRange.key_hint(), "R");
     }
