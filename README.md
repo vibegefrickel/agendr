@@ -23,7 +23,7 @@ Swift helper). The terminal must support true color and Unicode.
 ```sh
 xcode-select --install
 brew install rustup just
-git clone https://codeberg.org/webgefrickel/agendr.git
+git clone https://github.com/vibegefrickel/agendr.git
 git clone <the tuilibr repository> tuilibr
 cd agendr
 just install
