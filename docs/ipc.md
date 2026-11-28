@@ -16,6 +16,9 @@ The service can send a change notification without a request:
 {"protocol":3,"notification":"storeChanged"}
 ```
 
+The notification thread only marks the store as changed. The helper resets its EventKit store
+before it handles the next request, on the request thread.
+
 The methods:
 
 | Method | Purpose |
@@ -131,6 +134,8 @@ user changed. So a move or an edit keeps the EventKit data that agendr does not 
   (`Event::draft_time_zone`). Older drafts send the fallback zone back. When the event has no
   zone and the request zone is the machine zone of the save, the event also stays floating.
   Another zone in the request pins the event to that zone.
+  If a legacy update makes an all-day event timed, the event takes the request zone. If the
+  request has no zone, the event takes the machine zone. The event does not stay floating.
 - **Availability.** If the value did not change, the helper does not write the availability. The
   helper never writes `notSupported` or an unknown value. When the calendar supports no availability
   (`EKCalendar.supportedEventAvailabilities` is empty), the helper ignores the value. When the

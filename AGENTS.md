@@ -174,6 +174,9 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   migration step. Never change an old step.
 - **Writes keep what agendr does not understand.** Custom, absolute or provider-specific alarms
   and attendee data stay untouched on save. A field without an editor is read-only.
+  An unchanged text field goes out byte-equal, and an unchanged start or end keeps its instant.
+  An undo keeps the alarms when the change kept them. A delete of an event with an organizer or
+  attendees has no undo, because a restore can only make a private copy.
 
 ### Code style
 
