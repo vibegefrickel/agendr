@@ -137,6 +137,7 @@ protected and keeps them unchanged on save.
 | `R` | Retry the visible range after a failed load |
 | `?` | Open the Help |
 | `q` | Quit in the normal mode. In an overlay: close it |
+| `Ctrl-C` | Quit. If the event editor or the Calendar Manager details pane has unsaved changes, ask to discard them first. If the Help is open above that form, close the Help first |
 | `Esc` | Close the overlay |
 
 ## Command palette
