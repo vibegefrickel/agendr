@@ -132,7 +132,9 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `jiff::tz::TimeZone`. They pass `&zone` to the `_in` functions. They never read
   `TimeZone::system()`, `Timestamp::now()` or `ZonedDateTime::now()`. A local date and time
   becomes an instant only through `model::local_time::resolve`, so that a DST gap has no instant
-  and each caller picks `single`, `earliest` or `latest`.
+  and each caller picks `single`, `earliest` or `latest`. The start of a local day comes from
+  `local_time::start_of_day`: the end of a gap, or the earlier midnight of an overlap. The last
+  date of an interval comes from `local_time::end_date`.
 - **Instants keep the text of the old writer.** The cache and the IPC write instants only through
   `model::instant` (`rfc3339`, `wire`, `serde_wire`), never through the `Display` or the serde
   form of `jiff::Timestamp`. The forms differ in the fraction, and SQL compares the cache text.
@@ -178,7 +180,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   and attendee data stay untouched on save. A field without an editor is read-only.
   An unchanged text field goes out byte-equal, and an unchanged start or end keeps its instant.
   An undo keeps the alarms when the change kept them. A delete of an event with an organizer or
-  attendees has no undo, because a restore can only make a private copy.
+  attendees has no undo, because a restore can only make a private copy. An unchanged repeat end
+  date keeps its instant.
 
 ### Code style
 
@@ -253,8 +256,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     `jiff::tz::TimeZone`. After an intended visual change, run `just snapshots` and
     read the `.snap` diff. A refactor must keep every snapshot unchanged. The snapshots of the
     questions are `*_question_120x40`. They replace the old `*_confirm` and `*_scope` names.
-    The fixture `dense_day_app` (`src/ui/test_support.rs`) uses a fixed clock at noon of its day
-    in the zone of the machine, so no test reads the real clock.
+    The fixture `dense_day_app` (`src/ui/test_support.rs`) uses a fixed day (2026-11-18) and a
+    fixed clock at noon of that day in the zone of the machine, so no test reads the real clock.
   - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). If no helper build exists,
     it skips. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
