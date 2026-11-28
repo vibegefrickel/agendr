@@ -79,11 +79,6 @@ pub(crate) enum ConfigAction {
 }
 
 impl Cli {
-    /// Tells if agendr uses the demo calendars: `--mock` before or after the subcommand.
-    pub(crate) const fn use_mock(&self) -> bool {
-        self.mock
-    }
-
     /// Tells if the subcommand logs to a terminal stderr. The TUI owns the screen, and
     /// `config path` writes no log.
     pub(crate) const fn is_logging_command(&self) -> bool {
@@ -140,7 +135,7 @@ mod tests {
     fn without_arguments_agendr_starts_the_tui_with_eventkit() {
         let arguments = parse(&[]).unwrap();
         assert!(arguments.command.is_none());
-        assert!(!arguments.use_mock());
+        assert!(!arguments.mock);
         assert!(!arguments.is_logging_command());
     }
 
@@ -148,17 +143,17 @@ mod tests {
     fn mock_starts_the_tui_with_demo_calendars() {
         let arguments = parse(&["--mock"]).unwrap();
         assert!(arguments.command.is_none());
-        assert!(arguments.use_mock());
+        assert!(arguments.mock);
     }
 
     #[test]
     fn doctor_takes_mock_before_or_after_the_command() {
         let arguments = parse(&["doctor"]).unwrap();
         assert!(matches!(arguments.command, Some(Command::Doctor)));
-        assert!(!arguments.use_mock());
+        assert!(!arguments.mock);
         assert!(arguments.is_logging_command());
-        assert!(parse(&["doctor", "--mock"]).unwrap().use_mock());
-        assert!(parse(&["--mock", "doctor"]).unwrap().use_mock());
+        assert!(parse(&["doctor", "--mock"]).unwrap().mock);
+        assert!(parse(&["--mock", "doctor"]).unwrap().mock);
     }
 
     #[test]
@@ -171,7 +166,7 @@ mod tests {
         assert!(!options.refresh);
         assert_eq!(options.range_start, None);
         assert_eq!(options.range_end, None);
-        assert!(!arguments.use_mock());
+        assert!(!arguments.mock);
         assert!(arguments.is_logging_command());
     }
 
@@ -188,7 +183,7 @@ mod tests {
             "--mock",
         ])
         .unwrap();
-        let mock = arguments.use_mock();
+        let mock = arguments.mock;
         let Some(Command::DebugEvents(DebugEventsArgs {
             date: day,
             refresh,

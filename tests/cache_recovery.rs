@@ -18,7 +18,7 @@ fn corrupt_cache_setup() -> (TempDir, PathBuf, PathBuf) {
     let data = directory.path().join("data");
     std::fs::create_dir(&data).unwrap();
     std::fs::write(&config, "backend = \"mock\"\n").unwrap();
-    std::fs::write(data.join("cache.sqlite3"), "not a sqlite database").unwrap();
+    std::fs::write(data.join("mock-cache.sqlite3"), "not a sqlite database").unwrap();
     (directory, config, data)
 }
 
@@ -35,7 +35,7 @@ fn agendr(config: &Path, data: &Path) -> Command {
 #[test]
 fn mock_doctor_recovers_from_a_corrupted_cache_without_touching_a_provider() {
     let (_directory, config, data) = corrupt_cache_setup();
-    let cache = data.join("cache.sqlite3");
+    let cache = data.join("mock-cache.sqlite3");
     std::fs::write(format!("{}-wal", cache.display()), "bad wal").unwrap();
     std::fs::write(format!("{}-shm", cache.display()), "bad shm").unwrap();
 

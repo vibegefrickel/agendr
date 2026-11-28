@@ -55,13 +55,19 @@ async fn run(arguments: Cli) -> Result<()> {
     if is_command && let Some(problem) = &log_problem {
         cli::print_notice(problem).context("writing the log file notice")?;
     }
-    let (cache, cache_recovery) = Cache::open_with_recovery(folders.cache.join("cache.sqlite3"))
+    let use_mock = arguments.mock || config.backend.eq_ignore_ascii_case("mock");
+    // The demo run never touches the real cache: it would delete the real calendars.
+    let cache_name = if use_mock {
+        "mock-cache.sqlite3"
+    } else {
+        "cache.sqlite3"
+    };
+    let (cache, cache_recovery) = Cache::open_with_recovery(folders.cache.join(cache_name))
         .context("opening local calendar cache")?;
     if let Some(recovery) = &cache_recovery {
         cli::print_notice(&cli::cache_recovery_notice(&recovery.quarantined_paths))
             .context("writing the cache recovery notice")?;
     }
-    let use_mock = arguments.use_mock() || config.backend.eq_ignore_ascii_case("mock");
     match &arguments.command {
         Some(Command::Cache { action }) => {
             cli::end_on_closed_pipe(cli::run_cache_command(*action, &cache, &config))

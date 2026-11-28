@@ -35,3 +35,20 @@ async fn tab_walks_the_fortnight_in_the_order_of_the_screen() {
     assert!(app.handle_key(tab()).is_none());
     assert_eq!(selected(&app).as_deref(), Some("fortnight-overnight"));
 }
+
+#[tokio::test]
+async fn a_zero_length_event_at_the_day_start_is_visible_on_the_day_levels() {
+    let mut app = app_on_fixed_day().await;
+    let mut event = app.snapshot.events[0].clone();
+    event.id = "zero-length".into();
+    event.all_day = false;
+    event.all_day_start_date = None;
+    event.all_day_end_date_exclusive = None;
+    event.start = local_midnight_in(&app.clock.zone(), FIXED_DAY);
+    event.end = event.start;
+    app.snapshot.events = vec![event];
+    for zoom in [Zoom::Agenda, Zoom::Days(1)] {
+        app.zoom = zoom;
+        assert_eq!(app.visible_event_indices(), vec![0], "{zoom:?}");
+    }
+}

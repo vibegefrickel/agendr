@@ -172,7 +172,7 @@ fn cached_event(id: &str, days: i64) -> serde_json::Result<Event> {
 fn cache_path(directory: &Path) -> io::Result<std::path::PathBuf> {
     let data = directory.join("data");
     std::fs::create_dir_all(&data)?;
-    Ok(data.join("cache.sqlite3"))
+    Ok(data.join("mock-cache.sqlite3"))
 }
 
 #[test]

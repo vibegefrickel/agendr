@@ -34,7 +34,6 @@ fn snapshot_round_trip_and_search() {
         .unwrap();
     let snapshot = cache.load_snapshot().unwrap();
     assert_eq!(snapshot.events.len(), 10);
-    assert_eq!(cache.search("migration berlin", 10).unwrap().len(), 10);
 }
 
 #[test]
@@ -211,7 +210,6 @@ fn unreadable_event_row_fails_the_snapshot_instead_of_dropping_it() {
         })
         .unwrap();
     cache.load_snapshot().unwrap_err();
-    cache.search("x", 10).unwrap_err();
 }
 
 #[test]
@@ -234,4 +232,30 @@ fn one_event_reads_by_its_id_without_the_other_rows() {
     assert_eq!(cache.event(&stored.id).unwrap(), Some(stored));
     assert_eq!(cache.event("missing").unwrap(), None);
     cache.event("broken").unwrap_err();
+}
+
+#[test]
+fn the_diagnostic_day_holds_a_zero_length_event_at_the_day_start() {
+    let (_dir, cache) = temporary_cache();
+    let start: Timestamp = "2026-08-27T00:00:00Z".parse().unwrap();
+    let mut zero = event("Zero");
+    zero.id = "zero".into();
+    zero.start = start;
+    zero.end = start;
+    cache
+        .replace_events(
+            "2026-08-01T00:00:00Z".parse().unwrap(),
+            "2026-09-01T00:00:00Z".parse().unwrap(),
+            &[zero],
+        )
+        .unwrap();
+    let events = cache
+        .events_intersecting_diagnostic_day(
+            start,
+            "2026-08-28T00:00:00Z".parse().unwrap(),
+            date(2026, 8, 27),
+            date(2026, 8, 28),
+        )
+        .unwrap();
+    assert_eq!(events.len(), 1);
 }

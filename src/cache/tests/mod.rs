@@ -4,7 +4,6 @@ mod calendars;
 mod coverage;
 mod maintenance;
 mod opening;
-mod search;
 mod snapshots;
 
 use super::recovery::{free_path, is_sqlite_corruption};
@@ -68,21 +67,5 @@ fn event_between(id: &str, title: &str, start: Timestamp, end: Timestamp) -> Eve
         start,
         end,
         ..event(title)
-    }
-}
-
-/// Builds a writable local calendar with `id` and `title`.
-fn calendar_titled(id: &str, title: &str) -> CalendarInfo {
-    CalendarInfo {
-        id: id.into(),
-        source_id: "source-1".into(),
-        permissions: crate::model::CalendarPermissions::default(),
-        title: title.into(),
-        account: String::new(),
-        provider: "Local".into(),
-        color: "#fff".into(),
-        is_writable: true,
-        enabled: true,
-        is_default: false,
     }
 }

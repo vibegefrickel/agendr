@@ -19,16 +19,14 @@ type DateMove = fn(&mut App, i32);
 impl App {
     /// Tells if the event editor or the details pane of the Calendar Manager holds a change.
     fn has_unsaved_form(&self) -> bool {
-        // The Help sits above the form, and both lookups search the whole modal stack.
-        let form_dirty = || self.event_form().is_some_and(|form| form.dirty);
+        // The Help sits above the details pane, and the lookup searches the whole modal stack.
         let details_changed = || {
             self.calendar_details()
                 .is_some_and(crate::app::calendar_forms::CalendarDetailsForm::has_changes)
         };
         match self.mode() {
-            Mode::Form => form_dirty(),
-            Mode::CalendarDetails => details_changed(),
-            Mode::Help => form_dirty() || details_changed(),
+            Mode::Form => self.event_form().is_some_and(|form| form.dirty),
+            Mode::CalendarDetails | Mode::Help => details_changed(),
             _ => false,
         }
     }

@@ -62,7 +62,7 @@ fn the_first_start_moves_the_old_folder_and_logs_the_move_in_the_new_log() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let cache = home.path().join(".cache/agendr/cache.sqlite3");
+    let cache = home.path().join(".cache/agendr/mock-cache.sqlite3");
     assert!(String::from_utf8_lossy(&output.stdout).contains(&cache.display().to_string()));
     let config = home.path().join(".config/agendr/config.toml");
     assert_eq!(
@@ -86,4 +86,14 @@ fn the_first_start_moves_the_old_folder_and_logs_the_move_in_the_new_log() {
         "{log}"
     );
     assert!(!old.exists());
+}
+
+#[test]
+fn a_mock_run_leaves_the_real_cache_file_alone() {
+    let home = tempdir().unwrap();
+    let output = run_at_home(home.path(), &["--mock", "cache", "info"]);
+    assert!(output.status.success());
+    let cache_folder = home.path().join(".cache/agendr");
+    assert!(!cache_folder.join("cache.sqlite3").exists());
+    assert!(cache_folder.join("mock-cache.sqlite3").exists());
 }

@@ -217,8 +217,5 @@ fn measures_local_large_dataset_paths() {
         elapsed(&format!("{count} cache snapshot"), || {
             assert_eq!(cache.load_snapshot().unwrap().events.len(), count);
         });
-        elapsed(&format!("{count} cache text query"), || {
-            assert!(!cache.search("audit berlin", 20).unwrap().is_empty());
-        });
     }
 }

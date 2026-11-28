@@ -85,7 +85,7 @@ impl Cache {
                     let intersects = if event.all_day_date_range().is_some() {
                         event.all_day_intersects_dates(start_date, end_date_exclusive)
                     } else {
-                        event.start < end && event.end > start
+                        event.start < end && (event.end > start || event.start >= start)
                     };
                     Ok(intersects.then_some(event))
                 })
@@ -158,7 +158,7 @@ impl Cache {
                     "INSERT OR REPLACE INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
                      VALUES(?1,?2,?3,?4,?5,?6,?7)",
                     params![event.id, event.calendar_id, event.title, instant::rfc3339(event.start),
-                        instant::rfc3339(event.end), event.searchable_text(None), serde_json::to_string(event)?]
+                        instant::rfc3339(event.end), "", serde_json::to_string(event)?]
                 )?;
             }
             transaction.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('updated_at',?1)",
@@ -177,47 +177,6 @@ impl Cache {
                 [serde_json::to_string(&status)?],
             )?;
             Ok(())
-        })
-    }
-
-    /// Finds up to `limit` events, in the order of their start, whose text or calendar title
-    /// holds every word of `query`. The match ignores case.
-    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Event>> {
-        let words = query
-            .split_whitespace()
-            .map(str::to_lowercase)
-            .collect::<Vec<_>>();
-        // The loop compares the limit only after a match, so a zero limit returns here.
-        if words.is_empty() || limit == 0 {
-            return Ok(vec![]);
-        }
-        self.with_connection(|connection| {
-            // The join reads the current calendar title, so a rename needs no row update.
-            let mut statement = connection.prepare(
-                "SELECT events.raw_json, events.search_text, calendars.title FROM events
-                 LEFT JOIN calendars ON calendars.id = events.calendar_id
-                 ORDER BY events.starts_at",
-            )?;
-            let mut found = Vec::new();
-            for row in statement.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                ))
-            })? {
-                let (raw, mut text, calendar_title) = row?;
-                if let Some(title) = calendar_title {
-                    text = format!("{text} {}", title.to_lowercase());
-                }
-                if words.iter().all(|word| text.contains(word)) {
-                    found.push(serde_json::from_str(&raw)?);
-                    if found.len() >= limit {
-                        break;
-                    }
-                }
-            }
-            Ok(found)
         })
     }
 }

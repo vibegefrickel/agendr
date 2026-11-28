@@ -7,7 +7,7 @@ mod mock;
 mod offline;
 
 pub use error::{BackendError, ProtocolError};
-pub use eventkit::{EventKitBackend, IPC_PROTOCOL_VERSION, resolve_service, service_search_paths};
+pub use eventkit::{EventKitBackend, IPC_PROTOCOL_VERSION, resolve_service};
 pub use mock::MockBackend;
 pub use offline::OfflineBackend;
 

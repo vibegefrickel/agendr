@@ -19,7 +19,7 @@ pub(super) fn sibling_development_service_path(executable: &Path) -> Option<Path
 
 /// Gives the helper locations in the order of the search. The connection and `agendr doctor` use
 /// the same list, so that a broken install reports the exact path that agendr expected.
-pub fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
+pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
     [
         configured.map(Path::to_path_buf),
         std::env::var_os("AGENDR_SERVICE").map(PathBuf::from),

@@ -6,7 +6,8 @@ mod protocol;
 mod request;
 mod service_path;
 
-pub use service_path::{resolve_service, service_search_paths};
+pub use service_path::resolve_service;
+pub(crate) use service_path::service_search_paths;
 
 use super::{BackendError, BackendState, CalendarBackend, ProtocolError};
 use crate::channel::SendOrDrop as _;

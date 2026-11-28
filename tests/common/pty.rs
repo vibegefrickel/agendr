@@ -339,7 +339,7 @@ impl Session {
 
     /// Reads the calendars and events that agendr wrote to its cache.
     pub(crate) fn cached_snapshot(&self) -> agendr::model::Snapshot {
-        agendr::cache::Cache::open(self.data.join("cache.sqlite3"))
+        agendr::cache::Cache::open(self.data.join("mock-cache.sqlite3"))
             .unwrap()
             .load_snapshot()
             .unwrap()
@@ -352,7 +352,7 @@ impl Session {
         description: &str,
         condition: impl Fn(&agendr::model::Snapshot) -> bool,
     ) {
-        let path = self.data.join("cache.sqlite3");
+        let path = self.data.join("mock-cache.sqlite3");
         poll_until(description, || {
             let snapshot = agendr::cache::Cache::open(&path)
                 .and_then(|cache| cache.load_snapshot())
