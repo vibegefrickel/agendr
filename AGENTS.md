@@ -75,6 +75,8 @@ Files at run time:
 - Config: `~/.config/agendr/config.toml` (`$XDG_CONFIG_HOME/agendr`). `agendr config path`
   shows the active file.
 - Cache: `~/.cache/agendr/cache.sqlite3` (`$XDG_CACHE_HOME/agendr`, SQLite WAL, schema v4).
+  With `--mock` or `backend = "mock"`, agendr uses `mock-cache.sqlite3` in the same folder, so
+  that a demo run never changes the real cache.
 - Log: `agendr.log` in `~/.local/state/agendr` (`$XDG_STATE_HOME/agendr`). At 10 MiB
   (`tuilibr::log_file::DEFAULT_CAP`), it moves to `agendr.log.1`. The files are owner-only
   (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
