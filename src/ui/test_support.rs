@@ -38,25 +38,28 @@ pub(crate) fn fixture_local_time(day: Date, time: &str) -> Timestamp {
     fixture_local_utc(&format!("{} {time}", day.strftime("%Y-%m-%d")))
 }
 
-/// Builds an app with `count` copies of one seeded event on one day, timed or all-day.
+/// The day of `dense_day_app`. It is in the middle of a month, so a multi-day event of the
+/// fixture stays in one month grid. November 2026 has six week rows, the row height that the
+/// Month tests encode.
+const DENSE_DAY: Date = date(2026, 11, 18);
+
+/// Builds an app with `count` copies of one seeded event on `DENSE_DAY`, timed or all-day.
 pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
-    let backend = crate::backend::MockBackend::seeded();
+    let zone = TimeZone::system();
+    let backend = crate::backend::MockBackend::seeded_at_in(&zone, DENSE_DAY);
     let mut calendars = backend.calendars().await.unwrap();
     for calendar in &mut calendars {
         calendar.enabled = true;
     }
+    let midnight = crate::layout::local_midnight_in(&zone, DENSE_DAY);
     let template = backend
-        .events(
-            Timestamp::now() - SignedDuration::from_hours(7 * 24),
-            Timestamp::now() + SignedDuration::from_hours(7 * 24),
-            &[],
-        )
+        .events(midnight, midnight + SignedDuration::from_hours(24), &[])
         .await
         .unwrap()
         .into_iter()
         .find(|event| !event.all_day)
         .unwrap();
-    let date = template.start.to_zoned_datetime(TimeZone::system()).date();
+    let date = template.start.to_zoned_datetime(zone).date();
     let events = (0..count)
         .map(|index| {
             let mut event: Event = template.clone();
@@ -83,7 +86,7 @@ pub(crate) async fn dense_day_app(count: usize, all_day: bool) -> App {
 
 /// Gives the fixed clock of `dense_day_app`: noon of `date` in the zone of the machine. The
 /// seeded events of the day end before 9:30 or start at 13:00, so the now line never crosses
-/// a box edge at any time of the test run.
+/// a box edge.
 fn dense_day_clock(date: Date) -> Clock {
     let noon = local_time::resolve(&TimeZone::system(), date.at(12, 0, 0, 0))
         .single()
