@@ -61,29 +61,32 @@ pub(super) fn event_time(
 }
 
 /// Gives the instant of a clock time on the date of the context. An end of `24` or `24:00` is
-/// the midnight after the date. In a DST overlap, the earlier instant wins. A time in a DST gap
+/// the first instant of the day after the date. In a DST overlap, the earlier instant wins. A time in a DST gap
 /// does not exist, so it is an error.
 fn local_instant(
     text: &str,
     context: InsertLineContext<'_>,
     end: bool,
 ) -> Result<ZonedDateTime, String> {
-    let (date, time) = match clock_shape(text) {
-        Some((24, 0)) if end => (context.date.tomorrow().ok(), Some(Time::midnight())),
-        Some((hours, minutes)) => (Some(context.date), clock_time(hours, minutes)),
-        None => (None, None),
+    let (date, time, day_end) = match clock_shape(text) {
+        Some((24, 0)) if end => (context.date.tomorrow().ok(), Some(Time::midnight()), true),
+        Some((hours, minutes)) => (Some(context.date), clock_time(hours, minutes), false),
+        None => (None, None, false),
     };
     let (Some(date), Some(time)) = (date, time) else {
         return Err(format!("“{text}” is not a valid time"));
     };
-    local_time::resolve(context.zone, date.to_datetime(time))
-        .earliest()
-        .ok_or_else(|| {
-            format!(
-                "“{text}” does not exist on {} in this time zone",
-                date.strftime("%a %-d %b %Y")
-            )
-        })
+    let start = if day_end {
+        local_time::start_of_day(context.zone, date)
+    } else {
+        local_time::resolve(context.zone, date.to_datetime(time)).earliest()
+    };
+    start.ok_or_else(|| {
+        format!(
+            "“{text}” does not exist on {} in this time zone",
+            date.strftime("%a %-d %b %Y")
+        )
+    })
 }
 
 /// Gives the time of the hours and the minutes, or `None` out of range, so that `25:00` is no

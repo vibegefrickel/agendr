@@ -33,7 +33,6 @@ mod zoom;
 pub use action::UserAction;
 pub use alarm_editor::{
     AlarmEditorState, AlarmTextInput, AlarmValidationError, EditableAlarm, EditableAlarmData,
-    parse_alarms,
 };
 pub use calendar_forms::{
     CalendarAttribute, CalendarDeleteConfirmation, CalendarDetailsForm, CalendarDetailsRow,
@@ -55,7 +54,7 @@ pub use palette::{PaletteCommand, PaletteEntry};
 pub use question::Question;
 pub use recurrence_editor::{
     RecurrenceEditorData, RecurrenceEditorState, RecurrenceEndMode, RecurrenceValidationError,
-    WeekdayCursor, humanize_recurrence, parse_recurrence,
+    WeekdayCursor, humanize_recurrence,
 };
 pub use search::{SearchQuery, parse_date_jump_on};
 pub use status::{StatusKind, StatusLine, VisibleStatus};

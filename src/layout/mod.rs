@@ -47,7 +47,7 @@ pub(crate) use years::{
 
 use crate::model::{instant, local_time};
 use jiff::{
-    SignedDuration, Timestamp, ToSpan as _,
+    Timestamp, ToSpan as _,
     civil::{Date, Time},
     tz::TimeZone,
 };
@@ -124,13 +124,10 @@ impl TimelineViewport {
 
 /// Gives the first instant of `date` in `zone`, so that a DST gap at midnight does not lose the day.
 pub(crate) fn local_midnight_in(zone: &TimeZone, date: Date) -> Timestamp {
-    let midnight = date.to_datetime(Time::midnight());
-    // A DST gap at midnight skips 00:00. The known gaps last one hour, so 01:00 is the first
-    // instant of the day.
-    local_time::resolve(zone, midnight)
-        .earliest()
-        .or_else(|| local_time::resolve(zone, midnight + SignedDuration::from_hours(1)).earliest())
-        .map_or_else(|| instant::from_utc(midnight), |value| value.timestamp())
+    local_time::start_of_day(zone, date).map_or_else(
+        || instant::from_utc(date.to_datetime(Time::midnight())),
+        |value| value.timestamp(),
+    )
 }
 
 /// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not

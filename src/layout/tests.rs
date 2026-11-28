@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_time::{berlin, santiago, utc};
-use jiff::civil::date;
+use jiff::{SignedDuration, civil::date};
 
 fn item(index: usize, start: u16, end: u16) -> TimelineItem {
     TimelineItem {

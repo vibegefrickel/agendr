@@ -52,13 +52,6 @@ impl StatusLine {
 pub enum VisibleStatus<'a> {
     /// A status error. It shows in the error color.
     Error(&'a str),
-    /// A range or backend state. `failed` tells a failure from work in progress.
-    Backend {
-        /// The fixed text of the backend state.
-        text: &'static str,
-        /// Is true when the backend state is a failure.
-        failed: bool,
-    },
     /// A status notice. It shows in the text color.
     Notice(&'a str),
 }
@@ -82,22 +75,6 @@ impl App {
     /// Gives the last status text, also after its expiry, so that a test can read its kind.
     pub const fn status(&self) -> Option<&StatusLine> {
         self.status.as_ref()
-    }
-
-    /// Gives the most important text by priority, so that a test reads one state. An error
-    /// comes first. A range or backend state comes next. A notice comes last.
-    pub fn visible_status(&self) -> Option<VisibleStatus<'_>> {
-        let current = self
-            .status
-            .as_ref()
-            .filter(|status| status.is_visible_on(&self.clock));
-        if let Some(status) = current.filter(|status| status.kind == StatusKind::Error) {
-            return Some(VisibleStatus::Error(&status.text));
-        }
-        if let Some((text, failed)) = self.backend_status() {
-            return Some(VisibleStatus::Backend { text, failed });
-        }
-        current.map(|status| VisibleStatus::Notice(&status.text))
     }
 
     /// Holds the expiry rule of the notice or the error, so that the omnibox only formats it.
@@ -171,16 +148,16 @@ mod tests {
         let mut app = app_at(0);
         app.set_notice("Event created");
         assert_eq!(
-            app.visible_status(),
+            app.visible_message(),
             Some(VisibleStatus::Notice("Event created"))
         );
         app.clock = app_at(7).clock;
         assert_eq!(
-            app.visible_status(),
+            app.visible_message(),
             Some(VisibleStatus::Notice("Event created"))
         );
         app.clock = app_at(8).clock;
-        assert_eq!(app.visible_status(), None);
+        assert_eq!(app.visible_message(), None);
         assert_eq!(
             app.status().map(|status| status.text.as_str()),
             Some("Event created"),
@@ -194,7 +171,7 @@ mod tests {
         app.backend.state = BackendState::Connected;
         app.set_notice("Event created");
         assert_eq!(
-            app.visible_status(),
+            app.visible_message(),
             Some(VisibleStatus::Notice("Event created"))
         );
         let status = app.status.as_mut().unwrap();
@@ -205,7 +182,7 @@ mod tests {
             status.started.is_some(),
             "the monotonic clock runs for more than 9 s"
         );
-        assert_eq!(app.visible_status(), None);
+        assert_eq!(app.visible_message(), None);
     }
 
     #[test]
@@ -216,25 +193,19 @@ mod tests {
     }
 
     #[test]
-    fn an_error_hides_the_backend_state_and_the_backend_state_hides_a_notice() {
+    fn the_backend_state_has_its_own_reader_and_an_error_replaces_a_notice() {
         let mut app = app_at(0);
         app.backend.syncing = true;
         app.set_notice("Event created");
-        assert_eq!(
-            app.visible_status(),
-            Some(VisibleStatus::Backend {
-                text: "SYNCING",
-                failed: false
-            })
-        );
+        assert_eq!(app.backend_status(), Some(("SYNCING", false)));
         app.set_error("Permission denied");
         assert_eq!(
-            app.visible_status(),
+            app.visible_message(),
             Some(VisibleStatus::Error("Permission denied"))
         );
         app.clear_status();
         app.backend.syncing = false;
-        assert_eq!(app.visible_status(), None);
+        assert_eq!(app.visible_message(), None);
     }
 
     #[test]

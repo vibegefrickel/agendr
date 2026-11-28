@@ -37,6 +37,20 @@ async fn ctrl_c_quits_the_application() {
 }
 
 #[tokio::test]
+async fn ctrl_c_asks_to_discard_an_unsaved_editor() {
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let mut app = editor_with_link("", "").await;
+    app.event_form_mut().unwrap().dirty = true;
+    app.handle_key(ctrl_c);
+    assert!(!app.should_quit);
+    assert_eq!(app.mode(), Mode::DiscardConfirm);
+
+    let mut app = editor_with_link("", "").await;
+    app.handle_key(ctrl_c);
+    assert!(app.should_quit, "a clean editor quits");
+}
+
+#[tokio::test]
 async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
     let mut app = app_on_fixed_day().await;
     app.active_date = FIXED_DAY + 10.days();

@@ -3,8 +3,6 @@
 mod keys;
 mod text;
 
-pub use text::parse_alarms;
-
 use crate::model::{Alarm, AlarmMutation, TimeZoneProvenance};
 use jiff::Timestamp;
 use std::fmt;

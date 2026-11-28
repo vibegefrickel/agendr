@@ -1,46 +1,6 @@
-//! The text syntax of the repeat rule: the parser and the sentence.
+//! The text syntax of the repeat rule: the sentence.
 
 use crate::model::{RecurrenceFrequency, RecurrenceRule};
-
-/// Parses the repeat syntax `frequency[:interval[:days]]`, for example `weekly:2:MO,TH`.
-pub fn parse_recurrence(text: &str) -> Result<Vec<RecurrenceRule>, String> {
-    let text = text.trim();
-    if text.is_empty() || text.eq_ignore_ascii_case("none") {
-        return Ok(vec![]);
-    }
-    let parts = text.split(':').collect::<Vec<_>>();
-    let frequency = match parts[0].to_ascii_lowercase().as_str() {
-        "daily" => RecurrenceFrequency::Daily,
-        "weekly" => RecurrenceFrequency::Weekly,
-        "monthly" => RecurrenceFrequency::Monthly,
-        "yearly" => RecurrenceFrequency::Yearly,
-        _ => return Err("Repeat must be none, daily, weekly, monthly, or yearly".into()),
-    };
-    let interval = parts
-        .get(1)
-        .filter(|part| !part.is_empty())
-        .map(|part| part.parse::<u32>())
-        .transpose()
-        .ok()
-        .ok_or_else(|| "Repeat interval must be a number".to_owned())?
-        .unwrap_or(1);
-    if interval == 0 {
-        return Err("Repeat interval must be at least 1".into());
-    }
-    let days_of_week = parts.get(2).map_or_default(|days| {
-        days.split(',')
-            .filter(|day| !day.is_empty())
-            .map(str::to_ascii_uppercase)
-            .collect()
-    });
-    Ok(vec![RecurrenceRule {
-        frequency,
-        interval,
-        days_of_week,
-        occurrence_count: None,
-        end_date: None,
-    }])
-}
 
 /// Gives the sentence of the first rule, such as `Repeats every 2 weeks on Monday`.
 pub fn humanize_recurrence(rules: &[RecurrenceRule]) -> String {

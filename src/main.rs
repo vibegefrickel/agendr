@@ -69,7 +69,7 @@ async fn run(arguments: Cli) -> Result<()> {
         Some(Command::DebugEvents(options)) => {
             cli::end_on_closed_pipe(cli::run_debug_events(options, &config, &cache, use_mock).await)
         }
-        Some(Command::Doctor { .. }) => {
+        Some(Command::Doctor) => {
             let mut out = cli::CommandOutput::unlocked();
             cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock, &mut out).await)
         }

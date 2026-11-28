@@ -593,3 +593,29 @@ fn the_time_parses_in_the_zone_of_the_context() {
     // Kiritimati is UTC+14, so 12:30 there is 22:30 UTC on the day before.
     assert_eq!(instant::rfc3339(start), "2026-11-04T22:30:00+00:00");
 }
+
+#[test]
+fn a_range_can_end_at_the_midnight_of_a_dst_gap() {
+    let calendars = calendars();
+    let zone = crate::test_time::santiago();
+    // Chile starts DST on 2026-09-06: 00:00 does not exist, so the day starts at 01:00.
+    let result = parse(
+        "Party 20-24",
+        InsertLineContext {
+            date: Date::new(2026, 9, 5).unwrap(),
+            zone: &zone,
+            event: Box::leak(Box::new(EventConfig::default())),
+            calendars: &calendars,
+            default_calendar_id: None,
+        },
+    );
+    assert_eq!(result.status, InsertLineStatus::Ready, "{result:?}");
+    let EventTimeInput::Timed { end, .. } = result.draft.unwrap().time else {
+        panic!("a timed draft");
+    };
+    let end = end.to_zoned_datetime(zone);
+    assert_eq!(
+        end.datetime(),
+        Date::new(2026, 9, 6).unwrap().at(1, 0, 0, 0)
+    );
+}

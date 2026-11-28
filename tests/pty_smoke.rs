@@ -636,7 +636,8 @@ async fn tui_takes_a_key_that_comes_right_after_the_editor_of_the_user_in_a_pseu
     .await;
     session.send(b"!").await;
     session.wait_for("Edited in the editor!").await;
-    let status = session.quit(b"\x03").await;
+    // The first Ctrl-C asks to discard the unsaved draft. The second one quits.
+    let status = session.quit(b"\x03\x03").await;
     assert!(status.success());
 }
 
@@ -661,7 +662,8 @@ async fn tui_takes_a_field_text_from_the_editor_of_the_user_in_a_pseudo_terminal
     assert!(screen.contains("Create Event"), "{screen}");
     // agendr still runs and reads keys with its new event stream.
     session.press(b"!", "Edited in the editor!").await;
-    let status = session.quit(b"\x03").await;
+    // The first Ctrl-C asks to discard the unsaved draft. The second one quits.
+    let status = session.quit(b"\x03\x03").await;
     assert!(status.success());
 }
 

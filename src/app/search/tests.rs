@@ -26,6 +26,9 @@ fn a_date_jump_reads_today_from_the_app_clock() {
     assert_eq!(parse_date_jump_on("05.03.2025", today), date(2025, 3, 5));
     assert_eq!(parse_date_jump_on("2024-02-29", today), date(2024, 2, 29));
     assert_eq!(parse_date_jump_on("next week", today), None);
+    assert_eq!(parse_date_jump_on("9999-12-31", today), None);
+    assert_eq!(parse_date_jump_on("1969-12-31", today), None);
+    assert_eq!(parse_date_jump_on("2069-12-31", today), date(2069, 12, 31));
 }
 
 #[tokio::test]

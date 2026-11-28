@@ -1,19 +1,33 @@
 use super::*;
 
 #[test]
-fn parses_relative_and_absolute_alarms() {
-    let alarms = parse_alarms("15m, 1d, @2026-09-01T12:00:00Z").unwrap();
-    assert_eq!(alarms[0].relative_seconds, Some(-900));
-    assert_eq!(alarms[1].relative_seconds, Some(-86400));
-    assert!(alarms[2].absolute_date.is_some());
-}
-
-#[test]
-fn an_alarm_that_ends_with_a_multi_byte_character_is_an_error_and_no_panic() {
-    for item in ["5ü", "é", "10🕐", "ü"] {
-        assert!(parse_alarms(item).is_err(), "{item}");
+fn a_custom_alarm_is_one_relative_duration_and_no_multi_byte_text_panics() {
+    for (text, seconds) in [
+        ("15m", -900),
+        (" 1d ", -86_400),
+        ("5M", -300),
+        ("2h", -7_200),
+    ] {
+        assert_eq!(
+            text::parse_relative_alarm_duration(text),
+            Ok(seconds),
+            "{text}"
+        );
     }
-    assert_eq!(parse_alarms("5M").unwrap()[0].relative_seconds, Some(-300));
+    for item in [
+        "5ü",
+        "é",
+        "10🕐",
+        "ü",
+        "",
+        "none",
+        "-5m",
+        "5m, 1h",
+        "@2026-09-01T12:00:00Z",
+    ] {
+        assert!(text::parse_relative_alarm_duration(item).is_err(), "{item}");
+    }
+    text::parse_relative_alarm_duration("9223372036854775807d").unwrap_err();
 }
 
 #[test]
@@ -399,16 +413,6 @@ fn each_validation_error_names_the_rule_that_the_alarm_breaks() {
             "This local time does not exist",
             "This local time is ambiguous",
         ]
-    );
-}
-
-#[test]
-fn an_empty_or_none_alarm_text_gives_no_alarms_and_a_negative_offset_is_an_error() {
-    assert_eq!(parse_alarms("   ").unwrap(), vec![]);
-    assert_eq!(parse_alarms("None").unwrap(), vec![]);
-    assert_eq!(
-        parse_alarms("-5m").unwrap_err(),
-        "Alert must be at or before the event: -5m"
     );
 }
 

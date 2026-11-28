@@ -2,6 +2,7 @@
 
 use crate::{
     app::{App, Modal, QueryList},
+    layout::{FIRST_YEAR, LAST_YEAR},
     model::Event,
 };
 use jiff::{ToSpan as _, civil::Date, tz::TimeZone};
@@ -155,9 +156,11 @@ impl App {
 }
 
 /// Takes `today` from the caller, so that `App::clock` fixes the relative dates and the year.
+/// A year outside the Years view gives `None`, because the range math of a date near the
+/// limit of `jiff` panics.
 pub fn parse_date_jump_on(input: &str, today: Date) -> Option<Date> {
     let value = input.trim();
-    match value.to_ascii_lowercase().as_str() {
+    let parsed = match value.to_ascii_lowercase().as_str() {
         "today" => Some(today),
         "tomorrow" => Some(today + 1.day()),
         "yesterday" => Some(today - 1.day()),
@@ -165,7 +168,8 @@ pub fn parse_date_jump_on(input: &str, today: Date) -> Option<Date> {
             .ok()
             .or_else(|| Date::strptime("%d.%m.%Y", value).ok())
             .or_else(|| Date::strptime("%b %d %Y", format!("{value} {}", today.year())).ok()),
-    }
+    };
+    parsed.filter(|date| (FIRST_YEAR..=LAST_YEAR).contains(&i32::from(date.year())))
 }
 
 /// A parsed search: the free terms and the `/name:value` filters.

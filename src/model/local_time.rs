@@ -1,7 +1,7 @@
 //! The instants of a local date and time in one time zone.
 
 use jiff::{
-    ZonedDateTime,
+    SignedDuration, ZonedDateTime,
     civil::{self, Date},
     tz::{AmbiguousOffset, TimeZone},
 };
@@ -61,10 +61,13 @@ pub fn resolve(zone: &TimeZone, local: civil::DateTime) -> LocalInstants {
     }
 }
 
-/// Gives the first instant of a local day. A day that starts in a DST gap gives `None`, so that
-/// the caller decides the fallback.
+/// Gives the first instant of a local day. A day that starts in a DST gap starts at 01:00,
+/// because the known gaps last one hour.
 pub fn start_of_day(zone: &TimeZone, date: Date) -> Option<ZonedDateTime> {
-    resolve(zone, date.to_datetime(civil::Time::midnight())).earliest()
+    let midnight = date.to_datetime(civil::Time::midnight());
+    resolve(zone, midnight)
+        .earliest()
+        .or_else(|| resolve(zone, midnight + SignedDuration::from_hours(1)).earliest())
 }
 
 /// The symlink that holds the zone setting of macOS.
@@ -113,9 +116,10 @@ mod tests {
     }
 
     #[test]
-    fn a_day_that_starts_in_a_dst_gap_has_no_start() {
+    fn a_day_that_starts_in_a_dst_gap_starts_at_one_oclock() {
         let santiago = TimeZone::get("America/Santiago").unwrap();
-        assert!(start_of_day(&santiago, date(2026, 9, 6)).is_none());
+        let gap = start_of_day(&santiago, date(2026, 9, 6)).unwrap();
+        assert_eq!(gap.time(), civil::time(1, 0, 0, 0));
         let start = start_of_day(&santiago, date(2026, 9, 7)).unwrap();
         assert_eq!(start.time(), civil::Time::midnight());
     }

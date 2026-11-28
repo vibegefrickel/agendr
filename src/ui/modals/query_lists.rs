@@ -6,7 +6,7 @@ use crate::{
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
-        text::dialog_share,
+        text::{dialog_share, time_text},
         theme::{emphasis_style, palette, selection_style},
     },
 };
@@ -59,15 +59,8 @@ fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'s
             )
         }
     } else {
-        event
-            .start
-            .to_zoned_datetime(app.clock.zone())
-            .strftime(if app.config.time_format.eq_ignore_ascii_case("12h") {
-                "%Y-%m-%d %I:%M %p"
-            } else {
-                "%Y-%m-%d %H:%M"
-            })
-            .to_string()
+        let start = event.start.to_zoned_datetime(app.clock.zone());
+        format!("{} {}", start.strftime("%Y-%m-%d"), time_text(app, &start))
     };
     let recurrence = if event.has_recurrence { "  ↻" } else { "" };
     let calendar = app.calendar(&event.calendar_id);
@@ -251,7 +244,7 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = buffer::joined(terminal.backend().buffer());
-        assert!(contents.contains("02:30 PM  Dense event 0"), "{contents}");
+        assert!(contents.contains("2:30 PM  Dense event 0"), "{contents}");
     }
 
     #[tokio::test]

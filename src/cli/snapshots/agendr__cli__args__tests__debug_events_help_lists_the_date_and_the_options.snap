@@ -10,8 +10,8 @@ Arguments:
   <YYYY-MM-DD>  The local calendar day to examine
 
 Options:
+      --mock                      Use demo calendars instead of EventKit
       --refresh                   Load the EventKit range again and save it in the cache
       --range-start <YYYY-MM-DD>  Start the EventKit range on this day (default: the examined day)
       --range-end <YYYY-MM-DD>    End the EventKit range before this day (default: the next day)
-      --mock                      Use demo calendars instead of EventKit
   -h, --help                      Print help

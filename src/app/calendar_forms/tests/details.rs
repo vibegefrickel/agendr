@@ -31,6 +31,32 @@ fn confirmed(app: &App, id: &str, title: &str, color: &str) -> CalendarInfo {
 }
 
 #[tokio::test]
+async fn ctrl_c_asks_to_discard_an_unsaved_details_form_and_quits_a_clean_one() {
+    let mut app = app_in_details_of("work").await;
+    control(&mut app, 'c');
+    assert!(app.should_quit, "a clean form quits");
+
+    let mut app = app_in_details_of("work").await;
+    type_text(&mut app, "x");
+    assert!(form(&app).has_changes());
+    control(&mut app, 'c');
+    assert!(!app.should_quit);
+    assert_eq!(app.mode(), Mode::DiscardConfirm);
+
+    // The Help above an unsaved form closes on Ctrl-C and keeps the form.
+    let mut app = app_in_details_of("work").await;
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Right);
+    assert!(form(&app).has_changes());
+    press(&mut app, KeyCode::Char('?'));
+    assert_eq!(app.mode(), Mode::Help);
+    control(&mut app, 'c');
+    assert!(!app.should_quit);
+    assert_eq!(app.mode(), Mode::CalendarDetails);
+    assert!(form(&app).has_changes());
+}
+
+#[tokio::test]
 async fn the_name_row_edits_the_name_in_place_and_ctrl_s_renames_the_calendar() {
     let mut app = app_in_details_of("work").await;
     assert_eq!(form(&app).row, CalendarDetailsRow::Name);

@@ -119,6 +119,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_day_that_starts_in_a_dst_gap_keeps_its_timed_events() {
+        let app = dense_day_app(1, false).await;
+        let zone = crate::test_time::santiago();
+        // Chile starts DST on 2026-09-06: 00:00 does not exist. The day before fails too,
+        // because its end boundary is that missing midnight.
+        for day in [(2026, 9, 5), (2026, 9, 6)] {
+            let date = Date::new(day.0, day.1, day.2).unwrap();
+            let noon = local_time::resolve(&zone, date.at(12, 0, 0, 0))
+                .single()
+                .unwrap()
+                .timestamp();
+            let mut event = app.snapshot.events[0].clone();
+            event.start = noon;
+            event.end = noon + jiff::SignedDuration::from_hours(1);
+            let rows = agenda_event_rows(&zone, &[&event], date, date.tomorrow().unwrap());
+            assert_eq!(rows, vec![(date, 0)], "{date}");
+        }
+    }
+
+    #[tokio::test]
     async fn the_one_day_agenda_lists_an_event_that_spans_into_the_active_date() {
         let mut app = dense_day_app(2, false).await;
         app.zoom = Zoom::Agenda;

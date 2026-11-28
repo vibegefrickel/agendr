@@ -220,7 +220,7 @@ async fn a_removed_form_calendar_gets_an_invalid_index_and_an_error() {
 
     assert_eq!(app.event_form().unwrap().calendar_index, remaining_count);
     assert_eq!(
-        app.visible_status(),
+        app.visible_message(),
         Some(VisibleStatus::Error(
             "The draft calendar was removed; choose another calendar"
         ))
@@ -245,7 +245,7 @@ async fn a_removed_calendar_in_the_details_pane_returns_the_focus_to_the_list() 
 
     assert_eq!(app.mode(), Mode::CalendarManager);
     assert_eq!(
-        app.visible_status(),
+        app.visible_message(),
         Some(VisibleStatus::Notice("Selected calendar was removed"))
     );
 }
@@ -271,7 +271,7 @@ async fn a_removed_calendar_closes_the_details_form_below_the_help() {
     assert!(app.calendar_details().is_none());
     assert_eq!(app.modal_stack.len(), 1);
     assert_eq!(
-        app.visible_status(),
+        app.visible_message(),
         Some(VisibleStatus::Notice("Selected calendar was removed"))
     );
 }

@@ -10,7 +10,7 @@ async fn a_click_on_a_writable_event_selects_it_and_shows_no_drop_error() {
     let action =
         app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Release), Some(&geometry));
     assert!(action.is_none());
-    assert!(app.visible_status().is_none());
+    assert!(app.visible_message().is_none());
     assert_eq!(app.drag_session.state, DragState::Idle);
 }
 

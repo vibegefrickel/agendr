@@ -17,15 +17,38 @@ pub(super) enum KeyPrefix {
 type DateMove = fn(&mut App, i32);
 
 impl App {
+    /// Tells if the event editor or the details pane of the Calendar Manager holds a change.
+    fn has_unsaved_form(&self) -> bool {
+        // The Help sits above the form, and both lookups search the whole modal stack.
+        let form_dirty = || self.event_form().is_some_and(|form| form.dirty);
+        let details_changed = || {
+            self.calendar_details()
+                .is_some_and(crate::app::calendar_forms::CalendarDetailsForm::has_changes)
+        };
+        match self.mode() {
+            Mode::Form => form_dirty(),
+            Mode::CalendarDetails => details_changed(),
+            Mode::Help => form_dirty() || details_changed(),
+            _ => false,
+        }
+    }
+
     /// Dispatches one key on the date of the app clock.
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<AppCommand> {
         self.handle_key_at(key, self.clock.today())
     }
 
     /// Dispatches one key with `today` as the current date, so that a test fixes the date.
-    pub(super) fn handle_key_at(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
+    pub(super) fn handle_key_at(&mut self, mut key: KeyEvent, today: Date) -> Option<AppCommand> {
         if key.kind == crossterm::event::KeyEventKind::Release {
             return None;
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL)
+            && key.code == KeyCode::Char('c')
+            && self.has_unsaved_form()
+        {
+            // An unsaved form takes Ctrl-C like Esc, so that the discard question comes first.
+            key = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
         }
         if key.code == KeyCode::Esc && self.drag_session.event_id.is_some() {
             self.cancel_drag_session();

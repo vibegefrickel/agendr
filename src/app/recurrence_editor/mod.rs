@@ -2,7 +2,7 @@
 
 mod syntax;
 
-pub use syntax::{humanize_recurrence, parse_recurrence};
+pub use syntax::humanize_recurrence;
 
 use crate::model::{RecurrenceFrequency, RecurrenceRule, local_time, weekday_code};
 use jiff::{

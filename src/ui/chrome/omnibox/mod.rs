@@ -89,9 +89,6 @@ fn omnibox_view<'a>(
     let (text, tone) = match message? {
         VisibleStatus::Error(text) => (text, Tone::Alert),
         VisibleStatus::Notice(text) => (text, Tone::Note),
-        VisibleStatus::Backend { text, failed } => {
-            (text, if failed { Tone::Alert } else { Tone::Note })
-        }
     };
     Some(OmniboxView::Status {
         text,

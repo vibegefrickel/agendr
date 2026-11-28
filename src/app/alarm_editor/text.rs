@@ -2,7 +2,7 @@
 
 use super::AlarmValidationError;
 use crate::model::{
-    Alarm, instant,
+    instant,
     local_time::{self, LocalInstants},
 };
 use jiff::{
@@ -18,71 +18,34 @@ pub(super) enum AbsoluteResolution {
     Ambiguous(Timestamp, Timestamp),
 }
 
-/// Parses an alarm list such as `5m, 1h, @2026-09-01T09:00:00Z`. `none` or no text gives no
-/// alarms.
-pub fn parse_alarms(text: &str) -> Result<Vec<Alarm>, String> {
-    if text.trim().is_empty() || text.trim().eq_ignore_ascii_case("none") {
-        return Ok(vec![]);
-    }
-    text.split(',')
-        .map(|item| {
-            let item = item.trim();
-            if let Some(date) = item.strip_prefix('@') {
-                let absolute = instant::parse_rfc3339(date)
-                    .ok_or_else(|| format!("Invalid absolute alert: {item}"))?;
-                return Ok(Alarm {
-                    relative_seconds: None,
-                    absolute_date: Some(absolute),
-                    is_editable: true,
-                });
-            }
-            // Split off the last character, not the last byte: a byte split panics on "5ü".
-            let unit_start = item
-                .char_indices()
-                .next_back()
-                .map_or(0, |(index, _)| index);
-            let (number, unit) = item.split_at(unit_start);
-            let amount: i64 = number
-                .parse()
-                .ok()
-                .ok_or_else(|| format!("Invalid alert: {item}"))?;
-            if amount < 0 {
-                return Err(format!("Alert must be at or before the event: {item}"));
-            }
-            let multiplier = match unit.to_ascii_lowercase().as_str() {
-                "m" => 60,
-                "h" => 3600,
-                "d" => 86400,
-                _ => return Err(format!("Alert unit must be m, h, or d: {item}")),
-            };
-            let seconds = amount
-                .checked_mul(multiplier)
-                .ok_or_else(|| format!("Alert is too large: {item}"))?;
-            Ok(Alarm {
-                relative_seconds: Some(-seconds),
-                absolute_date: None,
-                is_editable: true,
-            })
-        })
-        .collect()
-}
-
-/// Parses the text of the custom input. It must hold exactly one relative alarm.
+/// Parses the text of the custom input. It must hold exactly one relative alarm, such as `5m`.
 pub(super) fn parse_relative_alarm_duration(text: &str) -> Result<i64, String> {
-    let alarm = parse_alarms(text)?;
-    match alarm.as_slice() {
-        [
-            Alarm {
-                relative_seconds: Some(seconds),
-                absolute_date: None,
-                ..
-            },
-        ] if *seconds <= 0 => Ok(*seconds),
-        _ => Err("Custom alarm must be one relative duration such as 5m, 2h, or 1d".into()),
-    }
+    let error = || "Custom alarm must be one relative duration such as 5m, 2h, or 1d".to_owned();
+    let item = text.trim();
+    // Split off the last character, not the last byte: a byte split panics on "5ü".
+    let unit_start = item
+        .char_indices()
+        .next_back()
+        .map_or(0, |(index, _)| index);
+    let (number, unit) = item.split_at(unit_start);
+    let amount: i64 = number
+        .parse()
+        .ok()
+        .filter(|amount| *amount >= 0)
+        .ok_or_else(error)?;
+    let multiplier = match unit.to_ascii_lowercase().as_str() {
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return Err(error()),
+    };
+    amount
+        .checked_mul(multiplier)
+        .map(|seconds| -seconds)
+        .ok_or_else(error)
 }
 
-/// Gives an offset in the largest whole unit, in the syntax that `parse_alarms` reads.
+/// Gives an offset in the largest whole unit, in the syntax that `parse_relative_alarm_duration` reads.
 pub(super) fn relative_duration_text(relative_seconds: i64) -> String {
     let seconds = relative_seconds.unsigned_abs();
     if seconds == 0 {

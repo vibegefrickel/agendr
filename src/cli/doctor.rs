@@ -3,7 +3,6 @@
 use agendr::{
     backend::{
         CalendarBackend, EventKitBackend, IPC_PROTOCOL_VERSION, MockBackend, resolve_service,
-        service_search_paths,
     },
     cache::Cache,
     config::Config,
@@ -101,16 +100,12 @@ fn macos_version() -> String {
         .map_or_else(|| "unavailable".into(), |version| version.trim().to_owned())
 }
 
-/// Finds the helper. If none exists, names the first search path. The mock needs no helper.
+/// Finds the helper. If none exists, gives `None`. The mock needs no helper.
 fn helper_path(config: &Config, use_mock: bool) -> Option<PathBuf> {
     if use_mock {
         return None;
     }
-    resolve_service(config.service_path.as_deref()).or_else(|| {
-        service_search_paths(config.service_path.as_deref())
-            .into_iter()
-            .next()
-    })
+    resolve_service(config.service_path.as_deref())
 }
 
 /// Prints the same report for a connected and for an unreachable backend.
@@ -174,6 +169,18 @@ mod tests {
         let path = dir.path().join("cache.sqlite3");
         let cache = Cache::open(&path).unwrap();
         (dir, cache)
+    }
+
+    #[test]
+    fn a_missing_helper_has_no_path() {
+        let config = Config {
+            service_path: Some(PathBuf::from("/nonexistent/agendr-service")),
+            ..Config::default()
+        };
+        // An invariant check, no regression test: with a helper build, the old code passes too.
+        // A path that is no file must never be a found helper.
+        assert!(helper_path(&config, false).is_none_or(|path| path.is_file()));
+        assert!(helper_path(&config, true).is_none());
     }
 
     #[test]

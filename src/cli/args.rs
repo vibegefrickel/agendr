@@ -18,7 +18,7 @@ use jiff::civil::Date;
 )]
 pub(crate) struct Cli {
     /// Use demo calendars instead of EventKit
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub(crate) mock: bool,
     #[command(subcommand)]
     pub(crate) command: Option<Command>,
@@ -28,11 +28,7 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Check the configuration, the cache and the EventKit connection
-    Doctor {
-        /// Use demo calendars instead of EventKit
-        #[arg(long)]
-        mock: bool,
-    },
+    Doctor,
     /// Show the event pipeline for one local calendar day
     DebugEvents(DebugEventsArgs),
     /// Show or clean the local cache
@@ -62,9 +58,6 @@ pub(crate) struct DebugEventsArgs {
     /// End the EventKit range before this day (default: the next day)
     #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
     pub(crate) range_end: Option<Date>,
-    /// Use demo calendars instead of EventKit
-    #[arg(long)]
-    pub(crate) mock: bool,
 }
 
 /// The actions of `agendr cache`.
@@ -89,12 +82,6 @@ impl Cli {
     /// Tells if agendr uses the demo calendars: `--mock` before or after the subcommand.
     pub(crate) const fn use_mock(&self) -> bool {
         self.mock
-            || match &self.command {
-                Some(
-                    Command::Doctor { mock } | Command::DebugEvents(DebugEventsArgs { mock, .. }),
-                ) => *mock,
-                _ => false,
-            }
     }
 
     /// Tells if the subcommand logs to a terminal stderr. The TUI owns the screen, and
@@ -102,7 +89,7 @@ impl Cli {
     pub(crate) const fn is_logging_command(&self) -> bool {
         matches!(
             self.command,
-            Some(Command::Doctor { .. } | Command::DebugEvents(_) | Command::Cache { .. })
+            Some(Command::Doctor | Command::DebugEvents(_) | Command::Cache { .. })
         )
     }
 }
@@ -167,10 +154,7 @@ mod tests {
     #[test]
     fn doctor_takes_mock_before_or_after_the_command() {
         let arguments = parse(&["doctor"]).unwrap();
-        assert!(matches!(
-            arguments.command,
-            Some(Command::Doctor { mock: false })
-        ));
+        assert!(matches!(arguments.command, Some(Command::Doctor)));
         assert!(!arguments.use_mock());
         assert!(arguments.is_logging_command());
         assert!(parse(&["doctor", "--mock"]).unwrap().use_mock());
@@ -204,12 +188,12 @@ mod tests {
             "--mock",
         ])
         .unwrap();
+        let mock = arguments.use_mock();
         let Some(Command::DebugEvents(DebugEventsArgs {
             date: day,
             refresh,
             range_start,
             range_end,
-            mock,
         })) = arguments.command
         else {
             panic!("{arguments:?}");
