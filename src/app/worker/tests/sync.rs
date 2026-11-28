@@ -26,8 +26,6 @@ async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
         start,
         end,
         all_day_range: None,
-        reason: RangeReason::VisibleDay,
-        priority: RangePriority::Interactive,
     }));
     let has_late = |snapshot: &Snapshot| snapshot.events.iter().any(|event| event.id == late.id);
     wait_for_snapshot(&mut updates, has_late, "the viewed range must load").await;
@@ -351,8 +349,6 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
         start,
         end: start + SignedDuration::from_hours(24),
         all_day_range: None,
-        reason: RangeReason::VisibleDay,
-        priority: RangePriority::Interactive,
     };
     for force_refresh in [false, true] {
         load_visible_range(&backend, &cache, &updates, request, force_refresh).await;
@@ -434,4 +430,78 @@ async fn the_refresh_command_loads_the_cache_window_again() {
         "a refresh sends the window again"
     );
     assert!(matches!(updates.last(), Some(WorkerUpdate::Syncing(false))));
+}
+
+#[tokio::test]
+async fn future_events_move_to_an_earlier_time_refreshes_the_new_slot() {
+    let backend = crate::backend::MockBackend::seeded();
+    let mut moved = event_in_three_years(&backend).await;
+    let old_start = moved.start;
+    moved.start = old_start - SignedDuration::from_hours(48);
+    moved.end = moved.start + SignedDuration::from_hours(1);
+    backend.set_events_for_test(vec![moved.clone()]);
+    let (cache, _directory) = temp_cache();
+    cache
+        .replace_events(
+            old_start - SignedDuration::from_hours(72),
+            old_start + SignedDuration::from_hours(72),
+            &[],
+        )
+        .unwrap();
+    let (updates, _receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Updated {
+        event_id: moved.id.clone(),
+        before_interval: (old_start, old_start + SignedDuration::from_hours(1)),
+        after_interval: (moved.start, moved.end),
+        recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
+    };
+    let backend: Arc<dyn CalendarBackend> = Arc::new(backend);
+
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+
+    assert!(
+        cache.event(&moved.id).unwrap().is_some(),
+        "the refresh must cover the earlier slot of the moved series"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_startup_sync_still_forgets_the_coverage_outside_the_window() {
+    let (worker, _receiver, _directory) = worker_on(FailingMetadataBackend {
+        fail_events: true,
+        ..FailingMetadataBackend::new(false)
+    });
+    let late = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
+    let (start, end) = (late, late + SignedDuration::from_hours(24));
+    worker.cache.replace_events(start, end, &[]).unwrap();
+
+    worker.synchronize(OutsideCoverage::Forget).await;
+
+    assert!(!worker.cache.range_is_fetched(start, end).unwrap());
+}
+
+/// Counts the snapshots in `updates`.
+fn snapshot_count(updates: &[WorkerUpdate]) -> usize {
+    updates
+        .iter()
+        .filter(|update| matches!(update, WorkerUpdate::Snapshot(_)))
+        .count()
+}
+
+#[tokio::test]
+async fn a_refetch_of_several_released_ranges_sends_one_snapshot_for_them() {
+    let (worker, mut receiver, _directory) = failing_metadata_worker(false);
+    let late = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
+    for offset in [0, 240] {
+        let start = late + SignedDuration::from_hours(offset);
+        worker
+            .cache
+            .replace_events(start, start + SignedDuration::from_hours(24), &[])
+            .unwrap();
+    }
+
+    worker.synchronize(OutsideCoverage::Refetch).await;
+
+    // One snapshot for the window and one for both released ranges.
+    assert_eq!(snapshot_count(&drain_updates(&mut receiver)), 2);
 }

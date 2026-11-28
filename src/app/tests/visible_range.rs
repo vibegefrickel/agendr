@@ -1,5 +1,4 @@
 use super::*;
-use crate::range::{RangePriority, RangeReason};
 use crate::test_time::{berlin, zoned};
 use jiff::{ToSpan as _, civil::date, tz::TimeZone};
 
@@ -140,8 +139,6 @@ fn a_range_failure_without_a_stored_request_keeps_a_request_for_the_current_rang
             start_date: date(2026, 9, 10),
             end_date_exclusive: date(2026, 9, 11),
         }),
-        reason: RangeReason::VisibleWeek,
-        priority: RangePriority::Interactive,
     };
     assert_eq!(
         app.visible_range_state,

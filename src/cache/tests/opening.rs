@@ -187,6 +187,31 @@ fn corrupt_cache_without_companions_moves_one_file_aside() {
 }
 
 #[test]
+fn a_readable_cache_with_a_broken_index_moves_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    drop(Cache::open(&path).unwrap());
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO fetched_ranges VALUES ('a', 'z', 'now'), ('b', 'y', 'now');
+             PRAGMA writable_schema=ON;
+             UPDATE sqlite_schema
+                SET sql = 'CREATE INDEX fetched_ranges_cover_idx ON fetched_ranges(ends_at, starts_at)'
+              WHERE name = 'fetched_ranges_cover_idx';
+             PRAGMA writable_schema=OFF;",
+        )
+        .unwrap();
+    drop(connection);
+
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+
+    assert_eq!(recovery.unwrap().quarantined_paths.len(), 1);
+    cache.health_check().unwrap();
+    assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
+}
+
+#[test]
 fn only_sqlite_corruption_messages_count_as_corruption() {
     for text in [
         "file is not a database",

@@ -6,7 +6,7 @@ use crate::{
     cache::{Cache, DateRange},
     channel::SendOrDrop as _,
     model::{AuthorizationStatus, instant},
-    range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
+    range::{RangeLoader, RangeRequest},
 };
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -81,19 +81,11 @@ async fn refetch_outside_window(
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
     released: Vec<DateRange>,
 ) -> Result<(), String> {
-    for range in released {
-        let snapshot = loader
-            .refresh_range(RangeRequest {
-                id: 0,
-                start: range.start,
-                end: range.end,
-                all_day_range: None,
-                reason: RangeReason::EventKitChange,
-                priority: RangePriority::Background,
-            })
-            .await?;
-        updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    if released.is_empty() {
+        return Ok(());
     }
+    let snapshot = loader.refresh_ranges(released).await?;
+    updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
     Ok(())
 }
 
@@ -113,8 +105,8 @@ pub(super) async fn synchronize(
     updates.send_or_drop(WorkerUpdate::Syncing(false));
 }
 
-/// Makes sure that agendr has calendar access. Then it loads the metadata and all events of
-/// the window.
+/// Forgets the coverage outside the window when `outside` asks for it. Then it makes sure that
+/// agendr has calendar access and loads the metadata and all events of the window.
 async fn refresh_window(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
@@ -122,9 +114,18 @@ async fn refresh_window(
     window: DateRange,
     outside: OutsideCoverage,
 ) -> Result<(), String> {
+    let DateRange { start, end } = window;
+    // The forget comes first, so that a failed access check or window load still releases the
+    // stale coverage outside the window.
+    let released = if outside == OutsideCoverage::Keep {
+        Vec::new()
+    } else {
+        cache
+            .forget_coverage_outside(start, end)
+            .map_err(|error| error.to_string())?
+    };
     ensure_full_access(backend, cache, updates).await?;
     load_calendar_metadata(backend, updates).await;
-    let DateRange { start, end } = window;
     tracing::debug!(
         range_start = %instant::rfc3339(start),
         range_end = %instant::rfc3339(end),
@@ -138,19 +139,12 @@ async fn refresh_window(
             start,
             end,
             all_day_range: None,
-            reason: RangeReason::BackgroundRefresh,
-            priority: RangePriority::Background,
         })
         .await?;
     updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
     tracing::debug!(snapshot = "updated", "cache refresh completed");
-    if outside != OutsideCoverage::Keep {
-        let released = cache
-            .forget_coverage_outside(start, end)
-            .map_err(|error| error.to_string())?;
-        if outside == OutsideCoverage::Refetch {
-            refetch_outside_window(&loader, updates, released).await?;
-        }
+    if outside == OutsideCoverage::Refetch {
+        refetch_outside_window(&loader, updates, released).await?;
     }
     Ok(())
 }

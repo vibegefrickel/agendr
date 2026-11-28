@@ -24,7 +24,6 @@ async fn a_calendar_change_sends_its_result_and_then_the_reloaded_calendar_list(
         .await;
     let updates = drain_updates(&mut receiver);
     let [
-        WorkerUpdate::CalendarSaving,
         WorkerUpdate::CalendarRenameSucceeded(renamed),
         WorkerUpdate::Snapshot(snapshot),
     ] = updates.as_slice()
@@ -62,10 +61,8 @@ async fn a_sequence_runs_its_calendar_changes_in_order() {
         .await;
     let updates = drain_updates(&mut receiver);
     let [
-        WorkerUpdate::CalendarSaving,
         WorkerUpdate::CalendarRenameSucceeded(renamed),
         WorkerUpdate::Snapshot(_),
-        WorkerUpdate::CalendarSaving,
         WorkerUpdate::CalendarColorSucceeded(colored),
         WorkerUpdate::Snapshot(snapshot),
     ] = updates.as_slice()
@@ -135,11 +132,8 @@ async fn a_failed_calendar_change_sends_the_calendar_error_of_the_manager() {
         assert_eq!(
             describe(&drain_updates(&mut receiver)),
             [
-                "CalendarSaving".to_owned(),
                 format!("CalendarCreateFailed({expected:?})"),
-                "CalendarSaving".to_owned(),
                 format!("CalendarRenameFailed({expected:?})"),
-                "CalendarSaving".to_owned(),
                 format!("CalendarColorFailed({expected:?})"),
                 format!("CalendarDeleteFailed({expected:?})"),
             ]
@@ -159,7 +153,6 @@ async fn a_calendar_change_with_an_unwritable_cache_names_the_local_refresh() {
         .await;
     let updates = drain_updates(&mut receiver);
     let [
-        WorkerUpdate::CalendarSaving,
         WorkerUpdate::CalendarRenameSucceeded(renamed),
         WorkerUpdate::Error(_),
     ] = updates.as_slice()
@@ -171,7 +164,7 @@ async fn a_calendar_change_with_an_unwritable_cache_names_the_local_refresh() {
         ("work", "Office")
     );
     assert_eq!(
-        describe(&updates[2..]),
+        describe(&updates[1..]),
         [
             "Error(\"Calendar renamed, but local metadata refresh failed: no such table: calendars\")"
         ]

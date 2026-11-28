@@ -11,7 +11,11 @@ impl Cache {
     pub(super) fn integrity_check(connection: &mut Connection) -> Result<()> {
         let status: String =
             connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-        anyhow::ensure!(status == "ok", "SQLite integrity check: {status}");
+        // The prefix lets `is_sqlite_corruption` start the recovery for a readable corrupt cache.
+        anyhow::ensure!(
+            status == "ok",
+            "database corruption: SQLite integrity check: {status}"
+        );
         Ok(())
     }
 

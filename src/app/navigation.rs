@@ -11,7 +11,7 @@ use crate::{
         local_midnight_in, year_layout, year_layout_for,
     },
     model::CalendarDateRange,
-    range::{RangePriority, RangeReason, RangeRequest},
+    range::RangeRequest,
 };
 use jiff::{Timestamp, ToSpan as _, civil::Date};
 use ratatui::layout::Rect;
@@ -126,14 +126,6 @@ impl App {
                 start_date,
                 end_date_exclusive,
             }),
-            reason: match self.zoom {
-                Zoom::Agenda | Zoom::Days(1) => RangeReason::VisibleDay,
-                Zoom::Days(_) => RangeReason::VisibleWeek,
-                Zoom::Fortnight | Zoom::Month | Zoom::Year | Zoom::Years => {
-                    RangeReason::VisibleMonth
-                }
-            },
-            priority: RangePriority::Interactive,
         };
         self.visible_range = Some(request);
         self.visible_range_state = VisibleRangeState::Loading;
@@ -163,8 +155,6 @@ impl App {
                     end_date_exclusive,
                 })
             },
-            reason: RangeReason::VisibleWeek,
-            priority: RangePriority::Interactive,
         });
         self.visible_range_state = VisibleRangeState::Failed(VisibleRangeError {
             request_id: id,

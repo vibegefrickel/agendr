@@ -126,8 +126,6 @@ pub enum WorkerUpdate {
     RangeLoaded(u64),
     /// The range with this request id failed. The text is for the status line.
     RangeFailed(u64, String),
-    /// A calendar create, rename or color change started. Calendar changes have no session.
-    CalendarSaving,
     /// The worker started the event change of `session`.
     MutationSaving {
         /// The session of the event change.

@@ -124,8 +124,6 @@ async fn a_date_directive_alone_logs_the_events_of_both_load_phases() {
             start,
             end,
             all_day_range: None,
-            reason: RangeReason::BackgroundRefresh,
-            priority: RangePriority::Background,
         })
         .await
         .unwrap();

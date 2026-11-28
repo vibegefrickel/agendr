@@ -14,8 +14,6 @@ fn request(start: Timestamp, end: Timestamp) -> RangeRequest {
         start,
         end,
         all_day_range: None,
-        reason: RangeReason::VisibleWeek,
-        priority: RangePriority::Interactive,
     }
 }
 

@@ -3,13 +3,13 @@
 use super::{EventMutation, Interval, MutationEffect, WorkerTask, WorkerUpdate};
 use crate::{
     backend::{BackendError, CalendarBackend},
-    cache::Cache,
+    cache::{Cache, DateRange},
     channel::SendOrDrop as _,
     model::{
-        AlarmMutation, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation,
+        AlarmMutation, Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation,
         RecurrenceMutationScope,
     },
-    range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
+    range::RangeLoader,
 };
 use jiff::SignedDuration;
 use std::sync::Arc;
@@ -128,15 +128,8 @@ impl WorkerTask {
         let Some(id) = id else {
             return Ok(None);
         };
-        let snapshot = self
-            .cache
-            .load_snapshot()
-            .map_err(|error| error.to_string())?;
-        Ok(snapshot
-            .events
-            .into_iter()
-            .find(|item| item.id == id)
-            .map(|item| (item.start, item.end)))
+        let event = self.cache.event(id).map_err(|error| error.to_string())?;
+        Ok(event.map(|item| (item.start, item.end)))
     }
 
     /// Runs after the success update, because the success status replaces an earlier error.
@@ -148,36 +141,35 @@ impl WorkerTask {
     }
 
     /// Resolves the provider target of a delete from the cache, so that the UI never sends it.
-    async fn delete_cached_event(
-        &self,
-        id: &str,
-        span: EventSpan,
-    ) -> (Option<Interval>, Result<(), String>) {
-        let snapshot = match self.cache.load_snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(error) => return (None, Err(format!("local cache could not be read: {error}"))),
-        };
-        let selected = snapshot.events.into_iter().find(|item| item.id == id);
-        let before = selected.as_ref().map(|item| (item.start, item.end));
-        let target = selected.and_then(|event| {
-            event.provider_id.map(|provider_id| EventMutationTarget {
-                provider_id,
-                calendar_id: event.calendar_id,
-                occurrence_start: event.start,
-            })
-        });
-        let result = match target {
-            Some(target) => self
-                .backend
-                .delete_event(target, span)
-                .await
-                .map_err(|error| error.to_string()),
-            None => Err(BackendError::Invalid(
+    /// Gives the interval that the event leaves.
+    async fn delete_cached_event(&self, id: &str, span: EventSpan) -> Result<Interval, String> {
+        let selected = self
+            .cache
+            .event(id)
+            .map_err(|error| format!("local cache could not be read: {error}"))?;
+        let Some(Event {
+            provider_id: Some(provider_id),
+            calendar_id,
+            start,
+            end,
+            ..
+        }) = selected
+        else {
+            return Err(BackendError::Invalid(
                 "event provider identity is unavailable; refresh before deleting".into(),
             )
-            .to_string()),
+            .to_string());
         };
-        (before, result)
+        let target = EventMutationTarget {
+            provider_id,
+            calendar_id,
+            occurrence_start: start,
+        };
+        self.backend
+            .delete_event(target, span)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok((start, end))
     }
 
     /// Deletes the event and refreshes the range that it leaves.
@@ -190,31 +182,18 @@ impl WorkerTask {
     ) {
         self.updates
             .send_or_drop(WorkerUpdate::MutationSaving { session });
-        let (before, result) = self.delete_cached_event(&id, span).await;
-        match result {
-            Ok(()) => {
-                if let Some(interval) = before {
-                    let effect = MutationEffect::Deleted {
-                        event_id: id,
-                        interval,
-                        recurrence_scope,
-                    };
-                    self.updates.send_or_drop(WorkerUpdate::MutationSucceeded {
-                        session,
-                        effect: effect.clone(),
-                    });
-                    refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect)
-                        .await;
-                } else {
-                    self.updates.send_or_drop(WorkerUpdate::MutationSucceeded {
-                        session,
-                        effect: MutationEffect::Deleted {
-                            event_id: id,
-                            interval: (self.now(), self.now() + SignedDuration::from_hours(24)),
-                            recurrence_scope,
-                        },
-                    });
-                }
+        match self.delete_cached_event(&id, span).await {
+            Ok(interval) => {
+                let effect = MutationEffect::Deleted {
+                    event_id: id,
+                    interval,
+                    recurrence_scope,
+                };
+                self.updates.send_or_drop(WorkerUpdate::MutationSucceeded {
+                    session,
+                    effect: effect.clone(),
+                });
+                refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
             Err(error) => {
                 self.updates.send_or_drop(WorkerUpdate::MutationFailed {
@@ -237,34 +216,24 @@ pub(super) async fn refresh_mutation_effect(
     let Some((refreshes, refreshes_are_covered)) = refresh_intervals(cache, updates, effect) else {
         return;
     };
+    let margin = if refreshes_are_covered {
+        SignedDuration::ZERO
+    } else {
+        SignedDuration::from_hours(MARGIN_HOURS)
+    };
+    let ranges = refreshes
+        .into_iter()
+        .map(|(start, end)| DateRange {
+            start: start - margin,
+            end: end + margin,
+        })
+        .collect();
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
-    for (start, end) in refreshes {
-        let request = RangeRequest {
-            id: 0,
-            start: if refreshes_are_covered {
-                start
-            } else {
-                start - SignedDuration::from_hours(MARGIN_HOURS)
-            },
-            end: if refreshes_are_covered {
-                end
-            } else {
-                end + SignedDuration::from_hours(MARGIN_HOURS)
-            },
-            all_day_range: None,
-            reason: RangeReason::EventKitChange,
-            priority: RangePriority::Critical,
-        };
-        match loader.refresh_range(request).await {
-            Ok(snapshot) => {
-                updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
-            }
-            Err(error) => {
-                updates.send_or_drop(WorkerUpdate::Error(format!(
-                    "Event saved, but refreshing its range failed: {error}"
-                )));
-            }
-        }
+    match loader.refresh_ranges(ranges).await {
+        Ok(snapshot) => updates.send_or_drop(WorkerUpdate::Snapshot(snapshot)),
+        Err(error) => updates.send_or_drop(WorkerUpdate::Error(format!(
+            "Event saved, but refreshing its range failed: {error}"
+        ))),
     }
 }
 
@@ -293,8 +262,9 @@ fn refresh_intervals(
             ..
         } => (
             vec![*before_interval, *after_interval],
+            // A move to an earlier time starts the refresh at the new slot.
             (*recurrence_scope == Some(RecurrenceMutationScope::FutureEvents))
-                .then_some(before_interval.0),
+                .then_some(before_interval.0.min(after_interval.0)),
         ),
     };
     // A plain or a ThisEvent change refreshes its intervals with a margin. A FutureEvents

@@ -29,9 +29,6 @@ async fn each_failed_calendar_change_shows_the_text_of_its_provider_error() {
             "{change:?}"
         );
         assert_eq!(modes(&app), form_modes, "{change:?}");
-        if change != CalendarChange::Delete {
-            app.apply_update(WorkerUpdate::CalendarSaving);
-        }
 
         app.apply_update(failed(error));
 

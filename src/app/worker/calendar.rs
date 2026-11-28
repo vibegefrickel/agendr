@@ -28,9 +28,8 @@ impl WorkerTask {
         }
     }
 
-    /// Shows the saving state first, because a create can take seconds in `EventKit`.
+    /// Creates a calendar. The UI sets the saving state itself when it sends the request.
     pub(super) async fn create_calendar(&self, request: CreateCalendarRequest) {
-        self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
         let change = self.backend.create_calendar(request);
         self.run_calendar_change(
             change,
@@ -41,9 +40,8 @@ impl WorkerTask {
         .await;
     }
 
-    /// Shows the saving state first, so that the manager blocks a second rename.
+    /// Renames a calendar. The UI sets the saving state itself when it sends the request.
     pub(super) async fn rename_calendar(&self, request: RenameCalendarRequest) {
-        self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
         let change = self.backend.rename_calendar(request);
         self.run_calendar_change(
             change,
@@ -54,9 +52,9 @@ impl WorkerTask {
         .await;
     }
 
-    /// Shows the saving state first, so that the manager blocks a second color change.
+    /// Changes the color of a calendar. The UI sets the saving state itself when it sends the
+    /// request.
     pub(super) async fn set_calendar_color(&self, request: SetCalendarColorRequest) {
-        self.updates.send_or_drop(WorkerUpdate::CalendarSaving);
         let change = self.backend.set_calendar_color(request);
         self.run_calendar_change(
             change,
@@ -67,8 +65,7 @@ impl WorkerTask {
         .await;
     }
 
-    /// Deletes a calendar. The UI sets the deleting state itself. A saving state from the
-    /// worker replaces it, so the delete sends none.
+    /// Deletes a calendar. The UI sets the deleting state itself.
     pub(super) async fn delete_calendar(&self, request: DeleteCalendarRequest) {
         let change = self.backend.delete_calendar(request);
         self.run_calendar_change(

@@ -6,7 +6,7 @@ use agendr::{
     cache::Cache,
     config::Config,
     model::{Event as CalendarEvent, FetchRequest, InstantRange, instant},
-    range::{RangeLoader, RangePriority, RangeReason, RangeRequest},
+    range::{RangeLoader, RangeRequest},
 };
 use anyhow::Result;
 use std::{
@@ -176,8 +176,6 @@ pub(super) async fn refresh_provider_range(
             start: provider.start,
             end: provider.end,
             all_day_range: None,
-            reason: RangeReason::BackgroundRefresh,
-            priority: RangePriority::Background,
         })
         .await
         .map_err(anyhow::Error::msg)?;

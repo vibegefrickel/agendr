@@ -255,8 +255,8 @@ async fn an_update_names_the_cached_slot_that_the_event_leaves_and_its_new_slot(
             describe(&updates[..1]),
             [format!("MutationSaving {{ session: {session} }}")]
         );
-        // The worker refreshes the old and the new slot, one snapshot each. Both show the
-        // event at its new time.
+        // The worker refreshes the old and the new slot in one snapshot. It shows the event at
+        // its new time.
         let refreshed = updates[2..]
             .iter()
             .map(|update| match update {
@@ -268,7 +268,7 @@ async fn an_update_names_the_cached_slot_that_the_event_leaves_and_its_new_slot(
                 _ => panic!("{:?}", describe(&updates)),
             })
             .collect::<Vec<_>>();
-        assert_eq!(refreshed, [Some(start), Some(start)]);
+        assert_eq!(refreshed, [Some(start)]);
         assert_eq!(cached_event(&worker, "mock-review").start, start);
     }
 }
@@ -447,14 +447,10 @@ async fn a_future_events_delete_refreshes_the_loaded_ranges_without_a_margin() {
             expected,
             "{scope:?}"
         );
-        let refreshes = if scope == Some(RecurrenceMutationScope::FutureEvents) {
-            2
-        } else {
-            1
-        };
+        // The worker loads every range in one refresh and sends one snapshot.
         assert_eq!(
             describe(&drain_updates(&mut receiver)),
-            vec!["Snapshot([])"; refreshes],
+            ["Snapshot([])"],
             "{scope:?}"
         );
     }
@@ -483,7 +479,7 @@ async fn a_future_events_refresh_without_readable_coverage_reports_it_and_loads_
 }
 
 #[tokio::test]
-async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
+async fn a_failed_range_refresh_after_a_save_reports_one_error() {
     let start: Timestamp = "2026-09-10T08:00:00Z".parse().unwrap();
     let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
         fail_events: true,
@@ -503,7 +499,7 @@ async fn a_failed_range_refresh_after_a_save_reports_each_interval() {
     refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
     let error = "Error(\"Event saved, but refreshing its range failed: calendar service is \
                  unavailable: events test failure\")";
-    assert_eq!(describe(&drain_updates(&mut receiver)), [error, error]);
+    assert_eq!(describe(&drain_updates(&mut receiver)), [error]);
 }
 
 #[tokio::test]

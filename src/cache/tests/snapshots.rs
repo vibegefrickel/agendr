@@ -213,3 +213,25 @@ fn unreadable_event_row_fails_the_snapshot_instead_of_dropping_it() {
     cache.load_snapshot().unwrap_err();
     cache.search("x", 10).unwrap_err();
 }
+
+#[test]
+fn one_event_reads_by_its_id_without_the_other_rows() {
+    let (_dir, cache) = temporary_cache();
+    let stored = event("Standup");
+    cache
+        .replace_events(stored.start, stored.end, std::slice::from_ref(&stored))
+        .unwrap();
+    cache
+        .with_connection(|conn| {
+            conn.execute_batch(
+                "INSERT INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
+                     VALUES('broken','cal-1','x','2026','2026','x','{not json');",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(cache.event(&stored.id).unwrap(), Some(stored));
+    assert_eq!(cache.event("missing").unwrap(), None);
+    cache.event("broken").unwrap_err();
+}

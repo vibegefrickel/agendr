@@ -18,7 +18,7 @@ impl Cache {
     /// A permission error or another file system error stays an error, so that no data goes
     /// away without need.
     pub fn open_with_recovery(path: impl AsRef<Path>) -> Result<(Self, Option<CacheRecovery>)> {
-        Self::open_with_recovery_using(path, |opened| Self::open_checked(opened))
+        Self::open_with_recovery_using(path, |opened| Self::open(opened))
     }
 
     /// Runs the recovery with a given open step, so that a test can change the files between the

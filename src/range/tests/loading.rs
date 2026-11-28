@@ -15,8 +15,6 @@ async fn ensure_range_records_coverage_for_the_requested_interval() {
         start: "2030-01-01T00:00:00Z".parse().unwrap(),
         end: "2030-02-01T00:00:00Z".parse().unwrap(),
         all_day_range: None,
-        reason: RangeReason::VisibleMonth,
-        priority: RangePriority::Interactive,
     };
     loader.ensure_range(request).await.unwrap();
     assert!(cache.range_is_fetched(request.start, request.end).unwrap());
@@ -37,8 +35,6 @@ async fn trusted_all_day_fixture_survives_fetch_and_cache_despite_shifted_instan
             start_date: date(2026, 9, 10),
             end_date_exclusive: date(2026, 9, 11),
         }),
-        reason: RangeReason::VisibleDay,
-        priority: RangePriority::Critical,
     };
     let snapshot = loader.ensure_range(request).await.unwrap();
     let event = snapshot
@@ -66,8 +62,6 @@ async fn authoritative_refresh_replaces_a_complete_but_stale_day_with_all_provid
             start_date: date(2026, 8, 27),
             end_date_exclusive: date(2026, 8, 28),
         }),
-        reason: RangeReason::VisibleDay,
-        priority: RangePriority::Interactive,
     };
     let template = backend
         .events(

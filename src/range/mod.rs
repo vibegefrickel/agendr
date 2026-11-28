@@ -18,40 +18,6 @@ use jiff::{SignedDuration, Timestamp};
 use std::sync::{Arc, atomic::Ordering};
 use tracing::Level;
 
-/// Why the app asks for a range. The loader keeps it in the request but does not read it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RangeReason {
-    /// The user sees one day or the agenda.
-    VisibleDay,
-    /// The user sees several days of a time grid.
-    VisibleWeek,
-    /// The user sees the Fortnight, the Month, the Year or the Years level.
-    VisibleMonth,
-    /// The agenda needs more days. No code sends this reason now.
-    AgendaPage,
-    /// A search result or a date jump needs the range. No code sends this reason now.
-    SearchTarget,
-    /// The app loads a range near the visible one in advance. No code sends this reason now.
-    Preload,
-    /// A change in the calendar store, from agendr or from another app, needs a refresh.
-    EventKitChange,
-    /// The periodic refresh of the worker, or `agendr debug-events`, asks for the range.
-    BackgroundRefresh,
-}
-
-/// How urgent a range is. The loader keeps it in the request but does not read it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum RangePriority {
-    /// The refresh after a change that agendr made itself.
-    Critical,
-    /// The visible range after a move of the date or the zoom.
-    Interactive,
-    /// A range near the visible one. No code sends this priority now.
-    Preload,
-    /// A refresh after a change in the calendar store, and the periodic refresh.
-    Background,
-}
-
 /// One range that the app wants in the cache.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RangeRequest {
@@ -64,10 +30,6 @@ pub struct RangeRequest {
     /// The calendar dates that a visible all-day row needs. The coverage uses only the UTC
     /// interval.
     pub all_day_range: Option<CalendarDateRange>,
-    /// Why the app asks for the range.
-    pub reason: RangeReason,
-    /// How urgent the range is.
-    pub priority: RangePriority,
 }
 
 /// Fetches ranges from the backend and writes them into the cache.
@@ -113,6 +75,13 @@ impl RangeLoader {
             request.all_day_range,
         )
         .await
+    }
+
+    /// Fetches several ranges again with one calendar read and gives one snapshot, so that a
+    /// refresh of many ranges asks the helper for the calendars once. The first range that fails
+    /// stops the load and stays unfetched.
+    pub async fn refresh_ranges(&self, ranges: Vec<DateRange>) -> Result<Snapshot, String> {
+        self.load_gaps(ranges, None).await
     }
 
     async fn load_gaps(

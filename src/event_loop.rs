@@ -404,11 +404,11 @@ mod tests {
         // first ready one. The update then comes first in 3 of 4 rounds, so 64 rounds pass by
         // chance in about 1 of 10^8 runs.
         for _ in 0..64 {
-            sender.send(WorkerUpdate::CalendarSaving).unwrap();
+            sender.send(WorkerUpdate::Syncing(true)).unwrap();
             let mut events =
                 futures_util::stream::iter([Ok(Event::Key(KeyEvent::from(KeyCode::Tab)))]);
             let wake = next_wake(&mut events, &mut updates, pending::<()>(), pending()).await;
-            assert!(matches!(wake, Wake::Update(WorkerUpdate::CalendarSaving)));
+            assert!(matches!(wake, Wake::Update(WorkerUpdate::Syncing(true))));
         }
     }
 }

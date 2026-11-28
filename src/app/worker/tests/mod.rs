@@ -6,7 +6,6 @@ use crate::{
     backend::BackendError,
     config::Config,
     model::{AuthorizationStatus, Event, EventMutationTarget},
-    range::{RangePriority, RangeReason},
 };
 use jiff::{SignedDuration, Timestamp, ToSpan as _};
 use tuilibr::programs::is_openable_link;

@@ -53,6 +53,19 @@ impl Cache {
         })
     }
 
+    /// Reads one cached event by its id, so that an event change does not parse the whole cache.
+    pub fn event(&self, id: &str) -> Result<Option<Event>> {
+        self.with_connection(|connection| {
+            connection
+                .query_row("SELECT raw_json FROM events WHERE id = ?1", [id], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()?
+                .map(|raw| Ok(serde_json::from_str(&raw)?))
+                .transpose()
+        })
+    }
+
     /// Reads the stored events that overlap one day, for `agendr debug-events`. An all-day event
     /// with valid dates matches by its dates, never by its UTC instants.
     pub fn events_intersecting_diagnostic_day(

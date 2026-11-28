@@ -3,7 +3,6 @@ use crate::{
     app::test_support::{FIXED_DAY, app_on_fixed_day},
     hit_test::{CalendarMonthCell, ScreenRect, TimelineHitGeometry, YearHitGeometry},
     input::{PointerButton, PointerPosition},
-    range::RangeReason,
 };
 use jiff::civil::Time;
 use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
@@ -157,15 +156,15 @@ fn a_resize_zooms_in_to_the_nearest_level_that_fits() {
 }
 
 #[test]
-fn each_level_requests_its_own_range_and_reason() {
+fn each_level_requests_its_own_range() {
     let mut app = zoom_app();
     let cases = [
-        (Zoom::Agenda, 1, RangeReason::VisibleDay),
-        (Zoom::Days(1), 1, RangeReason::VisibleDay),
-        (Zoom::Days(5), 5, RangeReason::VisibleWeek),
-        (Zoom::Days(11), 11, RangeReason::VisibleWeek),
+        (Zoom::Agenda, 1),
+        (Zoom::Days(1), 1),
+        (Zoom::Days(5), 5),
+        (Zoom::Days(11), 11),
     ];
-    for (zoom, days, reason) in cases {
+    for (zoom, days) in cases {
         app.zoom = zoom;
         let request = app.visible_range_request();
         assert_eq!(
@@ -176,7 +175,6 @@ fn each_level_requests_its_own_range_and_reason() {
             }),
             "{zoom:?}"
         );
-        assert_eq!(request.reason, reason, "{zoom:?}");
     }
 
     // The Fortnight starts at the Monday of the active date, a Thursday.
@@ -190,7 +188,6 @@ fn each_level_requests_its_own_range_and_reason() {
             end_date_exclusive: monday + 14.days(),
         })
     );
-    assert_eq!(request.reason, RangeReason::VisibleMonth);
     app.config.week_start = "sunday".into();
     assert_eq!(app.view_date_range().0, monday - 1.day());
     app.config.week_start = "monday".into();
@@ -205,7 +202,6 @@ fn each_level_requests_its_own_range_and_reason() {
             end_date_exclusive: date(2026, 10, 1),
         })
     );
-    assert_eq!(request.reason, RangeReason::VisibleMonth);
 }
 
 #[test]

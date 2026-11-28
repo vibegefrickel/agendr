@@ -298,7 +298,6 @@ impl App {
             WorkerUpdate::RangeFailed(id, error) if id == self.visible_range_request_id => {
                 self.apply_visible_range_failure(id, error);
             }
-            WorkerUpdate::CalendarSaving => self.mutation_state = MutationState::Saving,
             WorkerUpdate::MutationSaving { session } => self.apply_mutation_saving(session),
             WorkerUpdate::MutationSucceeded { session, effect } => {
                 self.apply_mutation_success(session, &effect);

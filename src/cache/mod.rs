@@ -51,10 +51,6 @@ impl Cache {
     /// Opens and migrates the cache. A corrupt cache is an error. `open_with_recovery` moves it
     /// aside.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::open_checked(path)
-    }
-
-    fn open_checked(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
