@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::Attendee;
 use crate::test_time::utc;
 use jiff::{SignedDuration, Timestamp, civil::date, tz::TimeZone};
 
@@ -166,6 +167,37 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
         .await
         .unwrap();
     assert_eq!(updated.alarms, event.alarms);
+}
+
+#[tokio::test]
+async fn an_update_keeps_the_organizer_and_the_attendees() {
+    let backend = MockBackend::seeded();
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
+    draft.title = "Planning".into();
+    let mut meeting = backend.create_event(draft.clone()).await.unwrap();
+    let organizer = Attendee {
+        name: "Organizer".into(),
+        email: "organizer@example.com".into(),
+        ..Attendee::default()
+    };
+    meeting.organizer = Some(organizer.clone());
+    meeting.attendees = vec![organizer];
+    meeting.invitation_status = InvitationStatus::Accepted;
+    backend.set_events_for_test(vec![meeting.clone()]);
+    draft.id = Some(meeting.id.clone());
+    draft.title = "Moved planning".into();
+    let updated = backend
+        .update_event(
+            draft,
+            EventSpan::ThisEvent,
+            AlarmMutation::Preserve,
+            EventTimeMutation::Preserve,
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.organizer, meeting.organizer);
+    assert_eq!(updated.attendees, meeting.attendees);
+    assert_eq!(updated.invitation_status, InvitationStatus::Accepted);
 }
 
 #[tokio::test]

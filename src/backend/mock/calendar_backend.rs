@@ -280,6 +280,10 @@ impl CalendarBackend for MockBackend {
         if matches!(alarms, AlarmMutation::Preserve) {
             updated.alarms.clone_from(&slot.alarms);
         }
+        // The helper keeps the meeting data on an update, so a moved meeting stays a meeting.
+        updated.organizer.clone_from(&slot.organizer);
+        updated.attendees.clone_from(&slot.attendees);
+        updated.invitation_status = slot.invitation_status;
         *slot = updated.clone();
         self.changes.send_or_drop(());
         Ok(updated)

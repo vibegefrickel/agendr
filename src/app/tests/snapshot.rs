@@ -275,3 +275,103 @@ async fn a_removed_calendar_closes_the_details_form_below_the_help() {
         Some(VisibleStatus::Notice("Selected calendar was removed"))
     );
 }
+
+/// Applies a confirmed change and the snapshot after it, like the worker.
+fn confirm_change(
+    app: &mut App,
+    mutation: EventMutation,
+    effect: MutationEffect,
+    events: Vec<Event>,
+) {
+    let session = dispatch_session(app, mutation);
+    app.apply_update(WorkerUpdate::MutationSucceeded { session, effect });
+    app.apply_update(WorkerUpdate::Snapshot(Snapshot {
+        calendars: app.snapshot.calendars.clone(),
+        events,
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: app.snapshot.updated_at,
+    }));
+}
+
+#[tokio::test]
+async fn a_deleted_event_keeps_the_deleted_notice() {
+    let mut app = app_on_fixed_day().await;
+    app.selected_event = 0;
+    let deleted = app.selected_event_ref().unwrap().clone();
+    let events = app
+        .snapshot
+        .events
+        .iter()
+        .filter(|event| event.id != deleted.id)
+        .cloned()
+        .collect();
+    let mutation = EventMutation::Delete {
+        event_id: deleted.id.clone(),
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+    };
+    let effect = MutationEffect::Deleted {
+        event_id: deleted.id,
+        interval: (deleted.start, deleted.end),
+        recurrence_scope: None,
+    };
+    confirm_change(&mut app, mutation, effect, events);
+    assert!(app.selected_event_ref().is_none());
+    assert_eq!(
+        app.visible_message(),
+        Some(VisibleStatus::Notice("Event deleted"))
+    );
+}
+
+#[tokio::test]
+async fn an_event_created_outside_the_view_keeps_the_created_notice() {
+    let mut app = app_on_fixed_day().await;
+    let timed = app
+        .visible_events()
+        .into_iter()
+        .find(|event| !event.all_day);
+    let mut created = timed.unwrap().clone();
+    created.id = "created-on-saturday".into();
+    created.start += SignedDuration::from_hours(48);
+    created.end += SignedDuration::from_hours(48);
+    let mut events = app.snapshot.events.clone();
+    events.push(created.clone());
+    let mutation = EventMutation::Create {
+        event: EventDraft::new_fixed(created.calendar_id.clone(), date(2026, 9, 12)),
+    };
+    let effect = MutationEffect::Created {
+        event_id: created.id.clone(),
+        interval: (created.start, created.end),
+    };
+    confirm_change(&mut app, mutation, effect, events);
+    assert!(app.selected_event_ref().is_none());
+    assert_eq!(
+        app.visible_message(),
+        Some(VisibleStatus::Notice("Event created"))
+    );
+}
+
+#[tokio::test]
+async fn an_event_that_leaves_the_snapshot_shows_the_removed_notice() {
+    let mut app = app_on_fixed_day().await;
+    app.selected_event = 0;
+    let removed = app.selected_event_ref().unwrap().id.clone();
+    let events = app
+        .snapshot
+        .events
+        .iter()
+        .filter(|event| event.id != removed)
+        .cloned()
+        .collect();
+    app.apply_update(WorkerUpdate::Snapshot(Snapshot {
+        calendars: app.snapshot.calendars.clone(),
+        events,
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: app.snapshot.updated_at,
+    }));
+    assert!(app.selected_event_ref().is_none());
+    assert_eq!(
+        app.visible_message(),
+        Some(VisibleStatus::Notice("Selected event was removed"))
+    );
+}

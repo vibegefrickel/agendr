@@ -114,6 +114,52 @@ async fn calendar_delete_removes_metadata_and_uses_next_then_previous_selection(
     );
     let expected_index = deleted_index.min(app.snapshot.calendars.len() - 1);
     assert_eq!(app.selected_calendar, expected_index);
+    assert_eq!(
+        app.visible_message(),
+        Some(crate::app::VisibleStatus::Notice("Calendar deleted"))
+    );
+}
+
+#[tokio::test]
+async fn the_delete_of_the_last_calendar_keeps_the_deleted_notice() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let only = calendars
+        .into_iter()
+        .filter(|calendar| calendar.id == "calendar-delete-test")
+        .collect::<Vec<_>>();
+    let mut app = App::new(
+        Config::default(),
+        Snapshot {
+            calendars: only,
+            events: vec![],
+            authorization: AuthorizationStatus::FullAccess,
+            updated_at: Some(Timestamp::now()),
+        },
+    );
+    app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
+    app.enter_modal(Modal::CalendarDeleteConfirm(CalendarDeleteConfirmation {
+        calendar_id: "calendar-delete-test".into(),
+        title: "Delete Me".into(),
+    }));
+    app.mutation_state = MutationState::Deleting;
+    app.apply_update(WorkerUpdate::CalendarDeleteSucceeded(
+        DeleteCalendarResponse {
+            calendar_id: "calendar-delete-test".into(),
+        },
+    ));
+    app.apply_update(WorkerUpdate::Snapshot(Snapshot {
+        calendars: vec![],
+        events: vec![],
+        authorization: AuthorizationStatus::FullAccess,
+        updated_at: Some(Timestamp::now()),
+    }));
+    assert_eq!(app.mode(), Mode::CalendarManager);
+    assert_eq!(app.selected_calendar, 0);
+    assert_eq!(
+        app.visible_message(),
+        Some(crate::app::VisibleStatus::Notice("Calendar deleted"))
+    );
 }
 
 #[tokio::test]

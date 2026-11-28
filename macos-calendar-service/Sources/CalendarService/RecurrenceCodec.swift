@@ -26,7 +26,17 @@ extension CalendarService {
     func sameReducedRules(_ existing: [EKRecurrenceRule], _ incoming: [EKRecurrenceRule])
         -> Bool
     {
-        NSArray(array: existing.map(recurrenceJSON)).isEqual(to: incoming.map(recurrenceJSON))
+        NSArray(array: existing.map(comparedRule)).isEqual(to: incoming.map(comparedRule))
+    }
+
+    /// agendr sends the weekdays Monday first, so the compare ignores their order.
+    private func comparedRule(_ rule: EKRecurrenceRule) -> [String: Any] {
+        recurrenceJSON(rule).merging(["daysOfWeek": weekdaySet(rule)]) { _, set in set }
+    }
+
+    /// Gives the weekday names of a rule without their order.
+    private func weekdaySet(_ rule: EKRecurrenceRule) -> Set<String> {
+        Set((rule.daysOfTheWeek ?? []).map(dayName))
     }
 
     /// When a rule keeps its frequency and its weekdays, only the interval or the end changed.
@@ -39,8 +49,7 @@ extension CalendarService {
         incoming.enumerated().map { index, new in
             guard index < existing.count else { return new }
             let old = existing[index]
-            let oldDays = (old.daysOfTheWeek ?? []).map(dayName)
-            guard old.frequency == new.frequency, oldDays == (new.daysOfTheWeek ?? []).map(dayName)
+            guard old.frequency == new.frequency, weekdaySet(old) == weekdaySet(new)
             else { return new }
             return EKRecurrenceRule(
                 recurrenceWith: new.frequency, interval: new.interval,

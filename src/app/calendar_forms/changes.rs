@@ -88,9 +88,12 @@ impl App {
         calendar_id: Option<String>,
     ) {
         if let Some(id) = calendar_id {
-            self.pending_calendar_selection = Some(id);
+            self.pending_calendar_selection = Some(Some(id));
         }
         if self.calendar_change_form_is_open(change) {
+            if change == CalendarChange::Delete {
+                self.pending_calendar_selection = Some(self.calendar_delete_neighbor());
+            }
             self.mutation_state = MutationState::Idle;
             self.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
         }
@@ -111,6 +114,20 @@ impl App {
             }
         }
         self.set_error(change.error_message(error));
+    }
+
+    /// Gives the calendar next to the one of the open delete question, so that the next
+    /// snapshot does not report the deleted calendar as removed. The last calendar has none.
+    fn calendar_delete_neighbor(&self) -> Option<String> {
+        let Some(Modal::CalendarDeleteConfirm(confirmation)) = self.modal() else {
+            return None;
+        };
+        let index = self.calendar_index(&confirmation.calendar_id)?;
+        let calendars = &self.snapshot.calendars;
+        calendars
+            .get(index + 1)
+            .or_else(|| calendars.get(index.checked_sub(1)?))
+            .map(|calendar| calendar.id.clone())
     }
 
     /// Tells whether the form that sent `change` is still on top. A calendar change has no session.

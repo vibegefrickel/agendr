@@ -65,7 +65,7 @@ impl CalendarDetailsForm {
     /// Tells whether the name differs from the saved name. The save trims the name, so outer
     /// spaces are no change.
     pub fn name_changed(&self) -> bool {
-        self.name.text().trim() != self.saved_name
+        self.name.text().trim() != self.saved_name.trim()
     }
 
     /// Tells whether the chosen color differs from the saved color.
@@ -355,7 +355,7 @@ impl App {
         change: CalendarChange,
         calendar: &CalendarInfo,
     ) {
-        self.pending_calendar_selection = Some(calendar.id.clone());
+        self.pending_calendar_selection = Some(Some(calendar.id.clone()));
         let finished = self
             .calendar_details_mut()
             .filter(|form| form.calendar_id == calendar.id)

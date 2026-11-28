@@ -163,8 +163,13 @@ pub struct App {
     /// The event that the next snapshot selects, from the reply of a confirmed change.
     pending_selection: Option<String>,
     /// The calendar that the next snapshot selects in the Calendar Manager, after a calendar
-    /// change.
-    pending_calendar_selection: Option<String>,
+    /// change. `Some(None)` selects no calendar by identity, so that the delete of the last
+    /// calendar does not report it as removed.
+    #[expect(
+        clippy::option_option,
+        reason = "the outer level tells if a change set it, the inner level gives the calendar"
+    )]
+    pending_calendar_selection: Option<Option<String>>,
     interaction_context: Option<InteractionContext>,
 
     /// The open overlays, the top one last. Only the methods in `modal.rs` change it.

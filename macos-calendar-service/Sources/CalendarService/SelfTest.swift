@@ -31,6 +31,14 @@ import Foundation
                 daysOfTheYear: nil, setPositions: [-1], end: EKRecurrenceEnd(occurrenceCount: 6))
         }
 
+        private var sundayWednesday: EKRecurrenceRule {
+            EKRecurrenceRule(
+                recurrenceWith: .weekly, interval: 1,
+                daysOfTheWeek: [.init(.sunday), .init(.wednesday)],
+                daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil,
+                daysOfTheYear: nil, setPositions: nil, end: nil)
+        }
+
         private func edited(_ rule: EKRecurrenceRule, _ changes: [String: Any]) -> EKRecurrenceRule
         {
             let input = recurrenceJSON(rule).merging(changes) { _, new in new }
@@ -45,6 +53,11 @@ import Foundation
                 (sameReducedRules(existing, echoed), "unchanged rules keep their details"),
                 (!sameReducedRules(existing, changed), "a changed interval replaces the rules"),
                 (!sameReducedRules(existing, []), "a removed recurrence replaces the rules"),
+                (
+                    sameReducedRules(
+                        [sundayWednesday], [edited(sundayWednesday, ["daysOfWeek": ["WE", "SU"]])]),
+                    "the weekday order does not change the rules"
+                ),
             ]
         }
 
@@ -57,6 +70,9 @@ import Foundation
                 [monthDays], [edited(monthDays, ["frequency": "weekly"])])
             let otherDays = mergedRules(
                 [lastWeekday], [edited(lastWeekday, ["daysOfWeek": ["MO"]])])
+            let reordered = mergedRules(
+                [lastWeekday],
+                [edited(lastWeekday, ["daysOfWeek": ["FR", "TH", "WE", "TU", "MO"]])])
             return [
                 (
                     merged.first?.daysOfTheMonth == [1, 15] && merged.first?.interval == 2,
@@ -73,6 +89,7 @@ import Foundation
                     "a changed frequency drops the month days"
                 ),
                 (otherDays.first?.setPositions == nil, "changed weekdays drop the positions"),
+                (reordered.first?.setPositions == [-1], "reordered weekdays keep the positions"),
             ]
         }
 
@@ -140,9 +157,13 @@ import Foundation
             markStoreChanged()
             let first = resetStoreIfChanged()
             let second = resetStoreIfChanged()
+            markStoreChanged()
+            _ = handle(["protocol": protocolVersion, "id": 1, "method": "authorizationStatus"])
+            let afterRequest = resetStoreIfChanged()
             return [
                 (first, "store change resets the store before the next request"),
                 (!second, "store resets once per change"),
+                (!afterRequest, "a request resets a changed store"),
             ]
         }
 

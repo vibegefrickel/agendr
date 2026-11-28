@@ -155,16 +155,25 @@ impl RecurrenceEditorData {
                 if date < event_start {
                     return Err(RecurrenceValidationError::EndDateBeforeStart);
                 }
-                let end = local_time::resolve(zone, date.at(23, 59, 59, 0))
-                    .latest()
-                    .ok_or(RecurrenceValidationError::InvalidEndDate)?;
-                rule.end_date = Some(end.timestamp());
+                // An unchanged end date keeps its instant, so that the helper keeps the rule.
+                let kept = rule
+                    .end_date
+                    .filter(|end| end.to_zoned_datetime(zone.clone()).date() == date);
+                let end = match kept {
+                    Some(end) => end,
+                    None => local_time::resolve(zone, date.at(23, 59, 59, 0))
+                        .latest()
+                        .ok_or(RecurrenceValidationError::InvalidEndDate)?
+                        .timestamp(),
+                };
+                rule.end_date = Some(end);
                 rule.occurrence_count = None;
             }
             RecurrenceEndMode::AfterOccurrences => {
                 let count = self
                     .occurrence_count_buffer
                     .text()
+                    .trim()
                     .parse::<u32>()
                     .ok()
                     .filter(|value| *value > 0)

@@ -421,3 +421,12 @@ async fn the_capital_n_and_y_answer_the_details_question_like_the_small_letters(
         }))
     );
 }
+
+#[tokio::test]
+async fn a_saved_name_with_outer_spaces_is_no_change() {
+    let app = app_in_calendar_manager().await;
+    let mut calendar = app.snapshot.calendars[0].clone();
+    "Family ".clone_into(&mut calendar.title);
+    let form = CalendarDetailsForm::new(&calendar);
+    assert!(!form.name_changed());
+}

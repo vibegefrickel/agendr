@@ -13,7 +13,7 @@ impl App {
         let selected_calendar_id = self
             .pending_calendar_selection
             .take()
-            .or_else(|| self.calendar_id_at(self.selected_calendar));
+            .unwrap_or_else(|| self.calendar_id_at(self.selected_calendar));
         let form_calendar_id = self
             .event_form()
             .and_then(|form| self.calendar_id_at(form.calendar_index));
@@ -92,15 +92,18 @@ impl App {
         }
     }
 
-    /// Selects the kept event again. A removed event clears the selection, so that its index
-    /// does not select a neighbor.
+    /// Selects the kept event again. An event outside the view clears the selection, so that
+    /// its index does not select a neighbor. Only an event that left the snapshot is removed.
     fn reconcile_selection(&mut self, id: Option<String>) {
         let Some(id) = id else {
             self.clamp_selection();
             return;
         };
-        if !self.select_visible_event_id(&id) {
-            self.clear_event_selection();
+        if self.select_visible_event_id(&id) {
+            return;
+        }
+        self.clear_event_selection();
+        if !self.snapshot.events.iter().any(|event| event.id == id) {
             self.set_notice("Selected event was removed");
         }
     }

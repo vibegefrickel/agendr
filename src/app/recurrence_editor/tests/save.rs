@@ -36,6 +36,38 @@ fn recurrence_save_conversion_materializes_each_end_condition() {
 }
 
 #[test]
+fn an_unchanged_end_date_keeps_its_instant() {
+    let zone = crate::test_time::berlin();
+    let end = zoned(&zone, date(2026, 12, 31).at(0, 0, 0, 0)).timestamp();
+    let rule = RecurrenceRule {
+        frequency: RecurrenceFrequency::Weekly,
+        interval: 1,
+        days_of_week: vec!["TH".into()],
+        occurrence_count: None,
+        end_date: Some(end),
+    };
+    let data = RecurrenceEditorData::from_rule_in(rule.clone(), &zone);
+    assert_eq!(data.to_rule(date(2026, 12, 3), &zone).unwrap(), rule);
+}
+
+#[test]
+fn a_count_with_outer_spaces_saves_like_its_preview() {
+    let mut count = RecurrenceEditorData::from_rule(RecurrenceRule {
+        frequency: RecurrenceFrequency::Daily,
+        interval: 1,
+        days_of_week: vec![],
+        occurrence_count: None,
+        end_date: None,
+    });
+    count.end_mode = RecurrenceEndMode::AfterOccurrences;
+    count.occurrence_count_buffer = " 3".into();
+    count.refresh_occurrence_count_validation();
+    assert_eq!(count.validated_occurrence_count, Some(3));
+    let rule = count.to_rule(date(2026, 12, 1), &UTC_ZONE).unwrap();
+    assert_eq!(rule.occurrence_count, Some(3));
+}
+
+#[test]
 fn recurrence_save_conversion_rejects_invalid_buffers_and_existing_conflicts() {
     let start = date(2026, 12, 1);
     let base = RecurrenceRule {

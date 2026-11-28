@@ -209,7 +209,9 @@ impl App {
         self.mutation_state = MutationState::Idle;
         self.active_mutation_session = None;
         if matches!(effect, MutationEffect::Deleted { .. }) {
+            // The deleted row is gone. A kept selection on it shows a false removal notice.
             self.interaction_context = None;
+            self.clear_event_selection();
         } else {
             // The reply gives the identity to select. A ThisEvent change of a series gives the
             // identity of the new exception.

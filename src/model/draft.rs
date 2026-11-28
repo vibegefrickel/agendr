@@ -1,5 +1,5 @@
 use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::Date, tz::TimeZone};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::{Alarm, Availability, EventTimeInput, RecurrenceRule, instant, local_time};
 
@@ -46,87 +46,6 @@ pub struct EventDraft {
     pub alarms: Vec<Alarm>,
     /// The repeat rules of the event.
     pub recurrence: Vec<RecurrenceRule>,
-}
-
-impl<'de> Deserialize<'de> for EventDraft {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        /// The draft on the wire. Old drafts have `start`, `end` and `allDay` instead of `time`.
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Wire {
-            id: Option<String>,
-            #[serde(default)]
-            occurrence_id: Option<String>,
-            #[serde(default, with = "instant::serde_wire::option")]
-            occurrence_start: Option<Timestamp>,
-            #[serde(default)]
-            occurrence_calendar_id: Option<String>,
-            calendar_id: String,
-            title: String,
-            #[serde(default)]
-            time: Option<EventTimeInput>,
-            #[serde(default, with = "instant::serde_wire::option")]
-            start: Option<Timestamp>,
-            #[serde(default, with = "instant::serde_wire::option")]
-            end: Option<Timestamp>,
-            #[serde(default)]
-            all_day: bool,
-            #[serde(default)]
-            location: String,
-            #[serde(default)]
-            notes: String,
-            #[serde(default)]
-            url: String,
-            #[serde(default)]
-            time_zone: String,
-            #[serde(default)]
-            availability: Availability,
-            #[serde(default)]
-            attendees: Vec<String>,
-            #[serde(default)]
-            alarms: Vec<Alarm>,
-            #[serde(default)]
-            recurrence: Vec<RecurrenceRule>,
-        }
-
-        let wire = Wire::deserialize(deserializer)?;
-        let time = if let Some(time) = wire.time {
-            time
-        } else {
-            let start = wire
-                .start
-                .ok_or_else(|| serde::de::Error::missing_field("time"))?;
-            let end = wire
-                .end
-                .ok_or_else(|| serde::de::Error::missing_field("time"))?;
-            if wire.all_day {
-                EventTimeInput::legacy_all_day_unknown(start, end)
-            } else {
-                EventTimeInput::timed(start, end)
-            }
-            .map_err(serde::de::Error::custom)?
-        };
-        Ok(Self {
-            id: wire.id,
-            occurrence_id: wire.occurrence_id,
-            occurrence_start: wire.occurrence_start,
-            occurrence_calendar_id: wire.occurrence_calendar_id,
-            calendar_id: wire.calendar_id,
-            title: wire.title,
-            time,
-            location: wire.location,
-            notes: wire.notes,
-            url: wire.url,
-            time_zone: wire.time_zone,
-            availability: wire.availability,
-            attendees: wire.attendees,
-            alarms: wire.alarms,
-            recurrence: wire.recurrence,
-        })
-    }
 }
 
 /// Chooses the start of a new event: today the next full hour, on another day 09:00. If 09:00
@@ -191,7 +110,7 @@ mod tests {
     use jiff::civil::date;
 
     #[test]
-    fn draft_round_trips_with_camel_case_fields() {
+    fn draft_serializes_with_camel_case_fields() {
         let draft = EventDraft {
             id: Some("provider-1".into()),
             occurrence_id: Some("event-1".into()),
@@ -210,8 +129,8 @@ mod tests {
             alarms: vec![],
             recurrence: vec![],
         };
-        crate::model::assert_wire_round_trip(
-            &draft,
+        assert_eq!(
+            serde_json::to_value(&draft).unwrap(),
             serde_json::json!({
                 "id": "provider-1",
                 "occurrenceId": "event-1",
@@ -237,23 +156,6 @@ mod tests {
     }
 
     #[test]
-    fn old_all_day_draft_decodes_as_explicit_legacy_unknown_time() {
-        let draft: EventDraft = serde_json::from_value(serde_json::json!({
-            "calendarId": "work",
-            "title": "Old all-day draft",
-            "start": "2026-09-10T00:00:00Z",
-            "end": "2026-09-11T00:00:00Z",
-            "allDay": true,
-        }))
-        .unwrap();
-        assert!(matches!(
-            draft.time,
-            EventTimeInput::LegacyAllDayUnknown { .. }
-        ));
-        assert!(draft.time.as_all_day_range().is_none());
-    }
-
-    #[test]
     fn draft_start_one_hour_before_dst_gap_is_valid() {
         let time_zone = santiago();
         // DST starts on 2024-09-08 at 00:00. The local hour 00:00..01:00 does not exist.
@@ -272,53 +174,6 @@ mod tests {
         assert_eq!(start.nanosecond(), 0);
         assert!(start >= now);
         assert!(start < now + SignedDuration::from_hours(1));
-    }
-
-    #[test]
-    fn draft_payload_without_time_or_legacy_instants_is_rejected() {
-        let missing_end = serde_json::from_value::<EventDraft>(serde_json::json!({
-            "calendarId": "work",
-            "title": "Ohne Ende",
-            "start": "2026-09-10T09:00:00Z",
-        }));
-        assert!(
-            missing_end
-                .unwrap_err()
-                .to_string()
-                .contains("missing field `time`")
-        );
-        let missing_both = serde_json::from_value::<EventDraft>(serde_json::json!({
-            "calendarId": "work",
-            "title": "Ohne Zeit",
-        }));
-        missing_both.unwrap_err();
-        let reversed = serde_json::from_value::<EventDraft>(serde_json::json!({
-            "calendarId": "work",
-            "title": "Rückwärts",
-            "start": "2026-09-10T10:00:00Z",
-            "end": "2026-09-10T09:00:00Z",
-        }));
-        assert!(
-            reversed
-                .unwrap_err()
-                .to_string()
-                .contains("End must be after start")
-        );
-    }
-
-    #[test]
-    fn draft_payload_with_legacy_timed_instants_decodes_as_timed() {
-        let draft: EventDraft = serde_json::from_value(serde_json::json!({
-            "id": "provider-1",
-            "calendarId": "work",
-            "title": "Café ☕",
-            "start": "2026-09-10T09:00:00Z",
-            "end": "2026-09-10T10:00:00Z",
-        }))
-        .unwrap();
-        assert!(matches!(draft.time, EventTimeInput::Timed { .. }));
-        assert_eq!(draft.title, "Café ☕");
-        assert_eq!(draft.availability, Availability::Busy);
     }
 
     #[test]
