@@ -14,6 +14,7 @@ use jiff::{
     civil::{Date, DateTime, Time},
     tz::TimeZone,
 };
+use tuilibr::text_field::TextField;
 
 /// The text format of a timed start or end.
 pub(super) const TIMED_FORMAT: &str = "%Y-%m-%d %H:%M";
@@ -48,6 +49,7 @@ impl EventForm {
         }
         let updating = self.id.is_some();
         let (alarms, alarm_mutation) = self.alarm_state.draft_alarms_and_mutation(updating)?;
+        let opened = self.opened_text.as_ref();
         Ok((
             EventDraft {
                 id: self.id.clone(),
@@ -55,10 +57,13 @@ impl EventForm {
                 occurrence_start: self.occurrence_start,
                 occurrence_calendar_id: self.occurrence_calendar_id.clone(),
                 calendar_id: calendar.id.clone(),
-                title: self.title.text().trim().into(),
+                title: save_text(&self.title, opened.map(|opened| opened.title.as_str())),
                 time,
-                location: self.location.text().trim().into(),
-                notes: self.notes.text().trim().into(),
+                location: save_text(
+                    &self.location,
+                    opened.map(|opened| opened.location.as_str()),
+                ),
+                notes: save_text(&self.notes, opened.map(|opened| opened.notes.as_str())),
                 url: url.into(),
                 time_zone: self.draft_time_zone(),
                 availability: self.availability,
@@ -121,10 +126,16 @@ impl EventForm {
             return Ok((utc_midnight(start_date), utc_midnight(end_date_exclusive)));
         }
         let zone = clock.zone();
-        Ok((
-            parse_local(self.start.text(), &zone)?,
-            parse_local(self.end.text(), &zone)?,
-        ))
+        let opened = self.opened_time.as_ref();
+        let start = match opened.and_then(|opened| opened.start_for(self.start.text())) {
+            Some(start) => start,
+            None => parse_local(self.start.text(), &zone)?,
+        };
+        let end = match opened.and_then(|opened| opened.end_for(self.end.text())) {
+            Some(end) => end,
+            None => parse_local(self.end.text(), &zone)?,
+        };
+        Ok((start, end))
     }
 
     /// Sends no zone for a floating event whose zone field the user did not change.
@@ -208,6 +219,17 @@ impl EventForm {
         state
             .to_rules(event_start, zone)
             .map_err(|error| error.to_string())
+    }
+}
+
+/// Keeps an unchanged field of an opened event byte-equal to the provider text. An edited
+/// field and a field of a new event go out trimmed.
+fn save_text(field: &TextField, opened: Option<&str>) -> String {
+    let text = field.text();
+    if opened == Some(text) {
+        text.into()
+    } else {
+        text.trim().into()
     }
 }
 

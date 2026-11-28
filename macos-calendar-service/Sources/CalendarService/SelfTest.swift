@@ -7,7 +7,7 @@ import Foundation
         func selfTestFailures() -> [String] {
             let checks =
                 recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
-                + requestChecks()
+                + requestChecks() + timedSwitchChecks() + storeChangeChecks()
             return checks.compactMap { passed, name in
                 passed ? nil : name
             }
@@ -98,6 +98,51 @@ import Foundation
                         requested: machine.identifier, existing: tokyo, machine: machine),
                     "zoned event takes the requested zone"
                 ),
+            ]
+        }
+
+        /// Gives the zone of an all-day or floating event after a legacy update to `zone`.
+        private func zoneAfterTimedUpdate(allDay: Bool, zone: String) -> TimeZone?? {
+            let event = EKEvent(eventStore: store)
+            event.isAllDay = allDay
+            event.timeZone = nil
+            let start = Date(timeIntervalSince1970: 1_800_000_000)
+            let input: [String: Any] = [
+                "start": iso.string(from: start),
+                "end": iso.string(from: start.addingTimeInterval(3600)),
+                "allDay": false, "timeZone": zone,
+            ]
+            guard (try? replaceLegacyTime(input, on: event)) != nil, event.startDate == start
+            else { return .none }
+            return .some(event.timeZone)
+        }
+
+        private func timedSwitchChecks() -> [(Bool, String)] {
+            [
+                (
+                    zoneAfterTimedUpdate(allDay: true, zone: "") == .some(TimeZone.current),
+                    "all-day event that becomes timed takes the machine zone"
+                ),
+                (
+                    zoneAfterTimedUpdate(allDay: true, zone: "Asia/Tokyo")
+                        == .some(TimeZone(identifier: "Asia/Tokyo")),
+                    "all-day event that becomes timed takes the requested zone"
+                ),
+                (
+                    zoneAfterTimedUpdate(allDay: false, zone: "") == .some(nil),
+                    "floating timed event stays floating"
+                ),
+            ]
+        }
+
+        private func storeChangeChecks() -> [(Bool, String)] {
+            resetStoreIfChanged()
+            markStoreChanged()
+            let first = resetStoreIfChanged()
+            let second = resetStoreIfChanged()
+            return [
+                (first, "store change resets the store before the next request"),
+                (!second, "store resets once per change"),
             ]
         }
 

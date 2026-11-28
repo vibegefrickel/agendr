@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::Attendee;
 use jiff::{ToSpan as _, civil::date};
 
 #[tokio::test]
@@ -63,7 +64,8 @@ async fn undo_history_is_committed_only_after_provider_confirmation() {
     assert_eq!(draft.time.as_timed_range(), Some((event.start, event.end)));
     assert_eq!(span, EventSpan::ThisEvent);
     assert_eq!(scope, None);
-    assert_eq!(alarms, AlarmMutation::Replace(event.alarms.clone()));
+    // The move kept the alarms, so the undo keeps them too.
+    assert_eq!(alarms, AlarmMutation::Preserve);
     assert_eq!(mutation, EventTimeMutation::ReplaceLegacy);
 
     let session = dispatch_session(
@@ -360,25 +362,23 @@ async fn undo_restores_the_exact_editable_alarm_collection() {
         is_editable: true,
     }];
     let event = event.clone();
-    let command = app
-        .execute_action(UserAction::MoveEvent {
-            event_id: event.id.clone(),
-            target: EventMoveTarget::Timed {
-                start: event.start + SignedDuration::from_hours(1),
-                end: event.end + SignedDuration::from_hours(1),
-            },
-        })
-        .unwrap();
-    let session = dispatch_session(&mut app, command);
+    // The editor removes the alarm, so the undo must write it back.
+    let update = EventMutation::Update {
+        event: App::reversible_event_draft(&event, Some(event.id.clone()), false)
+            .unwrap()
+            .draft,
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+        alarms: AlarmMutation::Replace(vec![]),
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+    };
+    let session = dispatch_session(&mut app, update);
     app.apply_update(WorkerUpdate::MutationSucceeded {
         session,
         effect: MutationEffect::Updated {
-            event_id: event.id,
+            event_id: event.id.clone(),
             before_interval: (event.start, event.end),
-            after_interval: (
-                event.start + SignedDuration::from_hours(1),
-                event.end + SignedDuration::from_hours(1),
-            ),
+            after_interval: (event.start, event.end),
             recurrence_scope: None,
         },
     });
@@ -474,4 +474,35 @@ async fn an_update_of_an_event_without_a_valid_interval_has_no_record() {
         },
     });
     assert!(app.undo_stack.is_empty());
+}
+
+#[tokio::test]
+async fn a_delete_of_an_invitation_has_no_record() {
+    let (mut app, _) = app_with_mock_events().await;
+    let delete = |event: &Event| EventMutation::Delete {
+        event_id: event.id.clone(),
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+    };
+    let plain = snapshot_event(&app, "mock-review");
+    assert!(app.undo_record_for_mutation(&delete(&plain)).is_some());
+
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.attendees = vec![Attendee::default(); 10];
+    let with_attendees = event.clone();
+    assert!(
+        app.undo_record_for_mutation(&delete(&with_attendees))
+            .is_none(),
+        "a restore drops the attendees"
+    );
+
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.attendees.clear();
+    event.organizer = Some(Attendee::default());
+    let with_organizer = event.clone();
+    assert!(
+        app.undo_record_for_mutation(&delete(&with_organizer))
+            .is_none(),
+        "a restore drops the organizer"
+    );
 }

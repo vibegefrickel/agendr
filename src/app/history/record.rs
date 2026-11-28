@@ -36,13 +36,16 @@ impl App {
                 if event.has_recurrence {
                     return None;
                 }
+                let mut before =
+                    Self::reversible_event_draft(event, Some(event.id.clone()), false)?;
+                // A change that keeps the alarms gets an undo that keeps them too. A replace
+                // writes new plain alarms and drops the sound, the email and the provider id.
+                if *alarm_mutation == AlarmMutation::Preserve {
+                    before.alarm_mutation = AlarmMutation::Preserve;
+                }
                 Some(UndoRecord::Updated {
                     event_id: event.id.clone(),
-                    before: Box::new(Self::reversible_event_draft(
-                        event,
-                        Some(event.id.clone()),
-                        false,
-                    )?),
+                    before: Box::new(before),
                     after: Box::new(ReversibleEventDraft {
                         draft: draft.clone(),
                         alarm_mutation: alarm_mutation.clone(),
@@ -56,7 +59,10 @@ impl App {
                 recurrence_scope: None,
             } => {
                 let event = self.snapshot.events.iter().find(|event| event.id == *id)?;
+                // A restore is a new private event: it has no organizer and no attendees.
                 if event.has_recurrence
+                    || event.organizer.is_some()
+                    || !event.attendees.is_empty()
                     || AlarmEditorState::from_existing(&event.alarms).is_protected()
                 {
                     return None;

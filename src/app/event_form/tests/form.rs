@@ -462,3 +462,86 @@ async fn a_new_form_at_a_local_time_that_does_not_exist_starts_at_nine() {
         assert_eq!(form.end.text(), format!("2026-{month:02}-{day:02} 09:45"));
     }
 }
+
+#[tokio::test]
+async fn a_save_sends_the_text_fields_byte_equal_to_the_opened_event() {
+    let (calendars, mut event) = mock_standup().await;
+    event.title = " Review ".into();
+    event.location = " Room 1\n".into();
+    event.notes = "Join the Teams meeting\n\n".into();
+    let mut form = EventForm::from_event(&event, &calendars, &Clock::System);
+    let (draft, _, _) = form.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(draft.title, event.title);
+    assert_eq!(draft.location, event.location);
+    assert_eq!(draft.notes, event.notes);
+
+    form.title = " Renamed ".into();
+    let (draft, _, _) = form.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(draft.title, "Renamed", "an edited field goes out trimmed");
+    assert_eq!(draft.notes, event.notes, "a title change keeps the notes");
+    assert_eq!(draft.location, event.location);
+}
+
+#[tokio::test]
+async fn a_new_event_and_a_duplicate_trim_their_text_fields() {
+    let (calendars, mut event) = mock_standup().await;
+    event.title = " Review ".into();
+    event.location = " Room 1\n".into();
+    event.notes = "Join the Teams meeting\n\n".into();
+    let duplicate = EventForm::duplicate_from(&event, &calendars, &Clock::System);
+    let (draft, _, _) = duplicate.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(
+        (
+            draft.title.as_str(),
+            draft.location.as_str(),
+            draft.notes.as_str()
+        ),
+        ("Review", "Room 1", "Join the Teams meeting")
+    );
+
+    let mut create = EventForm::new(0, &calendars, date(2026, 11, 28), 600, 60, &Clock::System);
+    create.title = "Lunch ".into();
+    create.location = " Cafe".into();
+    create.notes = "Bring cash\n".into();
+    let (draft, _, _) = create.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(
+        (
+            draft.title.as_str(),
+            draft.location.as_str(),
+            draft.notes.as_str()
+        ),
+        ("Lunch", "Cafe", "Bring cash")
+    );
+}
+
+#[tokio::test]
+async fn an_event_in_the_repeated_autumn_hour_keeps_its_instants_on_save() {
+    let (calendars, mut event) = mock_standup().await;
+    let zone = berlin();
+    let clock = Clock::Fixed(zoned(&zone, date(2026, 10, 24).at(12, 0, 0, 0)));
+    // 01:30 UTC is the second 02:30 in Berlin on 25 October 2026.
+    event.start = utc(2026, 10, 25, 1, 30, 0);
+    event.end = utc(2026, 10, 25, 2, 0, 0);
+    let mut form = EventForm::from_event(&event, &calendars, &clock);
+    assert_eq!(form.start.text(), "2026-10-25 02:30");
+    form.title = "Renamed".into();
+    let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
+    assert_eq!(draft.time.as_timed_range(), Some((event.start, event.end)));
+
+    form.end = "2026-10-25 05:00".into();
+    let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
+    assert_eq!(
+        draft.time.as_timed_range(),
+        Some((event.start, utc(2026, 10, 25, 4, 0, 0))),
+        "a changed end keeps the start in the repeated hour"
+    );
+
+    form.end = "2026-10-25 03:00".into();
+    form.start = "2026-10-25 01:00".into();
+    let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
+    assert_eq!(
+        draft.time.as_timed_range(),
+        Some((utc(2026, 10, 24, 23, 0, 0), event.end)),
+        "a changed text gets a new parse"
+    );
+}

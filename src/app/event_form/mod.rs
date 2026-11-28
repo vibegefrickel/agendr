@@ -114,6 +114,11 @@ pub struct EventForm {
     /// The position of the selected row in `visible_fields`.
     pub selected: usize,
     pub(super) all_day_editor: Option<AllDayEditorState>,
+    /// The start and end of the opened event. An unchanged time text keeps these instants on
+    /// save, so that a time in a repeated hour needs no new parse.
+    pub(super) opened_time: Option<OpenedTime>,
+    /// The text fields of the opened event. A new event and a duplicate have none.
+    pub(super) opened_text: Option<OpenedText>,
     /// The timed text from before a switch to all-day. A switch back restores the exact text,
     /// and the all-day save never reads these instants as dates.
     pub(super) all_day_timed_backup: Option<(String, String)>,
@@ -141,6 +146,35 @@ pub struct EventForm {
 pub(super) struct AllDayEditorState {
     original_start: Date,
     original_end_exclusive: Date,
+}
+
+/// The time text and the instants of an opened event.
+#[derive(Debug, Clone)]
+pub(super) struct OpenedTime {
+    start_text: String,
+    end_text: String,
+    start: Timestamp,
+    end: Timestamp,
+}
+
+/// The title, the location and the notes of an opened event.
+#[derive(Debug, Clone)]
+pub(super) struct OpenedText {
+    pub(super) title: String,
+    pub(super) location: String,
+    pub(super) notes: String,
+}
+
+impl OpenedTime {
+    /// Gives the opened start when the start text is unchanged.
+    pub(super) fn start_for(&self, text: &str) -> Option<Timestamp> {
+        (self.start_text == text).then_some(self.start)
+    }
+
+    /// Gives the opened end when the end text is unchanged.
+    pub(super) fn end_for(&self, text: &str) -> Option<Timestamp> {
+        (self.end_text == text).then_some(self.end)
+    }
 }
 
 /// Gives the weekday selection of a weekly rule and the cursor on its first day.
@@ -226,6 +260,8 @@ impl EventForm {
             recurrence_scope: None,
             selected: 0,
             all_day_editor: None,
+            opened_time: None,
+            opened_text: None,
             all_day_timed_backup: None,
             dirty: false,
             all_day_switched: false,
@@ -256,6 +292,17 @@ impl EventForm {
                 .iter()
                 .position(|calendar| calendar.id == event.calendar_id)
                 .unwrap_or(0),
+            opened_time: Some(OpenedTime {
+                start_text: start.clone(),
+                end_text: end.clone(),
+                start: event.start,
+                end: event.end,
+            }),
+            opened_text: Some(OpenedText {
+                title: event.title.clone(),
+                location: event.location.clone(),
+                notes: event.notes.clone(),
+            }),
             start: start.into(),
             end: end.into(),
             all_day: event.all_day,
@@ -329,6 +376,7 @@ impl EventForm {
         form.span = EventSpan::ThisEvent;
         form.blank_title = BlankTitle::Required;
         form.fallback_time_zone = None;
+        form.opened_text = None;
         // The copy gets no invitation, so it shows no organizer and no attendees.
         form.organizer = None;
         form.attendees.clear();

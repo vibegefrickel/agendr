@@ -64,12 +64,7 @@ extension CalendarService {
         }
         switch timeMutation?["kind"] as? String ?? "replaceLegacy" {
         case "replaceLegacy":
-            guard let start = date(input["start"]), let end = date(input["end"]), start < end else {
-                throw ServiceFailure("invalid", "valid event start and end are required")
-            }
-            event.startDate = start
-            event.endDate = end
-            event.isAllDay = input["allDay"] as? Bool ?? false
+            try replaceLegacyTime(input, on: event)
             return true
         case "replaceAllDay":
             guard let startText = timeMutation?["startDate"] as? String,
@@ -86,6 +81,28 @@ extension CalendarService {
             return false
         default:
             throw ServiceFailure("invalid", "unknown time mutation")
+        }
+    }
+
+    /// Writes the start, the end and the all-day flag of a legacy update.
+    ///
+    /// An all-day event has no zone. When it becomes a timed event, it takes the requested zone,
+    /// or the machine zone, so that it does not stay floating.
+    func replaceLegacyTime(_ input: [String: Any], on event: EKEvent) throws {
+        guard let start = date(input["start"]), let end = date(input["end"]), start < end else {
+            throw ServiceFailure("invalid", "valid event start and end are required")
+        }
+        let allDay = input["allDay"] as? Bool ?? false
+        let becomesTimed = event.isAllDay && !allDay
+        event.startDate = start
+        event.endDate = end
+        event.isAllDay = allDay
+        if becomesTimed {
+            let requested = (input["timeZone"] as? String).flatMap(TimeZone.init(identifier:))
+            event.timeZone = requested ?? TimeZone.current
+            // The instants are absolute. A new zone must not move them.
+            event.startDate = start
+            event.endDate = end
         }
     }
 

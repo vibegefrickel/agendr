@@ -28,6 +28,11 @@ final class CalendarService: @unchecked Sendable {
     let fractionalISO = ISO8601DateFormatter()
     /// The self-test replaces it to test a denial without calendar access.
     let accessStatus: () -> EKAuthorizationStatus
+    private let storeChangeLock = NSLock()
+    /// The observer sets it on the posting thread.
+    ///
+    /// The request thread resets the store.
+    private var storeChanged = false
 
     /// The store observer makes agendr reload after a change in another app.
     init(
@@ -44,14 +49,36 @@ final class CalendarService: @unchecked Sendable {
             object: store,
             queue: nil
         ) { [weak self] _ in
-            self?.store.reset()
+            self?.markStoreChanged()
             self?.output.write(["protocol": protocolVersion, "notification": "storeChanged"])
         }
+    }
+
+    /// A reset on the posting thread can run during a save of a request, so it waits for the
+    /// next request.
+    func markStoreChanged() {
+        storeChangeLock.lock()
+        storeChanged = true
+        storeChangeLock.unlock()
+    }
+
+    /// The result tells whether the store had a change and got a reset.
+    @discardableResult
+    func resetStoreIfChanged() -> Bool {
+        storeChangeLock.lock()
+        let changed = storeChanged
+        storeChanged = false
+        storeChangeLock.unlock()
+        if changed {
+            store.reset()
+        }
+        return changed
     }
 
     /// Each failure becomes an error response with the ID of the request, so that agendr can match
     /// it to the waiting call.
     func handle(_ request: [String: Any]) -> [String: Any] {
+        resetStoreIfChanged()
         let id = request["id"] as? UInt64 ?? UInt64(request["id"] as? Int ?? 0)
         guard request["protocol"] as? Int == protocolVersion else {
             return failure(
