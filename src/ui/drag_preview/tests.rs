@@ -1,15 +1,28 @@
-use crate::app::Clock;
 use crate::{
-    app::{App, Zoom},
+    app::{App, Clock, Zoom},
     backend::CalendarBackend,
     config::Config,
     hit_test::CalendarHitTarget,
     model::{AuthorizationStatus, Snapshot},
+    test_time::{berlin, zoned},
     ui::draw,
 };
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use jiff::SignedDuration;
 use ratatui::{Terminal, backend::TestBackend};
 use tuilibr::frame::buffer;
+
+/// The fixed clock of these tests: Wednesday 21 October 2026, noon in Berlin.
+fn fixed_now() -> jiff::ZonedDateTime {
+    zoned(&berlin(), jiff::civil::date(2026, 10, 21).at(12, 0, 0, 0))
+}
+
+fn fixed_backend() -> crate::backend::MockBackend {
+    crate::backend::MockBackend::seeded_at_in(&berlin(), jiff::civil::date(2026, 10, 21))
+}
+
+fn week() -> SignedDuration {
+    SignedDuration::from_hours(7 * 24)
+}
 
 #[tokio::test]
 async fn an_event_drag_target_shows_the_title_and_not_the_id() {
@@ -25,17 +38,17 @@ async fn an_event_drag_target_shows_the_title_and_not_the_id() {
 
 #[tokio::test]
 async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
-    let backend = crate::backend::MockBackend::seeded();
+    let backend = fixed_backend();
     let calendars = backend.calendars().await.unwrap();
     let events = backend
         .events(
-            Timestamp::now() - SignedDuration::from_hours(7 * 24),
-            Timestamp::now() + SignedDuration::from_hours(7 * 24),
+            fixed_now().timestamp() - week(),
+            fixed_now().timestamp() + week(),
             &[],
         )
         .await
         .unwrap();
-    let mut app = App::new(
+    let mut app = App::with_clock(
         Config::default(),
         Snapshot {
             calendars,
@@ -43,6 +56,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
             authorization: AuthorizationStatus::FullAccess,
             updated_at: None,
         },
+        Clock::Fixed(fixed_now()),
     );
     app.zoom = Zoom::Days(1);
     let event = app
@@ -60,7 +74,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
         },
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
+        date: event.start.to_zoned_datetime(berlin()).date(),
         minute: 15 * 60,
     }));
 
@@ -82,13 +96,13 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
 
 #[tokio::test]
 async fn all_day_drag_preview_renders_floating_date_ranges() {
-    let backend = crate::backend::MockBackend::seeded();
+    let backend = fixed_backend();
     let calendars = backend.calendars().await.unwrap();
-    let start = Clock::System.today();
+    let start = jiff::civil::date(2026, 10, 21);
     let mut event = backend
         .events(
-            Timestamp::now() - SignedDuration::from_hours(7 * 24),
-            Timestamp::now() + SignedDuration::from_hours(7 * 24),
+            fixed_now().timestamp() - week(),
+            fixed_now().timestamp() + week(),
             &[],
         )
         .await
@@ -101,7 +115,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     event.all_day = true;
     event.all_day_start_date = Some(start);
     event.all_day_end_date_exclusive = Some(start + SignedDuration::from_hours(2 * 24));
-    let mut app = App::new(
+    let mut app = App::with_clock(
         Config::default(),
         Snapshot {
             calendars,
@@ -109,6 +123,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
             authorization: AuthorizationStatus::FullAccess,
             updated_at: None,
         },
+        Clock::Fixed(fixed_now()),
     );
     app.zoom = Zoom::Month;
     app.active_date = start;

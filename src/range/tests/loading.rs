@@ -36,7 +36,7 @@ async fn trusted_all_day_fixture_survives_fetch_and_cache_despite_shifted_instan
             end_date_exclusive: date(2026, 9, 11),
         }),
     };
-    let snapshot = loader.ensure_range(request).await.unwrap();
+    let (snapshot, _) = loader.ensure_range(request).await.unwrap();
     let event = snapshot
         .events
         .iter()
@@ -93,7 +93,7 @@ async fn authoritative_refresh_replaces_a_complete_but_stale_day_with_all_provid
     assert!(cache.range_is_fetched(request.start, request.end).unwrap());
     backend.set_events_for_test(provider_events);
 
-    let snapshot = RangeLoader::new(backend, cache.clone())
+    let (snapshot, _) = RangeLoader::new(backend, cache.clone())
         .refresh_range(request)
         .await
         .unwrap();
@@ -127,7 +127,7 @@ async fn covered_range_loads_from_the_cache_without_the_backend() {
         .await
         .unwrap();
     let offline = offline_loader(&cache, "offline");
-    let snapshot = offline.ensure_range(request(start, end)).await.unwrap();
+    let (snapshot, _) = offline.ensure_range(request(start, end)).await.unwrap();
     assert!(!snapshot.calendars.is_empty());
     let inner = request(
         "2030-03-02T00:00:00Z".parse().unwrap(),
@@ -143,7 +143,7 @@ async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let instant: Timestamp = "2030-03-01T00:00:00Z".parse().unwrap();
     let offline = offline_loader(&cache, "offline");
-    let snapshot = offline
+    let (snapshot, _) = offline
         .ensure_range(request(instant, instant))
         .await
         .unwrap();

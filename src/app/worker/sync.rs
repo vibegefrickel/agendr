@@ -38,18 +38,20 @@ pub(super) async fn load_visible_range(
     } else {
         loader.ensure_range(request).await
     };
-    match result {
-        Ok(snapshot) => {
+    let failure = match result {
+        Ok((snapshot, first_error)) => {
             updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
-            updates.send_or_drop(WorkerUpdate::RangeLoaded(request.id));
+            first_error
         }
-        Err(error) => {
-            updates.send_or_drop(WorkerUpdate::RangeFailed(
-                request.id,
-                format!("Could not load requested range: {error}"),
-            ));
-        }
-    }
+        Err(error) => Some(error),
+    };
+    updates.send_or_drop(match failure {
+        None => WorkerUpdate::RangeLoaded(request.id),
+        Some(error) => WorkerUpdate::RangeFailed(
+            request.id,
+            format!("Could not load requested range: {error}"),
+        ),
+    });
 }
 
 /// Sends one message for all metadata failures, because the UI shows one status at a time.
@@ -84,9 +86,9 @@ async fn refetch_outside_window(
     if released.is_empty() {
         return Ok(());
     }
-    let snapshot = loader.refresh_ranges(released).await?;
+    let (snapshot, first_error) = loader.refresh_ranges(released).await?;
     updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
-    Ok(())
+    first_error.map_or(Ok(()), Err)
 }
 
 /// Refreshes the cache window and sends the syncing state around it. An error goes to the
@@ -133,7 +135,7 @@ async fn refresh_window(
         "cache refresh authoritative"
     );
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
-    let snapshot = loader
+    let (snapshot, first_error) = loader
         .refresh_range(RangeRequest {
             id: 0,
             start,
@@ -142,6 +144,9 @@ async fn refresh_window(
         })
         .await?;
     updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    if let Some(error) = first_error {
+        return Err(error);
+    }
     tracing::debug!(snapshot = "updated", "cache refresh completed");
     if outside == OutsideCoverage::Refetch {
         refetch_outside_window(&loader, updates, released).await?;

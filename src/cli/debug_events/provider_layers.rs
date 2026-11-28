@@ -170,7 +170,7 @@ pub(super) async fn refresh_provider_range(
         end_date: provider_end_date,
         ..
     } = provider;
-    let snapshot = RangeLoader::new(backend, cache.clone())
+    let (snapshot, first_error) = RangeLoader::new(backend, cache.clone())
         .refresh_range(RangeRequest {
             id: 0,
             start: provider.start,
@@ -179,6 +179,9 @@ pub(super) async fn refresh_provider_range(
         })
         .await
         .map_err(anyhow::Error::msg)?;
+    if let Some(error) = first_error {
+        return Err(anyhow::Error::msg(error));
+    }
     let refreshed =
         cache.events_intersecting_diagnostic_day(day.start, day.end, day.date, day.next_date)?;
     writeln!(

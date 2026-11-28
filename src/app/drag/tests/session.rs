@@ -74,7 +74,7 @@ async fn drag_session_can_cancel_and_rejects_invalid_or_stale_drops() {
 #[tokio::test]
 async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
     let (mut app, _) = app_with_mock_events().await;
-    let start = Clock::System.today();
+    let start = FIXED_DAY;
     let mut event = app.snapshot.events[0].clone();
     event.id = "drag-all-day".into();
     event.calendar_id = "personal".into();
@@ -123,7 +123,7 @@ async fn drag_session_all_day_preview_uses_calendar_dates_without_instants() {
 #[tokio::test]
 async fn a_preview_at_the_start_does_not_move_the_event() {
     let (mut app, _) = app_with_mock_events().await;
-    let start = Clock::System.today();
+    let start = FIXED_DAY;
     let mut event = app.snapshot.events[0].clone();
     event.id = "drag-all-day".into();
     event.calendar_id = "personal".into();

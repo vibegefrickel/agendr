@@ -21,13 +21,37 @@ fn a_custom_alarm_is_one_relative_duration_and_no_multi_byte_text_panics() {
         "ü",
         "",
         "none",
-        "-5m",
         "5m, 1h",
         "@2026-09-01T12:00:00Z",
     ] {
         assert!(text::parse_relative_alarm_duration(item).is_err(), "{item}");
     }
-    text::parse_relative_alarm_duration("9223372036854775807d").unwrap_err();
+}
+
+#[test]
+fn a_bad_custom_alarm_gives_a_specific_error() {
+    for (text, message) in [
+        ("-5m", "Alert must be at or before the event: -5m"),
+        ("5x", "Alert unit must be m, h, or d: 5x"),
+        (
+            "9223372036854775807d",
+            "Alert is too large: 9223372036854775807d",
+        ),
+        (
+            "",
+            "Custom alarm must be one relative duration such as 5m, 2h, or 1d",
+        ),
+        (
+            "5m, 1h",
+            "Custom alarm must be one relative duration such as 5m, 2h, or 1d",
+        ),
+    ] {
+        assert_eq!(
+            text::parse_relative_alarm_duration(text),
+            Err(message.to_owned()),
+            "{text}"
+        );
+    }
 }
 
 #[test]

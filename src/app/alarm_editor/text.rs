@@ -28,21 +28,20 @@ pub(super) fn parse_relative_alarm_duration(text: &str) -> Result<i64, String> {
         .next_back()
         .map_or(0, |(index, _)| index);
     let (number, unit) = item.split_at(unit_start);
-    let amount: i64 = number
-        .parse()
-        .ok()
-        .filter(|amount| *amount >= 0)
-        .ok_or_else(error)?;
+    let amount: i64 = number.parse().ok().ok_or_else(error)?;
+    if amount < 0 {
+        return Err(format!("Alert must be at or before the event: {item}"));
+    }
     let multiplier = match unit.to_ascii_lowercase().as_str() {
         "m" => 60,
         "h" => 3600,
         "d" => 86400,
-        _ => return Err(error()),
+        _ => return Err(format!("Alert unit must be m, h, or d: {item}")),
     };
     amount
         .checked_mul(multiplier)
         .map(|seconds| -seconds)
-        .ok_or_else(error)
+        .ok_or_else(|| format!("Alert is too large: {item}"))
 }
 
 /// Gives an offset in the largest whole unit, in the syntax that `parse_relative_alarm_duration` reads.

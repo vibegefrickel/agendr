@@ -245,7 +245,12 @@ async fn month_marks_today_and_a_visible_selected_occurrence_without_coloring_th
 
     let mut today_app = App::new(Config::default(), Snapshot::default());
     today_app.zoom = Zoom::Month;
-    today_app.active_date = Clock::System.today();
+    let today = crate::test_time::zoned(
+        &crate::test_time::berlin(),
+        date(2026, 10, 21).at(12, 0, 0, 0),
+    );
+    today_app.clock = Clock::Fixed(today.clone());
+    today_app.active_date = today.date();
     let Some(CalendarHitGeometry::Month(today_geometry)) = calendar_hit_geometry(&today_app, area)
     else {
         panic!("month geometry must be available");

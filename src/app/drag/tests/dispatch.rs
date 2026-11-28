@@ -65,7 +65,11 @@ async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
 
     let (mut pointer_app, _) = app_with_mock_events().await;
     let event = snapshot_event(&pointer_app, "mock-review");
-    let geometry = timed_drag_geometry(&event.id);
+    let mut geometry = timed_drag_geometry(&event.id);
+    // The mock event lies on its own day, so the column must show that day.
+    if let CalendarHitGeometry::Day(timeline) = &mut geometry {
+        timeline.day_columns[0].date = event.start.to_zoned_datetime(TimeZone::system()).date();
+    }
     let _ = pointer_app.handle_pointer_with_hit_test(
         pointer(12, 10, PointerAction::Press, Some(PointerButton::Primary)),
         Some(&geometry),
@@ -98,7 +102,7 @@ async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
 #[tokio::test]
 async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety() {
     let (mut app, _) = app_with_mock_events().await;
-    let start = Clock::System.today();
+    let start = FIXED_DAY;
     let mut all_day = app.snapshot.events[0].clone();
     all_day.id = "dispatch-all-day".into();
     all_day.calendar_id = "personal".into();

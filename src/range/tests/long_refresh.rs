@@ -121,7 +121,7 @@ async fn a_long_refresh_keeps_the_events_after_year_four_and_records_only_fetche
         inner,
         fail_from: start + year * 100,
     };
-    let snapshot = RangeLoader::new(Arc::new(succeeding), cache.clone())
+    let (snapshot, _) = RangeLoader::new(Arc::new(succeeding), cache.clone())
         .refresh_range(request(start, start + year * 6))
         .await
         .unwrap();
@@ -132,10 +132,11 @@ async fn a_long_refresh_keeps_the_events_after_year_four_and_records_only_fetche
         inner: MockBackend::seeded(),
         fail_from: start + year * 9,
     };
-    let error = RangeLoader::new(Arc::new(failing), cache.clone())
+    let (_, error) = RangeLoader::new(Arc::new(failing), cache.clone())
         .ensure_range(request(start, start + year * 12))
         .await
-        .unwrap_err();
+        .unwrap();
+    let error = error.unwrap();
     assert!(error.contains("chunk failure"), "{error}");
     assert!(cache.range_is_fetched(start, start + year * 9).unwrap());
     assert!(

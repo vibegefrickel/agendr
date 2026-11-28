@@ -229,11 +229,17 @@ pub(super) async fn refresh_mutation_effect(
         })
         .collect();
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
-    match loader.refresh_ranges(ranges).await {
-        Ok(snapshot) => updates.send_or_drop(WorkerUpdate::Snapshot(snapshot)),
-        Err(error) => updates.send_or_drop(WorkerUpdate::Error(format!(
+    let first_error = match loader.refresh_ranges(ranges).await {
+        Ok((snapshot, first_error)) => {
+            updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+            first_error
+        }
+        Err(error) => Some(error),
+    };
+    if let Some(error) = first_error {
+        updates.send_or_drop(WorkerUpdate::Error(format!(
             "Event saved, but refreshing its range failed: {error}"
-        ))),
+        )));
     }
 }
 

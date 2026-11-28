@@ -30,6 +30,8 @@ struct FailingMetadataBackend {
     change_error: Option<fn() -> BackendError>,
     /// Fails the event reads, so that a range refresh fails.
     fail_events: bool,
+    /// Fails the event reads of a range that starts before this instant.
+    fail_events_before: Option<Timestamp>,
     /// The state that `authorization_status` reports.
     authorization: AuthorizationStatus,
     /// The state that `request_access` reports.
@@ -45,6 +47,7 @@ impl FailingMetadataBackend {
             fail_calendars,
             change_error: None,
             fail_events: false,
+            fail_events_before: None,
             authorization: AuthorizationStatus::FullAccess,
             granted: AuthorizationStatus::FullAccess,
         }
@@ -114,7 +117,7 @@ impl CalendarBackend for FailingMetadataBackend {
         end: Timestamp,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
-        if self.fail_events {
+        if self.fail_events || self.fail_events_before.is_some_and(|limit| start < limit) {
             return Err(Self::failure("events"));
         }
         self.inner.events(start, end, calendar_ids).await
@@ -124,7 +127,8 @@ impl CalendarBackend for FailingMetadataBackend {
         request: crate::model::FetchRequest,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, BackendError> {
-        if self.fail_events {
+        let start = request.instant_range.start;
+        if self.fail_events || self.fail_events_before.is_some_and(|limit| start < limit) {
             return Err(Self::failure("events"));
         }
         self.inner.fetch_events(request, calendar_ids).await

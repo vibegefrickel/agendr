@@ -31,7 +31,7 @@ fn pointer(x: u16, y: u16, action: PointerAction, button: Option<PointerButton>)
 fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
     CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
         day_columns: vec![crate::hit_test::CalendarDayColumn {
-            date: Clock::System.today(),
+            date: FIXED_DAY,
             rect: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
         }],
         all_day_area: None,

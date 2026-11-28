@@ -499,7 +499,59 @@ async fn a_failed_range_refresh_after_a_save_reports_one_error() {
     refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
     let error = "Error(\"Event saved, but refreshing its range failed: calendar service is \
                  unavailable: events test failure\")";
-    assert_eq!(describe(&drain_updates(&mut receiver)), [error]);
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        ["Snapshot([])", error]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_first_range_does_not_stop_the_later_ranges_of_a_future_events_refresh() {
+    let start: Timestamp = "2030-01-07T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
+    let (cache, _directory) = cache_with_two_segments(start);
+    // The third range holds an occurrence that the refresh must remove.
+    let mut stale = event_in_three_years(&crate::backend::MockBackend::seeded()).await;
+    "stale".clone_into(&mut stale.id);
+    (stale.start, stale.end) = (
+        start + day * 7,
+        start + day * 7 + SignedDuration::from_hours(1),
+    );
+    cache
+        .replace_events(
+            start + day * 7,
+            start + day * 8,
+            std::slice::from_ref(&stale),
+        )
+        .unwrap();
+    // The helper fails on the first range only.
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events_before: Some(start + day),
+        ..FailingMetadataBackend::new(false)
+    });
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let effect = MutationEffect::Deleted {
+        event_id: "deleted".into(),
+        interval: (start, start + SignedDuration::from_hours(1)),
+        recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
+    };
+    refresh_mutation_effect(&backend, &cache, &updates, &effect).await;
+    assert!(cache.event("stale").unwrap().is_none());
+    let loaded = loaded_ranges(&cache, start - day);
+    assert!(
+        loaded.contains(&(start + day * 5, start + day * 6)),
+        "{loaded:?}"
+    );
+    assert!(
+        loaded.contains(&(start + day * 7, start + day * 8)),
+        "{loaded:?}"
+    );
+    let error = "Error(\"Event saved, but refreshing its range failed: calendar service is \
+                 unavailable: events test failure\")";
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        ["Snapshot([])", error]
+    );
 }
 
 #[tokio::test]

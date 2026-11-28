@@ -356,6 +356,7 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
             describe(&drain_updates(&mut receiver)),
             [
                 "RangeStarted(7)".to_owned(),
+                "Snapshot([])".to_owned(),
                 "RangeFailed(7, \"Could not load requested range: calendar service is \
                  unavailable: events test failure\")"
                     .to_owned(),
@@ -363,6 +364,38 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
             "force_refresh {force_refresh}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_failed_first_gap_still_sends_the_snapshot_of_the_later_gap_before_the_failure() {
+    let start: Timestamp = "2030-01-07T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events_before: Some(start + day),
+        ..FailingMetadataBackend::new(false)
+    });
+    let (cache, _directory) = temp_cache();
+    // The middle day is cached, so the request has a gap before it and a gap after it.
+    cache
+        .replace_events(start + day, start + day * 2, &[])
+        .unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let request = RangeRequest {
+        id: 8,
+        start,
+        end: start + day * 3,
+        all_day_range: None,
+    };
+    load_visible_range(&backend, &cache, &updates, request, false).await;
+    let sent = describe(&drain_updates(&mut receiver));
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert_eq!(sent[1], "Snapshot([])");
+    assert!(sent[2].starts_with("RangeFailed(8,"), "{sent:?}");
+    assert!(
+        cache
+            .range_is_fetched(start + day * 2, start + day * 3)
+            .unwrap()
+    );
 }
 
 #[tokio::test]

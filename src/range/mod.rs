@@ -47,6 +47,10 @@ impl std::fmt::Debug for RangeLoader {
     }
 }
 
+/// The snapshot after a load and the first error of a failed chunk. A failure before the first
+/// chunk or in the cache read gives no snapshot.
+pub type LoadResult = Result<(Snapshot, Option<String>), String>;
+
 impl RangeLoader {
     /// Builds a loader over one backend and one cache.
     pub fn new(backend: Arc<dyn CalendarBackend>, cache: Cache) -> Self {
@@ -55,7 +59,7 @@ impl RangeLoader {
 
     /// Fetches only the gaps in the coverage. An empty response also counts as coverage, so
     /// that agendr does not ask for the range again.
-    pub async fn ensure_range(&self, request: RangeRequest) -> Result<Snapshot, String> {
+    pub async fn ensure_range(&self, request: RangeRequest) -> LoadResult {
         let gaps = self
             .cache
             .missing_ranges(request.start, request.end)
@@ -66,7 +70,7 @@ impl RangeLoader {
     /// Fetches the full range again, with or without coverage in the cache. A refresh after an
     /// `EventKit` change uses it. Navigation uses `ensure_range`, which asks `EventKit` only for
     /// the gaps.
-    pub async fn refresh_range(&self, request: RangeRequest) -> Result<Snapshot, String> {
+    pub async fn refresh_range(&self, request: RangeRequest) -> LoadResult {
         self.load_gaps(
             vec![DateRange {
                 start: request.start,
@@ -78,9 +82,9 @@ impl RangeLoader {
     }
 
     /// Fetches several ranges again with one calendar read and gives one snapshot, so that a
-    /// refresh of many ranges asks the helper for the calendars once. The first range that fails
-    /// stops the load and stays unfetched.
-    pub async fn refresh_ranges(&self, ranges: Vec<DateRange>) -> Result<Snapshot, String> {
+    /// refresh of many ranges asks the helper for the calendars once. A range that fails keeps
+    /// its old rows and the next ranges still load. The snapshot comes with the first error.
+    pub async fn refresh_ranges(&self, ranges: Vec<DateRange>) -> LoadResult {
         self.load_gaps(ranges, None).await
     }
 
@@ -88,11 +92,12 @@ impl RangeLoader {
         &self,
         gaps: Vec<DateRange>,
         all_day_range: Option<CalendarDateRange>,
-    ) -> Result<Snapshot, String> {
+    ) -> LoadResult {
         if gaps.is_empty() {
             return self
                 .cache
                 .load_snapshot()
+                .map(|snapshot| (snapshot, None))
                 .map_err(|error| error.to_string());
         }
         let calendars = self
@@ -107,11 +112,15 @@ impl RangeLoader {
             .iter()
             .map(|calendar| calendar.id.clone())
             .collect::<Vec<_>>();
+        let mut first_error = None;
         for gap in gaps.into_iter().flat_map(fetch_chunks) {
-            self.load_gap(gap, &ids, all_day_range).await?;
+            if let Err(error) = self.load_gap(gap, &ids, all_day_range).await {
+                first_error.get_or_insert(error);
+            }
         }
         self.cache
             .load_snapshot()
+            .map(|snapshot| (snapshot, first_error))
             .map_err(|error| error.to_string())
     }
 

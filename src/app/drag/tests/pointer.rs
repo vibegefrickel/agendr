@@ -31,7 +31,7 @@ async fn a_drag_over_the_rows_of_the_event_itself_moves_it() {
 /// A two-hour event from 10:00 to 12:00 today, drawn on the rows 12 and 13.
 async fn two_hour_event_app() -> (App, CalendarHitGeometry) {
     let (mut app, _) = app_with_mock_events().await;
-    let day = Clock::System.today();
+    let day = FIXED_DAY;
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.start = crate::ui::test_support::fixture_local_time(day, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(day, "12:00");
@@ -82,7 +82,7 @@ async fn a_drop_on_the_current_time_moves_nothing() {
     };
     assert!(app.start_drag_session("mock-review".into(), origin));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: Clock::System.today(),
+        date: FIXED_DAY,
         minute: 10 * 60,
     }));
     assert!(app.drop_drag_session().is_none());
@@ -155,7 +155,7 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
     assert_eq!(app.drag_session, DragSession::default());
 
     let (mut app, _) = app_with_mock_events().await;
-    let start = Clock::System.today();
+    let start = FIXED_DAY;
     let mut all_day = app.snapshot.events[0].clone();
     all_day.id = "pointer-all-day".into();
     all_day.calendar_id = "personal".into();
