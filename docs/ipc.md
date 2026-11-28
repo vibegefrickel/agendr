@@ -1,19 +1,19 @@
 # EventKit service protocol
 
 The Rust UI and the Swift service talk over newline-delimited JSON on stdin and stdout. Every
-message carries protocol v3. Every request has a numeric `id`, a `method` and a `params` object.
+message carries protocol v4. Every request has a numeric `id`, a `method` and a `params` object.
 A response repeats the `id` and holds either `result` or a typed `error`. A reader ignores
 unknown fields, so a later version can add fields.
 
 ```json
-{"protocol":3,"id":1,"method":"fetchEvents","params":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z","calendarIds":[],"fetchRequest":{"instantRange":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z"},"allDayRange":{"startDate":"2026-08-01","endDateExclusive":"2026-09-01"}}}}
-{"protocol":3,"id":1,"result":[]}
+{"protocol":4,"id":1,"method":"fetchEvents","params":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z","calendarIds":[],"fetchRequest":{"instantRange":{"start":"2026-08-01T00:00:00Z","end":"2026-09-01T00:00:00Z"},"allDayRange":{"startDate":"2026-08-01","endDateExclusive":"2026-09-01"}}}}
+{"protocol":4,"id":1,"result":[]}
 ```
 
 The service can send a change notification without a request:
 
 ```json
-{"protocol":3,"notification":"storeChanged"}
+{"protocol":4,"notification":"storeChanged"}
 ```
 
 The notification thread only marks the store as changed. The helper resets its EventKit store
@@ -30,7 +30,6 @@ The methods:
 | `createEvent` | Create an `EKEvent` |
 | `updateEvent` | Update one occurrence or the future occurrences of a recurring event |
 | `deleteEvent` | Delete one occurrence or the future occurrences of a recurring event |
-| `respondInvitation` | Reserved for RSVP. It returns `unsupported`, because the public EventKit API is read-only for responses |
 | `calendar.capabilities` | Report which calendar changes the helper supports |
 | `calendar.sources` | List the stable EventKit sources |
 | `calendar.create` | Create an event calendar in a selected source |
@@ -41,8 +40,7 @@ The methods:
 Calendar-domain errors use stable snake-case `error.code` values such as `permission_denied`,
 `not_found`, `unsupported`, `invalid`, `read_only` and `source_not_found`. The message is for the
 user. A client must branch on the code. The Rust client reads `unsupported` by method. From a
-`calendar.*` method it becomes `CalendarError::Unsupported`. From an event method such as
-`respondInvitation` it becomes `BackendError::Unsupported` and keeps the helper message for the
+`calendar.*` method it becomes `CalendarError::Unsupported`. From an event method it becomes `BackendError::Unsupported` and keeps the helper message for the
 user.
 
 ## IPC troubleshooting and recovery

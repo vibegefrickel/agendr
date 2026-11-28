@@ -14,7 +14,7 @@ One process tree has two parts:
 - The **Rust binary** `agendr` owns the views, the commands, the background worker and the SQLite
   cache.
 - The **Swift helper** `agendr-service` owns the EventKit store. The binary starts it and talks to
-  it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v3).
+  it over newline-delimited JSON on stdin and stdout (`docs/ipc.md`, protocol v4).
 
 The binary never links EventKit. All calendar access goes through the helper.
 
