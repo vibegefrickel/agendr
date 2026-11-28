@@ -193,6 +193,26 @@ place. The create form and the delete confirmation stay as popups.
       10 s in some full runs and passed alone. The nextest `ci` profile no longer retries the PTY
       tests, so a new flaky test fails at once.
 
+## Audit of 28 November 2026
+
+Two audit rounds ran on 28 and 29 November 2026. The fixes are the commits ad5a1a9 to 084b634.
+These items stay open. When every item is ticked, this list ends. Do not add items from a new
+audit pass here.
+
+- [ ] `app_with_mock_events` (`src/app/test_support.rs`) seeds the mock at the real today and
+      uses the system clock. It has 154 callers. A fixed day made 11 tests fail, because they
+      read the events and the selection of the real-today seed. The workaround in
+      `src/app/drag/tests/dispatch.rs` (around line 69) goes away with the fix.
+- [ ] `src/backend/mock/calendar_backend.rs` (around line 55) still tests
+      `end.time() == Time::midnight()` for the all-day ranges of the mock. The app uses
+      `local_time::end_date` for this rule.
+- [ ] A failed chunk of a range that agendr loaded before keeps its old rows, and the coverage
+      keeps it as fetched. `src/cache/coverage.rs` has no function that removes one range from
+      the coverage.
+- [ ] The EventKit side of two helper fixes has no test against a real calendar: the store reset
+      after a change from another thread, and the time zone of an all-day event that becomes
+      timed. The Swift self-test covers only their logic.
+
 ## Decisions of the maintainer
 
 - [x] The rewrite of the overlays, the input fields and the modes has no plan document. Done on

@@ -40,8 +40,8 @@ The methods:
 Calendar-domain errors use stable snake-case `error.code` values such as `permission_denied`,
 `not_found`, `unsupported`, `invalid`, `read_only` and `source_not_found`. The message is for the
 user. A client must branch on the code. The Rust client reads `unsupported` by method. From a
-`calendar.*` method it becomes `CalendarError::Unsupported`. From an event method it becomes `BackendError::Unsupported` and keeps the helper message for the
-user.
+`calendar.*` method it becomes `CalendarError::Unsupported`. From an event method it becomes
+`BackendError::Unsupported` and keeps the helper message for the user.
 
 ## IPC troubleshooting and recovery
 
@@ -51,7 +51,7 @@ The Rust client treats the helper boundary as fail-closed. Each transport failur
 - A request deadline is **timeout**.
 - Invalid JSON is **malformed JSON**.
 - An envelope without a valid notification or response shape is **unknown message schema**.
-- A protocol version other than v3 is **version mismatch**.
+- A protocol version other than v4 is **version mismatch**.
 
 These are transport failures, not calendar-domain errors. The client retries no EventKit
 mutation and synthesizes none.
@@ -145,6 +145,8 @@ user changed. So a move or an edit keeps the EventKit data that agendr does not 
   or its end changed. Then the helper copies `daysOfTheMonth`, `monthsOfTheYear`,
   `weeksOfTheYear`, `daysOfTheYear` and `setPositions` from the existing rule at the same index.
   A changed frequency or changed weekdays replace the rule with the reduced model.
+  The helper compares the weekdays as a set, without their order. agendr sends them
+  Monday-first.
 
 ### Updates that the event form sends
 
@@ -255,8 +257,8 @@ instant. This protocol infers neither.
 
 A prepared update or delete request can include `recurrenceScope` only as `thisEvent` or
 `futureEvents`. A recurring mutation needs a scope before the dispatch. A non-recurring mutation
-omits it. `entireSeries` is no supported protocol value. The helper must reject it as unsupported
-and must not map it to another scope. The Rust `RecurrenceMutationScope` maps to
+omits it. Rust sends no other value. The helper reads each value other than `futureEvents` as
+`thisEvent`, so an unknown scope changes only the one occurrence. The Rust `RecurrenceMutationScope` maps to
 `EKSpan.thisEvent` and `EKSpan.futureEvents` of EventKit at the provider boundary.
 
 The `id` of an `updateEvent` event and of a `deleteEvent` request is the `providerId` of the
