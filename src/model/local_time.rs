@@ -1,7 +1,7 @@
 //! The instants of a local date and time in one time zone.
 
 use jiff::{
-    SignedDuration, ZonedDateTime,
+    SignedDuration, Timestamp, ZonedDateTime,
     civil::{self, Date},
     tz::{AmbiguousOffset, TimeZone},
 };
@@ -61,13 +61,23 @@ pub fn resolve(zone: &TimeZone, local: civil::DateTime) -> LocalInstants {
     }
 }
 
-/// Gives the first instant of a local day. A day that starts in a DST gap starts at 01:00,
-/// because the known gaps last one hour.
+/// Gives the first instant of a local day. A day that starts in a gap starts at the end of the
+/// gap, and a day that starts in an overlap starts at the earlier midnight.
 pub fn start_of_day(zone: &TimeZone, date: Date) -> Option<ZonedDateTime> {
-    let midnight = date.to_datetime(civil::Time::midnight());
-    resolve(zone, midnight)
-        .earliest()
-        .or_else(|| resolve(zone, midnight + SignedDuration::from_hours(1)).earliest())
+    zone.to_ambiguous_zoned_datetime(date.to_datetime(civil::Time::midnight()))
+        .compatible()
+        .ok()
+}
+
+/// Gives the local date of the last moment of an interval, so that an end at the start of a day
+/// belongs to the day before, also after a gap. A zero-length interval keeps its date.
+pub fn end_date(zone: &TimeZone, start: Timestamp, end: Timestamp) -> Date {
+    let last_moment = if end > start {
+        end - SignedDuration::from_nanos(1)
+    } else {
+        end
+    };
+    last_moment.to_zoned_datetime(zone.clone()).date()
 }
 
 /// The symlink that holds the zone setting of macOS.
@@ -122,6 +132,15 @@ mod tests {
         assert_eq!(gap.time(), civil::time(1, 0, 0, 0));
         let start = start_of_day(&santiago, date(2026, 9, 7)).unwrap();
         assert_eq!(start.time(), civil::Time::midnight());
+    }
+
+    #[test]
+    fn a_day_that_a_long_gap_skips_starts_at_the_end_of_the_gap() {
+        let apia = TimeZone::get("Pacific/Apia").unwrap();
+        let skipped = start_of_day(&apia, date(2011, 12, 30)).unwrap();
+        assert_eq!(skipped.datetime(), date(2011, 12, 31).at(0, 0, 0, 0));
+        let before = start_of_day(&apia, date(2011, 12, 29)).unwrap();
+        assert_eq!(before.datetime(), date(2011, 12, 29).at(0, 0, 0, 0));
     }
 
     #[test]

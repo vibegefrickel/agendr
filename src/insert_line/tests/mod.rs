@@ -595,6 +595,28 @@ fn the_time_parses_in_the_zone_of_the_context() {
 }
 
 #[test]
+fn a_range_can_end_at_a_day_that_a_long_gap_skips() {
+    let calendars = calendars();
+    let zone = TimeZone::get("Pacific/Apia").unwrap();
+    // Samoa skipped all of 2011-12-30, so 24:00 on 12-29 is 2011-12-31 00:00 (UTC+14).
+    let result = parse(
+        "Party 20-24",
+        InsertLineContext {
+            date: Date::new(2011, 12, 29).unwrap(),
+            zone: &zone,
+            event: &EventConfig::default(),
+            calendars: &calendars,
+            default_calendar_id: None,
+        },
+    );
+    assert_eq!(result.status, InsertLineStatus::Ready, "{result:?}");
+    let EventTimeInput::Timed { end, .. } = result.draft.unwrap().time else {
+        panic!("a timed draft");
+    };
+    assert_eq!(instant::rfc3339(end), "2011-12-30T10:00:00+00:00");
+}
+
+#[test]
 fn a_range_can_end_at_the_midnight_of_a_dst_gap() {
     let calendars = calendars();
     let zone = crate::test_time::santiago();

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_time::{berlin, santiago, utc};
 use crate::{
     app::Zoom,
     layout::agenda_event_rows,
@@ -10,7 +11,7 @@ use crate::{
         },
     },
 };
-use jiff::{ToSpan as _, civil::date};
+use jiff::{SignedDuration, ToSpan as _, civil::date};
 use ratatui::{Terminal, backend::TestBackend};
 use tuilibr::frame::buffer;
 
@@ -505,4 +506,44 @@ fn the_day_label_names_tomorrow_and_a_later_day_by_its_date() {
     assert_eq!(text(today + 1.day()), "Tomorrow, Thursday, January 15");
     assert_eq!(text(today + 2.days()), "Friday, January 16");
     assert_eq!(text(today - 1.day()), "Tuesday, January 13");
+}
+
+#[tokio::test]
+async fn an_event_that_ends_at_a_gap_day_start_does_not_end_after_its_day() {
+    let app = dense_day_app(1, false).await;
+    let mut party = app.snapshot.events[0].clone();
+    // Chile skips 2026-09-06 00:00: 20:00 (UTC-4) to the day start at 01:00 (UTC-3).
+    party.start = utc(2026, 9, 6, 0, 0, 0);
+    party.end = utc(2026, 9, 6, 4, 0, 0);
+    assert!(!ends_after(&party, date(2026, 9, 5), &santiago()));
+    assert!(ends_after(&party, date(2026, 9, 4), &santiago()));
+}
+
+#[tokio::test]
+async fn the_agenda_before_a_long_gap_keeps_its_timed_events() {
+    let app = dense_day_app(1, false).await;
+    let mut party = app.snapshot.events[0].clone();
+    // Samoa skipped all of 2011-12-30. 20:00 to 24:00 on 2011-12-29 is UTC-10.
+    party.start = utc(2011, 12, 30, 6, 0, 0);
+    party.end = utc(2011, 12, 30, 10, 0, 0);
+    let zone = TimeZone::get("Pacific/Apia").unwrap();
+    let before = date(2011, 12, 29);
+    assert_eq!(
+        agenda_event_rows(&zone, &[&party], before, date(2011, 12, 31)),
+        vec![(before, 0)]
+    );
+}
+
+#[tokio::test]
+async fn a_zero_length_event_at_the_day_start_has_a_row_on_that_day() {
+    let app = dense_day_app(1, false).await;
+    let mut reminder = app.snapshot.events[0].clone();
+    // 2026-11-28 00:00 in Berlin is 2026-11-27 23:00 UTC.
+    reminder.start = utc(2026, 11, 27, 23, 0, 0);
+    reminder.end = reminder.start;
+    let day = date(2026, 11, 28);
+    assert_eq!(
+        agenda_event_rows(&berlin(), &[&reminder], day - 1.day(), day + 1.day()),
+        vec![(day, 0)]
+    );
 }

@@ -50,6 +50,19 @@ struct ProviderRange {
     end: Timestamp,
 }
 
+impl ProviderRange {
+    /// Gives the instants of a range with an exclusive end date, so that the fetch stops at the
+    /// start of the end date.
+    fn in_zone(zone: &TimeZone, start_date: Date, end_date: Date) -> Result<Self> {
+        Ok(Self {
+            start_date,
+            end_date,
+            start: day_range_in(zone, start_date)?.0,
+            end: day_range_in(zone, end_date)?.0,
+        })
+    }
+}
+
 /// Turns the parsed options into the provider range, because clap cannot compare two options.
 pub(crate) async fn run(
     options: &DebugEventsArgs,
@@ -94,8 +107,6 @@ async fn run_debug_events(
     let clock = Clock::System;
     let zone = clock.zone();
     let (start, end) = day_range_in(&zone, date)?;
-    let (provider_start, _) = day_range_in(&zone, provider_start_date)?;
-    let (_, provider_end) = day_range_in(&zone, provider_end_date)?;
     let next_date = date
         .tomorrow()
         .ok()
@@ -107,12 +118,7 @@ async fn run_debug_events(
         start,
         end,
     };
-    let provider = ProviderRange {
-        start_date: provider_start_date,
-        end_date: provider_end_date,
-        start: provider_start,
-        end: provider_end,
-    };
+    let provider = ProviderRange::in_zone(&zone, provider_start_date, provider_end_date)?;
     let mut out = CommandOutput::unlocked();
     print_local_layers(&mut out, config, cache, &day)?;
     let Some(backend) = connect_backend(&mut out, config, use_mock).await? else {

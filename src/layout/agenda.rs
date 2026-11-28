@@ -29,7 +29,10 @@ pub(crate) fn agenda_event_rows(
             let overlaps = if event.all_day_date_range().is_some() {
                 event.all_day_intersects_dates(date, next)
             } else {
-                boundaries.is_some_and(|(start, end)| event.start < end && event.end > start)
+                // A zero-length event at the day start belongs to that day.
+                boundaries.is_some_and(|(start, end)| {
+                    event.start < end && (event.end > start || event.start >= start)
+                })
             };
             if overlaps {
                 rows.push((date, index));

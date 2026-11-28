@@ -1,5 +1,4 @@
 use super::*;
-use crate::model::local_time;
 use crate::test_time::{berlin, santiago, utc};
 use jiff::{SignedDuration, civil::date};
 
@@ -338,4 +337,14 @@ fn the_location_lines_drop_blank_lines_and_the_spaces_around_each_line() {
         event.location_lines().collect::<Vec<_>>(),
         ["Augustusplatz 1", "Leipzig"]
     );
+}
+
+#[test]
+fn an_event_that_ends_at_a_gap_day_start_stays_on_its_day() {
+    let zone = santiago();
+    // Chile skips 2026-09-06 00:00: the day starts at 01:00 (UTC-3).
+    let party = zoned_event(&zone, (date(2026, 9, 5), 20), (date(2026, 9, 6), 1));
+    let saturday = date(2026, 9, 5);
+    assert_eq!(party.date_span_in(&zone), (saturday, saturday));
+    assert!(!party.occurs_on_in(&zone, date(2026, 9, 6)));
 }

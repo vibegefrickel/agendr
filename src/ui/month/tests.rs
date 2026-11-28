@@ -1,5 +1,6 @@
 use super::*;
 use crate::layout::FrameLayout;
+use crate::test_time::{santiago, utc};
 use crate::ui::calendar_colors::calendar_color_of;
 use crate::ui::theme::accent_style;
 use crate::{
@@ -136,7 +137,10 @@ async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
 async fn month_marks_multiday_continuations_without_repeating_titles() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Month;
-    let start = app.active_date;
+    // The fixture day follows the real date. The first day of its month keeps all three days of
+    // the event inside the grid.
+    let start = app.active_date.first_of_month();
+    app.active_date = start;
     {
         let event = &mut app.snapshot.events[0];
         event.id = "month-multiday".into();
@@ -745,4 +749,18 @@ async fn the_selected_day_of_the_month_takes_the_accent() {
         .expect("the selected day shows its marker");
     assert_eq!(buffer[(x, y)].bg, tuilibr::frame::accent());
     assert_eq!(buffer[(x, y)].fg, Color::Black);
+}
+
+#[test]
+fn a_timed_interval_that_ends_at_a_gap_day_start_stays_on_its_day() {
+    // Chile skips 2026-09-06 00:00: 20:00 (UTC-4) to the day start at 01:00 (UTC-3).
+    let saturday = date(2026, 9, 5);
+    assert_eq!(
+        timed_date_range(
+            &santiago(),
+            utc(2026, 9, 6, 0, 0, 0),
+            utc(2026, 9, 6, 4, 0, 0)
+        ),
+        (saturday, date(2026, 9, 6))
+    );
 }

@@ -141,23 +141,36 @@ pub fn item_for_day_in(
     all_day: bool,
     day: Date,
 ) -> Option<TimelineItem> {
-    if all_day || end <= start {
+    if all_day || end < start {
         return None;
     }
     let day_start = local_midnight_in(zone, day);
     let day_end = local_midnight_in(zone, day + 1.day());
-    if end <= day_start || start >= day_end {
+    // A zero-length event at the day start belongs to that day.
+    if start >= day_end || (end <= day_start && start < day_start) {
         return None;
     }
-    let local_start = start.max(day_start).to_zoned_datetime(zone.clone());
-    let local_end = end.min(day_end).to_zoned_datetime(zone.clone());
+    let (clipped_start, clipped_end) = (start.max(day_start), end.min(day_end));
     // After a DST gap at 00:00, the day starts at 01:00 local, not at minute 0.
-    let start_minute = u16::try_from(minute_of_day(local_start.time())).unwrap_or(MINUTES_PER_DAY);
+    let start_minute = u16::try_from(minute_of_day(
+        clipped_start.to_zoned_datetime(zone.clone()).time(),
+    ))
+    .unwrap_or(MINUTES_PER_DAY);
+    let wall_end_minute = u16::try_from(minute_of_day(
+        clipped_end.to_zoned_datetime(zone.clone()).time(),
+    ))
+    .map_or(MINUTES_PER_DAY, |minute| minute.min(MINUTES_PER_DAY));
     let end_minute = if end >= day_end {
         MINUTES_PER_DAY
+    } else if wall_end_minute > start_minute {
+        wall_end_minute
     } else {
-        u16::try_from(minute_of_day(local_end.time()))
-            .map_or(MINUTES_PER_DAY, |minute| minute.min(MINUTES_PER_DAY))
+        // In a DST overlap, the wall end can come before the wall start. An event shorter than
+        // one minute gets one minute, so that the grid draws one row for it.
+        let elapsed = clipped_end.duration_since(clipped_start).as_mins();
+        start_minute
+            .saturating_add(u16::try_from(elapsed).unwrap_or(MINUTES_PER_DAY).max(1))
+            .min(MINUTES_PER_DAY)
     };
     (end_minute > start_minute).then_some(TimelineItem {
         event_index,

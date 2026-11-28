@@ -406,6 +406,48 @@ fn month_period_move_keeps_the_date_when_the_month_is_out_of_range() {
     assert_eq!(app.active_date, date(2026, 10, 10));
 }
 
+#[test]
+fn day_and_period_moves_stay_inside_the_years_of_the_date_jump() {
+    let mut app = App::with_clock(
+        Config::default(),
+        Snapshot::default(),
+        Clock::Fixed(zoned(&berlin(), date(2026, 9, 10).at(10, 0, 0, 0))),
+    );
+    for zoom in [Zoom::Days(1), Zoom::Month, Zoom::Year] {
+        app.zoom = zoom;
+        for (edge, outward) in [(date(2069, 12, 31), 1), (date(1970, 1, 1), -1)] {
+            app.active_date = edge;
+            app.navigate_date(outward);
+            assert_eq!(app.active_date, edge, "{zoom:?} day move");
+            app.navigate_period(outward);
+            assert_eq!(app.active_date, edge, "{zoom:?} period move");
+            app.navigate_date(-outward);
+            assert_ne!(app.active_date, edge, "{zoom:?} inward day move");
+        }
+    }
+}
+
+#[test]
+fn the_year_cell_moves_stay_inside_the_years_of_the_date_jump() {
+    let mut app = App::new(Config::default(), Snapshot::default());
+    app.fit_zoom_to_frame(120, 40);
+    app.zoom = Zoom::Year;
+    for (edge, outward) in [
+        (date(2069, 12, 31), ['l', 'j']),
+        (date(1970, 1, 1), ['h', 'k']),
+    ] {
+        for pressed in outward {
+            app.active_date = edge;
+            assert!(app.handle_key(key(pressed)).is_some());
+            assert_eq!(app.active_date, edge, "{pressed} at {edge}");
+        }
+    }
+    // Inside the range, the move to the next year still works.
+    app.active_date = date(2068, 12, 31);
+    assert!(app.handle_key(key('l')).is_some());
+    assert_eq!(app.active_date, date(2069, 1, 1));
+}
+
 /// The Monday of the week of `FORTNIGHT_DAY`, the first day of its Fortnight.
 const FORTNIGHT_MONDAY: Date = date(2026, 11, 2);
 

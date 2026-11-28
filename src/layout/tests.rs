@@ -77,6 +77,62 @@ fn local_midnight_in_a_dst_gap_uses_the_first_valid_hour() {
 }
 
 #[test]
+fn a_day_before_a_long_gap_keeps_its_evening() {
+    // Samoa skipped all of 2011-12-30: 2011-12-29 24:00 (UTC-10) is 2011-12-31 00:00 (UTC+14).
+    let zone = TimeZone::get("Pacific/Apia").unwrap();
+    let before = date(2011, 12, 29);
+    assert_eq!(
+        local_midnight_in(&zone, date(2011, 12, 30)),
+        utc(2011, 12, 30, 10, 0, 0)
+    );
+    // 20:00 to 24:00 local on the day before the gap.
+    let party = item_for_day_in(
+        &zone,
+        0,
+        utc(2011, 12, 30, 6, 0, 0),
+        utc(2011, 12, 30, 10, 0, 0),
+        false,
+        before,
+    );
+    assert_eq!(party, Some(item(0, 20 * 60, MINUTES_PER_DAY)));
+}
+
+#[test]
+fn an_event_inside_a_dst_overlap_keeps_its_length() {
+    // Berlin repeats 02:00 to 03:00 on 2026-10-25: 00:30Z is 02:30+02, 01:15Z is 02:15+01.
+    let fold = item_for_day_in(
+        &berlin(),
+        0,
+        utc(2026, 10, 25, 0, 30, 0),
+        utc(2026, 10, 25, 1, 15, 0),
+        false,
+        date(2026, 10, 25),
+    );
+    assert_eq!(fold, Some(item(0, 150, 195)));
+}
+
+#[test]
+fn a_zero_length_event_gets_one_minute_on_its_day() {
+    let zone = berlin();
+    let day = date(2026, 11, 28);
+    let ten = utc(2026, 11, 28, 9, 0, 0);
+    assert_eq!(
+        item_for_day_in(&zone, 0, ten, ten, false, day),
+        Some(item(0, 600, 601))
+    );
+    // At the day start, the event belongs to the new day only.
+    let midnight = utc(2026, 11, 27, 23, 0, 0);
+    assert_eq!(
+        item_for_day_in(&zone, 1, midnight, midnight, false, day),
+        Some(item(1, 0, 1))
+    );
+    assert_eq!(
+        item_for_day_in(&zone, 1, midnight, midnight, false, day - 1.day()),
+        None
+    );
+}
+
+#[test]
 fn lays_overlapping_events_side_by_side() {
     let layout = layout_overlaps(&[item(0, 9 * 60, 10 * 60), item(1, 9 * 60 + 30, 11 * 60)]);
     assert_eq!(layout.len(), 2);
@@ -189,11 +245,14 @@ fn handles_nested_and_chained_overlaps() {
 }
 
 #[test]
-fn all_day_and_empty_events_get_no_timeline_item() {
+fn all_day_and_reversed_events_get_no_timeline_item() {
     let day = date(2026, 3, 29);
     let start: Timestamp = "2026-03-29T08:00:00Z".parse().unwrap();
     let end = start + SignedDuration::from_hours(1);
     assert!(item_for_day_in(&TimeZone::UTC, 0, start, end, true, day).is_none());
-    assert!(item_for_day_in(&TimeZone::UTC, 0, start, start, false, day).is_none());
+    assert_eq!(
+        item_for_day_in(&TimeZone::UTC, 0, start, start, false, day),
+        Some(item(0, 480, 481))
+    );
     assert!(item_for_day_in(&TimeZone::UTC, 0, end, start, false, day).is_none());
 }

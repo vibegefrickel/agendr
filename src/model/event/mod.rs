@@ -1,9 +1,5 @@
-use super::instant;
-use jiff::{
-    Timestamp, ToSpan as _,
-    civil::{Date, Time},
-    tz::TimeZone,
-};
+use super::{instant, local_time};
+use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
 use super::{Alarm, CalendarInfo, RecurrenceRule};
@@ -257,15 +253,10 @@ impl Event {
         }
         // Timed events and old all-day payloads without dates use the instants.
         let local_start = self.start.to_zoned_datetime(zone.clone()).date();
-        let local_end = self.end.to_zoned_datetime(zone.clone());
-        // An event that ends at 00:00 does not show on the day that starts there.
-        // A zero-length event at 00:00 shows on its day.
-        let last_date = if self.end > self.start && local_end.time() == Time::midnight() {
-            local_end.date() - 1.day()
-        } else {
-            local_end.date()
-        };
-        (local_start, last_date)
+        (
+            local_start,
+            local_time::end_date(zone, self.start, self.end),
+        )
     }
 
     /// Tells if the event shows on `date` in `zone`. The end of the event is exclusive.

@@ -4,13 +4,9 @@ use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
     app::{AgendaAnchor, App},
     layout::{AgendaRow, AgendaRows},
-    model::Event,
+    model::{Event, local_time},
 };
-use jiff::{
-    SignedDuration,
-    civil::{Date, Time},
-    tz::TimeZone,
-};
+use jiff::{civil::Date, tz::TimeZone};
 use std::borrow::Cow;
 use tuilibr::cells::to_u16;
 use tuilibr::frame::spans_width;
@@ -233,13 +229,7 @@ fn time_range_text(app: &App, event: &Event, date: Date, zone: &TimeZone) -> Str
 
 /// Tells whether an event ends after the day. An end at midnight belongs to the day before.
 fn ends_after(event: &Event, date: Date, zone: &TimeZone) -> bool {
-    let end = event.end.to_zoned_datetime(zone.clone());
-    let last_moment = if end.time() == Time::midnight() {
-        end - SignedDuration::from_nanos(1)
-    } else {
-        end
-    };
-    last_moment.date() > date
+    local_time::end_date(zone, event.start, event.end) > date
 }
 
 /// Builds the row of an event on `date`: the time range, the bullet, the title in its column

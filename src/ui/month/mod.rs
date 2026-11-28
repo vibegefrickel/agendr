@@ -13,13 +13,9 @@ use crate::layout::day_grid_layout;
 use crate::{
     app::{App, DragPreview},
     layout::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget},
-    model::Event,
+    model::{Event, local_time},
 };
-use jiff::{
-    Timestamp, ToSpan as _,
-    civil::{Date, Time},
-    tz::TimeZone,
-};
+use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use ratatui::{
     Frame,
     layout::{Alignment, Rect},
@@ -251,13 +247,7 @@ fn draw_month_drag_ghost(
 /// the same cells as the event. An end at 00:00 does not reach into the next day.
 fn timed_date_range(zone: &TimeZone, start: Timestamp, end: Timestamp) -> (Date, Date) {
     let start_date = start.to_zoned_datetime(zone.clone()).date();
-    let local_end = end.to_zoned_datetime(zone.clone());
-    let last_date = if end > start && local_end.time() == Time::midnight() {
-        local_end.date().yesterday().unwrap_or(Date::MIN)
-    } else {
-        local_end.date()
-    };
-    let last_date = last_date.max(start_date);
+    let last_date = local_time::end_date(zone, start, end).max(start_date);
     let end_date_exclusive = last_date.tomorrow().unwrap_or(last_date);
     (start_date, end_date_exclusive)
 }

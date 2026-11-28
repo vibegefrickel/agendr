@@ -168,7 +168,8 @@ impl App {
     /// Moves the active date by days and drops the selection.
     pub(super) fn navigate_date(&mut self, direction: i32) {
         self.agenda_anchor = AgendaAnchor::Selection;
-        self.active_date += i64::from(direction).days();
+        self.active_date = within_years(self.active_date.checked_add(i64::from(direction).days()))
+            .unwrap_or(self.active_date);
         self.clear_event_selection();
         self.reset_timeline_viewport_if_needed();
     }
@@ -182,7 +183,7 @@ impl App {
             |layout, date| layout.vertical_neighbor(date, direction),
             |layout, cell| layout.column_edge(cell.rect.x, direction),
         );
-        match target {
+        match target.filter(|&date| in_years(date)) {
             Some(date) => self.select_date(date),
             None => self.navigate_date(7 * direction),
         }
@@ -198,7 +199,7 @@ impl App {
             |layout, date| layout.horizontal_neighbor(date, direction),
             |layout, _| layout.reading_edge(direction),
         );
-        match target {
+        match target.filter(|&date| in_years(date)) {
             Some(date) => self.select_date(date),
             None => self.navigate_date(direction),
         }
@@ -282,20 +283,15 @@ impl App {
             }
             Zoom::Agenda | Zoom::Days(_) | Zoom::Fortnight => None,
         };
-        self.active_date = match months {
-            Some(months) if direction < 0 => self
-                .active_date
-                .checked_sub(months.months())
-                .unwrap_or(self.active_date),
-            Some(months) => self
-                .active_date
-                .checked_add(months.months())
-                .unwrap_or(self.active_date),
-            None => {
-                let days = i64::from(self.zoom.window_days().unwrap_or(1));
-                self.active_date + (days * i64::from(direction)).days()
-            }
+        let steps = i64::from(direction);
+        let span = months.map_or_else(
+            || (i64::from(self.zoom.window_days().unwrap_or(1)) * steps).days(),
+            |months| (months * steps).months(),
+        );
+        let Some(moved) = within_years(self.active_date.checked_add(span)) else {
+            return;
         };
+        self.active_date = moved;
         self.clear_event_selection();
         self.fortnight_start = fortnight_start.or(self.fortnight_start);
         self.follow_fortnight();
@@ -393,4 +389,15 @@ impl App {
         self.close_all_modals();
         WorkerCommand::EnsureRange(self.visible_range_request())
     }
+}
+
+/// Keeps a moved date only inside the years that the date jump accepts, so that no key leaves
+/// the range of the Years level.
+fn within_years(moved: Result<Date, jiff::Error>) -> Option<Date> {
+    moved.ok().filter(|&date| in_years(date))
+}
+
+/// Tells whether a date lies inside the years of the Years level.
+fn in_years(date: Date) -> bool {
+    (FIRST_YEAR..=LAST_YEAR).contains(&i32::from(date.year()))
 }
