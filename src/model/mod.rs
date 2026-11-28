@@ -18,12 +18,9 @@ pub use calendar::{
     SetCalendarColorResponse, parse_hex_color,
 };
 pub use draft::EventDraft;
-pub use event::{
-    Attendee, Availability, Event, InvitationResponse, InvitationStatus, TimeZoneProvenance,
-};
+pub use event::{Attendee, Availability, Event, InvitationStatus, TimeZoneProvenance};
 pub use mutation::{
-    DeleteEventRequest, EventMutationTarget, EventMutationValidationError, EventSpan,
-    EventTimeInput, EventTimeMutation, RecurrenceMutationScope, UpdateEventRequest,
+    EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, RecurrenceMutationScope,
 };
 pub use recurrence::{RecurrenceFrequency, RecurrenceRule, weekday_code};
 

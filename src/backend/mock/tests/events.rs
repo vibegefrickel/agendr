@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_time::utc;
-use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::date, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, civil::date, tz::TimeZone};
 
 #[tokio::test]
 async fn weekly_stand_up_stores_the_weekday_code_that_the_form_reads() {
@@ -30,7 +30,7 @@ async fn weekly_stand_up_stores_the_weekday_code_that_the_form_reads() {
 #[tokio::test]
 async fn supports_crud_without_eventkit() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), ZonedDateTime::now().date());
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     draft.title = "Test event".into();
     let created = backend.create_event(draft).await.unwrap();
     assert!(
@@ -62,7 +62,7 @@ async fn supports_crud_without_eventkit() {
 #[tokio::test]
 async fn creates_all_day_events_from_floating_dates_without_utc_input() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     draft.title = "All-day test".into();
     draft.time = EventTimeInput::all_day(date(2026, 9, 10), date(2026, 9, 13)).unwrap();
     let created = backend.create_event(draft).await.unwrap();
@@ -82,10 +82,10 @@ async fn creates_all_day_events_from_floating_dates_without_utc_input() {
 #[tokio::test]
 async fn preserves_future_event_span_for_recurring_mutation_requests() {
     let backend = MockBackend::seeded();
-    let mut draft = EventDraft::new("work".into(), ZonedDateTime::now().date());
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     draft.title = "Recurring test".into();
     let created = backend.create_event(draft).await.unwrap();
-    let mut update = EventDraft::new("work".into(), ZonedDateTime::now().date());
+    let mut update = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     update.id = Some(created.id);
     update.title = "Recurring test updated".into();
     backend
@@ -105,7 +105,7 @@ async fn recurring_all_day_mutation_scopes_preserve_trusted_date_identity() {
     let backend = MockBackend::seeded();
     let start = date(2026, 3, 28);
     let end = date(2026, 3, 31);
-    let mut draft = EventDraft::new("personal".into(), start);
+    let mut draft = EventDraft::new_fixed("personal".into(), start);
     draft.title = "Recurring all-day".into();
     draft.time = EventTimeInput::all_day(start, end).unwrap();
     draft.recurrence = vec![RecurrenceRule {
@@ -118,7 +118,7 @@ async fn recurring_all_day_mutation_scopes_preserve_trusted_date_identity() {
     let created = backend.create_event(draft).await.unwrap();
 
     for span in [EventSpan::ThisEvent, EventSpan::FutureEvents] {
-        let mut update = EventDraft::new(created.calendar_id.clone(), start);
+        let mut update = EventDraft::new_fixed(created.calendar_id.clone(), start);
         update.id = Some(created.id.clone());
         update.title = format!("Recurring all-day {span:?}");
         update.recurrence = created.recurrence.clone();
@@ -151,7 +151,7 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
         .into_iter()
         .find(|event| event.id == "mock-standup")
         .unwrap();
-    let mut draft = EventDraft::new(event.calendar_id.clone(), ZonedDateTime::now().date());
+    let mut draft = EventDraft::new_fixed(event.calendar_id.clone(), date(2026, 9, 10));
     draft.id = Some(event.id.clone());
     draft.title = "Renamed stand-up".into();
     draft.time = EventTimeInput::timed(event.start, event.end).unwrap();
@@ -171,7 +171,7 @@ async fn preserves_existing_alarms_when_an_update_requests_preservation() {
 #[tokio::test]
 async fn update_of_an_unknown_event_reports_not_found() {
     let backend = MockBackend::seeded();
-    let mut update = EventDraft::new("work".into(), date(2026, 9, 10));
+    let mut update = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     update.id = Some("no-such-event".into());
 
     let error = backend
@@ -194,10 +194,10 @@ async fn update_of_an_unknown_event_reports_not_found() {
 async fn a_legacy_all_day_update_stores_the_instants_without_floating_dates() {
     let backend = MockBackend::seeded();
     let date = date(2026, 9, 10);
-    let mut draft = EventDraft::new("work".into(), date);
+    let mut draft = EventDraft::new_fixed("work".into(), date);
     draft.title = "Timed".into();
     let created = backend.create_event(draft).await.unwrap();
-    let mut update = EventDraft::new("work".into(), date);
+    let mut update = EventDraft::new_fixed("work".into(), date);
     update.id = created.provider_id.clone();
     update.title = "Legacy all-day".into();
     let start = utc(2026, 9, 10, 0, 0, 0);
@@ -235,7 +235,7 @@ async fn a_change_notification_reaches_a_subscriber() {
 async fn an_update_records_its_time_mutation() {
     let backend = MockBackend::seeded();
     let date = date(2026, 9, 10);
-    let mut draft = EventDraft::new("work".into(), date);
+    let mut draft = EventDraft::new_fixed("work".into(), date);
     draft.title = "Mutation".into();
     let created = backend.create_event(draft.clone()).await.unwrap();
     assert_eq!(backend.last_update_time_mutation(), None);

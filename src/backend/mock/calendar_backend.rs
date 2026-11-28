@@ -10,8 +10,8 @@ use crate::model::{
     CalendarError, CalendarInfo, CalendarPermissions, CalendarSource, CreateCalendarRequest,
     CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse, Event, EventDraft,
     EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest, InstantRange,
-    InvitationResponse, InvitationStatus, RenameCalendarRequest, RenameCalendarResponse,
-    SetCalendarColorRequest, SetCalendarColorResponse, TimeZoneProvenance,
+    InvitationStatus, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
+    SetCalendarColorResponse, TimeZoneProvenance,
 };
 use async_trait::async_trait;
 use jiff::{Timestamp, civil::Time};
@@ -301,26 +301,6 @@ impl CalendarBackend for MockBackend {
         if before == store.events.len() {
             return Err(BackendError::NotFound(target.provider_id));
         }
-        self.changes.send_or_drop(());
-        Ok(())
-    }
-
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: InvitationResponse,
-    ) -> Result<(), BackendError> {
-        let mut store = self.lock_store();
-        let event = store
-            .events
-            .iter_mut()
-            .find(|event| event.id == id)
-            .ok_or_else(|| BackendError::NotFound(id.into()))?;
-        event.invitation_status = match response {
-            InvitationResponse::Accept => InvitationStatus::Accepted,
-            InvitationResponse::Decline => InvitationStatus::Declined,
-            InvitationResponse::Maybe => InvitationStatus::Tentative,
-        };
         self.changes.send_or_drop(());
         Ok(())
     }

@@ -15,7 +15,7 @@ use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
     CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse,
     Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation, FetchRequest,
-    InvitationResponse, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
+    RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
     SetCalendarColorResponse,
 };
 use async_trait::async_trait;
@@ -109,12 +109,6 @@ pub trait CalendarBackend: Send + Sync {
         &self,
         target: EventMutationTarget,
         span: EventSpan,
-    ) -> Result<(), BackendError>;
-    /// Sets the answer of the user to an invitation.
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: InvitationResponse,
     ) -> Result<(), BackendError>;
     /// Gives a receiver that gets a message after each change of the calendar store.
     fn subscribe_changes(&self) -> broadcast::Receiver<()>;

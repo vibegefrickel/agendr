@@ -243,7 +243,7 @@ async fn palette_modal_navigates_and_runs_commands() {
     // Without a selection, Edit Event is unavailable and shows its reason.
     let edit = palette_row(&app, PaletteCommand::EditEvent);
     let entry = app.palette_entries()[edit];
-    assert!(!entry.enabled);
+    assert!(!entry.enabled());
     app.query_list_mut().unwrap().selected = edit;
     assert!(
         app.handle_key(press(KeyCode::Enter, KeyModifiers::NONE))

@@ -95,13 +95,6 @@ impl CalendarBackend for FourYearBackend {
     ) -> Result<(), crate::backend::BackendError> {
         self.inner.delete_event(target, span).await
     }
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: crate::model::InvitationResponse,
-    ) -> Result<(), crate::backend::BackendError> {
-        self.inner.respond_to_invitation(id, response).await
-    }
     fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<()> {
         self.inner.subscribe_changes()
     }

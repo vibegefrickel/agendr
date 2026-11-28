@@ -66,7 +66,7 @@ fn mutation_failure_keeps_the_editor_and_its_contents() {
     let session = dispatch_session(
         &mut app,
         EventMutation::Create {
-            event: EventDraft::new("work".into(), Clock::System.today()),
+            event: EventDraft::new_fixed("work".into(), Clock::System.today()),
         },
     );
     app.apply_update(WorkerUpdate::MutationFailed {

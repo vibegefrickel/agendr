@@ -138,7 +138,7 @@ async fn undo_shortcut_and_palette_dispatch_the_existing_history_actions() {
         .into_iter()
         .find(|entry| entry.command == PaletteCommand::Undo)
         .unwrap();
-    assert!(undo_entry.enabled);
+    assert!(undo_entry.enabled());
     assert!(matches!(
         palette.execute_palette(PaletteCommand::Undo),
         Some(AppCommand::Event(EventMutation::Update {
@@ -162,9 +162,9 @@ async fn undo_controls_explain_unavailable_and_recurring_history_states() {
         .into_iter()
         .find(|entry| entry.command == PaletteCommand::Redo)
         .unwrap();
-    assert!(!undo_entry.enabled);
+    assert!(!undo_entry.enabled());
     assert_eq!(undo_entry.unavailable_reason(), "Nothing to undo");
-    assert!(!redo_entry.enabled);
+    assert!(!redo_entry.enabled());
     assert_eq!(redo_entry.unavailable_reason(), "Nothing to redo");
     assert!(app.handle_key(key('u')).is_none());
     assert_eq!(status_text(&app), Some("Nothing to undo"));
@@ -200,7 +200,10 @@ async fn undo_controls_explain_unavailable_and_recurring_history_states() {
         .into_iter()
         .find(|entry| entry.command == PaletteCommand::Undo)
         .unwrap();
-    assert!(!undo_entry.enabled, "recurring changes must stay excluded");
+    assert!(
+        !undo_entry.enabled(),
+        "recurring changes must stay excluded"
+    );
     assert_eq!(undo_entry.unavailable_reason(), "Nothing to undo");
 }
 
@@ -341,7 +344,7 @@ async fn a_second_undo_waits_for_the_reply_of_the_first() {
         .into_iter()
         .find(|entry| entry.command == PaletteCommand::Redo)
         .unwrap();
-    assert!(!redo_entry.enabled);
+    assert!(!redo_entry.enabled());
     assert_eq!(
         redo_entry.unavailable_reason(),
         "A calendar change is still in progress"

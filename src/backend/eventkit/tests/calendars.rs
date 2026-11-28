@@ -4,7 +4,7 @@ use super::*;
 #[tokio::test]
 async fn calendar_create_round_trips_calendar_metadata() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":{\"id\":\"calendar-test-created-1\",\"sourceId\":\"source-test-1\",\"title\":\"Test Calendar\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":false,\"canDelete\":false}}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":{\"id\":\"calendar-test-created-1\",\"sourceId\":\"source-test-1\",\"title\":\"Test Calendar\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":false,\"canDelete\":false}}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let calendar = backend
@@ -31,7 +31,7 @@ async fn calendar_create_failure_codes_round_trip() {
         ("permission_denied", CalendarError::PermissionDenied),
     ] {
         let helper = helper_script(&format!(
-            "IFS= read -r _line\nprintf '{{\"protocol\":3,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
+            "IFS= read -r _line\nprintf '{{\"protocol\":4,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
         ));
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         assert!(
@@ -44,7 +44,7 @@ async fn calendar_create_failure_codes_round_trip() {
 #[tokio::test]
 async fn calendar_rename_round_trips_updated_metadata() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":{\"id\":\"work\",\"sourceId\":\"source-test-1\",\"title\":\"Work Renamed\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":true,\"canDelete\":false}}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":{\"id\":\"work\",\"sourceId\":\"source-test-1\",\"title\":\"Work Renamed\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":true,\"canDelete\":false}}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let calendar = backend
@@ -63,7 +63,7 @@ async fn calendar_rename_round_trips_updated_metadata() {
 #[tokio::test]
 async fn calendar_capabilities_advertise_only_verified_mutations() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":{\"canListSources\":true,\"canCreate\":true,\"canUpdate\":true,\"canDelete\":true,\"canChangeColor\":true}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":{\"canListSources\":true,\"canCreate\":true,\"canUpdate\":true,\"canDelete\":true,\"canChangeColor\":true}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let capabilities = backend.calendar_capabilities().await.unwrap();
@@ -86,7 +86,7 @@ async fn calendar_rename_failure_codes_round_trip() {
         ("permission_denied", CalendarError::PermissionDenied),
     ] {
         let helper = helper_script(&format!(
-            "IFS= read -r _line\nprintf '{{\"protocol\":3,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
+            "IFS= read -r _line\nprintf '{{\"protocol\":4,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
         ));
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         assert!(
@@ -99,7 +99,7 @@ async fn calendar_rename_failure_codes_round_trip() {
 #[tokio::test]
 async fn calendar_set_color_round_trips_updated_metadata() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":{\"id\":\"work\",\"sourceId\":\"source-test-1\",\"title\":\"Work\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":true,\"canDelete\":false}}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":{\"id\":\"work\",\"sourceId\":\"source-test-1\",\"title\":\"Work\",\"color\":\"#336699\",\"isWritable\":true,\"permissions\":{\"canCreateEvents\":true,\"canModifyEvents\":true,\"canModifyMetadata\":true,\"canDelete\":false}}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let calendar = backend
@@ -127,7 +127,7 @@ async fn calendar_set_color_failure_codes_round_trip() {
         ("permission_denied", CalendarError::PermissionDenied),
     ] {
         let helper = helper_script(&format!(
-            "IFS= read -r _line\nprintf '{{\"protocol\":3,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
+            "IFS= read -r _line\nprintf '{{\"protocol\":4,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
         ));
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         assert!(
@@ -140,7 +140,7 @@ async fn calendar_set_color_failure_codes_round_trip() {
 #[tokio::test]
 async fn calendar_delete_round_trips_acknowledged_id() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":{\"calendarId\":\"calendar-delete-test\"}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":{\"calendarId\":\"calendar-delete-test\"}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let response = backend
@@ -162,7 +162,7 @@ async fn calendar_delete_failure_codes_round_trip() {
         ("unsupported", CalendarError::Unsupported),
     ] {
         let helper = helper_script(&format!(
-            "IFS= read -r _line\nprintf '{{\"protocol\":3,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
+            "IFS= read -r _line\nprintf '{{\"protocol\":4,\"id\":1,\"error\":{{\"code\":\"{code}\",\"message\":\"opaque\"}}}}\\n'"
         ));
         let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
         assert!(

@@ -3,9 +3,8 @@ use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
     CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse,
-    Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation, InvitationResponse,
-    RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
-    SetCalendarColorResponse,
+    Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation, RenameCalendarRequest,
+    RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse,
 };
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -97,13 +96,6 @@ impl CalendarBackend for OfflineBackend {
     async fn delete_event(&self, _: EventMutationTarget, _: EventSpan) -> Result<(), BackendError> {
         Err(self.error())
     }
-    async fn respond_to_invitation(
-        &self,
-        _: &str,
-        _: InvitationResponse,
-    ) -> Result<(), BackendError> {
-        Err(self.error())
-    }
     fn subscribe_changes(&self) -> broadcast::Receiver<()> {
         self.changes.subscribe()
     }
@@ -145,7 +137,7 @@ mod tests {
 
     /// A draft that is valid, so that only the offline state can reject it.
     fn draft() -> EventDraft {
-        EventDraft::new("calendar-1".into(), date(2026, 3, 29))
+        EventDraft::new_fixed("calendar-1".into(), date(2026, 3, 29))
     }
 
     #[tokio::test]
@@ -233,16 +225,6 @@ mod tests {
             "delete",
             backend.delete_event(target(), EventSpan::ThisEvent).await,
         );
-        for response in [
-            InvitationResponse::Accept,
-            InvitationResponse::Decline,
-            InvitationResponse::Maybe,
-        ] {
-            assert_offline(
-                "invitation",
-                backend.respond_to_invitation("event-1", response).await,
-            );
-        }
     }
 
     #[test]

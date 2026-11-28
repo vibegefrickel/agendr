@@ -85,7 +85,7 @@ async fn update_with_an_unreadable_cache_saves_and_keeps_the_error_in_the_status
             [],
         )
         .unwrap();
-    let mut draft = EventDraft::new("work".into(), Clock::System.today());
+    let mut draft = EventDraft::new_fixed("work".into(), Clock::System.today());
     draft.id = Some("mock-review".into());
     draft.occurrence_id = Some("mock-review".into());
     draft.title = "Architecture review changed".into();

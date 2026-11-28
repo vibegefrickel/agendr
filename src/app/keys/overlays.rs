@@ -94,7 +94,7 @@ impl App {
             KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
             KeyCode::Enter => {
                 if let Some(entry) = entries.get(selected).copied() {
-                    if entry.enabled {
+                    if entry.enabled() {
                         return self.execute_palette(entry.command);
                     }
                     self.set_error(entry.unavailable_reason().to_owned());

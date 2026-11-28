@@ -6,7 +6,7 @@ use crate::backend::eventkit::protocol::{IncomingMessage, decode_message};
 #[tokio::test]
 async fn structured_calendar_error_decodes_by_code() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     assert!(matches!(
@@ -42,15 +42,15 @@ fn decoded_fault(line: &str) -> ProtocolError {
 #[test]
 fn store_changed_notification_decodes_only_without_response_fields() {
     assert!(matches!(
-        decode_message("{\"protocol\":3,\"notification\":\"storeChanged\"}"),
+        decode_message("{\"protocol\":4,\"notification\":\"storeChanged\"}"),
         Ok(IncomingMessage::StoreChanged)
     ));
     for line in [
-        "{\"protocol\":3,\"notification\":\"storeChanged\",\"id\":1}",
-        "{\"protocol\":3,\"notification\":\"storeChanged\",\"result\":null}",
-        "{\"protocol\":3,\"notification\":\"storeChanged\",\"error\":{}}",
-        "{\"protocol\":3,\"notification\":\"calendarChanged\"}",
-        "{\"protocol\":3,\"notification\":true}",
+        "{\"protocol\":4,\"notification\":\"storeChanged\",\"id\":1}",
+        "{\"protocol\":4,\"notification\":\"storeChanged\",\"result\":null}",
+        "{\"protocol\":4,\"notification\":\"storeChanged\",\"error\":{}}",
+        "{\"protocol\":4,\"notification\":\"calendarChanged\"}",
+        "{\"protocol\":4,\"notification\":true}",
     ] {
         assert_eq!(
             decoded_fault(line),
@@ -64,7 +64,7 @@ fn store_changed_notification_decodes_only_without_response_fields() {
 fn message_envelope_needs_an_object_a_protocol_an_id_and_one_outcome() {
     for (line, expected) in [
         ("", ProtocolError::MalformedJson),
-        ("{\"protocol\":3,", ProtocolError::MalformedJson),
+        ("{\"protocol\":4,", ProtocolError::MalformedJson),
         ("[1,2]", ProtocolError::UnknownMessageSchema),
         (
             "{\"id\":7,\"result\":[]}",
@@ -75,27 +75,27 @@ fn message_envelope_needs_an_object_a_protocol_an_id_and_one_outcome() {
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"result\":[]}",
+            "{\"protocol\":4,\"result\":[]}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"id\":-7,\"result\":[]}",
+            "{\"protocol\":4,\"id\":-7,\"result\":[]}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"id\":7}",
+            "{\"protocol\":4,\"id\":7}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"id\":7,\"result\":[],\"error\":{\"code\":\"x\"}}",
+            "{\"protocol\":4,\"id\":7,\"result\":[],\"error\":{\"code\":\"x\"}}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"id\":7,\"error\":\"denied\"}",
+            "{\"protocol\":4,\"id\":7,\"error\":\"denied\"}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
-            "{\"protocol\":3,\"id\":7,\"error\":{\"message\":\"no code\"}}",
+            "{\"protocol\":4,\"id\":7,\"error\":{\"message\":\"no code\"}}",
             ProtocolError::UnknownMessageSchema,
         ),
         (
@@ -110,10 +110,10 @@ fn message_envelope_needs_an_object_a_protocol_an_id_and_one_outcome() {
             },
         ),
         (
-            "{\"protocol\":4,\"id\":7,\"result\":[]}",
+            "{\"protocol\":3,\"id\":7,\"result\":[]}",
             ProtocolError::VersionMismatch {
                 expected: IPC_PROTOCOL_VERSION,
-                received: Some(4),
+                received: Some(3),
             },
         ),
     ] {
@@ -124,7 +124,7 @@ fn message_envelope_needs_an_object_a_protocol_an_id_and_one_outcome() {
 #[test]
 fn null_result_is_a_successful_response() {
     assert_eq!(
-        decoded_result("{\"protocol\":3,\"id\":7,\"result\":null}").unwrap(),
+        decoded_result("{\"protocol\":4,\"id\":7,\"result\":null}").unwrap(),
         Value::Null
     );
 }
@@ -161,7 +161,7 @@ fn service_error_codes_map_to_typed_backend_errors_and_keep_the_message() {
 #[test]
 fn service_error_without_a_message_reads_unknown_error() {
     assert!(matches!(
-        decoded_result("{\"protocol\":3,\"id\":7,\"error\":{\"code\":\"service\"}}"),
+        decoded_result("{\"protocol\":4,\"id\":7,\"error\":{\"code\":\"service\"}}"),
         Err(BackendError::Service(text)) if text == "unknown error"
     ));
 }

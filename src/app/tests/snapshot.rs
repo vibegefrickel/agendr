@@ -30,7 +30,7 @@ async fn mutation_response_identity_is_preferred_after_a_split_snapshot() {
         refreshed.push(event);
     }
 
-    let draft = EventDraft::new(occurrences[2].calendar_id.clone(), app.active_date);
+    let draft = EventDraft::new_fixed(occurrences[2].calendar_id.clone(), app.active_date);
     let session = dispatch_session(
         &mut app,
         EventMutation::Update {

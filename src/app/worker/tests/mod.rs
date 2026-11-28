@@ -150,13 +150,6 @@ impl CalendarBackend for FailingMetadataBackend {
     ) -> Result<(), BackendError> {
         self.inner.delete_event(target, span).await
     }
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: crate::model::InvitationResponse,
-    ) -> Result<(), BackendError> {
-        self.inner.respond_to_invitation(id, response).await
-    }
     fn subscribe_changes(&self) -> tokio::sync::broadcast::Receiver<()> {
         self.inner.subscribe_changes()
     }
@@ -304,7 +297,7 @@ async fn authorization_updates(
 
 /// Gives a timed draft in the work calendar, two hours after the fixed instant.
 fn new_draft(title: &str) -> EventDraft {
-    let mut draft = EventDraft::new("work".into(), FIXED_DAY);
+    let mut draft = EventDraft::new_fixed("work".into(), FIXED_DAY);
     title.clone_into(&mut draft.title);
     let start = fixed_now() + SignedDuration::from_hours(2);
     draft.time = crate::model::EventTimeInput::Timed {

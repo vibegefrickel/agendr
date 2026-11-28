@@ -329,17 +329,6 @@ fn event_round_trips_with_camel_case_fields() {
 }
 
 #[test]
-fn invitation_response_round_trips_as_camel_case() {
-    for (response, wire) in [
-        (InvitationResponse::Accept, "accept"),
-        (InvitationResponse::Decline, "decline"),
-        (InvitationResponse::Maybe, "maybe"),
-    ] {
-        crate::model::assert_wire_round_trip(&response, serde_json::json!(wire));
-    }
-}
-
-#[test]
 fn the_location_lines_drop_blank_lines_and_the_spaces_around_each_line() {
     let mut event: Event =
         serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-13")).unwrap();

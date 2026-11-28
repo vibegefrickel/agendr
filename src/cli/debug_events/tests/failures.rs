@@ -17,8 +17,8 @@ use agendr::{
         AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
         CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
         DeleteCalendarResponse, Event as CalendarEvent, EventDraft, EventMutationTarget, EventSpan,
-        EventTimeMutation, InvitationResponse, RenameCalendarRequest, RenameCalendarResponse,
-        SetCalendarColorRequest, SetCalendarColorResponse,
+        EventTimeMutation, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
+        SetCalendarColorResponse,
     },
 };
 use async_trait::async_trait;
@@ -98,13 +98,6 @@ impl CalendarBackend for FailingEventsBackend {
         span: EventSpan,
     ) -> Result<(), BackendError> {
         self.0.delete_event(target, span).await
-    }
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: InvitationResponse,
-    ) -> Result<(), BackendError> {
-        self.0.respond_to_invitation(id, response).await
     }
     fn subscribe_changes(&self) -> broadcast::Receiver<()> {
         self.0.subscribe_changes()

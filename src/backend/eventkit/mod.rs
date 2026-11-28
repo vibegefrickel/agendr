@@ -13,9 +13,8 @@ use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarError, CalendarInfo,
     CalendarSource, CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
-    DeleteCalendarResponse, Event, EventDraft, EventSpan, EventTimeMutation, InvitationResponse,
-    RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
-    SetCalendarColorResponse, instant,
+    DeleteCalendarResponse, Event, EventDraft, EventSpan, EventTimeMutation, RenameCalendarRequest,
+    RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse, instant,
 };
 use async_trait::async_trait;
 use connection::{ConnectionResources, Pending};
@@ -34,7 +33,7 @@ use tokio::sync::{Mutex, broadcast, mpsc};
 
 /// The protocol version in each line. A change also changes `protocolVersion` in the helper and
 /// `docs/ipc.md`.
-pub const IPC_PROTOCOL_VERSION: u64 = 3;
+pub const IPC_PROTOCOL_VERSION: u64 = 4;
 
 /// The client of the helper process. It restarts the helper after an exit.
 pub struct EventKitBackend {
@@ -222,18 +221,6 @@ impl CalendarBackend for EventKitBackend {
     ) -> Result<(), BackendError> {
         self.call("deleteEvent", json!({ "id": target.provider_id, "calendarId": target.calendar_id, "occurrenceStart": target.occurrence_start, "span": span }))
             .await
-    }
-
-    async fn respond_to_invitation(
-        &self,
-        id: &str,
-        response: InvitationResponse,
-    ) -> Result<(), BackendError> {
-        self.call(
-            "respondInvitation",
-            json!({ "id": id, "response": response }),
-        )
-        .await
     }
 
     fn subscribe_changes(&self) -> broadcast::Receiver<()> {

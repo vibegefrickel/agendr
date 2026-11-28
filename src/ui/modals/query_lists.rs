@@ -150,12 +150,12 @@ fn bottom_anchor(body: Rect, (width, height): (u16, u16)) -> (Rect, (u16, u16)) 
 
 /// Builds one command row. A disabled command is muted and names its reason.
 fn palette_item(entry: &PaletteEntry) -> ListItem<'static> {
-    let label_style = if entry.enabled {
+    let label_style = if entry.enabled() {
         Style::default().fg(palette().text)
     } else {
         Style::default().fg(palette().muted)
     };
-    let suffix = if entry.enabled {
+    let suffix = if entry.enabled() {
         String::new()
     } else {
         format!("  — {}", entry.unavailable_reason())

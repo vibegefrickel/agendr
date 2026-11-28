@@ -10,6 +10,6 @@ use crate::backend::{BackendError, CalendarBackend};
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarDateRange, CalendarError, CreateCalendarRequest,
     DeleteCalendarRequest, EventDraft, EventMutationTarget, EventSpan, EventTimeInput,
-    EventTimeMutation, FetchRequest, InstantRange, InvitationResponse, InvitationStatus,
-    RecurrenceFrequency, RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest,
+    EventTimeMutation, FetchRequest, InstantRange, InvitationStatus, RecurrenceFrequency,
+    RecurrenceRule, RenameCalendarRequest, SetCalendarColorRequest,
 };

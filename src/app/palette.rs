@@ -26,7 +26,6 @@ impl App {
                 let unavailable_reason = self.palette_unavailable_reason(command, selected);
                 PaletteEntry {
                     command,
-                    enabled: unavailable_reason.is_none(),
                     unavailable_reason,
                 }
             })
@@ -232,12 +231,15 @@ impl PaletteCommand {
 pub struct PaletteEntry {
     /// The command that the row runs.
     pub command: PaletteCommand,
-    /// Whether the command can run now.
-    pub enabled: bool,
     unavailable_reason: Option<&'static str>,
 }
 
 impl PaletteEntry {
+    /// Tells whether the command can run now.
+    pub const fn enabled(self) -> bool {
+        self.unavailable_reason.is_none()
+    }
+
     /// Gives the reason why the command cannot run now.
     pub fn unavailable_reason(self) -> &'static str {
         self.unavailable_reason
@@ -259,7 +261,7 @@ mod tests {
         let entries = app.palette_entries_for("edit");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].command, PaletteCommand::EditEvent);
-        assert!(!entries[0].enabled);
+        assert!(!entries[0].enabled());
         assert_eq!(entries[0].unavailable_reason(), "Select an event first");
 
         app.enter_modal(Modal::Palette(QueryList {
@@ -281,7 +283,7 @@ mod tests {
         assert!(
             app.palette_entries_for("create")
                 .iter()
-                .any(|entry| entry.command == PaletteCommand::NewEvent && entry.enabled)
+                .any(|entry| entry.command == PaletteCommand::NewEvent && entry.enabled())
         );
         app.execute_palette(PaletteCommand::NewEvent);
         assert_eq!(app.mode(), Mode::Form);
@@ -318,14 +320,14 @@ mod tests {
             .into_iter()
             .find(|entry| entry.command == PaletteCommand::EditEvent)
             .unwrap();
-        assert!(edit.enabled);
+        assert!(edit.enabled());
         for command in [PaletteCommand::DuplicateEvent, PaletteCommand::DeleteEvent] {
             let entry = app
                 .palette_entries()
                 .into_iter()
                 .find(|entry| entry.command == command)
                 .unwrap();
-            assert!(!entry.enabled);
+            assert!(!entry.enabled());
             assert_eq!(entry.unavailable_reason(), "This calendar is read-only");
         }
     }

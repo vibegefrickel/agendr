@@ -5,7 +5,7 @@ use jiff::civil::date;
 #[tokio::test]
 async fn event_payload_round_trips_additive_all_day_date_metadata() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"result\":[{\"id\":\"weekly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Weekly all-day\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-10\",\"allDayEndDateExclusive\":\"2026-09-11\",\"hasRecurrence\":true},{\"id\":\"monthly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Monthly all-day\",\"start\":\"2026-09-11T22:00:00Z\",\"end\":\"2026-09-12T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-12\",\"allDayEndDateExclusive\":\"2026-09-13\",\"hasRecurrence\":true},{\"id\":\"dst-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"DST all-day\",\"start\":\"2026-03-27T23:00:00Z\",\"end\":\"2026-03-30T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-03-28\",\"allDayEndDateExclusive\":\"2026-03-31\",\"hasRecurrence\":true},{\"id\":\"legacy-all-day\",\"calendarId\":\"calendar-1\",\"title\":\"Legacy\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true}]}\\n'",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":[{\"id\":\"weekly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Weekly all-day\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-10\",\"allDayEndDateExclusive\":\"2026-09-11\",\"hasRecurrence\":true},{\"id\":\"monthly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Monthly all-day\",\"start\":\"2026-09-11T22:00:00Z\",\"end\":\"2026-09-12T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-12\",\"allDayEndDateExclusive\":\"2026-09-13\",\"hasRecurrence\":true},{\"id\":\"dst-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"DST all-day\",\"start\":\"2026-03-27T23:00:00Z\",\"end\":\"2026-03-30T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-03-28\",\"allDayEndDateExclusive\":\"2026-03-31\",\"hasRecurrence\":true},{\"id\":\"legacy-all-day\",\"calendarId\":\"calendar-1\",\"title\":\"Legacy\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true}]}\\n'",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let events = backend
@@ -42,7 +42,7 @@ async fn event_payload_round_trips_additive_all_day_date_metadata() {
 #[tokio::test]
 async fn fetch_events_transports_optional_calendar_date_intent() {
     let helper = helper_script(
-        "IFS= read -r line\ncase \"$line\" in\n  *fetchRequest*allDayRange*2026-09-10*) printf '{\\\"protocol\\\":3,\\\"id\\\":1,\\\"result\\\":[]}\\n' ;;\n  *) printf '{\\\"protocol\\\":3,\\\"id\\\":1,\\\"error\\\":{\\\"code\\\":\\\"invalid\\\",\\\"message\\\":\\\"missing fetch intent\\\"}}\\n' ;;\nesac",
+        "IFS= read -r line\ncase \"$line\" in\n  *fetchRequest*allDayRange*2026-09-10*) printf '{\\\"protocol\\\":4,\\\"id\\\":1,\\\"result\\\":[]}\\n' ;;\n  *) printf '{\\\"protocol\\\":4,\\\"id\\\":1,\\\"error\\\":{\\\"code\\\":\\\"invalid\\\",\\\"message\\\":\\\"missing fetch intent\\\"}}\\n' ;;\nesac",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let events = backend
@@ -68,7 +68,7 @@ async fn fetch_events_transports_optional_calendar_date_intent() {
 #[tokio::test]
 async fn store_change_notification_reaches_change_subscribers() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":3,\"notification\":\"storeChanged\"}' '{\"protocol\":3,\"id\":1,\"result\":[]}'\nsleep 5",
+        "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":4,\"notification\":\"storeChanged\"}' '{\"protocol\":4,\"id\":1,\"result\":[]}'\nsleep 5",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let mut changes = backend.subscribe_changes();
@@ -96,7 +96,7 @@ async fn service_permission_denial_announces_the_permission_state() {
 #[tokio::test]
 async fn calendar_permission_denial_announces_the_permission_state() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '{\"protocol\":3,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'\nsleep 5",
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'\nsleep 5",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let mut states = backend.subscribe_backend_state();
@@ -111,7 +111,7 @@ async fn calendar_permission_denial_announces_the_permission_state() {
 #[tokio::test]
 async fn result_of_the_wrong_shape_is_invalid_data_named_after_the_method() {
     let helper = helper_script(
-        "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":3,\"id\":1,\"result\":{\"not\":\"a list\"}}'\nsleep 5",
+        "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":4,\"id\":1,\"result\":{\"not\":\"a list\"}}'\nsleep 5",
     );
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     assert!(matches!(
@@ -128,7 +128,7 @@ async fn typed_all_day_update_fails_before_any_request_is_sent() {
     let log = directory.path().join("requests");
     let helper = helper_script(&format!("cat > {}", log.display()));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let mut draft = EventDraft::new("work".into(), date(2026, 3, 29));
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 3, 29));
     draft.time = crate::model::EventTimeInput::AllDay {
         start_date: date(2026, 3, 29),
         end_date_exclusive: date(2026, 3, 30),
@@ -152,14 +152,10 @@ async fn event_writes_send_the_method_and_the_provider_target() {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("requests");
     let helper = helper_script(&format!(
-        "for id in 1 2 3; do\n  IFS= read -r line\n  printf '%s\\n' \"$line\" >> {}\n  printf '{{\"protocol\":3,\"id\":%s,\"result\":null}}\\n' \"$id\"\ndone\nsleep 5",
+        "for id in 1 2; do\n  IFS= read -r line\n  printf '%s\\n' \"$line\" >> {}\n  printf '{{\"protocol\":4,\"id\":%s,\"result\":null}}\\n' \"$id\"\ndone\nsleep 5",
         log.display()
     ));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    backend
-        .respond_to_invitation("event-ü", InvitationResponse::Maybe)
-        .await
-        .unwrap();
     backend
         .delete_event(
             crate::model::EventMutationTarget {
@@ -180,14 +176,9 @@ async fn event_writes_send_the_method_and_the_provider_target() {
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).unwrap())
         .collect::<Vec<_>>();
-    assert_eq!(requests[0]["method"], "respondInvitation");
+    assert_eq!(requests[0]["method"], "deleteEvent");
     assert_eq!(
         requests[0]["params"],
-        json!({"id": "event-ü", "response": "maybe"})
-    );
-    assert_eq!(requests[1]["method"], "deleteEvent");
-    assert_eq!(
-        requests[1]["params"],
         json!({
             "id": "provider-1",
             "calendarId": "calendar-1",
@@ -195,7 +186,7 @@ async fn event_writes_send_the_method_and_the_provider_target() {
             "span": "futureEvents",
         })
     );
-    assert!(requests.iter().all(|request| request["protocol"] == 3));
+    assert!(requests.iter().all(|request| request["protocol"] == 4));
 }
 
 #[cfg(unix)]
@@ -204,14 +195,12 @@ async fn create_event_sends_the_typed_payload_and_decodes_the_created_event() {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("requests");
     let helper = helper_script(&format!(
-        "IFS= read -r line\nprintf '%s\\n' \"$line\" > {}\nprintf '%s\\n' '{{\"protocol\":3,\"id\":1,\"result\":{{\"id\":\"created-1\",\"providerId\":\"provider-created-1\",\"calendarId\":\"work\",\"title\":\"Standup\",\"start\":\"2026-09-10T09:00:00Z\",\"end\":\"2026-09-10T10:00:00Z\"}}}}'\nsleep 5",
+        "IFS= read -r line\nprintf '%s\\n' \"$line\" > {}\nprintf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":{{\"id\":\"created-1\",\"providerId\":\"provider-created-1\",\"calendarId\":\"work\",\"title\":\"Standup\",\"start\":\"2026-09-10T09:00:00Z\",\"end\":\"2026-09-10T10:00:00Z\"}}}}'\nsleep 5",
         log.display()
     ));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
-    let mut draft = EventDraft::new("work".into(), date(2026, 9, 10));
+    let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     draft.title = "Standup".into();
-    // `EventDraft::new` takes the zone of the machine. A fixed zone keeps the payload stable.
-    draft.time_zone = "Europe/Berlin".into();
     draft.time = crate::model::EventTimeInput::timed(
         "2026-09-10T09:00:00Z".parse().unwrap(),
         "2026-09-10T10:00:00Z".parse().unwrap(),
@@ -267,7 +256,7 @@ async fn create_event_with_an_empty_all_day_range_fails_before_any_request_is_se
     let helper = helper_script(&format!("cat > {}", log.display()));
     let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
     let date = date(2026, 9, 10);
-    let mut draft = EventDraft::new("work".into(), date);
+    let mut draft = EventDraft::new_fixed("work".into(), date);
     draft.time = crate::model::EventTimeInput::AllDay {
         start_date: date,
         end_date_exclusive: date,

@@ -35,7 +35,7 @@ fn helper_with_one_fault(directory: &tempfile::TempDir, faulty_response: &str) -
     fs::write(
         &helper,
         format!(
-            "#!/bin/sh\nstate={state:?}\nIFS= read -r _line\nif [ -f \"$state\" ]; then\n  printf '%s\\n' '{{\"protocol\":3,\"id\":1,\"result\":[]}}'\nelse\n  : > \"$state\"\n  printf '%s\\n' '{faulty_response}'\nfi\n",
+            "#!/bin/sh\nstate={state:?}\nIFS= read -r _line\nif [ -f \"$state\" ]; then\n  printf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":[]}}'\nelse\n  : > \"$state\"\n  printf '%s\\n' '{faulty_response}'\nfi\n",
             state = state.display().to_string(),
         ),
     )
@@ -76,5 +76,5 @@ fn process_runs(pid: u32) -> bool {
 
 /// A helper error line with the given `code` and JSON `message` field.
 fn error_line(code: &str, message: &str) -> String {
-    format!("{{\"protocol\":3,\"id\":7,\"error\":{{\"code\":\"{code}\",\"message\":{message}}}}}")
+    format!("{{\"protocol\":4,\"id\":7,\"error\":{{\"code\":\"{code}\",\"message\":{message}}}}}")
 }

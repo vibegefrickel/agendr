@@ -298,17 +298,5 @@ impl Event {
     }
 }
 
-/// The reply that the user sends to an invitation.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum InvitationResponse {
-    /// Accept the invitation.
-    Accept,
-    /// Decline the invitation.
-    Decline,
-    /// Answer with maybe.
-    Maybe,
-}
-
 #[cfg(test)]
 mod tests;

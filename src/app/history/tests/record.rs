@@ -452,7 +452,7 @@ async fn an_update_of_an_event_without_a_valid_interval_has_no_record() {
     let update = EventMutation::Update {
         event: EventDraft {
             id: Some(broken.id.clone()),
-            ..EventDraft::new(broken.calendar_id.clone(), app.active_date)
+            ..EventDraft::new_fixed(broken.calendar_id.clone(), app.active_date)
         },
         span: EventSpan::ThisEvent,
         recurrence_scope: None,

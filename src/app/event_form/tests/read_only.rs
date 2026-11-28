@@ -185,7 +185,7 @@ async fn the_palette_edit_opens_the_read_only_editor() {
         .into_iter()
         .find(|entry| entry.command == PaletteCommand::EditEvent)
         .unwrap();
-    assert!(edit.enabled);
+    assert!(edit.enabled());
     app.execute_palette(PaletteCommand::EditEvent);
     assert!(open_form(&app).is_read_only());
 }

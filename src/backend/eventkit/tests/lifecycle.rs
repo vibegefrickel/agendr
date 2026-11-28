@@ -46,7 +46,7 @@ async fn malformed_json_fails_immediately_and_the_helper_recovers() {
 #[tokio::test]
 async fn unknown_message_schema_fails_immediately_and_the_helper_recovers() {
     let directory = tempfile::tempdir().unwrap();
-    let helper = helper_with_one_fault(&directory, "{\"protocol\":3,\"id\":1}");
+    let helper = helper_with_one_fault(&directory, "{\"protocol\":4,\"id\":1}");
     let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
     let mut states = backend.subscribe_backend_state();
 

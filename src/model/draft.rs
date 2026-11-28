@@ -146,11 +146,6 @@ fn draft_start(time_zone: &TimeZone, now: &ZonedDateTime, date: Date) -> ZonedDa
 }
 
 impl EventDraft {
-    /// Builds a one-hour draft on `date` in the zone of the machine at the current instant.
-    pub fn new(calendar_id: String, date: Date) -> Self {
-        Self::new_in(&TimeZone::system(), Timestamp::now(), calendar_id, date)
-    }
-
     /// Builds a one-hour draft on `date` in `zone` at the instant `now`. Thus tests and a fixed
     /// clock do not depend on the machine or the wall clock.
     pub fn new_in(zone: &TimeZone, now: Timestamp, calendar_id: String, date: Date) -> Self {
@@ -177,6 +172,15 @@ impl EventDraft {
             alarms: vec![],
             recurrence: vec![],
         }
+    }
+}
+
+#[cfg(test)]
+impl EventDraft {
+    /// Builds a draft in Berlin at a fixed instant, so that a test reads no clock.
+    pub fn new_fixed(calendar_id: String, date: Date) -> Self {
+        let now = crate::test_time::utc(2026, 1, 15, 8, 0, 0);
+        Self::new_in(&crate::test_time::berlin(), now, calendar_id, date)
     }
 }
 

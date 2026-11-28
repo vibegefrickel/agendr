@@ -84,7 +84,7 @@ mod tests {
         app.begin_edit_event(first);
         let first_command = app.dispatch(
             EventMutation::Create {
-                event: EventDraft::new("work".into(), app.active_date),
+                event: EventDraft::new_fixed("work".into(), app.active_date),
             }
             .into(),
         );
@@ -99,7 +99,7 @@ mod tests {
         app.begin_edit_event(second.clone());
         let second_command = app.dispatch(
             EventMutation::Create {
-                event: EventDraft::new(second.calendar_id.clone(), app.active_date),
+                event: EventDraft::new_fixed(second.calendar_id.clone(), app.active_date),
             }
             .into(),
         );

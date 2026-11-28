@@ -1,7 +1,7 @@
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
-use super::{AlarmMutation, EventDraft, instant};
+use super::instant;
 
 /// The time of a draft. A timed event has instants. An all-day event has floating calendar
 /// dates. The legacy variant marks old all-day drafts that lost their dates.
@@ -149,45 +149,6 @@ impl From<RecurrenceMutationScope> for EventSpan {
     }
 }
 
-/// Why the helper refuses an update or a delete before it touches `EventKit`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventMutationValidationError {
-    /// The event recurs, and the request has no scope.
-    RecurrenceScopeRequired,
-    /// The scope is not one of the two scopes of the protocol.
-    UnsupportedRecurrenceScope,
-}
-
-impl RecurrenceMutationScope {
-    /// Decodes the two scopes that the protocol carries. A request for the entire series fails
-    /// and does not become a smaller scope.
-    pub fn from_wire(value: &str) -> Result<Self, EventMutationValidationError> {
-        match value {
-            "thisEvent" => Ok(Self::ThisEvent),
-            "futureEvents" => Ok(Self::FutureEvents),
-            _ => Err(EventMutationValidationError::UnsupportedRecurrenceScope),
-        }
-    }
-}
-
-/// An update of one event. A recurring event needs a scope. For other events the scope is
-/// `None`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateEventRequest {
-    /// The event with its new values.
-    pub event: EventDraft,
-    /// What the update does with the alarms.
-    #[serde(default)]
-    pub alarm_mutation: AlarmMutation,
-    /// What the update does with the time.
-    #[serde(default)]
-    pub time_mutation: EventTimeMutation,
-    /// The occurrences that the update changes. It is `None` for a single event.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recurrence_scope: Option<RecurrenceMutationScope>,
-}
-
 /// What an update does with the time of the event.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(
@@ -210,28 +171,6 @@ pub enum EventTimeMutation {
     ReplaceLegacy,
 }
 
-impl UpdateEventRequest {
-    /// Refuses a recurring update without a scope.
-    pub const fn validate(&self) -> Result<(), EventMutationValidationError> {
-        if !self.event.recurrence.is_empty() && self.recurrence_scope.is_none() {
-            return Err(EventMutationValidationError::RecurrenceScopeRequired);
-        }
-        Ok(())
-    }
-}
-
-/// A delete of one event. The request holds only the event ID, so the caller tells
-/// `validate` whether the event is recurring.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DeleteEventRequest {
-    /// The id of the event to delete.
-    pub event_id: String,
-    /// The occurrences that the delete removes. It is `None` for a single event.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recurrence_scope: Option<RecurrenceMutationScope>,
-}
-
 /// The occurrence that a request changes. `EventKit` gets its own identifier and the start of
 /// the occurrence, because one identifier names every occurrence of a series.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -246,59 +185,15 @@ pub struct EventMutationTarget {
     pub occurrence_start: Timestamp,
 }
 
-impl DeleteEventRequest {
-    /// Refuses a recurring delete without a scope.
-    pub const fn validate(&self, is_recurring: bool) -> Result<(), EventMutationValidationError> {
-        if is_recurring && self.recurrence_scope.is_none() {
-            return Err(EventMutationValidationError::RecurrenceScopeRequired);
-        }
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::assert_wire_round_trip;
-    use crate::model::{RecurrenceFrequency, RecurrenceRule};
     use crate::test_time::utc;
-    use jiff::tz::TimeZone;
     use jiff::{SignedDuration, ToSpan as _, civil::date};
 
     #[test]
-    fn update_request_round_trips_with_its_mutation_kinds() {
-        let draft = EventDraft::new_in(
-            &TimeZone::UTC,
-            utc(2026, 9, 10, 8, 30, 0),
-            "calendar-1".into(),
-            date(2026, 9, 10),
-        );
-        let request = UpdateEventRequest {
-            event: draft.clone(),
-            alarm_mutation: AlarmMutation::Preserve,
-            time_mutation: EventTimeMutation::ReplaceLegacy,
-            recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
-        };
-        assert_wire_round_trip(
-            &request,
-            serde_json::json!({
-                "event": serde_json::to_value(&draft).unwrap(),
-                "alarmMutation": { "kind": "preserve" },
-                "timeMutation": { "kind": "replaceLegacy" },
-                "recurrenceScope": "futureEvents",
-            }),
-        );
-    }
-
-    #[test]
-    fn delete_request_and_mutation_target_round_trip() {
-        assert_wire_round_trip(
-            &DeleteEventRequest {
-                event_id: "event-1".into(),
-                recurrence_scope: None,
-            },
-            serde_json::json!({ "eventId": "event-1" }),
-        );
+    fn mutation_target_round_trips() {
         assert_wire_round_trip(
             &EventMutationTarget {
                 provider_id: "provider-1".into(),
@@ -357,46 +252,6 @@ mod tests {
         assert_eq!(
             EventSpan::from(RecurrenceMutationScope::FutureEvents),
             EventSpan::FutureEvents
-        );
-        assert_eq!(
-            RecurrenceMutationScope::from_wire("entireSeries"),
-            Err(EventMutationValidationError::UnsupportedRecurrenceScope)
-        );
-    }
-
-    #[test]
-    fn mutation_requests_require_scope_only_for_recurring_events() {
-        let ordinary = UpdateEventRequest {
-            event: EventDraft::new("work".into(), date(2026, 12, 1)),
-            alarm_mutation: AlarmMutation::Preserve,
-            time_mutation: EventTimeMutation::ReplaceLegacy,
-            recurrence_scope: None,
-        };
-        assert_eq!(ordinary.validate(), Ok(()));
-
-        let mut recurring = ordinary;
-        recurring.event.recurrence = vec![RecurrenceRule {
-            frequency: RecurrenceFrequency::Weekly,
-            interval: 1,
-            days_of_week: vec!["MO".into()],
-            occurrence_count: None,
-            end_date: None,
-        }];
-        assert_eq!(
-            recurring.validate(),
-            Err(EventMutationValidationError::RecurrenceScopeRequired)
-        );
-        recurring.recurrence_scope = Some(RecurrenceMutationScope::FutureEvents);
-        assert_eq!(recurring.validate(), Ok(()));
-
-        let delete = DeleteEventRequest {
-            event_id: "event-1".into(),
-            recurrence_scope: None,
-        };
-        assert_eq!(delete.validate(false), Ok(()));
-        assert_eq!(
-            delete.validate(true),
-            Err(EventMutationValidationError::RecurrenceScopeRequired)
         );
     }
 

@@ -1,7 +1,7 @@
 import EventKit
 import Foundation
 
-let protocolVersion = 3
+let protocolVersion = 4
 
 /// The store observer and the request loop write from different threads.
 ///
@@ -122,11 +122,6 @@ final class CalendarService: @unchecked Sendable {
         case "createEvent": return try createEvent(params)
         case "updateEvent": return try updateEvent(params)
         case "deleteEvent": return try deleteEvent(params)
-        case "respondInvitation":
-            throw ServiceFailure(
-                "unsupported",
-                "Apple's public EventKit API exposes invitation status as read-only; RSVP in Calendar.app"
-            )
         default: throw ServiceFailure("invalid", "unknown method: \(method)")
         }
     }
