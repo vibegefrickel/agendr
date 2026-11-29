@@ -173,7 +173,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   and the log folder through `tuilibr::dirs::AppDirs`. No other code builds these paths.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
-  schema and does not delete it.
+  schema and does not delete it. A range that fails to refresh loses its coverage
+  (`Cache::forget_coverage`), so that the next view fetches it again.
 - **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
   migration step. Never change an old step.
 - **Writes keep what agendr does not understand.** Custom, absolute or provider-specific alarms
