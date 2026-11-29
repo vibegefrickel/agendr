@@ -22,9 +22,17 @@ fn a_date_jump_reads_today_from_the_app_clock() {
     assert_eq!(parse_date_jump_on(" Today ", today), date(2026, 12, 31));
     assert_eq!(parse_date_jump_on("tomorrow", today), date(2027, 1, 1));
     assert_eq!(parse_date_jump_on("yesterday", today), date(2026, 12, 30));
-    assert_eq!(parse_date_jump_on("Mar 5", today), date(2026, 3, 5));
+    assert_eq!(parse_date_jump_on("Mar 5", today), date(2027, 3, 5));
     assert_eq!(parse_date_jump_on("05.03.2025", today), date(2025, 3, 5));
     assert_eq!(parse_date_jump_on("2024-02-29", today), date(2024, 2, 29));
+    assert_eq!(parse_date_jump_on("übermorgen", today), date(2027, 1, 2));
+    assert_eq!(parse_date_jump_on("18.5.", today), date(2027, 5, 18));
+    assert_eq!(parse_date_jump_on("5. März", today), date(2027, 3, 5));
+    assert_eq!(parse_date_jump_on("friday", today), date(2027, 1, 1));
+    assert_eq!(parse_date_jump_on("thursday", today), date(2026, 12, 31));
+    assert_eq!(parse_date_jump_on("tomorrow 10:00", today), None);
+    assert_eq!(parse_date_jump_on("tomorrow lunch", today), None);
+    assert_eq!(parse_date_jump_on("by tomorrow", today), None);
     assert_eq!(parse_date_jump_on("next week", today), None);
     assert_eq!(parse_date_jump_on("9999-12-31", today), None);
     assert_eq!(parse_date_jump_on("1969-12-31", today), None);

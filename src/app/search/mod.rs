@@ -6,6 +6,7 @@ use crate::{
     model::Event,
 };
 use jiff::{ToSpan as _, civil::Date, tz::TimeZone};
+use tuilibr::time::Spoken;
 
 impl App {
     /// Gives the results for the query of the open search, or no results without a search.
@@ -159,17 +160,14 @@ impl App {
 /// A year outside the Years view gives `None`, because the range math of a date near the
 /// limit of `jiff` panics.
 pub fn parse_date_jump_on(input: &str, today: Date) -> Option<Date> {
-    let value = input.trim();
-    let parsed = match value.to_ascii_lowercase().as_str() {
-        "today" => Some(today),
-        "tomorrow" => Some(today + 1.day()),
-        "yesterday" => Some(today - 1.day()),
-        _ => Date::strptime("%Y-%m-%d", value)
-            .ok()
-            .or_else(|| Date::strptime("%d.%m.%Y", value).ok())
-            .or_else(|| Date::strptime("%b %d %Y", format!("{value} {}", today.year())).ok()),
-    };
-    parsed.filter(|date| (FIRST_YEAR..=LAST_YEAR).contains(&i32::from(date.year())))
+    let spoken = Spoken::parse(input, today).ok()?;
+    // A date jump has no time and no other words.
+    if spoken.time.is_some() || !spoken.rest.is_empty() {
+        return None;
+    }
+    spoken
+        .date
+        .filter(|date| (FIRST_YEAR..=LAST_YEAR).contains(&i32::from(date.year())))
 }
 
 /// A parsed search: the free terms and the `/name:value` filters.

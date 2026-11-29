@@ -105,9 +105,6 @@ extension CalendarService {
             throw CalendarFailure(
                 code: .unsupported, message: "Calendar source does not support deletion")
         }
-        guard calendarPermissions(calendar)["canDelete"] == true else {
-            throw CalendarFailure(code: .cannotDelete, message: "Calendar cannot be deleted")
-        }
         do {
             try store.removeCalendar(calendar, commit: true)
         } catch {
