@@ -136,6 +136,11 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   and each caller picks `single`, `earliest` or `latest`. The start of a local day comes from
   `local_time::start_of_day`: the end of a gap, or the earlier midnight of an overlap. The last
   date of an interval comes from `local_time::end_date`.
+- **The time words come from tuilibr.** The date jump parses through `tuilibr::time::Spoken`,
+  and the insert line reads its clock words through `tuilibr::time::{ClockWord, Meridiem}`.
+  agendr keeps only its own rules on top: the ranges, the 24:00 range end, the separate am/pm
+  word and the 1970 to 2069 filter. If agendr needs another rule for a word that tuilibr reads,
+  ask tuilibr for the change. Do not copy the rule into agendr.
 - **Instants keep the text of the old writer.** The cache and the IPC write instants only through
   `model::instant` (`rfc3339`, `wire`, `serde_wire`), never through the `Display` or the serde
   form of `jiff::Timestamp`. The forms differ in the fraction, and SQL compares the cache text.
@@ -326,7 +331,7 @@ src/app/move_event.rs  the keyboard move and resize, and the update that moves a
 src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal size
 src/app/timeline.rs    the timeline viewport (scroll, the day start)
 src/app/palette.rs     the command palette
-src/app/search.rs      search query, ranking, date jump
+src/app/search/        search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/text_input.rs  the mode-key precedence of the text fields, the Ctrl-G editor request and the focused field list
 src/app/calendar_forms/  the Calendar Manager: details.rs (the details pane form, its keys and

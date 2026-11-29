@@ -12,10 +12,10 @@
   zero-length events, the permission state, IMMEDIATE cache transactions, no cache read for a
   covered range, the Agenda TODAY anchor, the search and Month frame cost, am/pm in the insert
   line, the weekdays of monthly repeats. The drag tests start through the real press.
-- Open (agent): no item. The maintainer names the next goal.
 - Done: the date jump uses `tuilibr::time::Spoken` (b83295f). The insert line uses
   `tuilibr::time::{ClockWord, Meridiem}` (1d2d2fd). agendr keeps the 24:00 range end, the spoken
   am/pm gate and the 1970 to 2069 filter.
+- Open (agent): no item. The maintainer names the next goal.
 - Open (user): no item. tuilibr c374ae0 holds `Spoken`, `ClockWord` and `Meridiem`.
 - Health: `just check` passes with 1381 tests and 3 skipped (the performance audit, the two live
   tests), against tuilibr c374ae0. The performance audit and `just live-test` pass. No live
