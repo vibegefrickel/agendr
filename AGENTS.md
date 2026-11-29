@@ -249,6 +249,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   test first.
 - **Unit tests live next to the code** in a `#[cfg(test)] mod tests`. Process-level tests live
   in `tests/`:
+  - A drag test starts through the real press: `press_on_event` in `src/ui/test_support.rs`, and
+    its copy `tests/common/drag.rs` for the integration tests (included through `#[path]`).
   - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`. The session
     helper is `tests/common/pty.rs`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
@@ -337,6 +339,7 @@ src/app/alarm_editor/   the alarm editor: keys.rs, text.rs (the alarm text synta
 src/app/recurrence_editor/  the recurrence editor: syntax.rs (the repeat text parser and the sentence)
 src/app/test_support.rs, src/ui/test_support.rs, src/test_time.rs  the helpers that the unit tests of several modules share;
                        src/test_time.rs gives the test zones and instants: berlin(), santiago(), utc(..), zoned(..)
+                       and the test-only trait EventsInRange (events(start, end, ids) over fetch_events)
 src/app/tests/         App tests by topic. The editors and the worker keep their tests in
                        `<module>/tests/` directories, one file per topic
 src/ui/mod.rs          draw, sync_timeline_viewport; re-exports calendar_hit_geometry
