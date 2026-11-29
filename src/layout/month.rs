@@ -74,11 +74,15 @@ pub(crate) struct MonthGrid {
 }
 
 impl MonthGrid {
-    /// If the level has a usable grid, lays out the day grid and buckets the events of its
-    /// cells.
-    pub(crate) fn new(app: &App, area: Rect) -> Option<Self> {
+    /// If the level has a usable grid, lays out the day grid and buckets the `visible` events
+    /// of its cells. The visible events cover the grid, so no other event has a cell.
+    pub(crate) fn new(app: &App, area: Rect, visible: &[usize]) -> Option<Self> {
         let layout = day_grid_layout(app, area)?;
-        let cell_events = app.month_cell_indices_by_day(layout.start, layout.cells.len());
+        let cell_events = app.month_cell_indices_by_day(
+            visible.iter().copied(),
+            layout.start,
+            layout.cells.len(),
+        );
         Some(Self {
             layout,
             cell_events,

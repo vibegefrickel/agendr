@@ -198,6 +198,14 @@ async fn the_next_event_on_another_day_names_its_weekday() {
 }
 
 #[tokio::test]
+async fn the_next_event_without_a_title_shows_untitled() {
+    for title in ["", "  "] {
+        let app = app_with_events(&[(title, berlin(14, 14, 0))]).await;
+        assert_eq!(left_text(&app), " NEXT: 14:00 (Untitled) ", "{title:?}");
+    }
+}
+
+#[tokio::test]
 async fn the_next_event_is_absent_after_7_days() {
     let app = app_with_events(&[("Far away", berlin(21, 10, 31))]).await;
     assert!(bar_view(&app).left.is_empty());

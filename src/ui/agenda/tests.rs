@@ -547,3 +547,26 @@ async fn a_zero_length_event_at_the_day_start_has_a_row_on_that_day() {
         vec![(day, 0)]
     );
 }
+
+#[tokio::test]
+async fn today_keeps_the_header_and_clears_a_selection_below_the_viewport() {
+    let mut app = dense_day_app(17, false).await;
+    app.zoom = Zoom::Agenda;
+    let today = app.clock.today();
+    // At 120x20, the list has 18 lines. The header takes lines 0 to 2, so row `r` is line
+    // `r + 2`. Rows 16 and 17 are below the viewport. Row 15 is the last visible row.
+    for (index, kept) in [(14, true), (15, false), (16, false)] {
+        app.active_date = today;
+        app.selected_event = index;
+        app.go_to_today_at(today);
+        let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 20);
+        let text = buffer::joined(&buffer);
+        assert!(text.contains(" TODAY "), "row {}: {text}", index + 1);
+        assert_eq!(
+            app.selected_event_ref().is_some(),
+            kept,
+            "row {}",
+            index + 1
+        );
+    }
+}

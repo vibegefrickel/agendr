@@ -105,7 +105,7 @@ fn next_event_span(app: &App) -> Option<Span<'static>> {
     Some(Span::raw(format!(
         " NEXT: {day}{} {} ",
         time_text(app, &start),
-        event.title
+        event.display_title()
     )))
 }
 

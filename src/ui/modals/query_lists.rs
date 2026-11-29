@@ -30,23 +30,28 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
     );
     let results = app.resolve_search_results(search);
     let colors = CalendarColors::new(&app.snapshot.calendars);
+    // A query can match thousands of events, so only the rows of the list area get built. The
+    // offset puts the selection on the last row, as the scroll of a `List` from offset 0 does.
+    let rows = usize::from(list_area.height).max(1);
+    let offset = search.selected.saturating_sub(rows - 1);
     let items = results
         .iter()
+        .skip(offset)
+        .take(rows)
         .map(|event| search_item(app, event, &colors))
         .collect::<Vec<_>>();
     let list = List::new(items)
         .highlight_style(selection_style())
         .highlight_symbol("▶ ");
-    let mut state = ListState::default().with_selected(if results.is_empty() {
-        None
-    } else {
-        Some(search.selected)
-    });
+    let mut state =
+        ListState::default().with_selected((!results.is_empty()).then(|| search.selected - offset));
     frame.render_stateful_widget(list, list_area, &mut state);
 }
 
 /// Builds one result row: the start, the title, a repeat mark and the calendar.
 fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'static> {
+    #[cfg(test)]
+    crate::app::count_work(crate::app::FrameWork::SearchRows);
     let when = if let Some((start, end_exclusive)) = event.all_day_date_range() {
         let inclusive_end = end_exclusive.yesterday().unwrap_or(start);
         if start == inclusive_end {
@@ -177,7 +182,7 @@ fn palette_item(entry: &PaletteEntry) -> ListItem<'static> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        app::{Modal, QueryList},
+        app::{FrameWork, Modal, QueryList, take_work_count},
         ui::draw,
     };
     use jiff::SignedDuration;
@@ -261,5 +266,32 @@ mod tests {
         terminal.draw(|frame| draw(frame, &app)).unwrap();
         let contents = buffer::joined(terminal.backend().buffer());
         assert!(contents.contains("2 results"), "{contents}");
+    }
+
+    #[tokio::test]
+    async fn the_search_builds_only_the_visible_rows_and_keeps_the_selection_in_view() {
+        let mut app = crate::ui::test_support::dense_day_app(500, false).await;
+        app.enter_modal(Modal::Search(QueryList {
+            query: "dense".into(),
+            selected: 300,
+            result_indices: (0..500).collect(),
+        }));
+        take_work_count(FrameWork::SearchRows);
+        let screen = crate::ui::test_support::render_buffer(&mut app, 120, 40);
+        let built = take_work_count(FrameWork::SearchRows);
+        assert!((1..40).contains(&built), "built {built} rows");
+        let rows = buffer::rows(&screen);
+        let selected = rows
+            .iter()
+            .position(|row| row.contains("▶ 2026"))
+            .expect("the selected row is visible");
+        assert!(
+            rows[selected].contains("Dense event 300"),
+            "{}",
+            rows[selected]
+        );
+        // The selection sits on the last row of the list, with the rows before it above.
+        assert!(rows[selected - 1].contains("Dense event 299"));
+        assert!(!rows[selected + 1].contains("Dense event 301"));
     }
 }

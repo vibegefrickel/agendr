@@ -278,15 +278,11 @@ async fn print_timeline_rectangles_reports_each_failed_write() {
     let rectangles = [
         TimelineRectangle {
             title: "Meeting".into(),
-            lane: 0,
-            lanes: 1,
             rect: Some(ScreenRect::new(10, 20, 30, 40)),
             in_bounds: true,
         },
         TimelineRectangle {
             title: "Clipped".into(),
-            lane: 1,
-            lanes: 2,
             rect: None,
             in_bounds: false,
         },

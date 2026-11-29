@@ -158,8 +158,8 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
         let visible = app.visible_event_indices();
         let height = content_inner(layout.body).height;
         let events = app.events_at(&visible);
-        let selected_row = AgendaRows::new(app, &events).first_row_of(app.selected_event);
-        app.reanchor_agenda_selection(selected_row, height);
+        let selected_line = AgendaRows::new(app, &events).first_line_of(app.selected_event);
+        app.reanchor_agenda_selection(selected_line, height);
         return FrameView::with_visible(app, frame_area, Some(visible));
     }
     let syncs_timeline = app.zoom.has_time_grid() && !in_manager;

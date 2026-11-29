@@ -3,8 +3,9 @@ use super::theme::{accent_style, emphasis_style, palette};
 use crate::{
     app::{App, DragPreview},
     hit_test::CalendarHitTarget,
+    layout::time_of_minute,
 };
-use jiff::Timestamp;
+use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -148,12 +149,16 @@ fn timed_target_label(app: &App, target: &CalendarHitTarget, start: &Timestamp) 
 /// Names the target of a drag. An event target shows its title, never its internal ID.
 fn drag_target_label(app: &App, target: &CalendarHitTarget) -> String {
     match target {
-        CalendarHitTarget::TimedSlot { date, minute } => format!(
-            "Target  {} {:02}:{:02}",
-            date.strftime("%a %-d %b"),
-            minute / 60,
-            minute % 60
-        ),
+        CalendarHitTarget::TimedSlot { date, minute } => {
+            // The slot is a wall time. UTC has no DST gap, so the conversion keeps that time.
+            let slot = time_of_minute(*minute)
+                .and_then(|time| date.to_datetime(time).to_zoned_datetime(TimeZone::UTC).ok());
+            format!(
+                "Target  {} {}",
+                date.strftime("%a %-d %b"),
+                slot.map_or_default(|slot| time_text(app, &slot))
+            )
+        }
         CalendarHitTarget::AllDayRow { date } => {
             format!("Target  all-day {date}")
         }

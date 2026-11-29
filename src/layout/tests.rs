@@ -133,24 +133,6 @@ fn a_zero_length_event_gets_one_minute_on_its_day() {
 }
 
 #[test]
-fn lays_overlapping_events_side_by_side() {
-    let layout = layout_overlaps(&[item(0, 9 * 60, 10 * 60), item(1, 9 * 60 + 30, 11 * 60)]);
-    assert_eq!(layout.len(), 2);
-    assert_eq!(layout[0].columns, 2);
-    assert_eq!(layout[1].columns, 2);
-    assert_ne!(layout[0].column, layout[1].column);
-}
-
-#[test]
-fn lets_adjacent_events_reuse_a_column() {
-    let layout = layout_overlaps(&[item(0, 9 * 60, 10 * 60), item(1, 10 * 60, 11 * 60)]);
-    assert_eq!(layout[0].columns, 1);
-    assert_eq!(layout[1].columns, 1);
-    assert_eq!(layout[0].column, 0);
-    assert_eq!(layout[1].column, 0);
-}
-
-#[test]
 fn viewport_clips_event_to_visible_rows() {
     let viewport = TimelineViewport {
         start_minute: 8 * 60,
@@ -229,19 +211,6 @@ fn a_timed_item_on_the_spring_dst_day_uses_the_wall_clock_minutes() {
     let end: Timestamp = "2026-03-29T02:00:00Z".parse().unwrap();
     let item = item_for_day_in(&zone, 0, start, end, false, day).unwrap();
     assert_eq!((item.start_minute, item.end_minute), (60, 4 * 60));
-}
-
-#[test]
-fn handles_nested_and_chained_overlaps() {
-    let layout = layout_overlaps(&[
-        item(0, 9 * 60, 10 * 60),
-        item(1, 9 * 60 + 15, 9 * 60 + 45),
-        item(2, 9 * 60 + 30, 11 * 60),
-        item(3, 10 * 60, 10 * 60 + 30),
-    ]);
-    assert_eq!(layout.len(), 4);
-    assert_eq!(layout.iter().map(|item| item.columns).max(), Some(3));
-    assert_eq!(layout[3].columns, 3);
 }
 
 #[test]

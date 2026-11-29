@@ -2,8 +2,8 @@ use super::calendar_colors::CalendarColors;
 use super::text::{content_block, display_width, time_text, truncate_width};
 use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
-    app::{AgendaAnchor, App},
-    layout::{AgendaRow, AgendaRows},
+    app::App,
+    layout::{AgendaRow, AgendaRows, HEADER_ROWS},
     model::{Event, local_time},
 };
 use jiff::{civil::Date, tz::TimeZone};
@@ -25,8 +25,6 @@ const MAX_LIST_WIDTH: u16 = 80;
 const MIN_DETAIL_WIDTH: usize = 6;
 /// The columns between the title column and the detail column.
 const COLUMN_GAP: usize = 2;
-/// The rows of the header item: the date, the rule under it and a blank row.
-const HEADER_ROWS: usize = 3;
 
 /// The widths of the columns of the event rows. Every row uses the same widths, so that the
 /// titles and the details line up like a table without borders.
@@ -85,10 +83,8 @@ pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, events: &[&Event], a
         .highlight_style(selection_style())
         .highlight_symbol("▶")
         .highlight_spacing(HighlightSpacing::Always);
-    let selected_list_index = agenda.first_row_of(app.selected_event).filter(|row| {
-        app.agenda_anchor != AgendaAnchor::Today || *row < usize::from(viewport_rows)
-    });
-    let mut state = ListState::default().with_selected(selected_list_index);
+    // With the Today anchor, the viewport sync clears a selection below the viewport.
+    let mut state = ListState::default().with_selected(agenda.first_row_of(app.selected_event));
     frame.render_stateful_widget(list, list_area, &mut state);
     tracing::trace!(offset_after = state.offset(), "agenda state");
 }

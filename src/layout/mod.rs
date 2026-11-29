@@ -25,7 +25,7 @@ mod years;
 
 #[cfg(test)]
 pub(crate) use agenda::agenda_event_rows;
-pub(crate) use agenda::{AgendaRow, AgendaRows};
+pub(crate) use agenda::{AgendaRow, AgendaRows, HEADER_ROWS};
 pub(crate) use calendar_manager::{CalendarListLine, CalendarManagerLayout};
 pub(crate) use frame::{FrameLayout, content_inner};
 pub use hit_geometry::{calendar_hit_geometry, calendar_hit_geometry_of};
@@ -51,7 +51,6 @@ use jiff::{
     civil::{Date, Time},
     tz::TimeZone,
 };
-use tuilibr::cells::to_u16;
 
 /// The number of minutes in one day.
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
@@ -65,21 +64,6 @@ pub struct TimelineItem {
     pub start_minute: u16,
     /// The end in minutes after the local midnight.
     pub end_minute: u16,
-}
-
-/// One timed event with its column in the group of overlapping events.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PositionedItem {
-    /// The index of the event in the visible events.
-    pub event_index: usize,
-    /// The start in minutes after the local midnight.
-    pub start_minute: u16,
-    /// The end in minutes after the local midnight.
-    pub end_minute: u16,
-    /// The zero-based column of the event in its group.
-    pub column: u16,
-    /// The number of columns in its group.
-    pub columns: u16,
 }
 
 /// The part of the day that the time grid shows.
@@ -189,49 +173,6 @@ pub(crate) fn time_of_minute(minute: u16) -> Option<Time> {
     let hour = i8::try_from(minute / 60).ok()?;
     let minute = i8::try_from(minute % 60).ok()?;
     Time::new(hour, minute, 0, 0).ok()
-}
-
-/// Assigns a column to each event. Events that only touch at their ends share a column. A group
-/// of overlapping events uses as many columns as its densest overlap needs.
-pub fn layout_overlaps(items: &[TimelineItem]) -> Vec<PositionedItem> {
-    let mut sorted = items.to_vec();
-    sorted.sort_by_key(|item| (item.start_minute, item.end_minute, item.event_index));
-    let mut output = Vec::with_capacity(sorted.len());
-    let mut component_start = 0;
-    while component_start < sorted.len() {
-        let mut component_end = component_start + 1;
-        let mut furthest_end = sorted[component_start].end_minute;
-        while component_end < sorted.len() && sorted[component_end].start_minute < furthest_end {
-            furthest_end = furthest_end.max(sorted[component_end].end_minute);
-            component_end += 1;
-        }
-
-        let mut column_ends: Vec<u16> = Vec::new();
-        let position_start = output.len();
-        for item in &sorted[component_start..component_end] {
-            let column = column_ends
-                .iter()
-                .position(|end| *end <= item.start_minute)
-                .unwrap_or_else(|| {
-                    column_ends.push(0);
-                    column_ends.len() - 1
-                });
-            column_ends[column] = item.end_minute;
-            output.push(PositionedItem {
-                event_index: item.event_index,
-                start_minute: item.start_minute,
-                end_minute: item.end_minute,
-                column: to_u16(column),
-                columns: 0,
-            });
-        }
-        let columns = to_u16(column_ends.len());
-        for positioned in &mut output[position_start..] {
-            positioned.columns = columns;
-        }
-        component_start = component_end;
-    }
-    output
 }
 
 #[cfg(test)]

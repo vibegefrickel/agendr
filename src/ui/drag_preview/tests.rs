@@ -269,3 +269,21 @@ fn the_drag_ghost_takes_the_accent() {
     assert_eq!(cell.bg, tuilibr::frame::accent());
     assert_eq!(cell.fg, ratatui::style::Color::Black);
 }
+
+#[tokio::test]
+async fn a_time_slot_target_uses_the_configured_time_format() {
+    let mut app = crate::ui::test_support::dense_day_app(1, false).await;
+    let target = CalendarHitTarget::TimedSlot {
+        date: jiff::civil::date(2026, 11, 18),
+        minute: 14 * 60 + 30,
+    };
+    assert_eq!(
+        super::drag_target_label(&app, &target),
+        "Target  Wed 18 Nov 14:30"
+    );
+    app.config.time_format = "12h".into();
+    assert_eq!(
+        super::drag_target_label(&app, &target),
+        "Target  Wed 18 Nov 2:30 PM"
+    );
+}

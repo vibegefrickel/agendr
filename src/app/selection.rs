@@ -159,16 +159,22 @@ impl App {
 
     /// Gives the events of one day cell in the order of the cell: multi-day, all-day, then timed.
     pub(crate) fn month_cell_events(&self, date: Date) -> Vec<&Event> {
-        self.month_cell_indices_by_day(date, 1)
+        self.month_cell_indices_by_day(0..self.snapshot.events.len(), date, 1)
             .pop()
             .map_or_default(|indices| self.events_at(&indices))
     }
 
-    /// Buckets the events of enabled calendars for `days` consecutive days from `first` in one
-    /// pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`. The buckets
-    /// hold indices into the snapshot events. One frame keeps them in `FrameView` without a
-    /// borrow of the app.
-    pub(crate) fn month_cell_indices_by_day(&self, first: Date, days: usize) -> Vec<Vec<usize>> {
+    /// Buckets the `candidates` of enabled calendars for `days` consecutive days from `first` in
+    /// one pass. Bucket `n` is the day `first + n`, in the order of `month_cell_events`. The
+    /// candidates and the buckets are indices into the snapshot events. A frame gives its visible
+    /// events, so that it does not convert the whole cache. One frame keeps the buckets in
+    /// `FrameView` without a borrow of the app.
+    pub(crate) fn month_cell_indices_by_day(
+        &self,
+        candidates: impl IntoIterator<Item = usize>,
+        first: Date,
+        days: usize,
+    ) -> Vec<Vec<usize>> {
         #[cfg(test)]
         super::frame::count_work(super::frame::FrameWork::MonthBuckets);
         let zone = self.clock.zone();
@@ -180,7 +186,12 @@ impl App {
             .map(|calendar| calendar.id.as_str())
             .collect::<HashSet<_>>();
         let mut buckets = vec![Vec::new(); days];
-        for (index, event) in self.snapshot.events.iter().enumerate() {
+        for index in candidates {
+            let Some(event) = self.snapshot.events.get(index) else {
+                continue;
+            };
+            #[cfg(test)]
+            super::frame::count_work(super::frame::FrameWork::MonthBucketEvents);
             if !enabled.contains(event.calendar_id.as_str()) {
                 continue;
             }
@@ -274,11 +285,11 @@ impl App {
         self.clear_event_selection();
     }
 
-    /// If Today owns the Agenda and the selected row is below the viewport, clears the
-    /// selection.
-    pub(crate) fn reanchor_agenda_selection(&mut self, selected_row: Option<usize>, rows: u16) {
+    /// If Today owns the Agenda and the screen line of the selection is below the viewport,
+    /// clears the selection.
+    pub(crate) fn reanchor_agenda_selection(&mut self, selected_line: Option<usize>, rows: u16) {
         if self.agenda_anchor == AgendaAnchor::Today
-            && selected_row.is_some_and(|row| row >= usize::from(rows))
+            && selected_line.is_some_and(|line| line >= usize::from(rows))
         {
             self.clear_event_selection();
         }
@@ -427,7 +438,7 @@ mod tests {
     async fn day_buckets_hold_each_event_on_each_of_its_days_only() {
         let app = app_with_events().await;
         let first = date(2026, 1, 12);
-        let buckets = app.month_cell_indices_by_day(first, 5);
+        let buckets = app.month_cell_indices_by_day(0..app.snapshot.events.len(), first, 5);
         let counts = buckets.iter().map(Vec::len).collect::<Vec<_>>();
         assert_eq!(counts, [0, 2, 6, 1, 0]);
         assert_eq!(

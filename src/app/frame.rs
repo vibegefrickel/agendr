@@ -69,7 +69,7 @@ impl FrameView {
             .then(|| TimelineLayout::grids(app, content, &events))
             .flatten();
         let month = (app.zoom == Zoom::Month && !in_manager)
-            .then(|| MonthGrid::new(app, content))
+            .then(|| MonthGrid::new(app, content, visible.as_deref().unwrap_or_default()))
             .flatten();
         let year = (app.zoom == Zoom::Year && !in_manager)
             .then(|| year_layout(app, content))
@@ -153,11 +153,15 @@ pub(crate) enum FrameWork {
     YearLayout,
     /// The year cells of the Years level.
     YearsLayout,
+    /// One row of the search result list.
+    SearchRows,
+    /// One event that the bucket pass of the Month cells examines.
+    MonthBucketEvents,
 }
 
 #[cfg(test)]
 thread_local! {
-    static FRAME_WORK: std::cell::Cell<[usize; 7]> = const { std::cell::Cell::new([0; 7]) };
+    static FRAME_WORK: std::cell::Cell<[usize; 9]> = const { std::cell::Cell::new([0; 9]) };
 }
 
 /// Counts one run of a frame computation on this test thread.

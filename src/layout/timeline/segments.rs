@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 use tuilibr::cells::to_u16;
 
 /// An event of this length or longer paints as a quiet background.
-const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
+pub(super) const BACKGROUND_EVENT_MINUTES: u16 = 6 * 60;
 
 /// The z order of a long event. A short event paints above it.
 const BACKGROUND_Z_ORDER: u8 = 0;

@@ -6,6 +6,9 @@ use crate::{
 };
 use jiff::{civil::Date, tz::TimeZone};
 
+/// The lines of the header item: the date, the rule under it and a blank line.
+pub(crate) const HEADER_ROWS: usize = 3;
+
 /// Gives one row for each local date that an event overlaps. The row keeps the index of the
 /// occurrence for the selection. The loop steps by calendar date, because a local day can be 23
 /// or 25 hours long.
@@ -87,6 +90,17 @@ impl AgendaRows {
     /// If the agenda lists an event, gives the row of its first occurrence.
     pub(crate) fn first_row_of(&self, event_index: usize) -> Option<usize> {
         self.first_rows.get(event_index).copied().flatten()
+    }
+
+    /// Gives the screen line of the first occurrence of an event. A header item is
+    /// `HEADER_ROWS` lines tall, so the row index alone is not the line.
+    pub(crate) fn first_line_of(&self, event_index: usize) -> Option<usize> {
+        let row = self.first_row_of(event_index)?;
+        let headers = self.rows[..row]
+            .iter()
+            .filter(|row| matches!(row, AgendaRow::Date(_)))
+            .count();
+        Some(row + headers * (HEADER_ROWS - 1))
     }
 }
 

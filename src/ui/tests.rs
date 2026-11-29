@@ -36,6 +36,63 @@ async fn dense_snapshot_reaches_day_geometry_and_agenda_without_a_limit() {
 }
 
 #[tokio::test]
+async fn a_selected_event_beyond_the_columns_of_its_day_keeps_a_box() {
+    // Eleven days at 80 columns give narrow day cells. Twelve events at one time do not fit
+    // into one column each, so some get no segment.
+    let mut app = dense_day_app(12, false).await;
+    app.zoom = Zoom::Days(11);
+    test_support::pin_half_hour_rows(&mut app);
+    let area = Rect::new(0, 0, 80, 40);
+    for selected in 0..12 {
+        app.selected_event = selected;
+        let Some(CalendarHitGeometry::Week(geometry)) = run_frame(&mut app, area) else {
+            panic!("week geometry must be available");
+        };
+        let id = app.selected_event_ref().unwrap().id.clone();
+        assert!(
+            geometry
+                .event_regions
+                .iter()
+                .any(|region| region.event_id == id),
+            "{id} has no box"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_selected_event_without_columns_in_its_first_rows_keeps_its_whole_box() {
+    // Twelve short events fill the columns of the first rows. The long selected event sorts
+    // last there, so it has segments only after the short events end.
+    let mut app = dense_day_app(13, false).await;
+    app.zoom = Zoom::Days(11);
+    test_support::pin_half_hour_rows(&mut app);
+    for event in &mut app.snapshot.events[..12] {
+        event.end = event.start + jiff::SignedDuration::from_mins(30);
+    }
+    app.snapshot.events[12].end =
+        app.snapshot.events[12].start + jiff::SignedDuration::from_hours(2);
+    app.selected_event = app
+        .visible_events()
+        .iter()
+        .position(|event| event.id == "dense-12")
+        .unwrap();
+    let Some(CalendarHitGeometry::Week(geometry)) = run_frame(&mut app, Rect::new(0, 0, 80, 40))
+    else {
+        panic!("week geometry must be available");
+    };
+    let top_of = |selected: bool| {
+        geometry
+            .event_regions
+            .iter()
+            .filter(|region| (region.event_id == "dense-12") == selected)
+            .map(|region| region.rect.y)
+            .min()
+    };
+    assert!(top_of(false).is_some());
+    assert_eq!(top_of(true), top_of(false));
+}
+
+#[tokio::test]
 async fn the_help_scroll_stops_at_the_end_of_the_text() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut app = dense_day_app(1, false).await;
@@ -229,6 +286,27 @@ async fn one_agenda_or_month_frame_computes_the_visible_events_once() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn a_month_frame_buckets_only_the_visible_events() {
+    let mut app = dense_day_app(3, false).await;
+    app.zoom = Zoom::Month;
+    // 100 events one year later lie outside the grid. The bucket pass must not convert them.
+    let template = app.snapshot.events[0].clone();
+    for index in 0..100 {
+        let mut event = template.clone();
+        event.id = format!("later-{index}");
+        event.start += jiff::SignedDuration::from_hours(24 * 365);
+        event.end += jiff::SignedDuration::from_hours(24 * 365);
+        app.snapshot.events.push(event);
+    }
+    take_work_count(FrameWork::MonthBucketEvents);
+
+    let buffer = test_support::render_buffer(&mut app, 120, 40);
+
+    assert_eq!(take_work_count(FrameWork::MonthBucketEvents), 3);
+    assert!(buffer::joined(&buffer).contains("Dense"));
 }
 
 #[tokio::test]

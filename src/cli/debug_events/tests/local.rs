@@ -61,7 +61,7 @@ async fn print_local_layers_reports_the_count_of_every_layer() {
 
     // The renderer draws a timed event as one segment per 15-minute row. The three timed events
     // of 30, 60 and 90 minutes give 2 + 4 + 6 segments. The report merges the segments of each
-    // event into one rectangle. Thus the count matches the overlap placements, and each height
+    // event into one rectangle. Thus the count matches the timed timeline items, and each height
     // covers the full event.
     let expected = "Event pipeline diagnostic: 2026-09-10 (local day)
 Local transport range: [2026-09-09T22:00:00+00:00 , 2026-09-10T22:00:00+00:00)
@@ -74,16 +74,15 @@ Calendar-enabled events        6 (before filter: 6)
 visible_events Day             6
 Agenda candidates for day      6
 Timed timeline items           3
-Timed overlap placements       3
 All-day items                  3
 Rendered timed rectangles      3
 Day cache coverage             complete
 Missing cache ranges           0
 
 Renderer-aligned timed rectangles:
-  title=Team stand-up | lane=0/1 | x=8 y=9 width=151 height=2 | in-bounds=true
-  title=Architecture review | lane=0/1 | x=8 y=25 width=151 height=4 | in-bounds=true
-  title=Gym | lane=0/1 | x=8 y=45 width=151 height=6 | in-bounds=true
+  title=Team stand-up | x=8 y=9 width=151 height=2 | in-bounds=true
+  title=Architecture review | x=8 y=25 width=151 height=4 | in-bounds=true
+  title=Gym | x=8 y=45 width=151 height=6 | in-bounds=true
 
 Cached events touching 2026-09-10:
 ";
@@ -110,7 +109,6 @@ Calendar-enabled events        0 (before filter: 0)
 visible_events Day             0
 Agenda candidates for day      0
 Timed timeline items           0
-Timed overlap placements       0
 All-day items                  0
 Rendered timed rectangles      0
 Day cache coverage             incomplete
@@ -136,15 +134,11 @@ async fn print_timeline_rectangles_handles_empty_and_nonempty() {
 
     let rectangle = TimelineRectangle {
         title: "Meeting".into(),
-        lane: 0,
-        lanes: 1,
         rect: Some(ScreenRect::new(10, 20, 30, 40)),
         in_bounds: true,
     };
     let clipped = TimelineRectangle {
         title: "Clipped".into(),
-        lane: 1,
-        lanes: 2,
         rect: None,
         in_bounds: false,
     };
@@ -154,8 +148,8 @@ async fn print_timeline_rectangles_handles_empty_and_nonempty() {
         String::from_utf8(out).unwrap(),
         "
 Renderer-aligned timed rectangles:
-  title=Meeting | lane=0/1 | x=10 y=20 width=30 height=40 | in-bounds=true
-  title=Clipped | lane=1/2 | rectangle=clipped | in-bounds=false
+  title=Meeting | x=10 y=20 width=30 height=40 | in-bounds=true
+  title=Clipped | rectangle=clipped | in-bounds=false
 "
     );
 }

@@ -7,7 +7,7 @@ use agendr::{
     cache::{Cache, DateRange},
     config::Config,
     hit_test::{CalendarHitGeometry, ScreenRect},
-    layout::{PositionedItem, TimelineItem, item_for_day_in, layout_overlaps},
+    layout::{TimelineItem, item_for_day_in},
     model::{Event as CalendarEvent, Snapshot, instant},
     ui,
 };
@@ -16,11 +16,9 @@ use ratatui::layout::Rect;
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
-/// A timed event placement, so the report can compare layout lanes with drawn rectangles.
+/// The drawn rectangle of one timed event, so the report shows what the renderer draws.
 pub(super) struct TimelineRectangle {
     pub(super) title: String,
-    pub(super) lane: u16,
-    pub(super) lanes: u16,
     pub(super) rect: Option<ScreenRect>,
     pub(super) in_bounds: bool,
 }
@@ -32,7 +30,6 @@ struct LayerCounts {
     visible_day: usize,
     agenda_day: usize,
     timed_items: usize,
-    overlap_placements: usize,
     all_day_rectangles: usize,
     timed_rectangles: usize,
     coverage: bool,
@@ -60,9 +57,8 @@ pub(super) fn print_local_layers(
     day_app.active_date = date;
     let visible_day = day_app.visible_events();
     let day_items = timed_day_items(day, &visible_day);
-    let timeline_items = layout_overlaps(&day_items);
     let (timed_rectangles, all_day_rectangles, timeline_rectangles) =
-        renderer_rectangles(&day_app, &visible_day, &timeline_items);
+        renderer_rectangles(&day_app, &visible_day, &day_items);
     let agenda_day = agenda_count(config, snapshot, day);
     let counts = LayerCounts {
         cache_rows: cache_rows.len(),
@@ -70,7 +66,6 @@ pub(super) fn print_local_layers(
         visible_day: visible_day.len(),
         agenda_day,
         timed_items: day_items.len(),
-        overlap_placements: timeline_items.len(),
         all_day_rectangles,
         timed_rectangles,
         coverage: cache.range_is_fetched(start, end)?,
@@ -158,10 +153,6 @@ fn print_layer_counts(
         ("visible_events Day", counts.visible_day.to_string()),
         ("Agenda candidates for day", counts.agenda_day.to_string()),
         ("Timed timeline items", counts.timed_items.to_string()),
-        (
-            "Timed overlap placements",
-            counts.overlap_placements.to_string(),
-        ),
         ("All-day items", counts.all_day_rectangles.to_string()),
         (
             "Rendered timed rectangles",
@@ -188,7 +179,7 @@ fn print_layer_counts(
 pub(super) fn renderer_rectangles(
     day_app: &App,
     visible_day: &[&CalendarEvent],
-    timeline_items: &[PositionedItem],
+    timeline_items: &[TimelineItem],
 ) -> (usize, usize, Vec<TimelineRectangle>) {
     let geometry = ui::calendar_hit_geometry(day_app, Rect::new(0, 0, 160, 60));
     let Some(CalendarHitGeometry::Day(geometry)) = geometry else {
@@ -207,7 +198,7 @@ pub(super) fn renderer_rectangles(
         })
         .collect::<Vec<_>>();
     // The renderer draws one region per 15-minute row. One rectangle per event makes the count
-    // match the overlap placements.
+    // match the timed timeline items.
     let mut timed_events = BTreeMap::<&str, ScreenRect>::new();
     for region in &timed_regions {
         timed_events
@@ -217,8 +208,8 @@ pub(super) fn renderer_rectangles(
     }
     let rectangles = timeline_items
         .iter()
-        .map(|positioned| {
-            let event = visible_day[positioned.event_index];
+        .map(|item| {
+            let event = visible_day[item.event_index];
             let rect = timed_events.get(event.id.as_str()).copied();
             let in_bounds = rect.is_some_and(|rect| {
                 rect.width > 0
@@ -238,8 +229,6 @@ pub(super) fn renderer_rectangles(
             });
             TimelineRectangle {
                 title: event.title.replace(['\n', '\r'], " "),
-                lane: positioned.column,
-                lanes: positioned.columns,
                 rect,
                 in_bounds,
             }
@@ -288,21 +277,16 @@ pub(super) fn print_timeline_rectangles(
     for rectangle in rectangles {
         let TimelineRectangle {
             title,
-            lane,
-            lanes,
             rect,
             in_bounds,
         } = rectangle;
         match rect {
             Some(rect) => writeln!(
                 out,
-                "  title={title} | lane={lane}/{lanes} | x={} y={} width={} height={} | in-bounds={in_bounds}",
+                "  title={title} | x={} y={} width={} height={} | in-bounds={in_bounds}",
                 rect.x, rect.y, rect.width, rect.height,
             )?,
-            None => writeln!(
-                out,
-                "  title={title} | lane={lane}/{lanes} | rectangle=clipped | in-bounds=false"
-            )?,
+            None => writeln!(out, "  title={title} | rectangle=clipped | in-bounds=false")?,
         }
     }
     Ok(())
