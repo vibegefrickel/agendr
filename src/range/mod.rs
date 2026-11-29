@@ -100,6 +100,34 @@ impl RangeLoader {
                 .map(|snapshot| (snapshot, None))
                 .map_err(|error| error.to_string());
         }
+        let calendars = match self.read_calendars().await {
+            Ok(calendars) => calendars,
+            Err(error) => {
+                for &gap in &gaps {
+                    self.forget_coverage_of(gap);
+                }
+                return Err(error);
+            }
+        };
+        let ids = calendars
+            .iter()
+            .map(|calendar| calendar.id.clone())
+            .collect::<Vec<_>>();
+        let mut first_error = None;
+        for gap in gaps.into_iter().flat_map(fetch_chunks) {
+            if let Err(error) = self.load_gap(gap, &ids, all_day_range).await {
+                self.forget_coverage_of(gap);
+                first_error.get_or_insert(error);
+            }
+        }
+        self.cache
+            .load_snapshot()
+            .map(|snapshot| (snapshot, first_error))
+            .map_err(|error| error.to_string())
+    }
+
+    /// Reads the calendars and saves them in the cache.
+    async fn read_calendars(&self) -> Result<Vec<crate::model::CalendarInfo>, String> {
         let calendars = self
             .backend
             .calendars()
@@ -108,20 +136,15 @@ impl RangeLoader {
         self.cache
             .save_calendars(&calendars)
             .map_err(|error| error.to_string())?;
-        let ids = calendars
-            .iter()
-            .map(|calendar| calendar.id.clone())
-            .collect::<Vec<_>>();
-        let mut first_error = None;
-        for gap in gaps.into_iter().flat_map(fetch_chunks) {
-            if let Err(error) = self.load_gap(gap, &ids, all_day_range).await {
-                first_error.get_or_insert(error);
-            }
+        Ok(calendars)
+    }
+
+    /// Removes a range from the coverage after a failed load. The old rows stay, so the coverage
+    /// must not claim that they are fresh.
+    fn forget_coverage_of(&self, gap: DateRange) {
+        if let Err(error) = self.cache.forget_coverage(gap.start, gap.end) {
+            tracing::warn!("could not forget the coverage of a failed range: {error}");
         }
-        self.cache
-            .load_snapshot()
-            .map(|snapshot| (snapshot, first_error))
-            .map_err(|error| error.to_string())
     }
 
     /// Fetches one chunk and replaces its events in the cache. If their log target is enabled,

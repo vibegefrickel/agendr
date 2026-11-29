@@ -215,3 +215,24 @@ async fn local_dst_day_is_covered_exactly_by_its_utc_bounds() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_failed_calendar_read_forgets_the_coverage_of_every_range() {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    let start = "2030-03-01T00:00:00Z".parse().unwrap();
+    let middle = "2030-03-08T00:00:00Z".parse().unwrap();
+    let end = "2030-03-15T00:00:00Z".parse().unwrap();
+    cache.replace_events(start, end, &[]).unwrap();
+    let ranges = vec![
+        DateRange { start, end: middle },
+        DateRange { start: middle, end },
+    ];
+    let error = offline_loader(&cache, "Helfer fehlt")
+        .refresh_ranges(ranges)
+        .await
+        .unwrap_err();
+    assert!(error.contains("Helfer fehlt"), "{error}");
+    assert!(!cache.range_is_fetched(start, middle).unwrap());
+    assert!(!cache.range_is_fetched(middle, end).unwrap());
+}

@@ -198,3 +198,85 @@ fn local_dst_days_are_covered_by_their_23_and_25_hour_utc_bounds() {
         1
     );
 }
+
+fn instant(text: &str) -> Timestamp {
+    text.parse().unwrap()
+}
+
+fn cache_with_coverage(ranges: &[(&str, &str)]) -> (tempfile::TempDir, Cache) {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::open(dir.path().join("cache.db")).unwrap();
+    for (start, end) in ranges {
+        cache
+            .replace_events(instant(start), instant(end), &[])
+            .unwrap();
+    }
+    (dir, cache)
+}
+
+#[test]
+fn forget_coverage_splits_a_range_that_contains_it() {
+    let (_dir, cache) = cache_with_coverage(&[("2028-09-01T00:00:00Z", "2028-10-01T00:00:00Z")]);
+    let (start, end) = (
+        instant("2028-09-10T00:00:00Z"),
+        instant("2028-09-20T00:00:00Z"),
+    );
+    cache.forget_coverage(start, end).unwrap();
+    assert!(!cache.range_is_fetched(start, end).unwrap());
+    assert!(
+        cache
+            .range_is_fetched(instant("2028-09-01T00:00:00Z"), start)
+            .unwrap()
+    );
+    assert!(
+        cache
+            .range_is_fetched(end, instant("2028-10-01T00:00:00Z"))
+            .unwrap()
+    );
+    assert_eq!(cache.stats().unwrap().fetched_range_count, 2);
+}
+
+#[test]
+fn forget_coverage_clips_a_range_at_one_edge() {
+    let (_dir, cache) = cache_with_coverage(&[("2028-09-01T00:00:00Z", "2028-09-20T00:00:00Z")]);
+    let (start, end) = (
+        instant("2028-09-10T00:00:00Z"),
+        instant("2028-09-30T00:00:00Z"),
+    );
+    cache.forget_coverage(start, end).unwrap();
+    assert_eq!(
+        cache
+            .missing_ranges(instant("2028-09-01T00:00:00Z"), end)
+            .unwrap(),
+        vec![DateRange { start, end }]
+    );
+}
+
+#[test]
+fn forget_coverage_removes_several_ranges_and_keeps_the_others() {
+    let (_dir, cache) = cache_with_coverage(&[
+        ("2028-09-01T00:00:00Z", "2028-09-05T00:00:00Z"),
+        ("2028-09-10T00:00:00Z", "2028-09-15T00:00:00Z"),
+        ("2028-09-20T00:00:00Z", "2028-09-25T00:00:00Z"),
+        ("2028-10-01T00:00:00Z", "2028-10-05T00:00:00Z"),
+    ]);
+    cache
+        .forget_coverage(
+            instant("2028-09-03T00:00:00Z"),
+            instant("2028-09-22T00:00:00Z"),
+        )
+        .unwrap();
+    let kept = cache
+        .fetched_ranges_from(instant("2028-01-01T00:00:00Z"))
+        .unwrap();
+    let expected = [
+        ("2028-09-01T00:00:00Z", "2028-09-03T00:00:00Z"),
+        ("2028-09-22T00:00:00Z", "2028-09-25T00:00:00Z"),
+        ("2028-10-01T00:00:00Z", "2028-10-05T00:00:00Z"),
+    ]
+    .map(|(start, end)| DateRange {
+        start: instant(start),
+        end: instant(end),
+    });
+    assert_eq!(kept, expected);
+}

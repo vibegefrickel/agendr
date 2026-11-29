@@ -145,3 +145,32 @@ async fn a_long_refresh_keeps_the_events_after_year_four_and_records_only_fetche
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_refresh_that_fails_on_the_first_range_forgets_only_its_coverage() {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = Cache::open(directory.path().join("cache.db")).unwrap();
+    let start: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+    let year = SignedDuration::from_hours(365 * 24);
+    let range = |index: i32| DateRange {
+        start: start + year * index,
+        end: start + year * (index + 1),
+    };
+    cache.replace_events(start, start + year * 3, &[]).unwrap();
+    let failing = FourYearBackend {
+        inner: MockBackend::seeded(),
+        fail_from: start + year * 2,
+    };
+    // The helper fails on the first range (the third year) and loads the other two.
+    let (_, error) = RangeLoader::new(Arc::new(failing), cache.clone())
+        .refresh_ranges(vec![range(2), range(0), range(1)])
+        .await
+        .unwrap();
+    assert!(error.unwrap().contains("chunk failure"));
+    assert!(
+        !cache
+            .range_is_fetched(range(2).start, range(2).end)
+            .unwrap()
+    );
+    assert!(cache.range_is_fetched(start, start + year * 2).unwrap());
+}

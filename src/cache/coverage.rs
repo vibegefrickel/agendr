@@ -39,6 +39,40 @@ impl Cache {
         })
     }
 
+    /// Removes `[start, end)` from the coverage and keeps the parts before and after it. A
+    /// failed refresh calls it, so that the next view fetches the range again.
+    pub fn forget_coverage(&self, start: Timestamp, end: Timestamp) -> Result<()> {
+        if end <= start {
+            return Ok(());
+        }
+        self.with_connection(|connection| {
+            let transaction = connection.transaction()?;
+            let overlapping = overlapping_ranges(&transaction, start, end)?;
+            transaction.execute(
+                "DELETE FROM fetched_ranges WHERE starts_at < ?2 AND ends_at > ?1",
+                params![instant::rfc3339(start), instant::rfc3339(end)],
+            )?;
+            for range in overlapping {
+                let range = parse_range(range)?;
+                let kept = [(range.start, range.end.min(start)), (range.start.max(end), range.end)];
+                for (kept_start, kept_end) in kept {
+                    if kept_start < kept_end {
+                        transaction.execute(
+                            "INSERT INTO fetched_ranges(starts_at, ends_at, fetched_at) VALUES(?1, ?2, ?3)",
+                            params![
+                                instant::rfc3339(kept_start),
+                                instant::rfc3339(kept_end),
+                                instant::rfc3339(Timestamp::now())
+                            ],
+                        )?;
+                    }
+                }
+            }
+            transaction.commit()?;
+            Ok(())
+        })
+    }
+
     /// Tells if `EventKit` returned every part of `[start, end)`.
     pub fn range_is_fetched(&self, start: Timestamp, end: Timestamp) -> Result<bool> {
         if end <= start {
