@@ -3,20 +3,19 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: d75debf
-- Done: two audit rounds (28 and 29 November) and their open items, the commits ad5a1a9 to
-  d75debf. Undo and save keep the data that the user did not edit, the day and DST rules moved
-  to `local_time`, the mock run has its own cache, a failed refresh loses its coverage, and the
-  test fixtures use a fixed day and clock.
-- Done: the opt-in live test `just live-test` against a temporary calendar. It passes.
-- Done: the helper reads stdin on its own thread and runs the main run
-  loop, so `storeChanged` arrives. Before, agendr never reloaded after a change in another app.
-  `calendar.delete` removes every calendar that is not immutable, iCloud included.
+- Commit: 9cbdb01
+- Done: three audit rounds (28 and 29 November), the commits ad5a1a9 to 9cbdb01. Round 3 fixed
+  24 findings in 5 worker merges: cd6fdbc, 1c16636, 16be7d5, 48b8a18 and e20205e.
+- Done: the helper reads stdin on its own thread, so `storeChanged` arrives. `calendar.delete`
+  removes every calendar that is not immutable. `just live-test` passes and leaves no calendar.
+- Done (round 3): duplicate dates, key moves while a change runs, visible stale errors,
+  zero-length events, the permission state, IMMEDIATE cache transactions, no cache read for a
+  covered range, the Agenda TODAY anchor, the search and Month frame cost, am/pm in the insert
+  line, the weekdays of monthly repeats. The drag tests start through the real press.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): commit this handoff and the README key fix. Commit 656cf4c has the same subject
-  as 7502b80. Reword it only if you want.
-- Health: `just check` passes with 1359 tests and 3 skipped (the performance audit, the two live
-  tests). `just live-test` passes. No live worker.
+- Open (user): commit this handoff.
+- Health: `just check` passes with 1381 tests and 3 skipped (the performance audit, the two live
+  tests). The performance audit passes. `just live-test` passes. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
