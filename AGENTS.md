@@ -189,7 +189,7 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   An unchanged text field goes out byte-equal, and an unchanged start or end keeps its instant.
   An undo keeps the alarms when the change kept them. A delete of an event with an organizer or
   attendees has no undo, because a restore can only make a private copy. An unchanged repeat end
-  date keeps its instant.
+  date keeps its instant. An unchanged zero-length timed event goes out with `Preserve`.
 
 ### Code style
 
