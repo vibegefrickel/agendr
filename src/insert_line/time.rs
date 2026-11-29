@@ -3,37 +3,16 @@
 use super::{InsertLineContext, phrases::TimeText};
 use crate::model::{EventTimeInput, local_time};
 use jiff::{SignedDuration, ToSpan, ZonedDateTime, civil::Time};
+use tuilibr::time::{ClockWord, Meridiem};
 
 /// Splits a time word into the start and the optional end. `None` means that the word has no
 /// clock shape, so it is no time.
 pub(super) fn time_range(word: &str) -> Option<(&str, Option<&str>)> {
     match word.split_once(['-', '–']) {
-        Some((start, end)) => clock_shape(start)
-            .and_then(|_| clock_shape(end))
+        Some((start, end)) => ClockWord::parse(start)
+            .and_then(|_| ClockWord::parse(end))
             .map(|_| (start, Some(end))),
-        None => clock_shape(word).map(|_| (word, None)),
-    }
-}
-
-/// The half of the day after a 12-hour time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Meridiem {
-    /// `am`: the hours before noon.
-    Am,
-    /// `pm`: the hours from noon.
-    Pm,
-}
-
-impl Meridiem {
-    /// Reads `am` or `pm` without case.
-    pub(super) const fn parse(word: &str) -> Option<Self> {
-        if word.eq_ignore_ascii_case("am") {
-            Some(Self::Am)
-        } else if word.eq_ignore_ascii_case("pm") {
-            Some(Self::Pm)
-        } else {
-            None
-        }
+        None => ClockWord::parse(word).map(|_| (word, None)),
     }
 }
 
@@ -44,44 +23,6 @@ pub(super) struct Clock<'a> {
     pub(super) text: &'a str,
     /// The `am` or `pm` of the next word.
     pub(super) spoken: Option<Meridiem>,
-}
-
-/// Reads the hours, the minutes and the attached `am` or `pm` of `H`, `HH`, `H:MM` or `HH:MM`.
-/// The values can be out of range.
-pub(super) fn clock_shape(text: &str) -> Option<(u32, u32, Option<Meridiem>)> {
-    let digits = |part: &str, shortest: usize| {
-        (shortest..=2).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
-    };
-    let (body, meridiem) = match text
-        .len()
-        .checked_sub(2)
-        .and_then(|at| text.split_at_checked(at))
-    {
-        Some((body, suffix)) if Meridiem::parse(suffix).is_some() => {
-            (body, Meridiem::parse(suffix))
-        }
-        _ => (text, None),
-    };
-    let (hours, minutes) = body.split_once(':').unwrap_or((body, "00"));
-    if !digits(hours, 1) || !digits(minutes, 2) {
-        return None;
-    }
-    Some((hours.parse().ok()?, minutes.parse().ok()?, meridiem))
-}
-
-/// Gives the 24-hour value of a 12-hour time. `12am` is 0 and `12pm` is 12.
-const fn twenty_four_hours(hours: u32, meridiem: Meridiem) -> Option<u32> {
-    if hours == 0 || hours > 12 {
-        return None;
-    }
-    Some(
-        hours % 12
-            + if matches!(meridiem, Meridiem::Pm) {
-                12
-            } else {
-                0
-            },
-    )
 }
 
 /// Builds the event time on the date of the context, in the zone of the app clock. A line
@@ -126,8 +67,8 @@ pub(super) fn event_time(
 
 /// Gives the `am` or `pm` of a clock, attached or spoken.
 fn meridiem_of(clock: Clock<'_>) -> Option<Meridiem> {
-    clock_shape(clock.text)
-        .and_then(|shape| shape.2)
+    ClockWord::parse(clock.text)
+        .and_then(|word| word.meridiem)
         .or(clock.spoken)
 }
 
@@ -140,19 +81,13 @@ fn local_instant(
     end: bool,
 ) -> Result<ZonedDateTime, String> {
     let text = clock.text;
-    let (date, time, day_end) = match clock_shape(text) {
-        Some((24, 0, None)) if end => (context.date.tomorrow().ok(), Some(Time::midnight()), true),
-        Some((hours, minutes, meridiem)) => {
-            let hours = match meridiem.or(clock.spoken) {
-                Some(meridiem) => twenty_four_hours(hours, meridiem),
-                None => Some(hours),
-            };
-            (
-                Some(context.date),
-                hours.and_then(|hours| clock_time(hours, minutes)),
-                false,
-            )
-        }
+    let (date, time, day_end) = match ClockWord::parse(text) {
+        Some(ClockWord {
+            hour: 24,
+            minute: 0,
+            meridiem: None,
+        }) if end => (context.date.tomorrow().ok(), Some(Time::midnight()), true),
+        Some(word) => (Some(context.date), word.time(clock.spoken), false),
         None => (None, None, false),
     };
     let (Some(date), Some(time)) = (date, time) else {
@@ -169,12 +104,4 @@ fn local_instant(
             date.strftime("%a %-d %b %Y")
         )
     })
-}
-
-/// Gives the time of the hours and the minutes, or `None` out of range, so that `25:00` is no
-/// time.
-fn clock_time(hours: u32, minutes: u32) -> Option<Time> {
-    let hours = i8::try_from(hours).ok()?;
-    let minutes = i8::try_from(minutes).ok()?;
-    Time::new(hours, minutes, 0, 0).ok()
 }

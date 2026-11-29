@@ -1,7 +1,8 @@
 //! The keyword tables of the insert line and the time phrase. The keywords match whole words
 //! without case, so `Internet` does not start a location.
 
-use super::time::{Clock, Meridiem, clock_shape, time_range};
+use super::time::{Clock, time_range};
+use tuilibr::time::{ClockWord, Meridiem};
 
 /// The phrases that start a calendar name. Each has a preposition, so that `Kalender kaufen`
 /// stays a title. The lexer checks them before the location phrase `im`.
@@ -92,8 +93,8 @@ fn hour_word(word: Option<&&str>) -> usize {
 /// Takes the `am` or `pm` word after a clock word that has none of its own. The hour must be
 /// 1 to 12, so that `14 am Bahnhof` stays German text.
 fn spoken_meridiem(shape: &str, word: Option<&&str>) -> Option<Meridiem> {
-    let (hours, _, attached) = clock_shape(shape)?;
-    if attached.is_some() || !(1..=12).contains(&hours) {
+    let clock = ClockWord::parse(shape)?;
+    if clock.meridiem.is_some() || !(1..=12).contains(&clock.hour) {
         return None;
     }
     Meridiem::parse(word?)
@@ -133,7 +134,7 @@ fn time_phrase_with<'a>(
     taken += start_hour;
     let mut start_marked = start_word.contains(':')
         || start_hour > 0
-        || clock_shape(start).is_some_and(|shape| shape.2.is_some());
+        || ClockWord::parse(start).is_some_and(|word| word.meridiem.is_some());
     let mut start_clock = Clock {
         text: start,
         spoken: None,
@@ -146,17 +147,17 @@ fn time_phrase_with<'a>(
     let mut end_clock = end.map(|text| Clock { text, spoken: None });
     if end.is_none()
         && let Some([link, shape, rest @ ..]) = words.get(taken..)
-        && clock_shape(shape).is_some()
+        && ClockWord::parse(shape).is_some()
     {
         let end_hour = hour_word(rest.first());
         let start_has_meridiem = start_clock.spoken.is_some()
-            || clock_shape(start).is_some_and(|shape| shape.2.is_some());
+            || ClockWord::parse(start).is_some_and(|word| word.meridiem.is_some());
         let spoken = spoken_meridiem(shape, rest.first().filter(|_| end_hour == 0))
             .filter(|_| spoken_allowed && start_has_meridiem);
         let end_marked = shape.contains(':')
             || end_hour > 0
             || spoken.is_some()
-            || clock_shape(shape).is_some_and(|shape| shape.2.is_some());
+            || ClockWord::parse(shape).is_some_and(|word| word.meridiem.is_some());
         if is_one_of(link, &DASH_LINKS)
             || (is_one_of(link, &WORD_LINKS) && (lead || first || start_marked || end_marked))
         {
