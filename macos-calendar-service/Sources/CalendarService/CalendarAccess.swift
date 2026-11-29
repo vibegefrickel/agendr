@@ -46,12 +46,9 @@ extension CalendarService {
                 semaphore.signal()
             }
         }
-        let deadline = Date().addingTimeInterval(60)
-        while semaphore.wait(timeout: .now()) == .timedOut {
-            if Date() >= deadline {
-                throw ServiceFailure("service", "calendar permission request timed out")
-            }
-            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+        // The main thread runs the run loop that delivers the answer, so this thread can block.
+        if semaphore.wait(timeout: .now() + 60) == .timedOut {
+            throw ServiceFailure("service", "calendar permission request timed out")
         }
         if let accessError = result.get() { throw accessError }
         return authorizationStatus()

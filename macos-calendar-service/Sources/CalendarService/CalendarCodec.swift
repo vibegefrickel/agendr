@@ -48,10 +48,10 @@ extension CalendarService {
 
     /// EventKit has no flag for a deletable calendar.
     ///
-    /// Only local calendars qualify because the write permission for events says nothing about
-    /// the deletion of the calendar.
+    /// An immutable calendar (birthdays) cannot go. For every other calendar, `removeCalendar`
+    /// decides, and its rejection becomes `cannot_delete`.
     func supportsCalendarDeletion(_ calendar: EKCalendar) -> Bool {
-        calendar.source.sourceType == .local
+        !calendar.isImmutable
     }
 
     func calendarPermissions(_ calendar: EKCalendar) -> [String: Bool] {

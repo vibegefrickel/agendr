@@ -339,6 +339,8 @@ Deletes a calendar with `{"calendar":{"calendarId":"<EKCalendar.calendarIdentifi
 EventKit confirms the removal, it returns `{"calendarId":"..."}`. CAUTION: The deletion is
 destructive. The UI must ask the user for an explicit confirmation before it calls this method.
 The deletion of a calendar is not the deletion of an event. The helper selects no fallback
-calendar and no fallback source. If EventKit rejects the operation, the helper returns
+calendar and no fallback source. Each calendar that is not immutable reports `canDelete`, in
+every source. An immutable calendar, for example the birthdays, cannot go. For every other
+calendar, EventKit decides. If EventKit rejects the operation, the helper returns
 `not_found`, `permission_denied`, `cannot_delete` or `unsupported`. A client must read
 `calendar.capabilities.canDelete` before it calls this method.

@@ -146,15 +146,21 @@ let service = CalendarService(output: output)
         exit(failures.isEmpty ? 0 : 1)
     }
 #endif
-while let line = readLine() {
-    guard let data = line.data(using: .utf8),
-        let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else {
-        output.write([
-            "protocol": protocolVersion, "id": 0,
-            "error": ["code": "invalid", "message": "malformed JSON"],
-        ])
-        continue
+// EventKit posts `EKEventStoreChanged` through the main run loop. A main thread that blocks in
+// `readLine` never gets it, so the requests run on their own thread.
+Thread.detachNewThread {
+    while let line = readLine() {
+        guard let data = line.data(using: .utf8),
+            let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            output.write([
+                "protocol": protocolVersion, "id": 0,
+                "error": ["code": "invalid", "message": "malformed JSON"],
+            ])
+            continue
+        }
+        output.write(service.handle(request))
     }
-    output.write(service.handle(request))
+    exit(0)
 }
+RunLoop.main.run()

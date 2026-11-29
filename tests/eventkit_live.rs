@@ -145,10 +145,15 @@ impl Drop for TemporaryCalendar {
         .unwrap_or_else(|_| Err("the delete thread panicked".into()));
         match result {
             Ok(_) => eprintln!("deleted the test calendar {}", self.title),
-            Err(error) => eprintln!(
-                "could not delete the test calendar {}: {error}; remove it by hand in Calendar",
-                self.title
-            ),
+            Err(error) => {
+                let message = format!(
+                    "could not delete the test calendar {}: {error}; remove it by hand in Calendar",
+                    self.title
+                );
+                // A second panic during an unwind aborts, so a failed test only prints.
+                assert!(std::thread::panicking(), "{message}");
+                eprintln!("{message}");
+            }
         }
     }
 }

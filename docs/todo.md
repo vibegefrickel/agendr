@@ -196,22 +196,22 @@ place. The create form and the delete confirmation stay as popups.
 ## Audit of 28 November 2026
 
 Two audit rounds ran on 28 and 29 November 2026. The fixes are the commits ad5a1a9 to 084b634.
-These items stay open. When every item is ticked, this list ends. Do not add items from a new
+When every item is ticked, this list ends. Do not add items from a new
 audit pass here.
 
-- [ ] `app_with_mock_events` (`src/app/test_support.rs`) seeds the mock at the real today and
-      uses the system clock. It has 154 callers. A fixed day made 11 tests fail, because they
-      read the events and the selection of the real-today seed. The workaround in
-      `src/app/drag/tests/dispatch.rs` (around line 69) goes away with the fix.
-- [ ] `src/backend/mock/calendar_backend.rs` (around line 55) still tests
-      `end.time() == Time::midnight()` for the all-day ranges of the mock. The app uses
-      `local_time::end_date` for this rule.
-- [ ] A failed chunk of a range that agendr loaded before keeps its old rows, and the coverage
-      keeps it as fetched. `src/cache/coverage.rs` has no function that removes one range from
-      the coverage.
-- [ ] The EventKit side of two helper fixes has no test against a real calendar: the store reset
-      after a change from another thread, and the time zone of an all-day event that becomes
-      timed. The Swift self-test covers only their logic.
+- [x] Fixed on 29 November 2026 (378ee94): `app_with_mock_events` seeds the mock around
+      `MOCK_DAY` (2026-11-18) with a fixed clock. Before, it used the real today and the
+      system clock. The workaround in `src/app/drag/tests/dispatch.rs` is gone.
+- [x] Closed on 29 November 2026 without a change: `src/backend/mock/calendar_backend.rs`
+      tests `end.time() == Time::midnight()` in `utc_dates_touched`. That function works in
+      UTC, which has no DST gap, so a UTC midnight is always the exact end of a UTC date.
+- [x] Fixed on 29 November 2026 (e601a88): a failed chunk of a loaded range kept its old rows
+      and stayed marked as fetched. Now `Cache::forget_coverage` removes the chunk from the
+      coverage, and the next view fetches it again.
+- [x] Fixed on 29 November 2026 (59da2db): two helper fixes had no test against a real
+      calendar: the store reset after a change from another process, and the zone of an
+      all-day event that becomes timed. `just live-test` runs both cases in a temporary
+      calendar.
 
 ## Decisions of the maintainer
 
