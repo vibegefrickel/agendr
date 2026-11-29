@@ -2,6 +2,7 @@ use super::events::{box_inner, run_label};
 use super::*;
 use crate::layout::{timeline_runs, timeline_segments};
 use crate::ui::calendar_colors::calendar_color_of;
+use crate::ui::test_support::press_on_event;
 use crate::ui::text::fit_label_lines;
 use crate::ui::theme::accent_style;
 use crate::{
@@ -37,11 +38,6 @@ fn row_text(buffer: &ratatui::buffer::Buffer, rect: Rect) -> String {
 
 /// Starts a drag on `event_id` and moves it to `target`, as a pointer drag does.
 fn drag_to(app: &mut App, event_id: &str, target: CalendarHitTarget) {
-    assert!(app.start_drag_session(
-        event_id.into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: event_id.into(),
-        },
-    ));
+    assert!(press_on_event(app, event_id));
     assert!(app.update_drag_preview(target));
 }

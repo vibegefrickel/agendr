@@ -186,15 +186,6 @@ impl CalendarBackend for MockBackend {
         })
     }
 
-    async fn events(
-        &self,
-        start: Timestamp,
-        end: Timestamp,
-        calendar_ids: &[String],
-    ) -> Result<Vec<Event>, BackendError> {
-        Ok(self.matching_events(start, end, utc_dates_touched(start, end), calendar_ids))
-    }
-
     async fn fetch_events(
         &self,
         request: FetchRequest,

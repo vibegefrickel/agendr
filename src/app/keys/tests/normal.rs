@@ -1,5 +1,6 @@
 use super::*;
 use crate::test_time::utc;
+use crate::ui::test_support::press_on_event;
 use jiff::{SignedDuration, Timestamp, ToSpan as _};
 
 #[tokio::test]
@@ -16,10 +17,7 @@ async fn esc_cancels_drag_session() {
     let (mut app, _) = app_with_mock_events().await;
     app.selected_event = 0;
     let event_id = app.selected_event_ref().unwrap().id.clone();
-    assert!(app.start_drag_session(
-        event_id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id },
-    ));
+    assert!(press_on_event(&mut app, &event_id));
     assert!(app.drag_session.event_id.is_some());
 
     let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);

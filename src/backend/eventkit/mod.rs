@@ -19,7 +19,6 @@ use crate::model::{
 };
 use async_trait::async_trait;
 use connection::{ConnectionResources, Pending};
-use jiff::Timestamp;
 use protocol::{create_event_payload, legacy_update_event_payload};
 use serde_json::json;
 use std::{
@@ -160,19 +159,6 @@ impl CalendarBackend for EventKitBackend {
     ) -> Result<DeleteCalendarResponse, BackendError> {
         self.call_calendar("calendar.delete", json!({ "calendar": request }))
             .await
-    }
-
-    async fn events(
-        &self,
-        start: Timestamp,
-        end: Timestamp,
-        calendar_ids: &[String],
-    ) -> Result<Vec<Event>, BackendError> {
-        self.call(
-            "fetchEvents",
-            json!({ "start": instant::wire(start), "end": instant::wire(end), "calendarIds": calendar_ids }),
-        )
-        .await
     }
 
     async fn fetch_events(

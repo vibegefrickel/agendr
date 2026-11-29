@@ -57,19 +57,20 @@ impl CalendarBackend for FourYearBackend {
     ) -> Result<crate::model::DeleteCalendarResponse, crate::backend::BackendError> {
         self.inner.delete_calendar(request).await
     }
-    async fn events(
+    async fn fetch_events(
         &self,
-        start: Timestamp,
-        end: Timestamp,
+        mut request: FetchRequest,
         calendar_ids: &[String],
     ) -> Result<Vec<Event>, crate::backend::BackendError> {
+        let start = request.instant_range.start;
         if start >= self.fail_from {
             return Err(crate::backend::BackendError::Unavailable(
                 "chunk failure".into(),
             ));
         }
-        let end = end.min(start + SignedDuration::from_hours(24 * (4 * 365)));
-        self.inner.events(start, end, calendar_ids).await
+        let limit = start + SignedDuration::from_hours(24 * (4 * 365));
+        request.instant_range.end = request.instant_range.end.min(limit);
+        self.inner.fetch_events(request, calendar_ids).await
     }
     async fn create_event(
         &self,

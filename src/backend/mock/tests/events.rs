@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::Attendee;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::utc;
 use jiff::{SignedDuration, Timestamp, civil::date, tz::TimeZone};
 

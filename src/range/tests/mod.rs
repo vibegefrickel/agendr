@@ -1,3 +1,4 @@
+use crate::test_time::EventsInRange as _;
 use jiff::{SignedDuration, Timestamp};
 mod loading;
 mod logging;

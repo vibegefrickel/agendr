@@ -3,11 +3,11 @@ use crate::channel::SendOrDrop as _;
 use crate::model::{
     AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
     CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse,
-    Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation, RenameCalendarRequest,
-    RenameCalendarResponse, SetCalendarColorRequest, SetCalendarColorResponse,
+    Event, EventDraft, EventMutationTarget, EventSpan, EventTimeMutation, FetchRequest,
+    RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
+    SetCalendarColorResponse,
 };
 use async_trait::async_trait;
-use jiff::Timestamp;
 use tokio::sync::broadcast;
 
 /// The backend when the helper cannot start. Each call fails with the reason.
@@ -73,10 +73,9 @@ impl CalendarBackend for OfflineBackend {
     ) -> Result<DeleteCalendarResponse, BackendError> {
         Err(self.error())
     }
-    async fn events(
+    async fn fetch_events(
         &self,
-        _: Timestamp,
-        _: Timestamp,
+        _: FetchRequest,
         _: &[String],
     ) -> Result<Vec<Event>, BackendError> {
         Err(self.error())
@@ -112,7 +111,7 @@ impl CalendarBackend for OfflineBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{FetchRequest, InstantRange};
+    use crate::model::InstantRange;
     use jiff::civil::date;
 
     /// The reason text that each offline call must carry in its error.
@@ -150,7 +149,6 @@ mod tests {
         assert_offline("calendars", backend.calendars().await);
         assert_offline("capabilities", backend.calendar_capabilities().await);
         assert_offline("sources", backend.calendar_sources().await);
-        assert_offline("events", backend.events(start, end, &[]).await);
         assert_offline(
             "fetch_events",
             backend

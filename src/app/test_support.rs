@@ -1,6 +1,7 @@
 //! Test helpers that the tests of several app modules share.
 
 use crate::model::local_time;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::berlin;
 use crate::{
     app::{

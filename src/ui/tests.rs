@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::test_support::press_on_event;
 use crate::{
     app::{FrameWork, Mode, take_work_count},
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
@@ -243,12 +244,7 @@ async fn one_frame_computes_the_visible_events_the_time_grids_and_the_drag_previ
     let area = Rect::new(0, 0, 120, 40);
     for zoom in [Zoom::Days(7), Zoom::Fortnight] {
         app.zoom = zoom;
-        assert!(app.start_drag_session(
-            "dense-0".into(),
-            CalendarHitTarget::ExistingEvent {
-                event_id: "dense-0".into(),
-            },
-        ));
+        assert!(press_on_event(&mut app, "dense-0"));
         assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
             date: app.active_date,
             minute: 14 * 60,
@@ -313,12 +309,7 @@ async fn a_month_frame_buckets_only_the_visible_events() {
 async fn a_month_frame_with_a_drag_preview_computes_the_visible_events_once() {
     let mut app = dense_day_app(3, false).await;
     app.zoom = Zoom::Month;
-    assert!(app.start_drag_session(
-        "dense-0".into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: "dense-0".into(),
-        },
-    ));
+    assert!(press_on_event(&mut app, "dense-0"));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
             date: app.active_date,

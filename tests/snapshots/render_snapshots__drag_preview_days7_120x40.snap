@@ -3,7 +3,7 @@ source: tests/render_snapshots.rs
 expression: screen
 ---
  W03       ▶ WED 14 ◀        Thu 15          Fri 16         Sa┌ Drag preview ──────────────────────────────────────────┐
- all-day▶ Conference    ▶ Conference                          │Architecture review                                     │
+ all-day Conference      Conference                           │Architecture review                                     │
                                                               │From  Wed 14 Jan 13:00–14:00                            │
         ⠉               ⠉               ⠉               ⠉     │To    Thu 15 Jan 15:00–16:00                            │
  07:00  ▔               ▔               ▔               ▔     │Target  Thu 15 Jan 15:00                                │
@@ -18,8 +18,8 @@ expression: screen
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  12:00  ▔               ▔               ▔               ▔              ▔               ▔               ▔                
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
- 13:00  ▏Architecture  ▕▔               ▔               ▔              ▔               ▔               ▔                
-        ▏review        ▕⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
+ 13:00  ▌▶ Architecture▐▔               ▔               ▔              ▔               ▔               ▔                
+        ▌review        ▐⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  14:00  ▔               ▔               ▔               ▔              ▔               ▔               ▔                
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  15:00  ▔               ▷ Architecture… ▔               ▔              ▔               ▔               ▔                
@@ -29,10 +29,10 @@ expression: screen
  17:00  ▔               ▔               ▔               ▔              ▔               ▔               ▔                
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  18:00  ▏Gym           ▕▔               ▔               ▔              ▔               ▔               ▔                
-        ▏18:00–19:30   ▕⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
+        ▏              ▕⠉               ⠉               ⠉              ⠉               ⠉               ⠉                
  19:00  ▏              ▕▔               ▏Dinner with   ▕▔              ▔               ▔               ▔                
         ⠉               ⠉               ▏friends       ▕⠉              ⠉               ⠉               ⠉                
- 20:00  ▔               ▔               ▏19:00–21:00   ▕▔              ▔               ▔               ▔                
+ 20:00  ▔               ▔               ▏              ▕▔              ▔               ▔               ▔                
         ⠉               ⠉               ▏              ▕⠉              ⠉               ⠉               ⠉                
  21:00  ▔               ▔               ▔               ▔              ▔               ▔               ▔                
         ⠉               ⠉               ⠉               ⠉              ⠉               ⠉               ⠉                

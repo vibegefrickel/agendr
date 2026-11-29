@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::test_support::press_on_event;
 
 #[tokio::test]
 async fn a_click_on_a_writable_event_selects_it_and_shows_no_drop_error() {
@@ -76,10 +77,7 @@ async fn a_drop_keeps_the_grabbed_offset_inside_the_event() {
 #[tokio::test]
 async fn a_drop_on_the_current_time_moves_nothing() {
     let (mut app, _) = two_hour_event_app().await;
-    let origin = CalendarHitTarget::ExistingEvent {
-        event_id: "mock-review".into(),
-    };
-    assert!(app.start_drag_session("mock-review".into(), origin));
+    assert!(press_on_event(&mut app, "mock-review"));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
         date: MOCK_DAY,
         minute: 10 * 60,
@@ -257,7 +255,7 @@ async fn pointer_press_rejects_a_read_only_calendar_without_a_drag_session() {
 #[tokio::test]
 async fn a_move_or_release_without_geometry_keeps_or_ends_the_session() {
     let mut app = app_on_fixed_day().await;
-    assert!(app.start_drag_session("mock-review".into(), existing_event("mock-review")));
+    assert!(press_on_event(&mut app, "mock-review"));
     let moved = app.handle_pointer(primary(12, 10, PointerAction::Move));
     assert!(moved.is_none());
     assert_eq!(app.drag_session.state, DragState::Pressed);

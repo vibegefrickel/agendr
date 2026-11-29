@@ -141,7 +141,6 @@ impl DragPreview {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DragSessionError {
     NoActiveSession,
-    InvalidOrigin,
     StaleEvent,
     ReadOnlyCalendar,
     LegacyAllDay,
@@ -155,7 +154,6 @@ impl DragSessionError {
     const fn message(self) -> &'static str {
         match self {
             Self::NoActiveSession => "No active drag session",
-            Self::InvalidOrigin => "Drag must start on the selected event",
             Self::StaleEvent => "Event no longer exists",
             Self::ReadOnlyCalendar => "This calendar is read-only",
             Self::LegacyAllDay => "Legacy all-day events must be refreshed before moving",

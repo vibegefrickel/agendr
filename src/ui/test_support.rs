@@ -1,5 +1,6 @@
 use crate::app::Clock;
 use crate::model::local_time;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::berlin;
 use crate::ui::draw;
 use crate::{
@@ -327,4 +328,56 @@ pub(crate) fn popup_style_of(buffer: &Buffer, title: &str, needle: &str) -> (Col
         })
         .unwrap_or_else(|| panic!("{needle:?} is not inside the popup {title:?}"));
     (buffer[(x, y)].fg, buffer[(x, y)].modifier)
+}
+
+/// Starts a drag the way a user does: a press on the cell of the first day of the event in a
+/// 120x40 frame.
+/// It gives `false` when the frame shows no cell of the event.
+/// `tests/common/drag.rs` holds the copy for the integration tests. Change both together.
+pub(crate) fn press_on_event(app: &mut App, event_id: &str) -> bool {
+    let area = ratatui::layout::Rect::new(0, 0, 120, 40);
+    let Some(geometry) = crate::ui::calendar_hit_geometry(app, area) else {
+        return false;
+    };
+    let target = crate::hit_test::CalendarHitTarget::ExistingEvent {
+        event_id: event_id.into(),
+    };
+    let first_date = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == event_id)
+        .map(|event| {
+            event.all_day_date_range().map_or_else(
+                || event.start.to_zoned_datetime(app.clock.zone()).date(),
+                |(start_date, _)| start_date,
+            )
+        });
+    let cells = || (0..area.height).flat_map(|y| (0..area.width).map(move |x| (x, y)));
+    let on_event = |&(x, y): &(u16, u16)| geometry.hit_test(x, y) == target;
+    // The cell of the first day gives a grab offset of zero. An event that starts before the
+    // frame has no such cell, so the first cell of the event is the fallback.
+    let Some((x, y)) = cells()
+        .find(|cell| {
+            on_event(cell)
+                && match geometry.drop_hit_test(cell.0, cell.1) {
+                    crate::hit_test::CalendarHitTarget::TimedSlot { date, .. }
+                    | crate::hit_test::CalendarHitTarget::AllDayRow { date }
+                    | crate::hit_test::CalendarHitTarget::EmptyCalendarCell { date } => {
+                        Some(date) == first_date
+                    }
+                    _ => false,
+                }
+        })
+        .or_else(|| cells().find(on_event))
+    else {
+        return false;
+    };
+    let press = crate::input::PointerEvent {
+        position: Some(crate::input::PointerPosition { x, y }),
+        button: Some(crate::input::PointerButton::Primary),
+        action: crate::input::PointerAction::Press,
+    };
+    app.handle_pointer_with_hit_test(press, Some(&geometry));
+    app.drag_session.event_id.as_deref() == Some(event_id)
 }

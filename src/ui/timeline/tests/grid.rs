@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::local_time;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::berlin;
 use jiff::SignedDuration;
 use jiff::civil::date;

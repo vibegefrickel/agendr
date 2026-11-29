@@ -9,10 +9,7 @@ async fn the_wheel_does_not_move_the_grid_behind_a_popup() {
     let wheel = PointerEvent {
         position: None,
         button: None,
-        action: PointerAction::Scroll {
-            delta_x: 0,
-            delta_y: 1,
-        },
+        action: PointerAction::Scroll { delta_y: 1 },
     };
     let _ = app.handle_pointer(wheel);
     assert_eq!(app.timeline_start_minute, before);
@@ -25,10 +22,7 @@ fn wheel(delta_y: i16) -> PointerEvent {
     PointerEvent {
         position: None,
         button: None,
-        action: PointerAction::Scroll {
-            delta_x: 0,
-            delta_y,
-        },
+        action: PointerAction::Scroll { delta_y },
     }
 }
 

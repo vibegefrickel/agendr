@@ -19,7 +19,6 @@ use crate::model::{
     SetCalendarColorResponse,
 };
 use async_trait::async_trait;
-use jiff::Timestamp;
 use tokio::sync::broadcast;
 
 /// The connection state of the helper, which the status bar and the worker show and react to.
@@ -74,26 +73,12 @@ pub trait CalendarBackend: Send + Sync {
         &self,
         request: DeleteCalendarRequest,
     ) -> Result<DeleteCalendarResponse, BackendError>;
-    /// Fetches the events in a UTC range from the calendars with the ids.
-    async fn events(
-        &self,
-        start: Timestamp,
-        end: Timestamp,
-        calendar_ids: &[String],
-    ) -> Result<Vec<Event>, BackendError>;
-    /// Fetches with the dates of the request. The default uses only the instant range.
+    /// Fetches the events of the request from the calendars with the ids.
     async fn fetch_events(
         &self,
         request: FetchRequest,
         calendar_ids: &[String],
-    ) -> Result<Vec<Event>, BackendError> {
-        self.events(
-            request.instant_range.start,
-            request.instant_range.end,
-            calendar_ids,
-        )
-        .await
-    }
+    ) -> Result<Vec<Event>, BackendError>;
     /// Creates an event from a draft.
     async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError>;
     /// Changes an event or a part of its series.

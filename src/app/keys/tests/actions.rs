@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::test_support::press_on_event;
 use jiff::civil::date;
 
 #[tokio::test]
@@ -61,10 +62,11 @@ async fn action_dispatcher_rejects_a_stale_event_identity() {
         .find(|calendar| calendar.id == event.calendar_id)
         .unwrap()
         .is_writable = false;
-    assert!(!app.start_drag_session(
-        event.id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id: event.id },
-    ));
+    assert!(press_on_event(&mut app, &event.id));
+    assert!(!app.update_drag_preview(CalendarHitTarget::TimedSlot {
+        date: app.active_date,
+        minute: 15 * 60,
+    }));
     assert_eq!(status_text(&app), Some("This calendar is read-only"));
 }
 

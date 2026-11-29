@@ -791,10 +791,7 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
         PointerEvent {
             position: Some(PointerPosition { x: 1, y: 1 }),
             button: None,
-            action: PointerAction::Scroll {
-                delta_x: 0,
-                delta_y: 1,
-            },
+            action: PointerAction::Scroll { delta_y: 1 },
         },
         None,
     );
@@ -818,10 +815,7 @@ async fn the_years_level_selects_no_event_for_the_keys_or_the_wheel() {
         PointerEvent {
             position: Some(PointerPosition { x: 1, y: 1 }),
             button: None,
-            action: PointerAction::Scroll {
-                delta_x: 0,
-                delta_y: 1,
-            },
+            action: PointerAction::Scroll { delta_y: 1 },
         },
         None,
     );
@@ -837,10 +831,7 @@ async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
     let wheel = |delta_y| PointerEvent {
         position: Some(PointerPosition { x: 1, y: 1 }),
         button: None,
-        action: PointerAction::Scroll {
-            delta_x: 0,
-            delta_y,
-        },
+        action: PointerAction::Scroll { delta_y },
     };
     app.handle_pointer_with_hit_test(wheel(1), None);
     assert_eq!(app.timeline_start_minute, start + 60);

@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::local_time;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::{santiago, utc};
 use jiff::{civil::date, tz::TimeZone};
 

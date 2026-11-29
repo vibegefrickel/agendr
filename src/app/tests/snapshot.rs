@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::test_support::app_on_fixed_day;
+use crate::test_time::EventsInRange as _;
 use jiff::{SignedDuration, civil::date};
 
 fn recurring_occurrences(source: &Event) -> Vec<Event> {

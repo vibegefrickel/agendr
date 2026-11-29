@@ -2,6 +2,7 @@ use super::*;
 use crate::layout::FrameLayout;
 use crate::test_time::{santiago, utc};
 use crate::ui::calendar_colors::calendar_color_of;
+use crate::ui::test_support::press_on_event;
 use crate::ui::theme::accent_style;
 use crate::{
     app::{Clock, Zoom},
@@ -395,12 +396,7 @@ async fn a_month_drag_paints_the_ghost_on_the_target_cell_and_not_at_the_start()
         .find(|cell| cell.date != start)
         .unwrap();
     let row = cell.event_row(0);
-    assert!(app.start_drag_session(
-        "dense-0".into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: "dense-0".into(),
-        },
-    ));
+    assert!(press_on_event(&mut app, "dense-0"));
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: cell.date }));
 
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
@@ -432,12 +428,7 @@ async fn a_timed_month_drag_paints_the_ghost_on_the_target_cell() {
         .find(|cell| cell.in_month && cell.date != start && cell.content.height >= 2)
         .unwrap();
     let row = cell.event_row(0);
-    assert!(app.start_drag_session(
-        "dense-0".into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: "dense-0".into(),
-        },
-    ));
+    assert!(press_on_event(&mut app, "dense-0"));
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date: cell.date }));
 
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);

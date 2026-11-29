@@ -1,5 +1,5 @@
 use super::*;
-use jiff::civil::date;
+use jiff::{Timestamp, civil::date};
 
 #[test]
 fn typed_timed_create_payload_contains_only_instant_time_fields() {

@@ -9,12 +9,17 @@
     reason = "the tests sit at the crate root by design, and a module renames each snapshot"
 )]
 
+#[path = "common/drag.rs"]
+mod drag;
 use agendr::app::{App, Clock, EventForm, FormField, Mode, UserAction, WorkerUpdate, Zoom};
 use agendr::backend::{BackendState, CalendarBackend as _, MockBackend};
 use agendr::config::Config;
 use agendr::hit_test::CalendarHitTarget;
-use agendr::model::{Attendee, AuthorizationStatus, Event, InvitationStatus, Snapshot};
+use agendr::model::{
+    Attendee, AuthorizationStatus, Event, FetchRequest, InstantRange, InvitationStatus, Snapshot,
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use drag::press_on_event;
 use jiff::{
     SignedDuration, ToSpan as _, ZonedDateTime,
     civil::{Date, date},
@@ -76,14 +81,14 @@ fn snapshot_of(backend: &MockBackend, extra_all_day: bool) -> Snapshot {
     let now = fixture_now().timestamp();
     let (calendars, events) = runtime.block_on(async {
         let calendars = backend.calendars().await.unwrap();
-        let events = backend
-            .events(
-                now - SignedDuration::from_hours(60 * 24),
-                now + SignedDuration::from_hours(60 * 24),
-                &[],
-            )
-            .await
-            .unwrap();
+        let request = FetchRequest {
+            instant_range: InstantRange {
+                start: now - SignedDuration::from_hours(60 * 24),
+                end: now + SignedDuration::from_hours(60 * 24),
+            },
+            all_day_range: None,
+        };
+        let events = backend.fetch_events(request, &[]).await.unwrap();
         (calendars, events)
     });
     let mut events: Vec<Event> = events.into_iter().map(with_fixed_zone).collect();
@@ -588,10 +593,7 @@ fn empty_calendar() {
 fn drag_preview() {
     let mut app = fixture(Zoom::Days(7));
     let event_id = "mock-review".to_owned();
-    assert!(app.start_drag_session(
-        event_id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id }
-    ));
+    assert!(press_on_event(&mut app, &event_id));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
         date: TODAY + 1.day(),
         minute: 15 * 60,
@@ -605,10 +607,7 @@ fn drag_preview() {
 fn drag_all_day_days7() {
     let mut app = fixture(Zoom::Days(7));
     let event_id = "fixture-conference".to_owned();
-    assert!(app.start_drag_session(
-        event_id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id }
-    ));
+    assert!(press_on_event(&mut app, &event_id));
     assert!(app.update_drag_preview(CalendarHitTarget::AllDayRow {
         date: TODAY + 1.day(),
     }));
@@ -619,10 +618,7 @@ fn drag_all_day_days7() {
 fn drag_month() {
     let mut app = fixture(Zoom::Month);
     let event_id = "fixture-offsite".to_owned();
-    assert!(app.start_drag_session(
-        event_id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id }
-    ));
+    assert!(press_on_event(&mut app, &event_id));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
             date: TODAY + 9.days(),
@@ -635,10 +631,7 @@ fn drag_month() {
 fn drag_timed_month() {
     let mut app = fixture(Zoom::Month);
     let event_id = "mock-review".to_owned();
-    assert!(app.start_drag_session(
-        event_id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id }
-    ));
+    assert!(press_on_event(&mut app, &event_id));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
             date: TODAY + 8.days(),

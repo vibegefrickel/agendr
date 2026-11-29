@@ -3,7 +3,9 @@ use agendr::model::local_time;
 use agendr::{
     app::Clock,
     backend::{CalendarBackend, MockBackend},
-    model::{AuthorizationStatus, CalendarInfo, Event as CalendarEvent},
+    model::{
+        AuthorizationStatus, CalendarInfo, Event as CalendarEvent, FetchRequest, InstantRange,
+    },
 };
 use jiff::{Timestamp, tz::TimeZone};
 use jiff::{
@@ -35,7 +37,11 @@ async fn diagnostic_cache() -> (
     let calendars = backend.calendars().await.unwrap();
     let start = utc(2026, 9, 1, 0, 0, 0);
     let end = utc(2026, 9, 30, 0, 0, 0);
-    let events = backend.events(start, end, &[]).await.unwrap();
+    let request = FetchRequest {
+        instant_range: InstantRange { start, end },
+        all_day_range: None,
+    };
+    let events = backend.fetch_events(request, &[]).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let cache = agendr::cache::Cache::open(dir.path().join("cache.sqlite3")).unwrap();
     cache.save_calendars(&calendars).unwrap();

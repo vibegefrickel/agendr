@@ -1,3 +1,5 @@
+use crate::test_time::EventsInRange as _;
+use crate::ui::test_support::press_on_event;
 use crate::{
     app::{App, Clock, Zoom},
     backend::CalendarBackend,
@@ -67,12 +69,7 @@ async fn drag_preview_renders_and_cancellation_removes_it_without_mutation() {
         .unwrap()
         .clone();
     let original_events = app.snapshot.events.clone();
-    assert!(app.start_drag_session(
-        event.id.clone(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: event.id.clone(),
-        },
-    ));
+    assert!(press_on_event(&mut app, &event.id));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
         date: event.start.to_zoned_datetime(berlin()).date(),
         minute: 15 * 60,
@@ -127,10 +124,7 @@ async fn all_day_drag_preview_renders_floating_date_ranges() {
     );
     app.zoom = Zoom::Month;
     app.active_date = start;
-    assert!(app.start_drag_session(
-        event.id.clone(),
-        CalendarHitTarget::ExistingEvent { event_id: event.id },
-    ));
+    assert!(press_on_event(&mut app, &event.id));
     assert!(
         app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell {
             date: start + SignedDuration::from_hours(4 * 24),
@@ -178,12 +172,7 @@ async fn a_timed_month_drag_names_the_target_date_and_the_kept_time() {
         .start
         .to_zoned_datetime(app.clock.zone());
     let date = start.date() + SignedDuration::from_hours(2 * 24);
-    assert!(app.start_drag_session(
-        "dense-0".into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: "dense-0".into(),
-        },
-    ));
+    assert!(press_on_event(&mut app, "dense-0"));
     assert!(app.update_drag_preview(CalendarHitTarget::EmptyCalendarCell { date }));
 
     let buffer = crate::ui::test_support::render_buffer(&mut app, 120, 40);
@@ -228,12 +217,7 @@ async fn a_target_outside_the_calendar_names_the_outside() {
 async fn an_area_below_32_columns_shows_no_preview_box() {
     let mut app = crate::ui::test_support::dense_day_app(1, false).await;
     app.zoom = Zoom::Days(1);
-    assert!(app.start_drag_session(
-        "dense-0".into(),
-        CalendarHitTarget::ExistingEvent {
-            event_id: "dense-0".into(),
-        },
-    ));
+    assert!(press_on_event(&mut app, "dense-0"));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
         date: app.active_date,
         minute: 15 * 60,

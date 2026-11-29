@@ -34,10 +34,8 @@ pub enum PointerAction {
     Release,
     /// The terminal lost focus, so the drag in progress ends.
     Cancel,
-    /// A wheel scroll. A positive `delta_y` means down.
+    /// A wheel scroll.
     Scroll {
-        /// The horizontal step. A positive value means right.
-        delta_x: i16,
         /// The vertical step. A positive value means down.
         delta_y: i16,
     },

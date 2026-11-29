@@ -5,7 +5,8 @@ use agendr::{
     backend::BackendState,
     channel::SendOrDrop as _,
     hit_test::CalendarHitGeometry,
-    terminal_input::{pointer_cancel_from_focus_loss, pointer_event_from_crossterm},
+    input::PointerEvent,
+    terminal_input::pointer_event_from_crossterm,
     ui,
 };
 use anyhow::Result;
@@ -254,7 +255,7 @@ fn handle_event(
         Event::Key(key) => app.handle_key(*key),
         Event::Mouse(mouse) => handle_mouse(app, *mouse, calendar_geometry),
         Event::FocusLost => {
-            app.handle_pointer(pointer_cancel_from_focus_loss());
+            app.handle_pointer(PointerEvent::cancel());
             None
         }
         // A resize needs no arm. The loop runs again, and `draw` resizes the buffers to the
@@ -269,9 +270,9 @@ fn handle_mouse(
     mouse: MouseEvent,
     calendar_geometry: Option<&CalendarHitGeometry>,
 ) -> Option<AppCommand> {
+    let pointer = pointer_event_from_crossterm(mouse)?;
     let range_before = app.view_range();
-    let action =
-        app.handle_pointer_with_hit_test(pointer_event_from_crossterm(mouse), calendar_geometry);
+    let action = app.handle_pointer_with_hit_test(pointer, calendar_geometry);
     // A drag gives a normal action. The event changes only after the worker accepts the
     // update request.
     let command = action.and_then(|action| {

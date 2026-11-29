@@ -1,5 +1,6 @@
 use super::{event_change::refresh_mutation_effect, *};
 use crate::model::local_time;
+use crate::test_time::EventsInRange as _;
 use crate::test_time::berlin;
 use crate::{
     app::{App, test_support::FIXED_DAY},
@@ -110,17 +111,6 @@ impl CalendarBackend for FailingMetadataBackend {
     ) -> Result<DeleteCalendarResponse, BackendError> {
         self.change_failure()?;
         self.inner.delete_calendar(request).await
-    }
-    async fn events(
-        &self,
-        start: Timestamp,
-        end: Timestamp,
-        calendar_ids: &[String],
-    ) -> Result<Vec<Event>, BackendError> {
-        if self.fail_events || self.fail_events_before.is_some_and(|limit| start < limit) {
-            return Err(Self::failure("events"));
-        }
-        self.inner.events(start, end, calendar_ids).await
     }
     async fn fetch_events(
         &self,

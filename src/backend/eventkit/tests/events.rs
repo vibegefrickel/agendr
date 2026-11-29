@@ -1,5 +1,6 @@
 use super::*;
-use jiff::civil::date;
+use crate::test_time::EventsInRange as _;
+use jiff::{Timestamp, civil::date};
 
 #[cfg(unix)]
 #[tokio::test]

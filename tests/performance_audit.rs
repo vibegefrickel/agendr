@@ -10,6 +10,8 @@
     reason = "an integration test crate holds its tests at the crate root by design"
 )]
 
+#[path = "common/drag.rs"]
+mod drag;
 use agendr::{
     app::{App, Zoom},
     cache::Cache,
@@ -21,6 +23,7 @@ use agendr::{
     },
     ui,
 };
+use drag::press_on_event;
 use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::date, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use std::time::Instant;
@@ -176,13 +179,15 @@ fn measures_local_large_dataset_paths() {
                 let _ = geometry.hit_test(40, 20);
             }
         });
-        let dragged_id = app.visible_events().first().unwrap().id.clone();
-        assert!(app.start_drag_session(
-            dragged_id.clone(),
-            CalendarHitTarget::ExistingEvent {
-                event_id: dragged_id,
-            },
-        ));
+        let frame = ui::calendar_hit_geometry(&app, Rect::new(0, 0, 120, 40)).unwrap();
+        let dragged_id = (0..40)
+            .flat_map(|y| (0..120).map(move |x| (x, y)))
+            .find_map(|(x, y)| match frame.hit_test(x, y) {
+                CalendarHitTarget::ExistingEvent { event_id } => Some(event_id),
+                _ => None,
+            })
+            .unwrap();
+        assert!(press_on_event(&mut app, &dragged_id));
         assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
             date: app.active_date,
             minute: 12 * 60,

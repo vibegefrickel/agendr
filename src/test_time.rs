@@ -32,3 +32,22 @@ pub(crate) fn zoned(zone: &TimeZone, local: DateTime) -> ZonedDateTime {
         .unambiguous()
         .unwrap()
 }
+
+/// Fetches the events of an instant range, the way the unit tests ask for them.
+pub(crate) trait EventsInRange: crate::backend::CalendarBackend {
+    /// Fetches the events between two instants with no all-day dates.
+    async fn events(
+        &self,
+        start: Timestamp,
+        end: Timestamp,
+        calendar_ids: &[String],
+    ) -> Result<Vec<crate::model::Event>, crate::backend::BackendError> {
+        let request = crate::model::FetchRequest {
+            instant_range: crate::model::InstantRange { start, end },
+            all_day_range: None,
+        };
+        self.fetch_events(request, calendar_ids).await
+    }
+}
+
+impl<T: crate::backend::CalendarBackend + ?Sized> EventsInRange for T {}

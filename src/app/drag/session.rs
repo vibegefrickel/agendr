@@ -11,26 +11,6 @@ use crate::{
 };
 
 impl App {
-    /// Starts a drag session on a writable visible event. The session records no change and
-    /// calls no backend. The drop makes sure again that the event can move.
-    pub fn start_drag_session(&mut self, event_id: String, origin: CalendarHitTarget) -> bool {
-        let matches_origin = matches!(
-            &origin,
-            CalendarHitTarget::ExistingEvent {
-                event_id: origin_id
-            } if origin_id == &event_id
-        );
-        if !matches_origin {
-            self.set_drag_error(DragSessionError::InvalidOrigin);
-            return false;
-        }
-        if self.drag_event(&event_id).is_err() {
-            return false;
-        }
-        self.drag_session.start(event_id, origin);
-        true
-    }
-
     /// Moves the drag to `target`. An invalid target shows as a drag without a preview, and
     /// it never gives a move intent.
     pub fn update_drag_preview(&mut self, target: CalendarHitTarget) -> bool {

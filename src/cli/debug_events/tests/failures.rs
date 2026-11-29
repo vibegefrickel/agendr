@@ -22,7 +22,7 @@ use agendr::{
     },
 };
 use async_trait::async_trait;
-use jiff::{SignedDuration, Timestamp};
+use jiff::SignedDuration;
 use std::{io, sync::Arc};
 use tokio::sync::broadcast;
 
@@ -70,10 +70,9 @@ impl CalendarBackend for FailingEventsBackend {
     ) -> Result<DeleteCalendarResponse, BackendError> {
         self.0.delete_calendar(request).await
     }
-    async fn events(
+    async fn fetch_events(
         &self,
-        _start: Timestamp,
-        _end: Timestamp,
+        _request: agendr::model::FetchRequest,
         _calendar_ids: &[String],
     ) -> Result<Vec<CalendarEvent>, BackendError> {
         Err(BackendError::Unavailable("fetch failed".into()))

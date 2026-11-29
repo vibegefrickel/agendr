@@ -110,12 +110,6 @@ async fn two_day_month_app(all_day: bool) -> (App, CalendarHitGeometry) {
     (app, geometry)
 }
 
-fn existing_event(event_id: &str) -> CalendarHitTarget {
-    CalendarHitTarget::ExistingEvent {
-        event_id: event_id.into(),
-    }
-}
-
 mod dispatch;
 mod month;
 mod pointer;

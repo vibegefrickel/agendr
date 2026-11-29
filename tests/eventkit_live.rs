@@ -13,7 +13,8 @@ use agendr::{
     backend::{CalendarBackend, EventKitBackend},
     model::{
         AlarmMutation, AuthorizationStatus, CreateCalendarRequest, DeleteCalendarRequest, Event,
-        EventDraft, EventSpan, EventTimeInput, EventTimeMutation, TimeZoneProvenance, local_time,
+        EventDraft, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest, InstantRange,
+        TimeZoneProvenance, local_time,
     },
 };
 use jiff::{
@@ -182,7 +183,14 @@ fn draft(calendar_id: &str, title: &str, time: EventTimeInput) -> EventDraft {
 
 async fn fetch(backend: &EventKitBackend, calendar: &TemporaryCalendar) -> Vec<Event> {
     let (start, end) = range();
-    backend.events(start, end, &calendar.ids()).await.unwrap()
+    let request = FetchRequest {
+        instant_range: InstantRange { start, end },
+        all_day_range: None,
+    };
+    backend
+        .fetch_events(request, &calendar.ids())
+        .await
+        .unwrap()
 }
 
 // Without the store reset after `storeChanged`, helper A serves its stale store and misses the
