@@ -197,18 +197,31 @@ async fn a_failed_undo_puts_its_record_back_on_the_undo_stack() {
 }
 
 #[tokio::test]
-async fn a_stale_failure_keeps_the_state_of_the_newer_change() {
+async fn a_stale_failure_shows_its_error_and_keeps_the_state_of_the_newer_change() {
     let (mut app, _) = app_with_mock_events().await;
-    let event = snapshot_event(&app, "mock-review");
-    let first = move_one_hour_later(&mut app, &event);
-    let second = move_one_hour_later(&mut app, &event);
+    let first_event = snapshot_event(&app, "mock-review");
+    let second_event = snapshot_event(&app, "mock-gym");
+    // The user drags A, then B, and the helper rejects A.
+    let first = move_one_hour_later(&mut app, &first_event);
+    let second = move_one_hour_later(&mut app, &second_event);
     app.apply_update(WorkerUpdate::MutationFailed {
         session: first,
         error: "stale failure".into(),
     });
     assert_eq!(app.active_mutation_session, Some(second));
     assert_eq!(app.mutation_state, MutationState::Idle);
-    assert_ne!(status_text(&app), Some("stale failure"));
+    // The event of the older change snaps back, so its error shows.
+    assert_eq!(status_text(&app), Some("stale failure"));
     // The pending record of the newer change waits for its own reply.
     assert_eq!(app.pending_history.len(), 1);
+
+    // The success of B does not hide the error of A.
+    app.apply_update(moved_one_hour_later(second, &second_event));
+    assert_eq!(app.mutation_state, MutationState::Idle);
+    assert_eq!(status_text(&app), Some("stale failure"));
+
+    // The next success shows its notice again.
+    let third = move_one_hour_later(&mut app, &first_event);
+    app.apply_update(moved_one_hour_later(third, &first_event));
+    assert_ne!(status_text(&app), Some("stale failure"));
 }

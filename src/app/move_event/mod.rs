@@ -101,6 +101,9 @@ impl App {
         day_delta: i64,
         minute_delta: i64,
     ) -> Option<AppCommand> {
+        if self.event_change_is_pending() {
+            return None;
+        }
         let Some(event) = self.selected_event_ref().cloned() else {
             self.set_error("Select an event first");
             return None;
@@ -137,6 +140,9 @@ impl App {
 
     /// Moves the end of the selected timed event. The start stays where it is.
     pub(super) fn resize_selected_event(&mut self, duration_delta: i64) -> Option<AppCommand> {
+        if self.event_change_is_pending() {
+            return None;
+        }
         let Some(event) = self.selected_event_ref().cloned() else {
             self.set_error("Select an event first");
             return None;
@@ -157,6 +163,12 @@ impl App {
             return None;
         };
         Some(moved_event_update(event, time, time_mutation, None).into())
+    }
+
+    /// Tells whether the snapshot still lacks the result of the last event change. A key move
+    /// reads the snapshot, so a repeated key during that time sends the same target again.
+    const fn event_change_is_pending(&self) -> bool {
+        self.active_mutation_session.is_some() || self.pending_selection.is_some()
     }
 
     /// Gives the update that moves `event` to `target`, or asks for the scope of a series.
@@ -210,6 +222,11 @@ impl App {
     ) -> Option<(EventTimeInput, EventTimeMutation)> {
         if event.all_day {
             self.set_error("All-day events require a calendar-date move target");
+            return None;
+        }
+        if event.end <= event.start {
+            // The helper writes a timed range only with an end after the start.
+            self.set_error("Use the event editor to give this event an end after its start");
             return None;
         }
         // `timed` rejects an end at or before the start.

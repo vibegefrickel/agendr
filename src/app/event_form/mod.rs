@@ -155,6 +155,8 @@ pub(super) struct OpenedTime {
     end_text: String,
     start: Timestamp,
     end: Timestamp,
+    /// The zone text of the opened event. A zero-length event keeps its time only with it.
+    time_zone_text: String,
 }
 
 /// The title, the location and the notes of an opened event.
@@ -297,6 +299,7 @@ impl EventForm {
                 end_text: end.clone(),
                 start: event.start,
                 end: event.end,
+                time_zone_text: event.time_zone.clone(),
             }),
             opened_text: Some(OpenedText {
                 title: event.title.clone(),

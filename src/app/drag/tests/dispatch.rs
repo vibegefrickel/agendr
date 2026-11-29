@@ -177,3 +177,33 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
     assert!(app.execute_action(action).is_none());
     assert_eq!(app.mode(), Mode::RecurringEditScope);
 }
+
+#[tokio::test]
+async fn a_release_after_a_popup_opened_sends_no_move() {
+    // `e` opens the editor through `enter_modal`, `m` the Calendar Manager through
+    // `reset_modals_to`.
+    for (popup_key, popup) in [('e', Mode::Form), ('m', Mode::CalendarManager)] {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = snapshot_event(&app, "mock-review");
+        let geometry = timed_drag_geometry(&event.id);
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(12, 10, PointerAction::Press, Some(PointerButton::Primary)),
+            Some(&geometry),
+        );
+        let _ = app.handle_pointer_with_hit_test(
+            pointer(12, 17, PointerAction::Move, Some(PointerButton::Primary)),
+            Some(&geometry),
+        );
+        assert!(app.drag_session.event_id.is_some());
+        let _ = app.handle_key(KeyEvent::new(KeyCode::Char(popup_key), KeyModifiers::NONE));
+        assert_eq!(app.mode(), popup);
+        // The popup covers the grid, so the release has no calendar target.
+        let action = app.handle_pointer_with_hit_test(
+            pointer(12, 17, PointerAction::Release, Some(PointerButton::Primary)),
+            None,
+        );
+        assert_eq!(action, None, "{popup_key}");
+        assert_eq!(app.drag_session, DragSession::default(), "{popup_key}");
+        assert_eq!(app.mode(), popup);
+    }
+}

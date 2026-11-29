@@ -208,6 +208,8 @@ pub struct App {
     pub mutation_state: MutationState,
     next_mutation_session: u64,
     active_mutation_session: Option<u64>,
+    /// The error of an older event change. The success notice of a newer change keeps it.
+    stale_mutation_error: Option<StatusLine>,
     /// The session of the change that the open editor saved. Only its reply closes the editor.
     editor_mutation_session: Option<u64>,
     undo_stack: Vec<UndoRecord>,
@@ -269,6 +271,7 @@ impl App {
             mutation_state: MutationState::Idle,
             next_mutation_session: 0,
             active_mutation_session: None,
+            stale_mutation_error: None,
             editor_mutation_session: None,
             undo_stack: vec![],
             redo_stack: vec![],
@@ -338,7 +341,13 @@ impl App {
                 self.apply_calendar_failure(CalendarChange::Delete, &error);
             }
             WorkerUpdate::Status(text) => self.set_notice(text),
-            WorkerUpdate::Error(text) => self.set_error(text),
+            WorkerUpdate::Error(text) => {
+                // After a confirmed change, an error before the next snapshot means that the
+                // refresh failed. No snapshot takes the pending selection then, and key moves
+                // wait for it.
+                self.pending_selection = None;
+                self.set_error(text);
+            }
         }
     }
 

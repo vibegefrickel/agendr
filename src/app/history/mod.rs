@@ -223,20 +223,30 @@ impl App {
             self.close_all_modals();
             self.interaction_context = None;
         }
-        self.set_notice(effect.label());
+        if !self.keeps_stale_mutation_error() {
+            self.set_notice(effect.label());
+        }
     }
 
-    /// Shows the error of the current event change and puts its undo or redo record back. For
-    /// an older change, only the record goes back. Its error does not replace the state of the
-    /// newer change.
+    /// Shows the error of an event change and puts its undo or redo record back. An older
+    /// change keeps the saving state of the newer change, but its error shows, because the
+    /// event of the older change goes back to its old time.
     pub(super) fn apply_mutation_failure(&mut self, session: u64, text: String) {
         self.fail_history(session);
-        if !self.mutation_session_is_current(session) {
-            return;
-        }
-        self.mutation_state = MutationState::Failed;
-        self.active_mutation_session = None;
         self.set_error(text);
+        if self.mutation_session_is_current(session) {
+            self.mutation_state = MutationState::Failed;
+            self.active_mutation_session = None;
+        } else {
+            self.stale_mutation_error = self.status().cloned();
+        }
+    }
+
+    /// Tells whether the error of an older change still shows. The success notice of the newer
+    /// change then waits, so that the user sees why the older event went back.
+    fn keeps_stale_mutation_error(&mut self) -> bool {
+        let stale = self.stale_mutation_error.take();
+        stale.is_some_and(|line| self.status() == Some(&line) && self.visible_message().is_some())
     }
 }
 

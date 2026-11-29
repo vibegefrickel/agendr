@@ -442,3 +442,96 @@ async fn a_move_target_of_the_wrong_kind_or_another_span_is_rejected() {
         Some("Timed moves must preserve event duration")
     );
 }
+
+#[tokio::test]
+async fn a_repeated_key_move_waits_for_the_snapshot_of_the_last_change() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-review"));
+    let event = app.selected_event_ref().unwrap().clone();
+    let first = app.move_selected_event(0, 15).unwrap();
+    let crate::app::worker::WorkerCommand::MutateEvent { session, .. } = app.dispatch(first) else {
+        panic!("a key move must send an event change");
+    };
+    // The snapshot still holds the old time, so a second key gives no update.
+    assert!(app.move_selected_event(0, 15).is_none());
+    assert!(app.resize_selected_event(15).is_none());
+
+    let moved = (
+        event.start + SignedDuration::from_mins(15),
+        event.end + SignedDuration::from_mins(15),
+    );
+    app.apply_update(crate::app::worker::WorkerUpdate::MutationSucceeded {
+        session,
+        effect: crate::app::worker::MutationEffect::Updated {
+            event_id: event.id.clone(),
+            before_interval: (event.start, event.end),
+            after_interval: moved,
+            recurrence_scope: None,
+        },
+    });
+    assert!(app.move_selected_event(0, 15).is_none());
+    assert_eq!(app.undo_stack.len(), 1);
+
+    let mut snapshot = app.snapshot.clone();
+    let row = snapshot
+        .events
+        .iter_mut()
+        .find(|row| row.id == event.id)
+        .unwrap();
+    (row.start, row.end) = moved;
+    app.apply_update(crate::app::worker::WorkerUpdate::Snapshot(snapshot));
+    let Some(AppCommand::Event(EventMutation::Update { event: draft, .. })) =
+        app.move_selected_event(0, 15)
+    else {
+        panic!("a key move after the snapshot must produce an update request");
+    };
+    assert_eq!(
+        draft.time.as_timed_range(),
+        Some((
+            moved.0 + SignedDuration::from_mins(15),
+            moved.1 + SignedDuration::from_mins(15)
+        ))
+    );
+}
+
+#[tokio::test]
+async fn a_move_of_a_zero_length_event_points_to_the_editor() {
+    let mut app = app_on_fixed_day().await;
+    let event = snapshot_event_mut(&mut app, "mock-review");
+    event.end = event.start;
+    assert!(app.select_visible_event_id("mock-review"));
+    assert!(app.move_selected_event(0, 15).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Use the event editor to give this event an end after its start")
+    );
+}
+
+#[tokio::test]
+async fn a_failed_refresh_after_a_key_move_lets_the_next_key_move() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-review"));
+    let event = app.selected_event_ref().unwrap().clone();
+    let first = app.move_selected_event(0, 15).unwrap();
+    let crate::app::worker::WorkerCommand::MutateEvent { session, .. } = app.dispatch(first) else {
+        panic!("a key move must send an event change");
+    };
+    app.apply_update(crate::app::worker::WorkerUpdate::MutationSucceeded {
+        session,
+        effect: crate::app::worker::MutationEffect::Updated {
+            event_id: event.id.clone(),
+            before_interval: (event.start, event.end),
+            after_interval: (
+                event.start + SignedDuration::from_mins(15),
+                event.end + SignedDuration::from_mins(15),
+            ),
+            recurrence_scope: None,
+        },
+    });
+    assert!(app.move_selected_event(0, 15).is_none());
+    // The worker sends this error and no snapshot when the refresh fails.
+    app.apply_update(crate::app::worker::WorkerUpdate::Error(
+        "Event saved, but refreshing its range failed: offline".into(),
+    ));
+    assert!(app.move_selected_event(0, 15).is_some());
+}

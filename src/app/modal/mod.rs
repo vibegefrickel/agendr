@@ -195,6 +195,8 @@ impl App {
 
     /// Opens an overlay on top of the current one. Leaving it returns to the current one.
     pub(crate) fn enter_modal(&mut self, modal: Modal) {
+        // A release after the popup opens belongs to the popup, so it must not drop the drag.
+        self.cancel_drag_session();
         self.release_editor_session_for(&modal);
         self.modal_stack.push(modal);
     }
@@ -227,6 +229,8 @@ impl App {
     /// Closes every overlay and opens `modal` as the only one. The Calendar Manager is a screen
     /// that never returns to an older overlay.
     pub(super) fn reset_modals_to(&mut self, modal: Modal) {
+        // Like `enter_modal`, a new popup ends the drag behind it.
+        self.cancel_drag_session();
         self.close_all_modals();
         self.modal_stack.push(modal);
     }

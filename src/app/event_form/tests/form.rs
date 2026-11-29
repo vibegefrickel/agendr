@@ -88,6 +88,50 @@ async fn legacy_all_day_duplicate_is_rejected_without_a_create_request() {
 }
 
 #[tokio::test]
+async fn an_all_day_duplicate_saves_the_edited_dates() {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let event = september_event(&backend, "mock-all-day-multi").await;
+    let mut form = EventForm::duplicate_from(&event, &calendars, &Clock::System);
+    form.start = "2026-10-05".into();
+    form.end = "2026-10-07".into();
+    let (draft, _, _) = form.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(
+        draft.time,
+        EventTimeInput::AllDay {
+            start_date: date(2026, 10, 5),
+            end_date_exclusive: date(2026, 10, 8),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_timed_duplicate_switched_to_all_day_saves_its_dates() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    let day = event.start.to_zoned_datetime(app.clock.zone()).date();
+    app.begin_duplicate_event(&event);
+    select_form_field(&mut app, FormField::AllDay);
+    app.handle_key(key(' '));
+    let form = app.event_form().unwrap();
+    assert!(form.all_day);
+    let (draft, _, _) = form.to_draft(&app.snapshot.calendars, &app.clock).unwrap();
+    assert_eq!(
+        draft.time,
+        EventTimeInput::AllDay {
+            start_date: day,
+            end_date_exclusive: day.tomorrow().unwrap(),
+        }
+    );
+}
+
+#[tokio::test]
 async fn all_day_duplicate_preserves_dates_across_dst_without_elapsed_time_math() {
     let backend = crate::backend::MockBackend::seeded();
     let calendars = backend.calendars().await.unwrap();
@@ -544,4 +588,53 @@ async fn an_event_in_the_repeated_autumn_hour_keeps_its_instants_on_save() {
         Some((utc(2026, 10, 24, 23, 0, 0), event.end)),
         "a changed text gets a new parse"
     );
+}
+
+#[tokio::test]
+async fn a_zero_length_event_saves_a_new_title_and_keeps_its_time() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = {
+        let event = app
+            .snapshot
+            .events
+            .iter_mut()
+            .find(|event| event.id == "mock-review")
+            .unwrap();
+        event.end = event.start;
+        event.clone()
+    };
+    app.begin_edit_event(event.clone());
+    let (calendars, clock) = (app.snapshot.calendars.clone(), app.clock.clone());
+    let form = app.event_form_mut().unwrap();
+    form.title = "Renamed".into();
+    let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
+    assert_eq!(draft.title, "Renamed");
+    assert_eq!(
+        draft.time,
+        EventTimeInput::Timed {
+            start: event.start,
+            end: event.start,
+        }
+    );
+    assert_eq!(form.time_mutation(), Ok(EventTimeMutation::Preserve));
+
+    // `Preserve` skips the zone, so a zone change gets an error and not a false success.
+    let zone = form.time_zone.text().to_owned();
+    form.time_zone = "America/Santiago".into();
+    assert_eq!(
+        form.to_draft(&calendars, &clock).unwrap_err(),
+        "Set an end after the start before you change the time zone of a zero-length event"
+    );
+    form.time_zone = zone.into();
+
+    // A changed end replaces the time again.
+    let end = event.start + SignedDuration::from_mins(30);
+    form.end = end
+        .to_zoned_datetime(clock.zone())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+        .into();
+    let (draft, _, _) = form.to_draft(&calendars, &clock).unwrap();
+    assert_eq!(draft.time.as_timed_range(), Some((event.start, end)));
+    assert_eq!(form.time_mutation(), Ok(EventTimeMutation::ReplaceLegacy));
 }

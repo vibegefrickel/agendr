@@ -1,6 +1,6 @@
 //! The conversion of the form text into an event draft and a time mutation.
 
-use super::{BlankTitle, EditorMode, EventForm};
+use super::{BlankTitle, EditorMode, EventForm, OpenedTime};
 use crate::model::{instant, local_time};
 use crate::{
     app::{Clock, recurrence_editor::RecurrenceEditorState},
@@ -80,17 +80,12 @@ impl EventForm {
 
     /// Gives the time of the draft and the date that anchors its recurrence rule.
     fn draft_time(&self, clock: &Clock) -> Result<(EventTimeInput, Date), String> {
-        if matches!(self.editor_mode, EditorMode::Duplicate { .. }) && self.all_day {
-            let state = self
-                .all_day_editor
-                .as_ref()
-                .ok_or("Cannot safely duplicate legacy all-day event until refreshed")?;
-            return Ok((
-                EventTimeInput::all_day(state.original_start, state.original_end_exclusive)?,
-                state.original_start,
-            ));
+        let duplicate = matches!(self.editor_mode, EditorMode::Duplicate { .. });
+        if duplicate && self.all_day && self.all_day_editor.is_none() && !self.all_day_switched {
+            // A legacy all-day event shows timed text, so its form has no dates to copy.
+            return Err("Cannot safely duplicate legacy all-day event until refreshed".into());
         }
-        if matches!(self.editor_mode, EditorMode::Create) && self.all_day {
+        if (duplicate || matches!(self.editor_mode, EditorMode::Create)) && self.all_day {
             let (start_date, end_date_exclusive) = self.all_day_text_dates()?;
             return Ok((
                 EventTimeInput::all_day(start_date, end_date_exclusive)?,
@@ -98,6 +93,20 @@ impl EventForm {
             ));
         }
         let (start, end) = self.draft_instants(clock)?;
+        if let Some(opened) = self.unchanged_zero_length_time() {
+            // `Preserve` also skips the zone, so a zone change cannot go out with it.
+            if opened.time_zone_text.trim() != self.time_zone.text().trim() {
+                return Err(
+                    "Set an end after the start before you change the time zone of a zero-length event"
+                        .into(),
+                );
+            }
+            // `Preserve` leaves the time untouched, so the helper never reads this range.
+            return Ok((
+                EventTimeInput::Timed { start, end },
+                start.to_zoned_datetime(clock.zone()).date(),
+            ));
+        }
         if end <= start {
             return Err("End must be after start".into());
         }
@@ -107,6 +116,18 @@ impl EventForm {
             EventTimeInput::timed(start, end)?
         };
         Ok((time, start.to_zoned_datetime(clock.zone()).date()))
+    }
+
+    /// Gives the opened time of a zero-length timed event whose time text the user did not
+    /// change. `EventKit` gives such events, but a typed timed range needs an end after its start.
+    fn unchanged_zero_length_time(&self) -> Option<&OpenedTime> {
+        self.opened_time.as_ref().filter(|opened| {
+            !self.all_day
+                && self.id.is_some()
+                && opened.end <= opened.start
+                && opened.start_for(self.start.text()).is_some()
+                && opened.end_for(self.end.text()).is_some()
+        })
     }
 
     /// Gives the start and end instants of an update or a timed create.
@@ -191,13 +212,16 @@ impl EventForm {
                 end_date_exclusive,
             });
         }
-        // A legacy all-day event without trusted dates keeps its time. Every other update
-        // sends its timed range, which also ends the all-day state of a switched event.
-        Ok(if self.id.is_some() && self.all_day {
-            EventTimeMutation::Preserve
-        } else {
-            EventTimeMutation::ReplaceLegacy
-        })
+        // A legacy all-day event without trusted dates and an unchanged zero-length event keep
+        // their time. Every other update sends its timed range, which also ends the all-day
+        // state of a switched event.
+        Ok(
+            if (self.id.is_some() && self.all_day) || self.unchanged_zero_length_time().is_some() {
+                EventTimeMutation::Preserve
+            } else {
+                EventTimeMutation::ReplaceLegacy
+            },
+        )
     }
 
     /// Gives the rules of the save. A weekly rule takes the days of the weekday row.
