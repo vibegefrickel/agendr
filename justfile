@@ -43,6 +43,11 @@ test *ARGS: swift-debug
     export AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service"; \
     if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run --release {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test --release {{ ARGS }}; fi
 
+# The opt-in live tests against a temporary calendar in the real EventKit store. They delete the
+# calendar at the end. The first run can show the macOS permission prompt.
+live-test: swift-debug
+    AGENDR_SERVICE="$PWD/{{ service_dir }}/.build/debug/agendr-service" AGENDR_LIVE_CALENDAR_TEST=1 cargo test --release --test eventkit_live -- --ignored --nocapture --test-threads=1
+
 # The doc tests, which nextest does not run.
 doc-test:
     CARGO_BUILD_WARNINGS=deny cargo test --doc --release
