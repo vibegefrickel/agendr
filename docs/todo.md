@@ -3,7 +3,7 @@
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: e31528e
+- Commit: 1d2d2fd
 - Done: three audit rounds (28 and 29 November), the commits ad5a1a9 to 9cbdb01. Round 3 fixed
   24 findings in 5 worker merges: cd6fdbc, 1c16636, 16be7d5, 48b8a18 and e20205e.
 - Done: the helper reads stdin on its own thread, so `storeChanged` arrives. `calendar.delete`
@@ -13,11 +13,12 @@
   covered range, the Agenda TODAY anchor, the search and Month frame cost, am/pm in the insert
   line, the weekdays of monthly repeats. The drag tests start through the real press.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): decide on `tuilibr::time::Spoken` (new in tuilibr) for the date jump. It adds
-  weekdays, `übermorgen`, `gestern`, `18.5.` and German month names. The insert line stays,
-  because `Spoken` has no time ranges. A switch keeps the 1970 to 2069 filter of agendr.
+- Done: the date jump uses `tuilibr::time::Spoken` (b83295f). The insert line uses
+  `tuilibr::time::{ClockWord, Meridiem}` (1d2d2fd). agendr keeps the 24:00 range end, the spoken
+  am/pm gate and the 1970 to 2069 filter.
+- Open (user): no item. tuilibr c374ae0 holds `Spoken`, `ClockWord` and `Meridiem`.
 - Health: `just check` passes with 1381 tests and 3 skipped (the performance audit, the two live
-  tests), also against tuilibr ce565b5. The performance audit and `just live-test` pass. No live
+  tests), against tuilibr c374ae0. The performance audit and `just live-test` pass. No live
   worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
