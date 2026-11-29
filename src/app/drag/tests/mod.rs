@@ -5,8 +5,8 @@ use crate::{
         App, AppCommand, Clock, Modal, Mode, Zoom,
         action::UserAction,
         test_support::{
-            FIXED_DAY, app_on_fixed_day, app_with_mock_events, snapshot_event, snapshot_event_mut,
-            status_text,
+            FIXED_DAY, MOCK_DAY, app_on_fixed_day, app_with_mock_events, snapshot_event,
+            snapshot_event_mut, status_text,
         },
         worker::{EventMutation, WorkerCommand, WorkerUpdate},
     },
@@ -31,7 +31,7 @@ fn pointer(x: u16, y: u16, action: PointerAction, button: Option<PointerButton>)
 fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
     CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
         day_columns: vec![crate::hit_test::CalendarDayColumn {
-            date: FIXED_DAY,
+            date: MOCK_DAY,
             rect: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
         }],
         all_day_area: None,

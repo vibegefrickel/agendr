@@ -13,24 +13,34 @@ use crate::{
     model::{AuthorizationStatus, Event, Snapshot},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date};
+use jiff::{SignedDuration, ToSpan as _, civil::Date, tz::TimeZone};
 
-pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend) {
-    let backend = crate::backend::MockBackend::seeded();
+/// Seeds the mock events around `day` and fixes the clock at `hour` of that day in `zone`.
+/// The snapshot counts as loaded at that instant, so the bar shows a fresh sync.
+async fn mock_app_at(zone: &TimeZone, day: Date, hour: i8) -> (App, crate::backend::MockBackend) {
+    let backend = crate::backend::MockBackend::seeded_at_in(zone, day);
+    let start = local_midnight_in(zone, day - 7.days());
+    let end = local_midnight_in(zone, day + 7.days());
+    let now = local_time::resolve(zone, day.at(hour, 0, 0, 0))
+        .single()
+        .unwrap();
     let snapshot = Snapshot {
         calendars: backend.calendars().await.unwrap(),
-        events: backend
-            .events(
-                Timestamp::now() - SignedDuration::from_hours(7 * 24),
-                Timestamp::now() + SignedDuration::from_hours(7 * 24),
-                &[],
-            )
-            .await
-            .unwrap(),
+        events: backend.events(start, end, &[]).await.unwrap(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(now.timestamp()),
     };
-    (App::new(Config::default(), snapshot), backend)
+    let app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
+    (app, backend)
+}
+
+/// The day of `app_with_mock_events`. It is more than a week away from the mock all-day events.
+pub(super) const MOCK_DAY: Date = jiff::civil::date(2026, 11, 18);
+
+/// Gives the mock events around `MOCK_DAY` with a fixed clock at noon in the zone of the machine.
+/// The fixed clock makes a test independent of the date and the time of the run.
+pub(super) async fn app_with_mock_events() -> (App, crate::backend::MockBackend) {
+    mock_app_at(&TimeZone::system(), MOCK_DAY, 12).await
 }
 
 /// The day of `app_on_fixed_day`. The mock all-day events also fall on this day.
@@ -39,20 +49,7 @@ pub(super) const FIXED_DAY: Date = jiff::civil::date(2026, 9, 10);
 /// Gives the mock events at the single-day zoom on `FIXED_DAY` at 10:00 in Europe/Berlin.
 /// The fixed clock makes a test independent of the time of the run.
 pub(super) async fn app_on_fixed_day() -> App {
-    let zone = berlin();
-    let backend = crate::backend::MockBackend::seeded_at_in(&zone, FIXED_DAY);
-    let start = local_midnight_in(&zone, FIXED_DAY - 7.days());
-    let end = local_midnight_in(&zone, FIXED_DAY + 7.days());
-    let snapshot = Snapshot {
-        calendars: backend.calendars().await.unwrap(),
-        events: backend.events(start, end, &[]).await.unwrap(),
-        authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(start),
-    };
-    let now = local_time::resolve(&zone, FIXED_DAY.at(10, 0, 0, 0))
-        .single()
-        .unwrap();
-    let mut app = App::with_clock(Config::default(), snapshot, Clock::Fixed(now));
+    let (mut app, _) = mock_app_at(&berlin(), FIXED_DAY, 10).await;
     app.zoom = crate::app::Zoom::Days(1);
     app.active_date = FIXED_DAY;
     app

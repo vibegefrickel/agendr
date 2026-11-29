@@ -1,5 +1,4 @@
 use super::*;
-use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
@@ -36,7 +35,7 @@ async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
         draft
             .time
             .as_timed_range()
-            .map(|(start, _)| start.to_zoned_datetime(TimeZone::system()).hour()),
+            .map(|(start, _)| start.to_zoned_datetime(app.clock.zone()).hour()),
         Some(15)
     );
     assert_eq!(app.drag_session, DragSession::default());
@@ -65,11 +64,7 @@ async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
 
     let (mut pointer_app, _) = app_with_mock_events().await;
     let event = snapshot_event(&pointer_app, "mock-review");
-    let mut geometry = timed_drag_geometry(&event.id);
-    // The mock event lies on its own day, so the column must show that day.
-    if let CalendarHitGeometry::Day(timeline) = &mut geometry {
-        timeline.day_columns[0].date = event.start.to_zoned_datetime(TimeZone::system()).date();
-    }
+    let geometry = timed_drag_geometry(&event.id);
     let _ = pointer_app.handle_pointer_with_hit_test(
         pointer(12, 10, PointerAction::Press, Some(PointerButton::Primary)),
         Some(&geometry),

@@ -54,7 +54,7 @@ async fn mutation_response_identity_is_preferred_after_a_split_snapshot() {
         calendars: app.snapshot.calendars.clone(),
         events: refreshed,
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert_eq!(app.selected_event_ref().unwrap().id, "B3");
 }
@@ -70,7 +70,7 @@ async fn removed_recurring_selection_clears_the_focus() {
         calendars: app.snapshot.calendars.clone(),
         events: occurrences[..2].to_vec(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.selected_event_ref().is_none());
@@ -86,7 +86,7 @@ async fn empty_snapshot_clears_a_deleted_recurring_selection_safely() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert!(app.selected_event_ref().is_none());
     assert_eq!(app.selected_event, usize::MAX);
@@ -165,7 +165,7 @@ async fn refresh_removal_clears_selection_instead_of_reusing_its_index() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![neighbour],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert!(app.selected_event_ref().is_none());
     assert_ne!(app.selected_event, 0);

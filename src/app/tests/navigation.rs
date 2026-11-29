@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_time::{berlin, zoned};
-use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
+use jiff::{SignedDuration, ToSpan as _, civil::date};
 
 #[test]
 fn daily_navigation_updates_the_week_window_and_snapshot_refresh_keeps_the_date() {
@@ -118,7 +118,7 @@ async fn day_navigation_keeps_j_and_k_as_event_selection() {
     second.id = "day-selection-second".into();
     second.start += SignedDuration::from_mins(1);
     second.end += SignedDuration::from_mins(1);
-    app.active_date = second.start.to_zoned_datetime(TimeZone::system()).date();
+    app.active_date = second.start.to_zoned_datetime(app.clock.zone()).date();
     app.zoom = Zoom::Days(1);
     app.snapshot.events.push(second);
     app.selected_event = 0;
@@ -146,7 +146,7 @@ async fn month_tab_cycles_events_on_the_active_date_for_the_editor_and_actions()
     second.end += SignedDuration::from_hours(1);
     app.snapshot.events = vec![first.clone(), second.clone()];
     app.zoom = Zoom::Month;
-    app.active_date = first.start.to_zoned_datetime(TimeZone::system()).date();
+    app.active_date = first.start.to_zoned_datetime(app.clock.zone()).date();
     app.selected_event = usize::MAX;
 
     assert!(
@@ -243,18 +243,18 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
     long_running.all_day = false;
     long_running.all_day_start_date = None;
     long_running.all_day_end_date_exclusive = None;
-    long_running.start = local_midnight_in(&TimeZone::system(), date(2026, 7, 20));
-    long_running.end = local_midnight_in(&TimeZone::system(), date(2026, 9, 2));
+    long_running.start = local_midnight_in(&seed.clock.zone(), date(2026, 7, 20));
+    long_running.end = local_midnight_in(&seed.clock.zone(), date(2026, 9, 2));
     let mut other = long_running.clone();
     other.id = "august-neighbour".into();
-    other.start = local_midnight_in(&TimeZone::system(), today) + SignedDuration::from_hours(9);
+    other.start = local_midnight_in(&seed.clock.zone(), today) + SignedDuration::from_hours(9);
     other.end = other.start + SignedDuration::from_hours(1);
 
     let snapshot = Snapshot {
         calendars: seed.snapshot.calendars,
         events: vec![long_running.clone(), other.clone()],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(seed.clock.zoned_now().timestamp()),
     };
     let mut app = App::new_for_test(Config::default(), snapshot, today);
     assert_eq!(
@@ -295,7 +295,7 @@ async fn startup_and_refresh_keep_active_date_as_the_view_anchor() {
         calendars: app.snapshot.calendars.clone(),
         events: vec![other],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(seed.clock.zoned_now().timestamp()),
     }));
     assert_eq!(
         app.active_date, today,

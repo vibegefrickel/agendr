@@ -1,5 +1,4 @@
 use super::*;
-use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn a_click_on_a_writable_event_selects_it_and_shows_no_drop_error() {
@@ -31,7 +30,7 @@ async fn a_drag_over_the_rows_of_the_event_itself_moves_it() {
 /// A two-hour event from 10:00 to 12:00 today, drawn on the rows 12 and 13.
 async fn two_hour_event_app() -> (App, CalendarHitGeometry) {
     let (mut app, _) = app_with_mock_events().await;
-    let day = FIXED_DAY;
+    let day = MOCK_DAY;
     let event = snapshot_event_mut(&mut app, "mock-review");
     event.start = crate::ui::test_support::fixture_local_time(day, "10:00");
     event.end = crate::ui::test_support::fixture_local_time(day, "12:00");
@@ -71,7 +70,7 @@ async fn a_drop_keeps_the_grabbed_offset_inside_the_event() {
     else {
         panic!("a drag to another slot must produce a move intent");
     };
-    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 12);
+    assert_eq!(start.to_zoned_datetime(app.clock.zone()).hour(), 12);
 }
 
 #[tokio::test]
@@ -82,7 +81,7 @@ async fn a_drop_on_the_current_time_moves_nothing() {
     };
     assert!(app.start_drag_session("mock-review".into(), origin));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: FIXED_DAY,
+        date: MOCK_DAY,
         minute: 10 * 60,
     }));
     assert!(app.drop_drag_session().is_none());
@@ -123,7 +122,7 @@ async fn pointer_press_move_release_only_produces_a_move_intent() {
     let EventMoveTarget::Timed { start, end } = target else {
         panic!("timed pointer target must preserve a timed move");
     };
-    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 15);
+    assert_eq!(start.to_zoned_datetime(app.clock.zone()).hour(), 15);
     assert_eq!(end - start, event.end - event.start);
     assert_eq!(app.snapshot.events, snapshot);
     assert_eq!(app.drag_session.state, DragState::Dropped);

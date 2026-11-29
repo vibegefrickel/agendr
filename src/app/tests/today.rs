@@ -21,6 +21,34 @@ fn a_fixed_clock_sets_the_start_date_and_the_today_key() {
 }
 
 #[tokio::test]
+async fn the_mock_event_fixture_runs_on_a_fixed_day_and_clock() {
+    let (app, _) = app_with_mock_events().await;
+    let mock_day = test_support::MOCK_DAY;
+    assert_eq!(app.clock.today(), mock_day);
+    assert_eq!(app.active_date, mock_day);
+    assert_eq!(app.clock.zoned_now().hour(), 12);
+    assert!(
+        app.clock.monotonic().is_none(),
+        "the system clock gives an instant"
+    );
+    assert_eq!(
+        app.snapshot.updated_at,
+        Some(app.clock.zoned_now().timestamp()),
+        "the snapshot is fresh at the fixed clock"
+    );
+    let review = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap();
+    assert_eq!(
+        review.start.to_zoned_datetime(app.clock.zone()).date(),
+        mock_day
+    );
+}
+
+#[tokio::test]
 async fn a_fixed_clock_in_a_named_zone_controls_today_the_event_days_and_a_new_form() {
     // 12:00 UTC is 02:00 on 1 November in Kiritimati (UTC+14) and 01:00 on 31 October in
     // Pago Pago (UTC-11). At most one of the two zones is the zone of the machine.
@@ -99,7 +127,7 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
     let today = date(2026, 10, 1);
     let mut future = app.snapshot.events[0].clone();
     future.all_day = false;
-    future.start = local_midnight_in(&TimeZone::system(), today + 20.days());
+    future.start = local_midnight_in(&app.clock.zone(), today + 20.days());
     future.end = future.start + SignedDuration::from_hours(1);
     app.snapshot.events = vec![future];
     app.zoom = Zoom::Agenda;
@@ -118,7 +146,7 @@ async fn agenda_today_key_clears_future_focus_and_releases_anchor_on_navigation(
     // The one-day Agenda selects only an event of today.
     let mut on_today = app.snapshot.events[0].clone();
     on_today.id = "today".into();
-    on_today.start = local_midnight_in(&TimeZone::system(), today) + SignedDuration::from_hours(9);
+    on_today.start = local_midnight_in(&app.clock.zone(), today) + SignedDuration::from_hours(9);
     on_today.end = on_today.start + SignedDuration::from_hours(1);
     app.snapshot.events.push(on_today);
     app.handle_key_at(key('j'), today);
@@ -134,14 +162,14 @@ async fn t_is_the_only_today_shortcut_and_preserves_only_representable_identity(
     let mut past = app.snapshot.events[0].clone();
     past.id = "past".into();
     past.all_day = false;
-    past.start = local_midnight_in(&TimeZone::system(), historical);
+    past.start = local_midnight_in(&app.clock.zone(), historical);
     past.end = local_midnight_in(
-        &TimeZone::system(),
+        &app.clock.zone(),
         historical + SignedDuration::from_hours(24),
     );
     let mut ongoing = past.clone();
     ongoing.id = "ongoing".into();
-    ongoing.end = local_midnight_in(&TimeZone::system(), today + 2.days());
+    ongoing.end = local_midnight_in(&app.clock.zone(), today + 2.days());
     app.snapshot.events = vec![past, ongoing];
     for view in [Zoom::Days(1), Zoom::Days(7), Zoom::Month, Zoom::Agenda] {
         app.zoom = view;

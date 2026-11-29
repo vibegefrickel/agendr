@@ -222,10 +222,11 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
         panic!("confirmation should retain the recurring event ID and scope");
     };
     assert_eq!(id, "mock-standup");
+    let now = app.clock.zoned_now().timestamp();
     let event = backend
         .events(
-            Timestamp::now() - SignedDuration::from_hours(7 * 24),
-            Timestamp::now() + SignedDuration::from_hours(7 * 24),
+            now - SignedDuration::from_hours(7 * 24),
+            now + SignedDuration::from_hours(7 * 24),
             &[],
         )
         .await
@@ -261,7 +262,7 @@ async fn recurring_scope_handles_disappearing_and_read_only_events_safely() {
             .cloned()
             .collect(),
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert!(app.handle_key(key('1')).is_none());
     assert_eq!(app.mode(), Mode::Normal);
@@ -487,7 +488,7 @@ async fn the_delete_question_refuses_an_event_that_vanished_and_ignores_other_ke
         calendars: app.snapshot.calendars.clone(),
         events: vec![],
         authorization: AuthorizationStatus::FullAccess,
-        updated_at: Some(Timestamp::now()),
+        updated_at: Some(app.clock.zoned_now().timestamp()),
     }));
     assert!(app.handle_key(key('y')).is_none());
     assert_eq!(app.mode(), Mode::Normal);

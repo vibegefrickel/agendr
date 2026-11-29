@@ -194,11 +194,12 @@ async fn move_action_rejects_legacy_read_only_and_stale_events() {
     });
     assert_eq!(status_text(&app), Some("This calendar is read-only"));
 
+    let now = app.clock.zoned_now().timestamp();
     app.execute_action(UserAction::MoveEvent {
         event_id: "removed-event".into(),
         target: EventMoveTarget::Timed {
-            start: Timestamp::now(),
-            end: Timestamp::now() + SignedDuration::from_hours(1),
+            start: now,
+            end: now + SignedDuration::from_hours(1),
         },
     });
     assert_eq!(status_text(&app), Some("Event no longer exists"));

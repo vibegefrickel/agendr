@@ -1,5 +1,4 @@
 use super::*;
-use jiff::tz::TimeZone;
 
 #[tokio::test]
 async fn drag_session_previews_and_returns_a_timed_move_action_without_execution() {
@@ -12,7 +11,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
     assert_eq!(app.drag_session.state, DragState::Pressed);
 
     let target = CalendarHitTarget::TimedSlot {
-        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
+        date: event.start.to_zoned_datetime(app.clock.zone()).date(),
         minute: 15 * 60,
     };
     assert!(app.update_drag_preview(target));
@@ -23,7 +22,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
             proposed_start,
             proposed_end,
             ..
-        }) if proposed_start.to_zoned_datetime(TimeZone::system()).hour() == 15
+        }) if proposed_start.to_zoned_datetime(app.clock.zone()).hour() == 15
             && proposed_end - proposed_start == event.end - event.start
     ));
 
@@ -34,7 +33,7 @@ async fn drag_session_previews_and_returns_a_timed_move_action_without_execution
     let EventMoveTarget::Timed { start, end } = target else {
         panic!("timed event must keep a timed move target");
     };
-    assert_eq!(start.to_zoned_datetime(TimeZone::system()).hour(), 15);
+    assert_eq!(start.to_zoned_datetime(app.clock.zone()).hour(), 15);
     assert_eq!(end - start, event.end - event.start);
     assert_eq!(app.drag_session.state, DragState::Dropped);
 }
@@ -63,7 +62,7 @@ async fn drag_session_can_cancel_and_rejects_invalid_or_stale_drops() {
         },
     ));
     assert!(app.update_drag_preview(CalendarHitTarget::TimedSlot {
-        date: event.start.to_zoned_datetime(TimeZone::system()).date(),
+        date: event.start.to_zoned_datetime(app.clock.zone()).date(),
         minute: 15 * 60,
     }));
     app.snapshot.events.clear();
