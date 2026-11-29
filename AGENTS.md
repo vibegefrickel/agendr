@@ -175,9 +175,15 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
   schema and does not delete it. A range that fails to refresh loses its coverage
-  (`Cache::forget_coverage`), so that the next view fetches it again.
+  (`Cache::forget_coverage`), so that the next view fetches it again. A covered range sends no
+  snapshot: `RangeLoader::ensure_range` gives `None`, and the worker sends only `RangeLoaded`.
+- **Every cache transaction is IMMEDIATE** (`Cache::with_connection`). A second agendr process
+  then waits for the write lock and does not fail with "database is locked".
 - **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
-  migration step. Never change an old step.
+  migration step. Never change the SQL of an old step. The one transaction around all steps
+  belongs to `Cache::migrate`.
+- **The backend state clears after a denial.** After `PermissionDenied`, the first successful
+  `listCalendars` or `fetchEvents` reply sends `Connected`.
 - **Writes keep what agendr does not understand.** Custom, absolute or provider-specific alarms
   and attendee data stay untouched on save. A field without an editor is read-only.
   An unchanged text field goes out byte-equal, and an unchanged start or end keeps its instant.

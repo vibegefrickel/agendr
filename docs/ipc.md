@@ -265,6 +265,10 @@ The `id` of an `updateEvent` event and of a `deleteEvent` request is the `provid
 event, never its `id`. The `id` of a recurring occurrence (`occ-v1:…`) is a cache key, and its
 start can be stale. The helper rejects such an ID with `invalid` and changes nothing.
 
+The helper finds the target event by `eventIdentifier ?? calendarItemIdentifier`, the same value
+that `eventJSON` sends as `providerId`. An occurrence matches when its start differs by less
+than 1 s from the requested start, because the wire start has whole seconds.
+
 ### Recurring all-day identity
 
 The EventKit predicate expansion returns `EKEvent` occurrences. The helper passes each
