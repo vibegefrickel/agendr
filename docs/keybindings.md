@@ -162,7 +162,16 @@ If an action has a key, its palette row shows the key. A disabled row shows its 
 nothing on `Enter`.
 
 The palette entry Go to date opens the line `Go to date: ` in the omnibox, with the accepted
-forms at the right edge.
+forms at the right edge. The line takes one date and nothing else
+(`tuilibr::time::Spoken`):
+
+- `today`, `tomorrow`, `yesterday`, `heute`, `morgen`, `übermorgen` and `gestern`.
+- A weekday in English or German. Today's weekday gives today, another weekday the next such day.
+- `2026-11-29` and `29.11.2026`.
+- `18.5.` without a year. A past date goes to the next year.
+- English and German month names: `Mar 5` and `5. März`. A past date goes to the next year.
+
+A date with a time or with other words is invalid. So is a year before 1970 or after 2069.
 
 ## In-app Help and the bottom bar
 
