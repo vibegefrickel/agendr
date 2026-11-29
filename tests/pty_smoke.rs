@@ -79,16 +79,26 @@ for line in sys.stdin:
 
 #[tokio::test]
 async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
-    let today = ZonedDateTime::now().date();
-    let next_month = today.checked_add(1.month()).unwrap();
+    let before_start = ZonedDateTime::now().date();
     let mut session = Session::start_mock().await;
+    let after_start = ZonedDateTime::now().date();
     // The keys go through the PTY and not through App methods. They cover the real crossterm
     // event loop.
     // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
     // The right edge of the status bar names the zoom level. The Month title names the month of
     // the selected day.
     session.press(b"----", " MONTH  ").await;
-    let title = next_month.strftime("%B %Y").to_string().to_uppercase();
+    // Midnight at a month end can split the two reads. Then the title is not certain, so the
+    // test waits for the grid only.
+    let next_month = |date: jiff::civil::Date| {
+        let next = date.checked_add(1.month()).unwrap();
+        next.strftime("%B %Y").to_string().to_uppercase()
+    };
+    let title = if before_start.month() == after_start.month() {
+        next_month(before_start)
+    } else {
+        "Mo Tu We Th Fr Sa Su".to_owned()
+    };
     session.press(b"L", &title).await;
     // The next steps reach the Year and the Years, and the zoom stops there.
     session.press(b"-", "Mo Tu We Th Fr Sa Su").await;
@@ -315,9 +325,14 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
 
 #[tokio::test]
 async fn tui_inserts_an_event_through_a_pseudo_terminal() {
-    let selected_day = ZonedDateTime::now().date();
-    let expected_start = selected_day.at(14, 0, 0, 0);
+    // Midnight can split the two reads, so the event can be on either day.
+    let day_before_start = ZonedDateTime::now().date();
     let mut session = Session::start_mock().await;
+    let day_after_start = ZonedDateTime::now().date();
+    let expected_starts = [
+        day_before_start.at(14, 0, 0, 0),
+        day_after_start.at(14, 0, 0, 0),
+    ];
     session.press(b"a", " INSERT ").await;
     session
         .press(
@@ -335,7 +350,7 @@ async fn tui_inserts_an_event_through_a_pseudo_terminal() {
                     && event.notes == "note"
                     && event.calendar_id == "work"
                     && !event.all_day
-                    && local_start == expected_start
+                    && expected_starts.contains(&local_start)
             })
         })
         .await;
@@ -442,6 +457,12 @@ async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_term
     let directory = tempdir().unwrap();
     let binary = directory.path().join("agendr");
     std::fs::copy(env!("CARGO_BIN_EXE_agendr"), &binary).unwrap();
+    // macOS examines a new executable at its first start. This start takes the delay before
+    // the session.
+    std::process::Command::new(&binary)
+        .arg("--version")
+        .output()
+        .unwrap();
     let missing = directory.path().join("missing").join("agendr-service");
     let config = format!("service_path = {:?}\n", missing.display().to_string());
     let working_directory = directory.path().to_path_buf();

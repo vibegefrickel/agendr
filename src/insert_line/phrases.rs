@@ -1,7 +1,7 @@
 //! The keyword tables of the insert line and the time phrase. The keywords match whole words
 //! without case, so `Internet` does not start a location.
 
-use super::time::{clock_shape, time_range};
+use super::time::{Clock, Meridiem, clock_shape, time_range};
 
 /// The phrases that start a calendar name. Each has a preposition, so that `Kalender kaufen`
 /// stays a title. The lexer checks them before the location phrase `im`.
@@ -30,7 +30,7 @@ const DASH_LINKS: [&str; 2] = ["-", "–"];
 const HOUR: &str = "uhr";
 
 /// The start text and the optional end text of a time phrase.
-pub(super) type TimeText<'a> = (&'a str, Option<&'a str>);
+pub(super) type TimeText<'a> = (Clock<'a>, Option<Clock<'a>>);
 
 /// Tells if `word` is one of the keywords. The keywords are ASCII, so an ASCII comparison
 /// without case is enough.
@@ -89,10 +89,39 @@ fn hour_word(word: Option<&&str>) -> usize {
     usize::from(word.is_some_and(|word| word.eq_ignore_ascii_case(HOUR)))
 }
 
+/// Takes the `am` or `pm` word after a clock word that has none of its own. The hour must be
+/// 1 to 12, so that `14 am Bahnhof` stays German text.
+fn spoken_meridiem(shape: &str, word: Option<&&str>) -> Option<Meridiem> {
+    let (hours, _, attached) = clock_shape(shape)?;
+    if attached.is_some() || !(1..=12).contains(&hours) {
+        return None;
+    }
+    Meridiem::parse(word?)
+}
+
 /// Reads the time phrase at the start of `words` and gives the number of words that it takes.
-/// A clock shape with a colon, `Uhr`, `um`, `at` or a range dash is a time anywhere. A bare hour
-/// is a time only at the start of the line, so `Raum 3` stays text.
+/// A clock shape with a colon, `am`, `pm`, `Uhr`, `um`, `at` or a range dash is a time anywhere.
+/// A bare hour is a time only at the start of the line, so `Raum 3` stays text. A spoken `am`
+/// or `pm` after a bare hour needs the start of the line or `um`, `at`, `von`, `from`, because
+/// `3 am Bahnhof` is German. A spoken `am` or `pm` counts only when the phrase then ends the
+/// line, so that every German line with `am` keeps its meaning.
 pub(super) fn time_phrase<'a>(words: &[&'a str], first: bool) -> Option<(TimeText<'a>, usize)> {
+    let result = time_phrase_with(words, first, true)?;
+    let ((start, end), taken) = result;
+    let spoken = start.spoken.is_some() || end.is_some_and(|clock| clock.spoken.is_some());
+    if spoken && taken != words.len() {
+        return time_phrase_with(words, first, false);
+    }
+    Some(result)
+}
+
+/// Reads the time phrase as `time_phrase` does. `spoken_allowed` switches the spoken `am` and
+/// `pm` words on or off.
+fn time_phrase_with<'a>(
+    words: &[&'a str],
+    first: bool,
+    spoken_allowed: bool,
+) -> Option<(TimeText<'a>, usize)> {
     let first_word = words.first()?;
     let range_lead = is_one_of(first_word, &RANGE_LEADS);
     let lead = range_lead || is_one_of(first_word, &CLOCK_LEADS);
@@ -102,18 +131,41 @@ pub(super) fn time_phrase<'a>(words: &[&'a str], first: bool) -> Option<(TimeTex
     taken += 1;
     let start_hour = hour_word(words.get(taken));
     taken += start_hour;
-    let start_marked = start_word.contains(':') || start_hour > 0;
+    let mut start_marked = start_word.contains(':')
+        || start_hour > 0
+        || clock_shape(start).is_some_and(|shape| shape.2.is_some());
+    let mut start_clock = Clock {
+        text: start,
+        spoken: None,
+    };
+    if spoken_allowed && end.is_none() && start_hour == 0 && (lead || first || start_marked) {
+        start_clock.spoken = spoken_meridiem(start, words.get(taken));
+        taken += usize::from(start_clock.spoken.is_some());
+        start_marked |= start_clock.spoken.is_some();
+    }
+    let mut end_clock = end.map(|text| Clock { text, spoken: None });
     if end.is_none()
         && let Some([link, shape, rest @ ..]) = words.get(taken..)
         && clock_shape(shape).is_some()
     {
         let end_hour = hour_word(rest.first());
-        let end_marked = shape.contains(':') || end_hour > 0;
+        let start_has_meridiem = start_clock.spoken.is_some()
+            || clock_shape(start).is_some_and(|shape| shape.2.is_some());
+        let spoken = spoken_meridiem(shape, rest.first().filter(|_| end_hour == 0))
+            .filter(|_| spoken_allowed && start_has_meridiem);
+        let end_marked = shape.contains(':')
+            || end_hour > 0
+            || spoken.is_some()
+            || clock_shape(shape).is_some_and(|shape| shape.2.is_some());
         if is_one_of(link, &DASH_LINKS)
             || (is_one_of(link, &WORD_LINKS) && (lead || first || start_marked || end_marked))
         {
             end = Some(*shape);
-            taken += 2 + end_hour;
+            end_clock = Some(Clock {
+                text: shape,
+                spoken,
+            });
+            taken += 2 + end_hour + usize::from(spoken.is_some());
         }
     }
     let time = if range_lead {
@@ -121,5 +173,5 @@ pub(super) fn time_phrase<'a>(words: &[&'a str], first: bool) -> Option<(TimeTex
     } else {
         lead || end.is_some() || start_marked || first
     };
-    time.then_some(((start, end), taken))
+    time.then_some(((start_clock, end_clock), taken))
 }

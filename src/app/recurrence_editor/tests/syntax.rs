@@ -41,3 +41,50 @@ fn humanize_covers_every_frequency_interval_and_weekday() {
          Sunday, XX"
     );
 }
+
+#[test]
+fn monthly_and_yearly_sentences_name_the_days() {
+    for (frequency, interval, days, sentence) in [
+        (
+            RecurrenceFrequency::Monthly,
+            1,
+            &["-1SU"][..],
+            "Repeats every month on the last Sunday",
+        ),
+        (
+            RecurrenceFrequency::Monthly,
+            2,
+            &["2MO"],
+            "Repeats every 2 months on the second Monday",
+        ),
+        (
+            RecurrenceFrequency::Yearly,
+            1,
+            &["1FR"],
+            "Repeats every year on the first Friday",
+        ),
+        (
+            RecurrenceFrequency::Monthly,
+            1,
+            &["MO"],
+            "Repeats every month on Monday",
+        ),
+        (
+            RecurrenceFrequency::Monthly,
+            1,
+            &["5MO"],
+            "Repeats every month on custom days",
+        ),
+        (
+            RecurrenceFrequency::Yearly,
+            1,
+            &["-1SU", "XX"],
+            "Repeats every year on custom days",
+        ),
+    ] {
+        assert_eq!(
+            humanize_recurrence(&[plain_rule(frequency, interval, days)]),
+            sentence
+        );
+    }
+}

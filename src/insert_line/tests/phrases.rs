@@ -617,3 +617,86 @@ fn a_moved_start_keeps_the_time_on_the_first_listed_day() {
         )
     );
 }
+
+#[test]
+fn am_and_pm_make_a_twelve_hour_time() {
+    for (input, start, end) in [
+        ("Lunch at 1pm", "13:00", "14:00"),
+        ("Lunch at 1 pm", "13:00", "14:00"),
+        ("Lunch at 1:30PM", "13:30", "14:30"),
+        ("Lunch at 12am", "00:00", "01:00"),
+        ("Lunch at 12 pm", "12:00", "13:00"),
+        ("Lunch at 11:30 am", "11:30", "12:30"),
+        ("Lunch from 1pm to 3pm", "13:00", "15:00"),
+        ("Lunch 9am-10am", "09:00", "10:00"),
+        ("Lunch from 1 pm to 2 pm", "13:00", "14:00"),
+        ("Lunch 9am-1pm", "09:00", "13:00"),
+        ("Lunch from 11am to 1pm", "11:00", "13:00"),
+    ] {
+        assert_line(
+            input,
+            &Line {
+                time: Some((start, end)),
+                title: "Lunch",
+                ..Line::default()
+            },
+        );
+    }
+}
+
+#[test]
+fn a_bad_am_or_pm_time_is_invalid() {
+    assert_eq!(invalid("Lunch at 13pm"), ["“13pm” is not a valid time"]);
+    assert_eq!(invalid("Lunch at 0am"), ["“0am” is not a valid time"]);
+    assert_eq!(
+        invalid("Lunch 1-2pm"),
+        ["Write am or pm after both “1” and “2pm”"]
+    );
+}
+
+#[test]
+fn a_spoken_am_after_a_bare_hour_in_the_middle_stays_german_text() {
+    assert_line(
+        "Treffen 3 am Bahnhof",
+        &Line {
+            title: "Treffen 3 am Bahnhof",
+            ..Line::default()
+        },
+    );
+}
+
+#[test]
+fn a_german_am_after_a_time_stays_text() {
+    for (input, time, title) in [
+        (
+            "Treffen 14:00 am Bahnhof",
+            ("14:00", "15:00"),
+            "Treffen am Bahnhof",
+        ),
+        (
+            "Treffen um 14 am Bahnhof",
+            ("14:00", "15:00"),
+            "Treffen am Bahnhof",
+        ),
+        ("14 am Bahnhof", ("14:00", "15:00"), "am Bahnhof"),
+        (
+            "Treffen von 9 bis 10 am Bahnhof",
+            ("09:00", "10:00"),
+            "Treffen am Bahnhof",
+        ),
+        (
+            "Treffen um 10 am Bahnhof",
+            ("10:00", "11:00"),
+            "Treffen am Bahnhof",
+        ),
+    ] {
+        assert_line(
+            input,
+            &Line {
+                time: Some(time),
+                title,
+                ..Line::default()
+            },
+        );
+    }
+}
