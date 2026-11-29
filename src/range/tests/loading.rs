@@ -36,7 +36,7 @@ async fn trusted_all_day_fixture_survives_fetch_and_cache_despite_shifted_instan
             end_date_exclusive: date(2026, 9, 11),
         }),
     };
-    let (snapshot, _) = loader.ensure_range(request).await.unwrap();
+    let (snapshot, _) = loader.ensure_range(request).await.unwrap().unwrap();
     let event = snapshot
         .events
         .iter()
@@ -117,7 +117,7 @@ async fn backend_failure_is_returned_and_records_no_coverage() {
 }
 
 #[tokio::test]
-async fn covered_range_loads_from_the_cache_without_the_backend() {
+async fn covered_range_needs_neither_the_backend_nor_a_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let start = "2030-03-01T00:00:00Z".parse().unwrap();
@@ -127,31 +127,41 @@ async fn covered_range_loads_from_the_cache_without_the_backend() {
         .await
         .unwrap();
     let offline = offline_loader(&cache, "offline");
-    let (snapshot, _) = offline.ensure_range(request(start, end)).await.unwrap();
-    assert!(!snapshot.calendars.is_empty());
+    assert!(
+        offline
+            .ensure_range(request(start, end))
+            .await
+            .unwrap()
+            .is_none()
+    );
     let inner = request(
         "2030-03-02T00:00:00Z".parse().unwrap(),
         "2030-03-03T00:00:00Z".parse().unwrap(),
     );
-    offline.ensure_range(inner).await.unwrap();
+    assert!(offline.ensure_range(inner).await.unwrap().is_none());
     offline.refresh_range(inner).await.unwrap_err();
 }
 
 #[tokio::test]
-async fn empty_or_reversed_request_reads_the_cache_without_the_backend() {
+async fn empty_or_reversed_request_needs_neither_the_backend_nor_a_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let cache = Cache::open(directory.path().join("cache.db")).unwrap();
     let instant: Timestamp = "2030-03-01T00:00:00Z".parse().unwrap();
     let offline = offline_loader(&cache, "offline");
-    let (snapshot, _) = offline
-        .ensure_range(request(instant, instant))
-        .await
-        .unwrap();
-    assert!(snapshot.events.is_empty());
-    offline
-        .ensure_range(request(instant + SignedDuration::from_hours(24), instant))
-        .await
-        .unwrap();
+    assert!(
+        offline
+            .ensure_range(request(instant, instant))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        offline
+            .ensure_range(request(instant + SignedDuration::from_hours(24), instant))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(cache.stats().unwrap().fetched_range_count, 0);
 }
 

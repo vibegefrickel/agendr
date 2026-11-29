@@ -135,6 +135,7 @@ async fn a_long_refresh_keeps_the_events_after_year_four_and_records_only_fetche
     let (_, error) = RangeLoader::new(Arc::new(failing), cache.clone())
         .ensure_range(request(start, start + year * 12))
         .await
+        .unwrap()
         .unwrap();
     let error = error.unwrap();
     assert!(error.contains("chunk failure"), "{error}");

@@ -367,6 +367,30 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
 }
 
 #[tokio::test]
+async fn a_covered_visible_range_sends_range_loaded_without_a_snapshot() {
+    let backend: Arc<dyn CalendarBackend> = Arc::new(FailingMetadataBackend {
+        fail_events: true,
+        ..FailingMetadataBackend::new(false)
+    });
+    let (cache, _directory) = temp_cache();
+    let start: Timestamp = "2026-09-10T08:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(24);
+    cache.replace_events(start, end, &[]).unwrap();
+    let (updates, mut receiver) = mpsc::unbounded_channel();
+    let request = RangeRequest {
+        id: 9,
+        start,
+        end,
+        all_day_range: None,
+    };
+    load_visible_range(&backend, &cache, &updates, request, false).await;
+    assert_eq!(
+        describe(&drain_updates(&mut receiver)),
+        ["RangeStarted(9)".to_owned(), "RangeLoaded(9)".to_owned()]
+    );
+}
+
+#[tokio::test]
 async fn a_failed_first_gap_still_sends_the_snapshot_of_the_later_gap_before_the_failure() {
     let start: Timestamp = "2030-01-07T00:00:00Z".parse().unwrap();
     let day = SignedDuration::from_hours(24);
@@ -537,4 +561,27 @@ async fn a_refetch_of_several_released_ranges_sends_one_snapshot_for_them() {
 
     // One snapshot for the window and one for both released ranges.
     assert_eq!(snapshot_count(&drain_updates(&mut receiver)), 2);
+}
+
+#[tokio::test]
+async fn a_failed_window_chunk_still_refetches_the_released_ranges() {
+    let late = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
+    let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+        fail_events_before: Some(late - SignedDuration::from_hours(24)),
+        ..FailingMetadataBackend::new(false)
+    });
+    let end = late + SignedDuration::from_hours(24);
+    worker.cache.replace_events(late, end, &[]).unwrap();
+
+    worker.synchronize(OutsideCoverage::Refetch).await;
+
+    let updates = drain_updates(&mut receiver);
+    assert_eq!(snapshot_count(&updates), 2);
+    assert!(
+        updates
+            .iter()
+            .any(|update| matches!(update, WorkerUpdate::Error(error) if error.contains("events test failure"))),
+        "the window error must stay"
+    );
+    assert!(worker.cache.range_is_fetched(late, end).unwrap());
 }

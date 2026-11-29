@@ -69,3 +69,26 @@ fn event_between(id: &str, title: &str, start: Timestamp, end: Timestamp) -> Eve
         ..event(title)
     }
 }
+
+/// Runs `sql` in an open write transaction of a second connection, like a second agendr process.
+/// Returns when the transaction holds the write lock. The thread commits after `hold`.
+fn hold_write_lock(
+    path: &Path,
+    sql: &'static str,
+    hold: std::time::Duration,
+) -> std::thread::JoinHandle<()> {
+    let path = path.to_path_buf();
+    let (locked, wait) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        let mut connection = Connection::open(path).unwrap();
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        transaction.execute_batch(sql).unwrap();
+        locked.send(()).unwrap();
+        std::thread::sleep(hold);
+        transaction.commit().unwrap();
+    });
+    wait.recv().unwrap();
+    writer
+}

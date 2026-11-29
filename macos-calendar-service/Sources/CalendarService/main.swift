@@ -134,6 +134,17 @@ final class CalendarService: @unchecked Sendable {
     }
 }
 
+extension CalendarService {
+    /// Gives the request thread the 8 MiB stack of the main thread.
+    ///
+    /// A secondary thread gets only 512 KiB, and a large `fetchEvents` reply can need more.
+    static func requestThread(_ body: @escaping @Sendable () -> Void) -> Thread {
+        let thread = Thread(block: body)
+        thread.stackSize = 8 << 20
+        return thread
+    }
+}
+
 let output = Output()
 let service = CalendarService(output: output)
 #if DEBUG
@@ -148,7 +159,7 @@ let service = CalendarService(output: output)
 #endif
 // EventKit posts `EKEventStoreChanged` through the main run loop. A main thread that blocks in
 // `readLine` never gets it, so the requests run on their own thread.
-Thread.detachNewThread {
+CalendarService.requestThread {
     while let line = readLine() {
         guard let data = line.data(using: .utf8),
             let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -162,5 +173,5 @@ Thread.detachNewThread {
         output.write(service.handle(request))
     }
     exit(0)
-}
+}.start()
 RunLoop.main.run()

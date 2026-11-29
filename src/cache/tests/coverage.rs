@@ -280,3 +280,27 @@ fn forget_coverage_removes_several_ranges_and_keeps_the_others() {
     });
     assert_eq!(kept, expected);
 }
+
+#[test]
+fn forget_coverage_waits_for_the_write_of_another_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    let cache = Cache::open(&path).unwrap();
+    let start: Timestamp = "2028-09-01T00:00:00Z".parse().unwrap();
+    let end: Timestamp = "2028-10-01T00:00:00Z".parse().unwrap();
+    cache.replace_events(start, end, &[]).unwrap();
+    let writer = hold_write_lock(
+        &path,
+        "INSERT INTO metadata(key, value) VALUES('other', 'process')",
+        std::time::Duration::from_millis(300),
+    );
+    cache.forget_coverage(start, end).unwrap();
+    assert!(
+        cache
+            .forget_coverage_outside(start, end)
+            .unwrap()
+            .is_empty()
+    );
+    writer.join().unwrap();
+    assert!(!cache.range_is_fetched(start, end).unwrap());
+}

@@ -8,6 +8,8 @@ import Foundation
             let checks =
                 recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
                 + requestChecks() + timedSwitchChecks() + storeChangeChecks()
+                + mutationTargetChecks()
+                + [(Self.requestThread {}.stackSize == 8 << 20, "request thread has 8 MiB stack")]
             return checks.compactMap { passed, name in
                 passed ? nil : name
             }
@@ -164,6 +166,29 @@ import Foundation
                 (first, "store change resets the store before the next request"),
                 (!second, "store resets once per change"),
                 (!afterRequest, "a request resets a changed store"),
+            ]
+        }
+
+        private func mutationTargetChecks() -> [(Bool, String)] {
+            let start = Date(timeIntervalSince1970: 1_789_000_000.5)
+            let sent = iso.date(from: iso.string(from: start)) ?? start
+            return [
+                (
+                    isMutationTarget(
+                        providerID: "item", start: start, id: "item", occurrenceStart: sent),
+                    "mutation lookup finds a start with a fraction of a second"
+                ),
+                (
+                    !isMutationTarget(
+                        providerID: "item", start: start.addingTimeInterval(1), id: "item",
+                        occurrenceStart: sent),
+                    "mutation lookup refuses a start 1 s away"
+                ),
+                (
+                    !isMutationTarget(
+                        providerID: "other", start: start, id: "item", occurrenceStart: sent),
+                    "mutation lookup refuses another identifier"
+                ),
             ]
         }
 

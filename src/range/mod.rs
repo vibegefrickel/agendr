@@ -58,13 +58,20 @@ impl RangeLoader {
     }
 
     /// Fetches only the gaps in the coverage. An empty response also counts as coverage, so
-    /// that agendr does not ask for the range again.
-    pub async fn ensure_range(&self, request: RangeRequest) -> LoadResult {
+    /// that agendr does not ask for the range again. A covered range gives `None` and reads no
+    /// snapshot, because the app already holds the cached events.
+    pub async fn ensure_range(
+        &self,
+        request: RangeRequest,
+    ) -> Result<Option<(Snapshot, Option<String>)>, String> {
         let gaps = self
             .cache
             .missing_ranges(request.start, request.end)
             .map_err(|error| error.to_string())?;
-        self.load_gaps(gaps, request.all_day_range).await
+        if gaps.is_empty() {
+            return Ok(None);
+        }
+        self.load_gaps(gaps, request.all_day_range).await.map(Some)
     }
 
     /// Fetches the full range again, with or without coverage in the cache. A refresh after an

@@ -1,5 +1,5 @@
 use anyhow::Result;
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use super::Cache;
 
@@ -28,26 +28,33 @@ impl Cache {
             "cache schema version {version} is newer than this agendr release (supports up to {CACHE_SCHEMA_VERSION}); update agendr before opening this cache"
         );
         connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
+        if version == CACHE_SCHEMA_VERSION {
+            return Ok(());
+        }
+        // Another process can migrate the same cache. The immediate transaction waits for it,
+        // and the second read gives the version after its steps.
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: u32 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version < 1 {
-            migrate_to_v1(connection)?;
+            migrate_to_v1(&transaction)?;
         }
         if version < 2 {
-            migrate_to_v2(connection)?;
+            migrate_to_v2(&transaction)?;
         }
         if version < 3 {
-            migrate_to_v3(connection)?;
+            migrate_to_v3(&transaction)?;
         }
         if version < 4 {
-            migrate_to_v4(connection)?;
+            migrate_to_v4(&transaction)?;
         }
+        transaction.commit()?;
         Ok(())
     }
 }
 
 /// Creates the calendar, event and metadata tables.
-fn migrate_to_v1(connection: &mut Connection) -> Result<()> {
-    let transaction = connection.transaction()?;
-    transaction.execute_batch(
+fn migrate_to_v1(connection: &Connection) -> Result<()> {
+    connection.execute_batch(
         "CREATE TABLE IF NOT EXISTS calendars (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
@@ -75,7 +82,6 @@ fn migrate_to_v1(connection: &mut Connection) -> Result<()> {
                  );
                  PRAGMA user_version=1;",
     )?;
-    transaction.commit()?;
     Ok(())
 }
 
@@ -95,25 +101,21 @@ fn migrate_to_v2(connection: &Connection) -> Result<()> {
 }
 
 /// Clears the events and the coverage, and keeps the calendars and their visibility.
-fn migrate_to_v3(connection: &mut Connection) -> Result<()> {
+fn migrate_to_v3(connection: &Connection) -> Result<()> {
     // v2 used the `EventKit` identifier as the event key. All occurrences of a recurring event
     // share that identifier, so the old rows cannot get an occurrence identity. The next refresh
     // fetches the events again.
-    let transaction = connection.transaction()?;
-    transaction.execute("DELETE FROM events", [])?;
-    transaction.execute("DELETE FROM fetched_ranges", [])?;
-    transaction.execute_batch("PRAGMA user_version=3;")?;
-    transaction.commit()?;
+    connection.execute("DELETE FROM events", [])?;
+    connection.execute("DELETE FROM fetched_ranges", [])?;
+    connection.execute_batch("PRAGMA user_version=3;")?;
     Ok(())
 }
 
 /// Adds the default-calendar flag. The next calendar refresh fills it.
-fn migrate_to_v4(connection: &mut Connection) -> Result<()> {
-    let transaction = connection.transaction()?;
-    transaction.execute_batch(
+fn migrate_to_v4(connection: &Connection) -> Result<()> {
+    connection.execute_batch(
         "ALTER TABLE calendars ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
          PRAGMA user_version=4;",
     )?;
-    transaction.commit()?;
     Ok(())
 }

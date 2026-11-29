@@ -130,15 +130,7 @@ impl EventKitBackend {
         match tokio::time::timeout(timeout, receive).await {
             Ok(Ok(result)) => {
                 self.consecutive_timeouts.store(0, Ordering::Relaxed);
-                if matches!(
-                    &result,
-                    Err(BackendError::PermissionDenied
-                        | BackendError::Calendar(CalendarError::PermissionDenied))
-                ) {
-                    self.resources
-                        .states
-                        .send_or_drop(BackendState::PermissionDenied);
-                }
+                self.announce_permission(method, &result);
                 result
             }
             Ok(Err(_)) => {
@@ -154,6 +146,31 @@ impl EventKitBackend {
                 }
                 Err(BackendError::Timeout(method.into()))
             }
+        }
+    }
+
+    /// Sends `PermissionDenied` on a permission error. The user can grant the access while the
+    /// helper runs, so the next reply that proves read access sends `Connected`.
+    fn announce_permission(&self, method: &str, result: &Result<Value, BackendError>) {
+        let denied = &self.resources.permission_denied;
+        match result {
+            Err(
+                BackendError::PermissionDenied
+                | BackendError::Calendar(CalendarError::PermissionDenied),
+            ) => {
+                denied.store(true, Ordering::Relaxed);
+                self.resources
+                    .states
+                    .send_or_drop(BackendState::PermissionDenied);
+            }
+            // The access methods succeed without access. These two methods need read access.
+            Ok(_)
+                if matches!(method, "listCalendars" | "fetchEvents")
+                    && denied.swap(false, Ordering::Relaxed) =>
+            {
+                self.resources.states.send_or_drop(BackendState::Connected);
+            }
+            _ => {}
         }
     }
 

@@ -109,6 +109,28 @@ async fn calendar_permission_denial_announces_the_permission_state() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_read_after_a_permission_denial_announces_the_connection_again() {
+    let helper = helper_script(
+        "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permissionDenied\",\"message\":\"off\"}}\\n'\nIFS= read -r _line\nprintf '{\"protocol\":4,\"id\":2,\"result\":\"denied\"}\\n'\nIFS= read -r _line\nprintf '{\"protocol\":4,\"id\":3,\"result\":[]}\\n'\nsleep 5",
+    );
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mut states = backend.subscribe_backend_state();
+    assert!(matches!(
+        backend.calendars().await,
+        Err(BackendError::PermissionDenied)
+    ));
+    assert_eq!(states.try_recv(), Ok(BackendState::PermissionDenied));
+    backend.authorization_status().await.unwrap();
+    assert!(
+        states.try_recv().is_err(),
+        "the access methods prove no access"
+    );
+    assert!(backend.calendars().await.unwrap().is_empty());
+    assert_eq!(states.try_recv(), Ok(BackendState::Connected));
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn result_of_the_wrong_shape_is_invalid_data_named_after_the_method() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":4,\"id\":1,\"result\":{\"not\":\"a list\"}}'\nsleep 5",
@@ -270,4 +292,40 @@ async fn create_event_with_an_empty_all_day_range_fails_before_any_request_is_se
     );
     assert_eq!(backend.pending_request_count().await, 0);
     assert_eq!(fs::read_to_string(&log).unwrap_or_default(), "");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn fetch_and_delete_send_their_instants_in_the_wire_form() {
+    let directory = tempfile::tempdir().unwrap();
+    let requests = directory.path().join("requests");
+    let helper = helper_script(&format!(
+        "requests={requests:?}\nIFS= read -r line\nprintf '%s\\n' \"$line\" >> \"$requests\"\nprintf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":[]}}'\nIFS= read -r line\nprintf '%s\\n' \"$line\" >> \"$requests\"\nprintf '%s\\n' '{{\"protocol\":4,\"id\":2,\"result\":null}}'\nsleep 5"
+    ));
+    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    // A fraction of whole milliseconds shows the difference: jiff writes `.5`, the wire `.500`.
+    let start: Timestamp = "2026-09-10T08:00:00.5Z".parse().unwrap();
+    let end: Timestamp = "2026-09-11T08:00:00.25Z".parse().unwrap();
+    let request = crate::model::FetchRequest {
+        instant_range: crate::model::InstantRange { start, end },
+        all_day_range: None,
+    };
+    assert!(backend.fetch_events(request, &[]).await.unwrap().is_empty());
+    let target = crate::model::EventMutationTarget {
+        provider_id: "event-1".into(),
+        calendar_id: "calendar-1".into(),
+        occurrence_start: start,
+    };
+    backend
+        .delete_event(target, EventSpan::ThisEvent)
+        .await
+        .unwrap();
+    let lines = fs::read_to_string(&requests).unwrap();
+    let params = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["params"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(params[0]["start"], instant::wire(start));
+    assert_eq!(params[0]["end"], instant::wire(end));
+    assert_eq!(params[1]["occurrenceStart"], instant::wire(start));
 }

@@ -10,7 +10,7 @@ pub use recovery::CacheRecovery;
 
 use anyhow::{Context, Result};
 use jiff::Timestamp;
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 use std::path::{Path, PathBuf};
 
 /// The path of the cache file. Each call opens its own connection.
@@ -133,6 +133,9 @@ impl Cache {
         let mut connection = Connection::open(&self.path)
             .with_context(|| format!("opening cache {}", self.path.display()))?;
         connection.busy_timeout(std::time::Duration::from_secs(2))?;
+        // A deferred transaction that reads first fails at once when another process wrote in
+        // between. An immediate transaction waits for the write lock before it reads.
+        connection.set_transaction_behavior(TransactionBehavior::Immediate);
         operation(&mut connection)
     }
 }

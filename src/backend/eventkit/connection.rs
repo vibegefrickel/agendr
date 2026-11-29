@@ -62,6 +62,9 @@ pub(super) struct ConnectionResources {
     /// Tells if the current helper sent a message. A helper that dies before its first message
     /// keeps the restart delay growing.
     pub(super) answered: AtomicBool,
+    /// Tells if the last sent state is `PermissionDenied`. Only then a successful reply sends
+    /// `Connected` again.
+    pub(super) permission_denied: AtomicBool,
     /// Holds the version mismatch of a helper. A new start of the same helper gives the same
     /// mismatch, so agendr does not start it again.
     pub(super) mismatch: Mutex<Option<ProtocolError>>,
@@ -171,6 +174,7 @@ impl EventKitBackend {
                 close_connection(&resources, terminal_error).await;
             }
         });
+        resources.permission_denied.store(false, Ordering::Relaxed);
         resources.states.send_or_drop(BackendState::Connected);
         Ok(())
     }

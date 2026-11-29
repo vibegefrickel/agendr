@@ -543,3 +543,26 @@ fn a_companion_whose_copy_also_vanished_is_skipped() {
     );
     assert_eq!(file_names(dir.path()).len(), 1);
 }
+
+#[test]
+fn a_second_process_waits_for_a_running_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    Cache::open(&path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE calendars DROP COLUMN is_default;
+             PRAGMA user_version=3;",
+        )
+        .unwrap();
+    let migration = hold_write_lock(
+        &path,
+        "ALTER TABLE calendars ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
+         PRAGMA user_version=4;",
+        std::time::Duration::from_millis(300),
+    );
+    let cache = Cache::open(&path).unwrap();
+    migration.join().unwrap();
+    assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
+}

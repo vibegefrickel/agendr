@@ -84,6 +84,7 @@ impl EventKitBackend {
             reconnect,
             spawn_lock: Mutex::new(()),
             answered: AtomicBool::new(false),
+            permission_denied: AtomicBool::new(false),
             mismatch: Mutex::new(None),
         });
         Self::start_connection(&resources).await?;
@@ -184,8 +185,8 @@ impl CalendarBackend for EventKitBackend {
         self.call(
             "fetchEvents",
             json!({
-                "start": request.instant_range.start,
-                "end": request.instant_range.end,
+                "start": instant::wire(request.instant_range.start),
+                "end": instant::wire(request.instant_range.end),
                 "calendarIds": calendar_ids,
                 "fetchRequest": request,
             }),
@@ -220,7 +221,7 @@ impl CalendarBackend for EventKitBackend {
         target: crate::model::EventMutationTarget,
         span: EventSpan,
     ) -> Result<(), BackendError> {
-        self.call("deleteEvent", json!({ "id": target.provider_id, "calendarId": target.calendar_id, "occurrenceStart": target.occurrence_start, "span": span }))
+        self.call("deleteEvent", json!({ "id": target.provider_id, "calendarId": target.calendar_id, "occurrenceStart": instant::wire(target.occurrence_start), "span": span }))
             .await
     }
 

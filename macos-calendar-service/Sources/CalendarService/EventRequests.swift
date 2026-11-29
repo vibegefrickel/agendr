@@ -88,13 +88,24 @@ extension CalendarService {
         )
         guard
             let event = store.events(matching: predicate).first(where: {
-                $0.eventIdentifier == id
-                    && abs($0.startDate.timeIntervalSince(occurrenceStart)) < 0.001
+                isMutationTarget(
+                    providerID: $0.eventIdentifier ?? $0.calendarItemIdentifier,
+                    start: $0.startDate, id: id, occurrenceStart: occurrenceStart)
             })
         else {
             throw ServiceFailure("notFound", "event occurrence is unavailable")
         }
         return event
+    }
+
+    /// Matches the identity that `eventJSON` sends.
+    ///
+    /// That identity has the fallback identifier and a start in whole seconds, so a start with a
+    /// fraction differs by less than 1 s.
+    func isMutationTarget(providerID: String, start: Date, id: String, occurrenceStart: Date)
+        -> Bool
+    {
+        providerID == id && abs(start.timeIntervalSince(occurrenceStart)) < 1
     }
 
     /// Each value other than `futureEvents` changes only the one occurrence.

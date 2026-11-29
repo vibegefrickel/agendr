@@ -34,15 +34,16 @@ pub(super) async fn load_visible_range(
     updates.send_or_drop(WorkerUpdate::RangeStarted(request.id));
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
     let result = if force_refresh {
-        loader.refresh_range(request).await
+        loader.refresh_range(request).await.map(Some)
     } else {
         loader.ensure_range(request).await
     };
     let failure = match result {
-        Ok((snapshot, first_error)) => {
+        Ok(Some((snapshot, first_error))) => {
             updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
             first_error
         }
+        Ok(None) => None,
         Err(error) => Some(error),
     };
     updates.send_or_drop(match failure {
@@ -144,14 +145,17 @@ async fn refresh_window(
         })
         .await?;
     updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
-    if let Some(error) = first_error {
-        return Err(error);
+    if first_error.is_none() {
+        tracing::debug!(snapshot = "updated", "cache refresh completed");
     }
-    tracing::debug!(snapshot = "updated", "cache refresh completed");
-    if outside == OutsideCoverage::Refetch {
-        refetch_outside_window(&loader, updates, released).await?;
-    }
-    Ok(())
+    // A failed window chunk does not stop the refetch, so that a viewed range outside the
+    // window still shows the store change. The window error comes first.
+    let outside_result = if outside == OutsideCoverage::Refetch {
+        refetch_outside_window(&loader, updates, released).await
+    } else {
+        Ok(())
+    };
+    first_error.map_or(outside_result, Err)
 }
 
 /// If macOS has no answer yet, asks for the calendar access. Stores the state. Any state
