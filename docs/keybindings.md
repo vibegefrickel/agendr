@@ -253,7 +253,8 @@ In the create form:
 
 ## Mouse
 
-No feature needs the mouse. A click selects the day or the event under the pointer. The wheel
+No feature needs the mouse. A click selects the day or the event under the pointer. The Agenda
+ignores clicks. The wheel
 scrolls the time grid by one hour. In the Help and in VIEW, the wheel scrolls one line, like
 `j` and `k`. Other popups ignore the wheel. In the Calendar Manager, a click on a calendar
 selects it, and a second click shows or hides it. A click in the details pane moves the focus
@@ -328,6 +329,11 @@ stays text. Before a clock shape, `at`
 starts a time. Before another word, `at` starts a location. A line without a time creates an
 all-day event. A start without an end uses `event.default_duration_minutes`. A range can end at
 `24:00`.
+
+A time can also have `am` or `pm`: `1pm`, `1:30pm` or `at 1 pm`. `12am` is 00:00, and `12pm` is
+12:00. A separate `am` or `pm` word counts only when the time then ends the line, because
+German `am` means "on the". So `Treffen um 10 am Bahnhof` keeps "am Bahnhof" in the title. A
+range needs `am` or `pm` on both times: `9am-1pm`. `1-2pm` is invalid.
 
 `im`, `in`, `bei`, `at` and `@` start the location. As the last word of the line, `im`, `in`,
 `bei` and `at` are text, so `Check in` is a title. `mit` and `with` end the location, and they go
