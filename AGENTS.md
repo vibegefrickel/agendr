@@ -260,6 +260,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     questions are `*_question_120x40`. They replace the old `*_confirm` and `*_scope` names.
     The fixture `dense_day_app` (`src/ui/test_support.rs`) uses a fixed day (2026-11-18) and a
     fixed clock at noon of that day in the zone of the machine, so no test reads the real clock.
+    The fixture `app_with_mock_events` (`src/app/test_support.rs`) seeds the mock events around
+    `MOCK_DAY`, the same day, with the same fixed clock.
   - `eventkit_ipc.rs` talks to the debug helper (`AGENDR_SERVICE`). If no helper build exists,
     it skips. `just test` builds it first. It also runs `agendr-service --self-test` (debug
     build only), which checks the update rules and the request errors without
