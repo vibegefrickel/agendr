@@ -2,22 +2,21 @@
 
 ## Handoff
 
-- Date: 2026-11-20
-- Commit: 547bad2
-- Done: the input rewrite (`docs/input-rewrite.md`): the text field with `Ctrl-G`, the insert
-  line with German and English phrases, multi-day lengths and repeats, the read-only editor
-  `VIEW`. The tuilibr chrome: the status bar, the omnibox row, the confirm questions in it, every
-  popup through `dialog_box`, the two-pane Calendar Manager (`m`), the terminal session.
-- Done: chrono to jiff 1, Rust 1.100, version 0.1.0, the stricter checks with `audit` in `check`,
-  the NOW line that yields to event boxes, the grid marks `▔` and `⠉` at the top of the row,
-  the dialog padding of tuilibr. The upstream CHANGELOG is gone. The flaky PTY tests are fixed
-  at the cause: the key order in the event loop, the lost key after the editor, torn frames.
-  The nextest `ci` profile no longer retries the PTY tests.
+- Date: 2026-11-29
+- Commit: d75debf
+- Done: two audit rounds (28 and 29 November) and their open items, the commits ad5a1a9 to
+  d75debf. Undo and save keep the data that the user did not edit, the day and DST rules moved
+  to `local_time`, the mock run has its own cache, a failed refresh loses its coverage, and the
+  test fixtures use a fixed day and clock.
+- Done: the opt-in live test `just live-test` against a temporary calendar. It passes.
+- Done: the helper reads stdin on its own thread and runs the main run
+  loop, so `storeChanged` arrives. Before, agendr never reloaded after a change in another app.
+  `calendar.delete` removes every calendar that is not immutable, iCloud included.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): push the 3 local commits. The upstream tags are deleted, and the installed agendr
-  is current.
-- Health: `just check` passes with 1309 tests and prints no warning. No known flaky test. No live
-  worker.
+- Open (user): commit this handoff and the README key fix. Commit 656cf4c has the same subject
+  as 7502b80. Reword it only if you want.
+- Health: `just check` passes with 1359 tests and 3 skipped (the performance audit, the two live
+  tests). `just live-test` passes. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
@@ -192,26 +191,6 @@ place. The create form and the delete confirmation stay as popups.
       `tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal`. It timed out after
       10 s in some full runs and passed alone. The nextest `ci` profile no longer retries the PTY
       tests, so a new flaky test fails at once.
-
-## Audit of 28 November 2026
-
-Two audit rounds ran on 28 and 29 November 2026. The fixes are the commits ad5a1a9 to 084b634.
-When every item is ticked, this list ends. Do not add items from a new
-audit pass here.
-
-- [x] Fixed on 29 November 2026 (378ee94): `app_with_mock_events` seeds the mock around
-      `MOCK_DAY` (2026-11-18) with a fixed clock. Before, it used the real today and the
-      system clock. The workaround in `src/app/drag/tests/dispatch.rs` is gone.
-- [x] Closed on 29 November 2026 without a change: `src/backend/mock/calendar_backend.rs`
-      tests `end.time() == Time::midnight()` in `utc_dates_touched`. That function works in
-      UTC, which has no DST gap, so a UTC midnight is always the exact end of a UTC date.
-- [x] Fixed on 29 November 2026 (e601a88): a failed chunk of a loaded range kept its old rows
-      and stayed marked as fetched. Now `Cache::forget_coverage` removes the chunk from the
-      coverage, and the next view fetches it again.
-- [x] Fixed on 29 November 2026 (59da2db): two helper fixes had no test against a real
-      calendar: the store reset after a change from another process, and the zone of an
-      all-day event that becomes timed. `just live-test` runs both cases in a temporary
-      calendar.
 
 ## Decisions of the maintainer
 

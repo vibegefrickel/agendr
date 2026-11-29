@@ -66,7 +66,7 @@ helper, the calendar permission and the number of calendars. It never shows even
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
   of a recurring event.
 - Recurrence rules and alarms as native EventKit data.
-- A Calendar Manager (`gc`): create, rename, recolor and delete calendars.
+- A Calendar Manager (`m`): create, rename, recolor and delete calendars.
 - Search over titles, notes, locations and participants, also offline.
 - A demo mode with sample calendars: `agendr --mock`.
 
