@@ -44,6 +44,7 @@ just coverage-html   # the same as an HTML report in target/llvm-cov/html
 just build           # release binary + release helper, staged in target/release/
 just run [ARGS]      # build, then start the TUI (`just run --mock` uses demo calendars)
 just doctor          # build, then `agendr doctor`
+just live-test       # the opt-in live test against a temporary calendar (needs Calendar access)
 just install         # into PREFIX (default ~/.local): bin/agendr, libexec/agendr/agendr-service
 just fmt | lint | doc | deny | outdated   # the single steps; `just --list` has the rest
 ```
@@ -265,8 +266,13 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
     calendar access.
   - `performance_audit.rs` is `#[ignore]`. Run it with
     `cargo test --release --test performance_audit -- --ignored --nocapture`.
+  - `eventkit_live.rs` is `#[ignore]` and opt-in. Only `just live-test` runs it, because the
+    recipe sets `AGENDR_LIVE_CALENDAR_TEST=1`. Without the variable, full Calendar access or a
+    helper build, each test skips. Each test makes a temporary calendar
+    `agendr-live-test-<uuid>`, works only in it, and a drop guard deletes it again.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
-  `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`.
+  `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`. The one exception is
+  `tests/eventkit_live.rs`: it runs by hand only and works in its own temporary calendar.
 - **Tests read a drawn buffer through `tuilibr::frame::buffer`** (`rows`, `row`, `find`,
   `joined`). The text of the whole screen is `buffer::joined(..)`.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
