@@ -374,23 +374,11 @@ async fn j_walks_the_events_of_the_active_date_and_page_keys_scroll_only_the_tim
 }
 
 #[test]
-fn a_and_i_open_the_insert_line() {
+fn a_opens_the_insert_line_and_i_does_not() {
     let mut app = zoom_app();
-    for key in ['a', 'i'] {
-        app.handle_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
-        assert_eq!(app.mode(), Mode::InsertLine, "key {key}");
-        app.close_all_modals();
-    }
-}
-
-#[test]
-fn the_palette_zoom_commands_run_the_zoom_keys() {
-    let mut app = zoom_app();
-    assert!(app.execute_palette(PaletteCommand::ZoomOut).is_some());
-    assert_eq!(app.zoom, Zoom::Days(9));
-    assert!(app.execute_palette(PaletteCommand::ZoomIn).is_some());
-    assert_eq!(app.zoom, Zoom::Days(7));
-    assert!(app.execute_palette(PaletteCommand::InsertEvent).is_none());
+    app.handle_key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
+    assert_eq!(app.mode(), Mode::Normal);
+    app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::InsertLine);
 }
 
@@ -783,7 +771,7 @@ async fn the_year_level_selects_no_event_for_the_keys_or_the_wheel() {
     assert!(press_range(&mut app, '-').is_some());
     assert_eq!(app.zoom, Zoom::Year);
     assert_eq!(app.selected_event_ref(), None);
-    for key_character in ['e', 'd', 'D'] {
+    for key_character in ['e', 'x', 'D'] {
         assert!(app.handle_key(key(key_character)).is_none());
         assert_eq!(app.mode(), Mode::Normal, "{key_character}");
     }
@@ -806,7 +794,7 @@ async fn the_years_level_selects_no_event_for_the_keys_or_the_wheel() {
     assert!(app.selected_event_ref().is_some());
     app.set_zoom(Zoom::Years);
     assert_eq!(app.selected_event_ref(), None);
-    for key_character in ['e', 'd', 'D'] {
+    for key_character in ['e', 'x', 'D'] {
         assert!(app.handle_key(key(key_character)).is_none());
         assert_eq!(app.mode(), Mode::Normal, "{key_character}");
     }

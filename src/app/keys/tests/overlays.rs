@@ -206,83 +206,65 @@ async fn search_enter_clears_the_selection_when_the_result_is_hidden() {
     assert!(app.selected_event_ref().is_none());
 }
 
-/// Gives the row of `command` in the unfiltered palette.
-fn palette_row(app: &App, command: PaletteCommand) -> usize {
-    app.palette_entries()
-        .iter()
-        .position(|entry| entry.command == command)
-        .unwrap()
+#[tokio::test]
+async fn the_command_line_completes_with_tab_and_closes_with_esc() {
+    let mut app = app_on_fixed_day().await;
+    let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    app.handle_key(key(':'));
+    assert_eq!(app.mode(), Mode::Command);
+
+    // `date` and `delete` share only the `d`, so Tab keeps the text.
+    app.handle_key(key('d'));
+    app.handle_key(press(KeyCode::Tab));
+    assert_eq!(app.input_line(), Some("d"));
+    app.handle_key(key('e'));
+    app.handle_key(press(KeyCode::Tab));
+    assert_eq!(app.input_line(), Some("delete"));
+
+    assert!(app.handle_key(press(KeyCode::Esc)).is_none());
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(status_text(&app), None);
 }
 
 #[tokio::test]
-async fn palette_modal_navigates_and_runs_commands() {
+async fn the_command_line_names_why_a_line_runs_nothing() {
     let mut app = app_on_fixed_day().await;
-    app.clear_event_selection();
-    app.handle_key(key(':'));
-    assert_eq!(app.mode(), Mode::Palette);
-
-    app.handle_key(key('q'));
-    assert_eq!(app.query_list().unwrap().query.text(), "q");
-    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
-    assert_eq!(app.query_list().unwrap().query.text(), "q");
-    app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
-    assert_eq!(app.query_list().unwrap().query.text(), "");
-
-    let press = |code, modifiers| KeyEvent::new(code, modifiers);
-    for (pressed, selected) in [
-        (press(KeyCode::Down, KeyModifiers::NONE), 1),
-        (press(KeyCode::Tab, KeyModifiers::NONE), 2),
-        (press(KeyCode::Up, KeyModifiers::NONE), 1),
-        (press(KeyCode::BackTab, KeyModifiers::SHIFT), 0),
-        (press(KeyCode::BackTab, KeyModifiers::SHIFT), 0),
+    for (line, error) in [
+        ("zzz", "unknown command: zzz"),
+        ("help!", "no ! for :help"),
+        ("date someday", "not a date: someday"),
     ] {
-        app.handle_key(pressed);
-        assert_eq!(app.query_list().unwrap().selected, selected, "{pressed:?}");
+        assert!(run_command_line(&mut app, line).is_none(), "{line}");
+        assert_eq!(app.mode(), Mode::Normal, "{line}");
+        assert_eq!(status_text(&app), Some(error), "{line}");
     }
 
-    // Without a selection, Edit Event is unavailable and shows its reason.
-    let edit = palette_row(&app, PaletteCommand::EditEvent);
-    let entry = app.palette_entries()[edit];
-    assert!(!entry.enabled());
-    app.query_list_mut().unwrap().selected = edit;
-    assert!(
-        app.handle_key(press(KeyCode::Enter, KeyModifiers::NONE))
-            .is_none()
-    );
-    assert_eq!(status_text(&app), Some(entry.unavailable_reason()));
-    assert_eq!(app.mode(), Mode::Palette);
-
-    // A query without a match leaves Enter without an entry.
     app.clear_status();
-    app.query_list_mut().unwrap().query = "zzz".into();
-    assert!(app.palette_entries().is_empty());
-    assert!(
-        app.handle_key(press(KeyCode::Enter, KeyModifiers::NONE))
-            .is_none()
-    );
-    assert_eq!(app.mode(), Mode::Palette);
-    assert!(app.status().is_none());
-    app.query_list_mut().unwrap().query = tuilibr::text_field::TextField::default();
+    assert!(run_command_line(&mut app, "  ").is_none());
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(status_text(&app), None);
+}
 
-    app.query_list_mut().unwrap().selected = palette_row(&app, PaletteCommand::Refresh);
+#[tokio::test]
+async fn the_date_command_goes_to_the_date_after_its_name() {
+    let mut app = app_on_fixed_day().await;
     assert!(matches!(
-        app.handle_key(press(KeyCode::Enter, KeyModifiers::NONE)),
-        Some(AppCommand::Worker(WorkerCommand::Refresh))
+        run_command_line(&mut app, "date tomorrow"),
+        Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
+    assert_eq!(app.active_date, date(2026, 9, 11));
     assert_eq!(app.mode(), Mode::Normal);
 }
 
 #[tokio::test]
-async fn palette_date_jump_clears_the_palette_query() {
+async fn the_help_command_opens_the_help_at_its_end() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key(':'));
-    app.query_list_mut().unwrap().query = "go to".into();
-    app.execute_action(UserAction::OpenDateJump);
-    assert!(matches!(
-        app.modal_stack.as_slice(),
-        [Modal::Palette(palette), Modal::DateJump(input)]
-            if palette.query.text().is_empty() && input.text().is_empty()
-    ));
+    assert!(run_command_line(&mut app, "help").is_none());
+    assert_eq!(app.mode(), Mode::Help);
+    // The draw moves the offset back to the scroll limit, where the commands stand.
+    assert_eq!(app.help_scroll(), Some(u16::MAX));
+    app.limit_help_scroll(40);
+    assert_eq!(app.help_scroll(), Some(40));
 }
 
 #[tokio::test]
@@ -326,7 +308,7 @@ async fn an_overlay_handler_without_its_overlay_changes_nothing() {
     let status_before = status_text(&app).map(str::to_owned);
     let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
     assert!(app.handle_search(enter).is_none());
-    assert!(app.handle_palette(enter).is_none());
+    assert!(app.handle_command_line(enter).is_none());
     assert!(app.handle_date_jump(enter).is_none());
     assert_eq!(app.mode(), Mode::Normal);
     assert_eq!(app.active_date, FIXED_DAY);

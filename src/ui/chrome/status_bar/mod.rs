@@ -4,7 +4,7 @@
 //! and the status text.
 
 use super::super::text::time_text;
-use crate::app::{App, Mode};
+use crate::app::{App, GO_KEYS, Mode};
 use crate::model::Event;
 use jiff::SignedDuration;
 use ratatui::{
@@ -14,7 +14,7 @@ use ratatui::{
     text::Span,
     widgets::Clear,
 };
-use tuilibr::frame::{BarView, ModeView, draw_bar};
+use tuilibr::frame::{self, BarView, ModeView, draw_bar, prefix_hint};
 use tuilibr::time::bar_date;
 
 /// The days after now in which the status bar looks for the next event.
@@ -34,11 +34,19 @@ fn bar_view(app: &App) -> BarView {
     BarView {
         mode: mode_view(app.mode()),
         left: next_event_span(app).into_iter().collect(),
-        middle: Vec::new(),
+        middle: go_hint(app).into_iter().collect(),
         right: vec![app.zoom.name().to_ascii_uppercase(), bar_date(&now)],
         time: time_text(app, &now),
         icons: vec![sync_icon(app)],
     }
+}
+
+/// Gives the which-key hint while `g` waits for its second key.
+fn go_hint(app: &App) -> Option<frame::BarText> {
+    if app.mode() != Mode::Normal || !app.waits_for_go_key() {
+        return None;
+    }
+    prefix_hint(&GO_KEYS.map(|(row, _)| row), "g", frame::accent_bold())
 }
 
 /// Names the mode in the vim style. The modes of the Calendar Manager share one name.
@@ -47,7 +55,7 @@ const fn mode_name(mode: Mode) -> &'static str {
         Mode::Normal => "NORMAL",
         Mode::InsertLine => "INSERT",
         Mode::Search => "SEARCH",
-        Mode::Palette => "COMMAND",
+        Mode::Command => "COMMAND",
         Mode::DateJump => "DATE",
         Mode::Form => "EDIT",
         Mode::View => "VIEW",
@@ -68,7 +76,7 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Normal => Color::Red,
         Mode::InsertLine => Color::LightGreen,
         Mode::Search | Mode::DateJump => Color::Blue,
-        Mode::Palette => Color::Yellow,
+        Mode::Command => Color::Yellow,
         Mode::Form
         | Mode::View
         | Mode::Help

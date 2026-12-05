@@ -89,7 +89,7 @@ fn every_mode_has_a_vim_like_name_and_a_color_of_its_family() {
         (Mode::InsertLine, "INSERT", Color::LightGreen),
         (Mode::Search, "SEARCH", Color::Blue),
         (Mode::DateJump, "DATE", Color::Blue),
-        (Mode::Palette, "COMMAND", Color::Yellow),
+        (Mode::Command, "COMMAND", Color::Yellow),
         (Mode::Form, "EDIT", Color::LightCyan),
         (Mode::View, "VIEW", Color::LightCyan),
         (Mode::Help, "HELP", Color::LightCyan),
@@ -110,7 +110,7 @@ fn every_mode_has_a_vim_like_name_and_a_color_of_its_family() {
 
 #[test]
 fn the_mode_view_has_the_name_the_first_letter_and_the_mode_color() {
-    let mode = mode_view(Mode::Palette);
+    let mode = mode_view(Mode::Command);
     assert_eq!(mode.name, "COMMAND");
     assert_eq!(mode.short_name, "C");
     assert_eq!(mode.color, Color::Yellow);
@@ -166,6 +166,32 @@ async fn a_message_and_a_query_leave_the_next_event_and_the_middle_empty() {
     assert!(line.contains(next), "{line:?}");
     assert!(!line.contains("Permission denied"), "{line:?}");
     assert!(!line.contains("/review"), "{line:?}");
+}
+
+#[tokio::test]
+async fn the_g_prefix_shows_the_go_keys_in_the_middle_until_the_second_key() {
+    let mut app = app_with_events(&[]).await;
+    let g = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('g'));
+    app.handle_key(g);
+    let line = row(&bar_buffer(&app, 120), 0);
+    assert!(line.contains("g:"), "{line:?}");
+    for (row, _) in GO_KEYS {
+        assert!(
+            line.contains(&format!("{} {}", row.key, row.label)),
+            "{line:?}"
+        );
+    }
+
+    // An overlay above the waiting `g` hides the hint.
+    app.enter_modal(Modal::Help { scroll: 0 });
+    assert!(app.waits_for_go_key());
+    assert!(bar_view(&app).middle.is_empty());
+    app.close_all_modals();
+
+    app.handle_key(crossterm::event::KeyEvent::from(
+        crossterm::event::KeyCode::Esc,
+    ));
+    assert!(bar_view(&app).middle.is_empty());
 }
 
 #[tokio::test]

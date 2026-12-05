@@ -4,15 +4,14 @@ use crate::{
     app::{
         EventMutation,
         event_form::EditorMode,
-        palette::PaletteCommand,
         test_support::{
-            FIXED_DAY, app_on_fixed_day, app_with_mock_events, event_mutation, key, snapshot_event,
-            snapshot_event_mut, status_text,
+            FIXED_DAY, app_on_fixed_day, app_with_mock_events, event_mutation, key,
+            run_command_line, snapshot_event, snapshot_event_mut, status_text,
         },
     },
     config::Config,
     hit_test::CalendarHitTarget,
-    model::{EventSpan, EventTimeInput, Snapshot},
+    model::{EventSpan, EventTimeInput, RecurrenceMutationScope, Snapshot},
 };
 
 use crossterm::event::KeyEventKind;

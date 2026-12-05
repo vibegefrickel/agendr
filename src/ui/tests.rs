@@ -517,7 +517,7 @@ fn text_inputs(app: &App) -> Vec<(&'static str, Modal)> {
         ("insert line", Modal::InsertLine("dense".into())),
         ("date jump", Modal::DateJump("dense".into())),
         ("search", Modal::Search(query())),
-        ("palette", Modal::Palette(query())),
+        ("command line", Modal::Command("dense".into())),
         ("event form", Modal::Form(Box::new(form))),
         ("calendar create", Modal::CalendarCreate(calendar_form)),
         (
@@ -543,8 +543,10 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
     read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
     let mut modals = text_inputs(&app);
     // The Name field of the Calendar Manager lies in a pane, not in a dialog box. The insert
-    // line and the date jump lie in the omnibox.
-    modals.retain(|(name, _)| !["calendar name", "insert line", "date jump"].contains(name));
+    // line, the date jump and the command line lie in the omnibox.
+    modals.retain(|(name, _)| {
+        !["calendar name", "insert line", "date jump", "command line"].contains(name)
+    });
     modals.extend([
         ("help", Modal::Help { scroll: 0 }),
         ("view", Modal::Form(Box::new(read_only))),
@@ -552,7 +554,6 @@ async fn each_dialog_box_shows_its_title_and_its_key_hint() {
     for (name, modal) in modals {
         let (title, hint) = match name {
             "search" => ("Global Search", "↑↓ result · Enter show · Esc close"),
-            "palette" => ("Command Palette", "↑↓ command · Enter run · Esc close"),
             "event form" => ("Create Event", "Tab field · Ctrl-S save · Esc cancel"),
             "calendar create" => (
                 "Create Calendar",

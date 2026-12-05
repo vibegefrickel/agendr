@@ -13,8 +13,11 @@ use tuilibr::frame::Choice;
 pub enum RecurrenceMutationAction {
     /// The editor saves a change of the event.
     Edit,
-    /// The user deletes the event.
-    Delete,
+    /// The user deletes the event. `ask` is false after `:delete!`: no delete question follows.
+    Delete {
+        /// The delete question follows the scope question.
+        ask: bool,
+    },
     /// The user moves the event to the target.
     Move(EventMoveTarget),
 }
@@ -32,7 +35,7 @@ impl RecurringMutation {
     /// Gives the mode of the scope question. A delete asks another title than an edit or a move.
     pub(in crate::app) const fn mode(&self) -> Mode {
         match self.action {
-            RecurrenceMutationAction::Delete => Mode::RecurringDeleteScope,
+            RecurrenceMutationAction::Delete { .. } => Mode::RecurringDeleteScope,
             RecurrenceMutationAction::Edit | RecurrenceMutationAction::Move(_) => {
                 Mode::RecurringEditScope
             }
@@ -69,20 +72,51 @@ const fn recurrence_scope_for(span: EventSpan) -> RecurrenceMutationScope {
 }
 
 impl App {
-    /// Asks before a delete. A recurring event asks for the scope first.
-    pub(in crate::app) fn begin_delete_event(&mut self, event: Event) {
+    /// Asks before a delete, or deletes at once without `ask`. A recurring event asks for the
+    /// scope first.
+    pub(in crate::app) fn begin_delete_event(
+        &mut self,
+        event: Event,
+        ask: bool,
+    ) -> Option<AppCommand> {
         if !self.require_writable_calendar(&event) {
-            return;
+            return None;
         }
         self.ensure_interaction_context(&event);
         if event.has_recurrence {
-            self.ask_recurring_scope(event.id, RecurrenceMutationAction::Delete);
-            return;
+            self.ask_recurring_scope(event.id, RecurrenceMutationAction::Delete { ask });
+            return None;
         }
-        self.enter_modal(Modal::Delete(DeleteFlow {
+        let flow = DeleteFlow {
             event_id: event.id,
             recurrence_scope: None,
-        }));
+        };
+        if ask {
+            self.enter_modal(Modal::Delete(flow));
+            return None;
+        }
+        self.delete_now(flow)
+    }
+
+    /// Closes the questions and deletes the event of `flow`, if it still exists.
+    fn delete_now(&mut self, flow: DeleteFlow) -> Option<AppCommand> {
+        self.close_all_modals();
+        if self
+            .visible_events()
+            .iter()
+            .any(|event| event.id == flow.event_id)
+        {
+            return Some(
+                EventMutation::Delete {
+                    span: flow.span(),
+                    event_id: flow.event_id,
+                    recurrence_scope: flow.recurrence_scope,
+                }
+                .into(),
+            );
+        }
+        self.set_error("Event no longer exists");
+        None
     }
 
     /// Opens the scope question for `action` on the recurring event `event_id`.
@@ -105,22 +139,7 @@ impl App {
                 let Some(Modal::Delete(flow)) = self.modal().cloned() else {
                     return None;
                 };
-                self.close_all_modals();
-                if self
-                    .visible_events()
-                    .iter()
-                    .any(|event| event.id == flow.event_id)
-                {
-                    return Some(
-                        EventMutation::Delete {
-                            span: flow.span(),
-                            event_id: flow.event_id,
-                            recurrence_scope: flow.recurrence_scope,
-                        }
-                        .into(),
-                    );
-                }
-                self.set_error("Event no longer exists");
+                return self.delete_now(flow);
             }
         }
         None
@@ -159,11 +178,15 @@ impl App {
                 form.recurrence_scope = Some(recurrence_scope);
                 self.replace_modal(Modal::Form(Box::new(form)));
             }
-            RecurrenceMutationAction::Delete => {
-                self.replace_modal(Modal::Delete(DeleteFlow {
+            RecurrenceMutationAction::Delete { ask } => {
+                let flow = DeleteFlow {
                     event_id: event.id,
                     recurrence_scope: Some(recurrence_scope),
-                }));
+                };
+                if !ask {
+                    return self.delete_now(flow);
+                }
+                self.replace_modal(Modal::Delete(flow));
             }
             RecurrenceMutationAction::Move(target) => {
                 self.leave_modal();

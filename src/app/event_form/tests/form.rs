@@ -360,7 +360,7 @@ async fn the_all_day_toggle_keeps_the_alarm_edits_of_the_user() {
     }];
     app.begin_edit_event(event);
     select_form_field(&mut app, FormField::Alarms);
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     let edited = app.event_form().unwrap().alarm_state.clone();
     select_form_field(&mut app, FormField::AllDay);
 

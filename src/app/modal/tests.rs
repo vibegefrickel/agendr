@@ -1,7 +1,6 @@
 use super::*;
 use crate::app::{
     Zoom,
-    palette::PaletteCommand,
     test_support::{app_with_mock_events, key},
     timeline::TimelineViewportOwner,
 };
@@ -9,19 +8,22 @@ use crate::{config::Config, model::Snapshot};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[tokio::test]
-async fn modal_stack_returns_palette_after_cancelling_date_jump() {
+async fn the_date_command_replaces_the_command_line_with_the_date_line() {
     let (mut app, _) = app_with_mock_events().await;
 
     app.handle_key(key(':'));
-    assert_eq!(app.mode(), Mode::Palette);
-    assert_eq!(app.modal_stack.len(), 1);
-    app.execute_palette(PaletteCommand::GoToDate);
+    assert_eq!(app.mode(), Mode::Command);
+    for character in "date".chars() {
+        app.handle_key(key(character));
+    }
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::DateJump);
-    assert_eq!(app.modal_stack.len(), 2);
-
-    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert_eq!(app.mode(), Mode::Palette);
     assert_eq!(app.modal_stack.len(), 1);
+    for character in "2026".chars() {
+        app.handle_key(key(character));
+    }
+    assert_eq!(app.input_line(), Some("2026"));
+
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.modal_stack.is_empty());
@@ -39,7 +41,7 @@ async fn event_actions_return_to_the_normal_mode_without_losing_the_selection() 
     assert_eq!(app.mode(), Mode::Normal);
     assert_eq!(app.selected_event_ref().unwrap().id, selected_id);
 
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     assert_eq!(app.mode(), Mode::Delete);
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Normal);
@@ -110,24 +112,6 @@ async fn duplicate_cancel_returns_with_the_original_occurrence() {
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Normal);
     assert_eq!(app.selected_event_ref().unwrap().id, original_id);
-}
-
-#[tokio::test]
-async fn the_date_jump_types_into_its_own_buffer_and_not_into_the_palette() {
-    let (mut app, _) = app_with_mock_events().await;
-    app.handle_key(key(':'));
-    for character in "date".chars() {
-        app.handle_key(key(character));
-    }
-    app.execute_palette(PaletteCommand::GoToDate);
-    for character in "2026".chars() {
-        app.handle_key(key(character));
-    }
-    assert_eq!(app.input_line(), Some("2026"));
-
-    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert_eq!(app.mode(), Mode::Palette);
-    assert_eq!(app.query_list().unwrap().query.text(), "");
 }
 
 #[tokio::test]

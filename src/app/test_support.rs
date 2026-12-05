@@ -161,10 +161,10 @@ impl App {
         }
     }
 
-    /// Gives the open search or palette.
+    /// Gives the open search.
     pub(super) fn query_list(&self) -> Option<&QueryList> {
         match self.modal()? {
-            Modal::Search(list) | Modal::Palette(list) => Some(list),
+            Modal::Search(list) => Some(list),
             _ => None,
         }
     }
@@ -177,10 +177,10 @@ impl App {
         WorkerCommand::EnsureRange(self.visible_range_request()).into()
     }
 
-    /// Gives a mutable reference to the open search or palette.
+    /// Gives a mutable reference to the open search.
     pub(super) fn query_list_mut(&mut self) -> Option<&mut QueryList> {
         match self.modal_mut()? {
-            Modal::Search(list) | Modal::Palette(list) => Some(list),
+            Modal::Search(list) => Some(list),
             _ => None,
         }
     }
@@ -188,7 +188,9 @@ impl App {
     /// Gives the input line of the open insert line or date jump.
     pub(super) fn input_line(&self) -> Option<&str> {
         match self.modal()? {
-            Modal::InsertLine(input) | Modal::DateJump(input) => Some(input.text()),
+            Modal::InsertLine(input) | Modal::DateJump(input) | Modal::Command(input) => {
+                Some(input.text())
+            }
             _ => None,
         }
     }
@@ -222,6 +224,16 @@ impl App {
             _ => None,
         }
     }
+}
+
+/// Types `:`, then `line`, then Enter, and gives the result of the Enter, like a user at the
+/// command line.
+pub(super) fn run_command_line(app: &mut App, line: &str) -> Option<AppCommand> {
+    app.handle_key(key(':'));
+    for character in line.chars() {
+        app.handle_key(key(character));
+    }
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
 }
 
 /// Opens the search with `query` as the only overlay, as if the user typed it.

@@ -1,4 +1,4 @@
-//! The user actions and their dispatcher: the one path from a key, the palette or a drop to
+//! The user actions and their dispatcher: the one path from a key, the command line or a drop to
 //! an event workflow.
 
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
 use jiff::civil::Date;
 use tuilibr::text_field::TextField;
 
-/// An intent of the keys, the palette or the pointer. `App::execute_action` is the only entry
+/// An intent of the keys, the command line or the pointer. `App::execute_action` is the only entry
 /// that starts an event workflow from the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UserAction {
@@ -20,8 +20,13 @@ pub enum UserAction {
     EditEvent(String),
     /// Opens the editor with a copy of the event with this id.
     DuplicateEvent(String),
-    /// Asks to delete the event with this id.
-    DeleteEvent(String),
+    /// Deletes the event with this id, after the delete question.
+    DeleteEvent {
+        /// The id of the event.
+        id: String,
+        /// The delete question comes first. `:delete!` turns it off.
+        ask: bool,
+    },
     /// Moves an event to a new place.
     MoveEvent {
         /// The id of the event that moves.
@@ -103,9 +108,9 @@ impl App {
                 let event = self.action_event(&id)?;
                 self.begin_duplicate_event(&event);
             }
-            UserAction::DeleteEvent(id) => {
+            UserAction::DeleteEvent { id, ask } => {
                 let event = self.action_event(&id)?;
-                self.begin_delete_event(event);
+                return self.begin_delete_event(event, ask);
             }
             UserAction::MoveEvent { event_id, target } => {
                 let event = self.action_event(&event_id)?;
@@ -113,10 +118,6 @@ impl App {
             }
             UserAction::Search => self.enter_modal(Modal::Search(QueryList::default())),
             UserAction::OpenDateJump => {
-                // When the date jump closes, the palette below shows all commands again.
-                if let Some(Modal::Palette(palette)) = self.modal_mut() {
-                    palette.query = TextField::default();
-                }
                 self.enter_modal(Modal::DateJump(TextField::default()));
             }
             UserAction::GoToDate(date) => {

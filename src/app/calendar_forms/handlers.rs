@@ -36,13 +36,13 @@ impl App {
                 self.selected_calendar = self.selected_calendar.saturating_sub(1);
             }
             KeyCode::Char(' ') | KeyCode::Enter => return self.toggle_selected_calendar(),
-            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('l') => {
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('l' | 'i') => {
                 self.focus_calendar_details();
             }
-            KeyCode::Char('c') if self.calendar_capabilities.can_create => {
+            KeyCode::Char('a') if self.calendar_capabilities.can_create => {
                 self.open_calendar_create();
             }
-            KeyCode::Char('d') => self.open_calendar_delete_confirm(),
+            KeyCode::Char('x') => self.open_calendar_delete_confirm(),
             KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),
             _ => {}
         }

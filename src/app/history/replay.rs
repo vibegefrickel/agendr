@@ -149,7 +149,7 @@ impl App {
         .then_some("This calendar is read-only")
     }
 
-    /// Tells why undo or redo cannot run now. The palette shows the reason next to the command.
+    /// Tells why undo or redo cannot run now. The status row shows the reason.
     pub(in crate::app) fn history_available_reason(&self, undo: bool) -> Option<&'static str> {
         if self.staged_history.is_some() || !self.pending_history.is_empty() {
             return Some("A calendar change is still in progress");

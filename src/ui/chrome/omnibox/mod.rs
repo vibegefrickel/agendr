@@ -1,23 +1,25 @@
 //! The omnibox: the last row of the screen, under the status bar, as the command line of vim.
 //! It shows one thing at a time, in this order:
 //! - the question of the top modal
-//! - the typed line of the top modal: the insert line, the date jump, the search or the palette
+//! - the typed line of the top modal: the insert line, the date jump, the search or the command line
 //! - the notice or the error
 //! - else an empty row
 
-use super::super::modals::PALETTE_KEY;
-use crate::app::{App, Modal, PaletteCommand, Question, VisibleStatus};
+use super::super::modals::{COMMAND_KEY, SEARCH_KEY};
+use crate::app::{App, COMMANDS, Modal, Question, VisibleStatus};
 use crate::model::local_time::start_of_day;
 use ratatui::{Frame, layout::Rect, text::Span, widgets::Clear};
 use tuilibr::cells::to_u16;
-use tuilibr::frame::{OmniboxView, Tone, display_width, draw_omnibox, text_field_width};
+use tuilibr::frame::{
+    OmniboxView, Tone, command_candidates, display_width, draw_omnibox, text_field_width,
+};
 use tuilibr::text_field::TextField;
 use tuilibr::time::bar_date;
 
 /// The prompt of the insert line: the line adds an event.
 const INSERT_LINE_PROMPT: &str = "+";
 
-/// The prompt of the date jump. No key opens the date jump, so the prompt names it.
+/// The prompt of the date jump. The prompt names the line, because `gd` is no word.
 const DATE_JUMP_PROMPT: &str = "Go to date: ";
 
 /// The forms that the date jump accepts, at the right edge of its line.
@@ -113,17 +115,19 @@ fn typed_line(app: &App, width: u16) -> Option<TypedLine<'_>> {
             right: Some(DATE_JUMP_FORMATS.to_owned()),
         },
         Modal::Search(search) => TypedLine {
-            prompt: PaletteCommand::Search.key_hint(),
+            prompt: SEARCH_KEY,
             field: &search.query,
             right: Some(format!(
                 "{} results",
                 app.resolve_search_results(search).len()
             )),
         },
-        Modal::Palette(palette) => TypedLine {
-            prompt: PALETTE_KEY,
-            field: &palette.query,
-            right: None,
+        Modal::Command(field) => TypedLine {
+            prompt: COMMAND_KEY,
+            field,
+            // The names that Tab can reach, so that the line shows the commands without a list.
+            right: Some(command_candidates(&COMMANDS, field.text()).join(" "))
+                .filter(|names| !names.is_empty()),
         },
         _ => return None,
     };

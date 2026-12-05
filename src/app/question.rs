@@ -85,7 +85,7 @@ impl App {
             Modal::RecurringScope(pending) => {
                 let verb = match pending.action {
                     RecurrenceMutationAction::Edit => "edit",
-                    RecurrenceMutationAction::Delete => "delete",
+                    RecurrenceMutationAction::Delete { .. } => "delete",
                     RecurrenceMutationAction::Move(_) => "move",
                 };
                 (format!("{verb} recurring event"), SCOPE_ANSWERS, "cancel")

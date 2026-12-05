@@ -1,5 +1,4 @@
-//! The key handlers of the simple overlays: the Help, the search, the palette and the date
-//! jump.
+//! The key handlers of the simple overlays: the Help, the search and the date jump.
 
 use crate::app::{
     App, AppCommand, Modal, QueryList, Zoom, action::UserAction, search::parse_date_jump_on,
@@ -72,39 +71,11 @@ impl App {
         Some(WorkerCommand::EnsureRange(self.visible_range_request()).into())
     }
 
-    /// Changes the query or the selection of the search or the palette on top of the stack.
+    /// Changes the query or the selection of the search on top of the stack.
     fn edit_query_list(&mut self, change: impl FnOnce(&mut QueryList)) {
-        if let Some(Modal::Search(list) | Modal::Palette(list)) = self.modal_mut() {
+        if let Some(Modal::Search(list)) = self.modal_mut() {
             change(list);
         }
-    }
-
-    /// Edits the palette query, moves through the commands, or runs the selected command.
-    pub(in crate::app) fn handle_palette(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        let Some(Modal::Palette(palette)) = self.modal() else {
-            return None;
-        };
-        let selected = palette.selected;
-        let entries = self.palette_entries();
-        match key.code {
-            KeyCode::Esc => self.leave_modal(),
-            KeyCode::Down | KeyCode::Tab => {
-                self.edit_query_list(|palette| palette.select_next(entries.len()));
-            }
-            KeyCode::Up | KeyCode::BackTab => self.edit_query_list(QueryList::select_previous),
-            KeyCode::Enter => {
-                if let Some(entry) = entries.get(selected).copied() {
-                    if entry.enabled() {
-                        return self.execute_palette(entry.command);
-                    }
-                    self.set_error(entry.unavailable_reason().to_owned());
-                }
-            }
-            _ => {
-                self.handle_text_key(&key);
-            }
-        }
-        None
     }
 
     /// Edits the date of the date jump, or goes to the date on Enter.

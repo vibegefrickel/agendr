@@ -27,6 +27,25 @@ async fn esc_cancels_drag_session() {
 }
 
 #[tokio::test]
+async fn a_press_ends_a_waiting_g_so_that_j_moves_the_selection() {
+    let (mut app, _) = app_with_mock_events().await;
+    app.selected_event = 0;
+    let event_id = app.selected_event_ref().unwrap().id.clone();
+    app.handle_key(key('g'));
+    assert!(app.waits_for_go_key());
+
+    assert!(press_on_event(&mut app, &event_id));
+    assert!(!app.waits_for_go_key());
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    let selected = app.selected_event;
+    assert!(
+        app.handle_key(key('j')).is_none(),
+        "j must not end a prefix"
+    );
+    assert_ne!(app.selected_event, selected);
+}
+
+#[tokio::test]
 async fn ctrl_c_quits_the_application() {
     let (mut app, _) = app_with_mock_events().await;
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
@@ -49,22 +68,22 @@ async fn ctrl_c_asks_to_discard_an_unsaved_editor() {
 }
 
 #[tokio::test]
-async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
+async fn g_prefix_goes_to_today_the_date_jump_and_the_calendar_manager() {
     let mut app = app_on_fixed_day().await;
     app.active_date = FIXED_DAY + 10.days();
 
     app.handle_key(key('g'));
     assert_eq!(app.pending_prefix, Some(KeyPrefix::G));
     assert!(matches!(
-        app.handle_key(key('g')),
+        app.handle_key(key('t')),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
     assert_eq!(app.active_date, FIXED_DAY);
     assert_eq!(app.pending_prefix, None);
 
-    // `gd`, `gw`, `gm` and `ga` are no commands. The letter only ends the prefix.
+    // `gg`, `gw`, `gm` and `ga` are no commands. The letter only ends the prefix.
     let zoom = app.zoom;
-    for character in ['w', 'm', 'a', 'd'] {
+    for character in ['g', 'w', 'm', 'a'] {
         app.handle_key(key('g'));
         assert!(
             matches!(
@@ -87,13 +106,14 @@ async fn g_prefix_goes_to_today_and_the_old_view_letters_change_no_zoom() {
     assert_eq!(app.pending_prefix, None);
     assert_eq!(app.zoom, Zoom::Days(1));
 
-    // `gc` opened the Calendar Manager before `m`. Now `c` only ends the prefix.
     app.handle_key(key('g'));
-    assert!(matches!(
-        app.handle_key(key('c')),
-        Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
-    ));
-    assert_eq!(app.mode(), Mode::Normal);
+    app.handle_key(key('d'));
+    assert_eq!(app.mode(), Mode::DateJump);
+    app.close_all_modals();
+
+    app.handle_key(key('g'));
+    app.handle_key(key('c'));
+    assert_eq!(app.mode(), Mode::CalendarManager);
 }
 
 #[tokio::test]
@@ -235,10 +255,10 @@ async fn move_and_resize_keys_change_the_selected_event_time() {
     let cases = [
         (alt('h'), (utc(9, 11, 0), utc(9, 12, 0))),
         (alt('l'), (utc(11, 11, 0), utc(11, 12, 0))),
-        (alt('j'), (utc(10, 11, 15), utc(10, 12, 15))),
-        (alt('k'), (utc(10, 10, 45), utc(10, 11, 45))),
-        (key('J'), (utc(10, 11, 0), utc(10, 12, 15))),
-        (key('K'), (utc(10, 11, 0), utc(10, 11, 45))),
+        (key('J'), (utc(10, 11, 15), utc(10, 12, 15))),
+        (key('K'), (utc(10, 10, 45), utc(10, 11, 45))),
+        (alt('j'), (utc(10, 11, 0), utc(10, 12, 15))),
+        (alt('k'), (utc(10, 11, 0), utc(10, 11, 45))),
     ];
     for (pressed, times) in cases {
         let mut app = app_on_fixed_day().await;

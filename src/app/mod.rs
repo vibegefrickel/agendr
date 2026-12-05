@@ -5,6 +5,7 @@ mod action;
 mod alarm_editor;
 mod calendar_forms;
 mod clock;
+mod command;
 mod default_calendar;
 mod dispatch;
 mod drag;
@@ -16,7 +17,6 @@ mod keys;
 mod modal;
 mod move_event;
 mod navigation;
-mod palette;
 mod question;
 mod recurrence_editor;
 mod search;
@@ -39,6 +39,7 @@ pub use calendar_forms::{
     CalendarForm, CalendarFormField, CalendarManagerFocus, CalendarTextForm,
 };
 pub use clock::Clock;
+pub use command::{COMMANDS, Command};
 pub use dispatch::AppCommand;
 pub use drag::{DragPreview, DragSession, DragState, EventMoveTarget};
 pub use event_form::{
@@ -49,8 +50,8 @@ pub use frame::FrameView;
 #[cfg(test)]
 pub(crate) use frame::{FrameWork, count_work, take_work_count};
 pub use history::{MutationState, ReversibleEventDraft, UndoRecord};
+pub use keys::GO_KEYS;
 pub use modal::{Modal, Mode, QueryList};
-pub use palette::{PaletteCommand, PaletteEntry};
 pub use question::Question;
 pub use recurrence_editor::{
     RecurrenceEditorData, RecurrenceEditorState, RecurrenceEndMode, RecurrenceValidationError,

@@ -2,10 +2,9 @@ use super::*;
 
 use crate::{
     app::{
-        AppCommand, Modal, QueryList, WorkerCommand,
+        AppCommand, WorkerCommand,
         action::UserAction,
         drag::EventMoveTarget,
-        palette::PaletteCommand,
         test_support::{
             app_with_mock_events, dispatch_session, key, snapshot_event, snapshot_event_mut,
             status_text,

@@ -332,8 +332,8 @@ fn alarm_editor_add_edit_delete_and_custom_values_are_structured() {
     assert_eq!(mutation, AlarmMutation::Replace(alarms));
 
     // After both deletes, the save replaces the alarms with an empty list.
-    assert!(alarm_key(&mut state, key('d')).unwrap());
-    assert!(alarm_key(&mut state, key('d')).unwrap());
+    assert!(alarm_key(&mut state, key('x')).unwrap());
+    assert!(alarm_key(&mut state, key('x')).unwrap());
     assert_eq!(
         state.draft_alarms_and_mutation(true).unwrap().1,
         AlarmMutation::Replace(vec![])

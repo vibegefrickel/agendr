@@ -4,7 +4,7 @@ use super::*;
 fn calendar_create_form_is_capability_gated_and_preserves_failures() {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.reset_modals_to(Modal::CalendarManager(CalendarManagerFocus::List));
-    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     assert!(app.calendar_form_mut().is_none());
 
     app.calendar_capabilities.can_create = true;
@@ -14,7 +14,7 @@ fn calendar_create_form_is_capability_gated_and_preserves_failures() {
         source_type: "local".into(),
         is_writable: true,
     }];
-    app.handle_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarCreate);
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
@@ -79,7 +79,7 @@ fn calendar_create_selects_the_created_calendar_after_metadata_refresh() {
 #[tokio::test]
 async fn calendar_create_form_edits_its_rows_and_sends_one_request() {
     let mut app = app_in_calendar_manager().await;
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('a'));
     assert_eq!(modes(&app), [Mode::CalendarManager, Mode::CalendarCreate]);
 
     type_text(&mut app, "Teams");
@@ -171,7 +171,7 @@ async fn calendar_create_form_edits_its_rows_and_sends_one_request() {
 #[tokio::test]
 async fn first_left_on_the_source_row_selects_the_last_source() {
     let mut app = app_in_calendar_manager().await;
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('a'));
     press(&mut app, KeyCode::BackTab);
 
     press(&mut app, KeyCode::Left);
@@ -202,7 +202,7 @@ async fn calendar_create_without_sources_asks_for_a_refresh() {
     let mut app = app_in_calendar_manager().await;
     app.apply_update(WorkerUpdate::CalendarSources(vec![]));
 
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('a'));
 
     assert_eq!(modes(&app), [Mode::CalendarManager]);
     assert_eq!(

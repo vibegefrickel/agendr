@@ -153,11 +153,18 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   `tuilibr::text_field::edit_for_key` and `TextField::apply`. `focused_text_field`
   (`src/app/text_input.rs`) is the one list of the inputs. The viewport sync gives the field
   width from `frame::text_field_width`, or from `omnibox_input_width` for the insert line, the
-  date jump, the search and the palette, to `App::scroll_text_into_view`. The four typed lines
+  date jump, the search and the command line, to `App::scroll_text_into_view`. The four typed lines
   draw through `tuilibr::frame::draw_omnibox`. A right text of the omnibox gives way when it
   leaves the typed text fewer than 12 columns. The other fields draw through
   `frame::draw_text_field` with `Rows::One`, and the Notes field of the editor with
   `Rows::Wrapped` in three rows. The returned position sets the terminal cursor.
+- **One keymap rule for the tuilibr apps** (decision 14 in `docs/plan.md` of tuilibr). A single
+  key is a frequent action with one verb in every app: `a` adds, `x` removes, `e` edits, `J` and
+  `K` move, `r` loads again, `i` enters a focused box, and `e` never does. The prefix `g` goes.
+  Its keys and the which-key hint of the bar read one table, `GO_KEYS`. A command (`:name`) is
+  for a rare, destructive or parameterized action. `COMMANDS` feeds the parser, the Tab
+  completion and the last section of the Help. agendr has no `B`. agendr has no `gg`, because
+  its date grid has no top.
 - **`Ctrl-G` goes through the event loop.** The key handler only stores an `EditorRequest`.
   `event_loop::run` reads `take_editor_request()` after each turn. It drops the `EventStream`
   and takes the wake-up that the drop leaves in the input reader of crossterm
@@ -313,7 +320,7 @@ src/app/frame.rs       FrameView: the visible events of the Agenda, the time gri
                        buckets, the Year and the Years layouts, and the drag preview of one frame
 src/app/selection.rs   the visible events, the selected event and its moves
 src/app/navigation.rs  the visible range and its request, the date and view moves
-src/app/action.rs      UserAction and execute_action: the one path from a key, the palette or a drop
+src/app/action.rs      UserAction and execute_action: the one path from a key, the command line or a drop
 src/app/clock.rs       Clock: the time source, a fixed `ZonedDateTime` or the system clock
 src/app/worker/       the background worker: mod.rs (commands, updates, the loop), event_change.rs,
                        calendar.rs, sync.rs (cache window and visible ranges), open_url.rs
@@ -321,8 +328,8 @@ src/app/history/        undo and redo, the mutation session: record.rs (the undo
                        change), replay.rs (the undo and redo steps)
 src/app/status.rs      StatusLine: the only writer of the status line, its expiry and priority
 src/app/dispatch.rs    AppCommand and App::dispatch: the one path from the UI to the worker
-src/app/keys/           key dispatch per mode and the normal mode; overlays.rs (Help, search, palette,
-                       date jump)
+src/app/keys/           key dispatch per mode and the normal mode; overlays.rs (Help, search,
+                       date jump); `GO_KEYS`, the one table of the `g` keys and their bar hint
 src/app/modal.rs       Mode, Modal (each overlay with its state), the modal stack, the interaction context
 src/app/question.rs    Question: the text and the answers of the confirm modals; the omnibox and the handlers read it
 src/app/drag/           the drag types: pointer.rs (press, move, release), session.rs (start, preview,
@@ -330,7 +337,8 @@ src/app/drag/           the drag types: pointer.rs (press, move, release), sessi
 src/app/move_event.rs  the keyboard move and resize, and the update that moves an event
 src/app/zoom.rs        Zoom: the levels, the steps and the fit rule per terminal size
 src/app/timeline.rs    the timeline viewport (scroll, the day start)
-src/app/palette.rs     the command palette
+src/app/command.rs     the command line (`:`): the `COMMANDS` table of `tuilibr::frame::CommandSpec`, Tab
+                       completion and the run of a command
 src/app/search/        search query, ranking, date jump
 src/app/insert_line.rs the insert line in the App (the parser is src/insert_line.rs)
 src/app/text_input.rs  the mode-key precedence of the text fields, the Ctrl-G editor request and the focused field list
@@ -360,8 +368,8 @@ src/ui/drag_preview.rs the drag preview box above the grids
 src/ui/chrome/         status_bar/ fills the BarView of the tuilibr status bar; omnibox/ picks the OmniboxView of the last row
 src/ui/calendar_manager/  the Calendar Manager: mod.rs (the two tuilibr pane boxes: the list and the details),
                        forms.rs (the create popup)
-src/ui/modals/         one file per popup: query_lists (the result lists of the search and the palette, at the bottom
-                       of the body), form (form/view.rs: the read-only VIEW), help.
+src/ui/modals/         one file per popup: query_lists (the result list of the search, at the bottom of the
+                       body), form (form/view.rs: the read-only VIEW), help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
 src/ui/text/            shared text helpers: width.rs (label fit, wrap), hyphen.rs (word breaks),
                        widgets.rs (content block, form rows, empty state, the dialog share of the body), time.rs (clock text)
@@ -379,7 +387,7 @@ src/layout/hit_geometry.rs  calendar_hit_geometry: the mouse targets from the sa
 src/hit_test.rs        pure hit testing of the calendar grid and the Calendar Manager for the mouse
 src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
-src/insert_line/        the insert line parser (`i`, `a`): lexer.rs, time.rs, calendar.rs, days.rs (the days
+src/insert_line/        the insert line parser (`a`): lexer.rs, time.rs, calendar.rs, days.rs (the days
                        phrase), repeat.rs (the repeat and the count), result.rs
 src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),

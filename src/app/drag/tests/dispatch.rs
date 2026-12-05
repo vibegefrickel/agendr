@@ -57,7 +57,7 @@ async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
         recurrence_scope: keyboard_scope,
         alarms: keyboard_alarms,
         time_mutation: keyboard_time_mutation,
-    })) = keyboard.handle_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT))
+    })) = keyboard.handle_key(KeyEvent::new(KeyCode::Char('J'), KeyModifiers::NONE))
     else {
         panic!("keyboard move must enter the shared update workflow");
     };

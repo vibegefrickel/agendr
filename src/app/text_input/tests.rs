@@ -65,7 +65,7 @@ fn focused_text(app: &mut App) -> String {
 #[tokio::test]
 async fn the_insert_line_edits_in_the_middle_of_its_text() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     assert_eq!(app.mode(), Mode::InsertLine);
     edit_in_the_middle(&mut app, "Lunch");
     assert_eq!(app.input_line(), Some("LuXch"));
@@ -74,7 +74,7 @@ async fn the_insert_line_edits_in_the_middle_of_its_text() {
 #[tokio::test]
 async fn ctrl_e_in_the_insert_line_moves_the_cursor_to_the_end() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     for character in "10:00 Lunch".chars() {
         app.handle_key(key(character));
     }
@@ -109,11 +109,11 @@ async fn the_search_edits_in_the_middle_and_refreshes_only_on_a_text_change() {
 }
 
 #[tokio::test]
-async fn the_palette_edits_in_the_middle_of_its_query() {
+async fn the_command_line_edits_in_the_middle_of_its_text() {
     let mut app = app_on_fixed_day().await;
     app.handle_key(key(':'));
     edit_in_the_middle(&mut app, "view");
-    assert_eq!(app.query_list().unwrap().query.text(), "vXew");
+    assert_eq!(app.input_line(), Some("vXew"));
 }
 
 /// Gives a key with Alt.
@@ -126,7 +126,7 @@ async fn alt_with_a_letter_types_the_letter_in_each_input() {
     // Alt plus a letter types the letter in every focused text field (the maintainer,
     // 2026-11-20). Alt-B and Alt-F stay the word moves of readline.
     let (mut app, _) = app_with_mock_events().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     app.handle_key(alt('x'));
     assert_eq!(app.input_line(), Some("x"));
     app.handle_key(plain(KeyCode::Esc));
@@ -169,13 +169,6 @@ async fn up_and_down_stay_the_keys_of_the_overlay_in_each_input() {
     // The key map of tuilibr gives Up and Down as line moves. The handler of each overlay takes
     // them first.
     let (mut app, _) = app_with_mock_events().await;
-    app.handle_key(key(':'));
-    app.handle_key(plain(KeyCode::Down));
-    assert_eq!(app.query_list().unwrap().selected, 1);
-    app.handle_key(plain(KeyCode::Up));
-    assert_eq!(app.query_list().unwrap().selected, 0);
-    app.handle_key(plain(KeyCode::Esc));
-
     app.begin_new_form();
     focus(&mut app, FormField::Notes);
     app.handle_key(key('a'));
@@ -273,7 +266,7 @@ async fn the_calendar_name_field_edits_in_the_middle() {
 #[tokio::test]
 async fn ctrl_g_asks_for_the_editor_with_the_text_of_the_focused_field() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     for character in "Lunch".chars() {
         app.handle_key(key(character));
     }
@@ -365,7 +358,7 @@ async fn the_editor_text_refreshes_the_search_results() {
 #[tokio::test]
 async fn a_failed_edit_writes_the_status_line_and_keeps_the_text() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     app.handle_key(key('x'));
     app.apply_editor_result(Err(EditorError::NoEditor));
     assert_eq!(
@@ -386,7 +379,7 @@ async fn a_failed_edit_writes_the_status_line_and_keeps_the_text() {
 #[tokio::test]
 async fn the_viewport_width_keeps_the_cursor_of_the_focused_field_in_view() {
     let mut app = app_on_fixed_day().await;
-    app.handle_key(key('i'));
+    app.handle_key(key('a'));
     for character in "abcdefghij".chars() {
         app.handle_key(key(character));
     }

@@ -11,17 +11,17 @@ expression: "render(&mut app, 80, 24)"
  08:0│               Year: the cell below / above · Years: ten years       │    
  09:0│  Enter        Fortnight, month, year: 7 days from the selected day  │    
  10:0│               Years: the Year of the selected year                  │┈┈┈ 
- 11:0│  gg / t       Today                                                 │    
- 12:0│  + = / -      Zoom in / zoom out                                    │    
- 13:0│  H/L          Previous / next period of the zoom level              │    
- 14:0│  Tab          Next event of the selected day                        │    
- 15:0│               Not in the Year and the Years                         │    
- 16:0│                                                                     │    
- 17:0│  Events                                                             │    
- 18:0│  n            New event                                             │    
- 19:0│  i / a        Insert line on the selected day                       │    
- 20:0│  e            Edit selected event                                   │    
- 21:0│  D            Duplicate selected event                              │    
- 22:0│  d            Delete selected event                                 │    
+ 11:0│  gt / t       Today                                                 │    
+ 12:0│  gd           Go to date                                            │    
+ 13:0│  + = / -      Zoom in / zoom out                                    │    
+ 14:0│  H/L          Previous / next period of the zoom level              │    
+ 15:0│  Tab          Next event of the selected day                        │    
+ 16:0│               Not in the Year and the Years                         │    
+ 17:0│                                                                     │    
+ 18:0│  Events                                                             │    
+ 19:0│  n            New event                                             │    
+ 20:0│  a            Insert line on the selected day                       │    
+ 21:0│  e            Edit selected event                                   │    
+ 22:0│  D            Duplicate selected event                              │    
  23:0╰──────────────────────────────────────────── j/k scroll · Esc close ─╯    
  HELP  NEXT: 13:00 Architecture review       7-DAY  Wed 14 Jan  10:30  ✓ Cached

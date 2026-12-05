@@ -1,8 +1,5 @@
 use super::*;
-use crate::app::{
-    palette::PaletteCommand,
-    test_support::{snapshot_event_mut, status_text},
-};
+use crate::app::test_support::{snapshot_event_mut, status_text};
 
 /// Opens Architecture review with `url` and `location` in a calendar without write permission.
 async fn read_only_review(url: &str, location: &str) -> App {
@@ -177,16 +174,10 @@ async fn o_in_the_read_only_editor_opens_the_url_or_the_location() {
 }
 
 #[tokio::test]
-async fn the_palette_edit_opens_the_read_only_editor() {
+async fn the_edit_key_opens_the_read_only_editor() {
     let mut app = read_only_review("", "").await;
     press(&mut app, KeyCode::Esc);
-    let edit = app
-        .palette_entries_for("")
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::EditEvent)
-        .unwrap();
-    assert!(edit.enabled());
-    app.execute_palette(PaletteCommand::EditEvent);
+    press(&mut app, KeyCode::Char('e'));
     assert!(open_form(&app).is_read_only());
 }
 

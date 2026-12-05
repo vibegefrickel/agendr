@@ -1,16 +1,33 @@
 //! The key dispatch per mode and the key handlers of the normal mode.
 
-use crate::app::{
-    App, AppCommand, Modal, Mode, QueryList, Zoom, action::UserAction, worker::WorkerCommand,
-};
+use crate::app::{App, AppCommand, Modal, Mode, Zoom, action::UserAction, worker::WorkerCommand};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::civil::Date;
+use tuilibr::frame::PrefixKey;
+use tuilibr::text_field::TextField;
 
 /// The first key of a two-key command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum KeyPrefix {
-    /// `g` waits for the second `g` of today.
+    /// `g` waits for the second key of a go command: `t`, `d` or `c`.
     G,
+}
+
+/// The keys after `g` with their actions, so that the key handler and the which-key hint of the
+/// bar read one table.
+pub const GO_KEYS: [(PrefixKey<'static>, UserAction); 3] = [
+    (go_key("t", "today"), UserAction::Today),
+    (go_key("d", "date"), UserAction::OpenDateJump),
+    (go_key("c", "calendars"), UserAction::OpenCalendarManager),
+];
+
+/// Builds one row of `GO_KEYS`.
+const fn go_key(key: &'static str, label: &'static str) -> PrefixKey<'static> {
+    PrefixKey {
+        prefix: "g",
+        key,
+        label,
+    }
 }
 
 /// A move of the active date that takes a signed step.
@@ -64,7 +81,7 @@ impl App {
             Mode::CalendarDeleteConfirm => self.handle_calendar_delete_confirm(key),
             Mode::InsertLine => self.handle_insert_line(key),
             Mode::Search => self.handle_search(key),
-            Mode::Palette => self.handle_palette(key),
+            Mode::Command => self.handle_command_line(key),
             Mode::DateJump => self.handle_date_jump(key),
             Mode::Form | Mode::View => self.handle_form(key),
             Mode::DiscardConfirm => self.handle_discard_confirm(key),
@@ -79,13 +96,24 @@ impl App {
         }
     }
 
-    /// Runs the key after a `g` prefix: a second `g` goes to today.
+    /// Runs the key after a `g` prefix, so that `g` means go in every tuilibr app.
     fn handle_pending_g(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
         self.pending_prefix = None;
-        if key.code == KeyCode::Char('g') {
-            return self.execute_action_at(UserAction::Today, today);
+        let action = GO_KEYS.into_iter().find_map(|(row, action)| {
+            let KeyCode::Char(typed) = key.code else {
+                return None;
+            };
+            row.key.chars().eq([typed]).then_some(action)
+        });
+        match action {
+            Some(action) => self.execute_action_at(action, today),
+            None => Some(WorkerCommand::EnsureRange(self.visible_range_request()).into()),
         }
-        Some(WorkerCommand::EnsureRange(self.visible_range_request()).into())
+    }
+
+    /// Tells whether `g` waits for its second key, so that the bar shows the go keys.
+    pub const fn waits_for_go_key(&self) -> bool {
+        matches!(self.pending_prefix, Some(KeyPrefix::G))
     }
 
     /// Dispatches a key of the normal mode: navigation, selection, event actions and overlays.
@@ -111,24 +139,26 @@ impl App {
             KeyCode::Char('t') => return self.execute_action_at(UserAction::Today, today),
             KeyCode::Char('m') => return self.execute_action(UserAction::OpenCalendarManager),
             KeyCode::Char('/') => return self.execute_action(UserAction::Search),
-            KeyCode::Char(':') => self.enter_modal(Modal::Palette(QueryList::default())),
+            KeyCode::Char(':') => self.enter_modal(Modal::Command(TextField::default())),
             KeyCode::Char('n') => return self.execute_action(UserAction::CreateEvent),
-            KeyCode::Char('a' | 'i') => return self.execute_action(UserAction::InsertEvent),
+            KeyCode::Char('a') => return self.execute_action(UserAction::InsertEvent),
             KeyCode::Char('D') => {
                 return self.selected_event_action(UserAction::DuplicateEvent);
             }
             KeyCode::Char('e') => return self.selected_event_action(UserAction::EditEvent),
-            KeyCode::Char('d') => return self.selected_event_action(UserAction::DeleteEvent),
+            KeyCode::Char('x') => {
+                return self.selected_event_action(|id| UserAction::DeleteEvent { id, ask: true });
+            }
             KeyCode::Char('u') => return self.execute_action(UserAction::Undo),
             KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 return self.execute_action(UserAction::Redo);
             }
             KeyCode::Char('h') if alt => return self.move_selected_event(-1, 0),
             KeyCode::Char('l') if alt => return self.move_selected_event(1, 0),
-            KeyCode::Char('j') if alt => return self.move_selected_event(0, step),
-            KeyCode::Char('k') if alt => return self.move_selected_event(0, -step),
-            KeyCode::Char('J') => return self.resize_selected_event(step),
-            KeyCode::Char('K') => return self.resize_selected_event(-step),
+            KeyCode::Char('J') => return self.move_selected_event(0, step),
+            KeyCode::Char('K') => return self.move_selected_event(0, -step),
+            KeyCode::Char('j') if alt => return self.resize_selected_event(step),
+            KeyCode::Char('k') if alt => return self.resize_selected_event(-step),
             KeyCode::Char('r') => return self.execute_action(UserAction::Refresh),
             KeyCode::Char('R') => return self.execute_action(UserAction::RetryVisibleRange),
             KeyCode::Char('?') => self.enter_modal(Modal::Help { scroll: 0 }),

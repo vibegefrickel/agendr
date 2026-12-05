@@ -6,7 +6,7 @@ never sees your account passwords and has no sync of its own. Apple's EventKit d
 calendar work.
 
 The keys follow Neovim, the data comes from Apple Calendar. agendr has one timeline with a zoom
-from one day to one hundred years. It has a command palette, full event editing, recurring
+from one day to one hundred years. It has a command line, full event editing, recurring
 events, alarms, search and an offline cache.
 
 agendr is a fork of [apple-tui-calendar](https://github.com/dmshvedchenko/apple-tui-calendar)
@@ -57,10 +57,10 @@ helper, the calendar permission and the number of calendars. It never shows even
   Agenda.
 - The selected event box covers the full width of its day and shows its times, its location
   and its notes. While a timed event is selected, the other boxes show only their titles.
-- An insert line (`i` or `a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
+- An insert line (`a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
   and press `Enter`. The event goes on the selected day. A line without a time is an all-day
   event.
-- A calendar sidebar grouped by account, a command palette (`:`) and a date jump.
+- A calendar sidebar grouped by account, a command line (`:`) and a date jump.
 - A vim-like status bar with the mode, the next event, the zoom level, the time and the sync
   state. A message line under it shows the typed query, the notices and the errors.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
@@ -84,7 +84,7 @@ All keys are in [docs/keybindings.md](docs/keybindings.md).
 
 ## Insert line
 
-`i` or `a` opens one input line for the selected day:
+`a` opens one input line for the selected day:
 
 ```
 [HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
@@ -100,7 +100,7 @@ Examples: `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`, `9-10:30
 Dates and times use local time in the format `YYYY-MM-DD HH:MM`.
 
 To edit alarms, focus **Alerts**. `a` adds a preset or a custom duration (`5m`, `2h`, `1d`),
-`j` / `k` select an alarm, `Enter` edits it and `d` removes it.
+`j` / `k` select an alarm, `Enter` edits it and `x` removes it.
 
 Recurrence rules:
 

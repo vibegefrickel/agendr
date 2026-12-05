@@ -15,7 +15,8 @@ Year and the Years.
 | `j` / `k`, `↓` / `↑` | Agenda and day levels: previous / next event of the selected day. Fortnight and Month: one week back / forward. Year: the cell above / below in the same column. Years: ten years back / forward |
 | `Tab` / `Shift-Tab` | Next / previous event of the selected day, not in the Year and the Years |
 | `H` / `L` | Previous / next period of the zoom level: n days, a fortnight, a month, a year or ten years |
-| `gg` / `t` | Today |
+| `gt` / `t` | Today. After `g`, the status bar shows the keys that can follow |
+| `gd` | Go to a date: the line `Go to date: ` in the omnibox |
 | `PgUp` / `PgDn` | Scroll the time grid of the day levels and both grids of the Fortnight |
 | `Enter` | Open the editor of the selected event. A recurring event asks for the scope first. The event of a read-only calendar opens in VIEW. Fortnight, Month and Year: show seven days from the selected day. Years: show the Year of the selected year |
 
@@ -71,19 +72,19 @@ the selected event. To reach an event under it, use `Tab` or `j` and `k`.
 | Key | Action |
 | --- | --- |
 | `n` | Create an event in the editor |
-| `i`, `a` | Open the insert line for the selected day (INSERT mode) |
+| `a` | Open the insert line for the selected day (INSERT mode) |
 | `e` | Edit the selected event |
-| `d` | Delete the selected event |
+| `x` | Delete the selected event |
 | `D` | Duplicate the selected event into the editor, without the recurrence and the attendees |
 | `u` | Undo the last event change |
 | `Ctrl-R` | Redo the last undone event change |
 | `Alt-h` / `Alt-l` | Move the selected event one day back / forward |
-| `Alt-j` / `Alt-k` | Move the selected timed event later / earlier by the time step |
-| `J` / `K` | Make the selected timed event longer / shorter by the time step |
+| `J` / `K` | Move the selected timed event later / earlier by the time step |
+| `Alt-j` / `Alt-k` | Make the selected timed event longer / shorter by the time step |
 
-The time step is `event.move_step_minutes` in the config. `J` and `K` need a timed event that
+The time step is `event.move_step_minutes` in the config. `Alt-j` and `Alt-k` need a timed event that
 does not repeat. A key move or resize waits until the grid shows the last event change. A key in
-that time does nothing. For a recurring event, `e`, `d`, `Alt-h`, `Alt-l`, `Alt-j` and `Alt-k` first
+that time does nothing. For a recurring event, `e`, `x`, `Alt-h`, `Alt-l`, `J` and `K` first
 ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `q` or
 `Esc` cancels. agendr cannot change a whole series at once.
 
@@ -121,7 +122,7 @@ When the Alerts field has the focus:
 | `a` | Open the presets of a relative alarm, with Custom |
 | `j` / `k`, `↓` / `↑` | Select an alarm or a preset |
 | `Enter` | Select the preset, or edit the selected alarm |
-| `d` | Delete the selected alarm |
+| `x` | Delete the selected alarm |
 | `Esc` | Cancel the preset or the custom edit. The alarms stay unchanged |
 
 The editor changes relative alarms only. It shows absolute and provider-specific alarms as
@@ -131,8 +132,8 @@ protected and keeps them unchanged on save.
 
 | Key | Action |
 | --- | --- |
-| `m` | Open the Calendar Manager |
-| `:` | Open the command palette |
+| `gc`, `m` | Open the Calendar Manager |
+| `:` | Open the command line |
 | `/` | Search the events |
 | `r` | Refresh the events from EventKit |
 | `R` | Retry the visible range after a failed load |
@@ -141,29 +142,30 @@ protected and keeps them unchanged on save.
 | `Ctrl-C` | Quit. If the event editor or the Calendar Manager details pane has unsaved changes, ask to discard them first. If the Help is open above that form, close the Help first |
 | `Esc` | Close the overlay |
 
-## Command palette
+## Command line
 
-Press `:` to search and run an action. The query shows in the omnibox after `:`, and the list of
-the actions shows in a box right above the bar. The actions are:
+Press `:` to type a command in the omnibox. The commands are for rare, destructive or
+parameterized actions. Every frequent action has a key.
 
-- create or insert an event,
-- edit, duplicate or delete the selected event,
-- undo or redo,
-- search,
-- go to today or to a date,
-- zoom in or out,
-- refresh,
-- open the Calendar Manager.
+| Command | Action |
+| --- | --- |
+| `:date` | Open the line `Go to date: `, the same as `gd` |
+| `:date <date>` | Go to the date. The date takes the forms of the date line |
+| `:delete` | Delete the selected event. The delete question asks first |
+| `:delete!` | Delete the selected event without the delete question |
+| `:help` | Open the Help at its end, where the commands stand |
 
-An event action opens the same editor, scope question and delete question as its key. An entry that needs a selected writable event stays visible but
-disabled, with a reason.
+| Key | Action |
+| --- | --- |
+| `Tab` | Complete the name as far as the matching names agree |
+| `Enter` | Run the line. If the line runs nothing, the status line says why |
+| `Esc` | Close the line |
 
-If an action has a key, its palette row shows the key. A disabled row shows its reason and does
-nothing on `Enter`.
+The right edge of the line shows the names that start with the typed text. A recurring event
+asks for the scope also after `:delete!`.
 
-The palette entry Go to date opens the line `Go to date: ` in the omnibox, with the accepted
-forms at the right edge. The line takes one date and nothing else
-(`tuilibr::time::Spoken`):
+`gd` or `:date` opens the line `Go to date: ` in the omnibox, with the accepted forms at the
+right edge. The line takes one date and nothing else (`tuilibr::time::Spoken`):
 
 - `today`, `tomorrow`, `yesterday`, `heute`, `morgen`, `übermorgen` and `gestern`.
 - A weekday in English or German. Today's weekday gives today, another weekday the next such day.
@@ -195,14 +197,14 @@ the sync state.
 The row under the bar is the omnibox. It shows the first of these items:
 
 - a question with its answers,
-- the typed line of the insert line, the date jump, the search or the palette, with the cursor,
+- the typed line of the insert line, the date jump, the search or the command line, with the cursor,
 - a notice in gray or an error in red.
 
 If no item applies, the omnibox stays empty. On a narrow row, the text at the right edge of a
 typed line gives way to the typed text.
 
-An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. The date
-jump of the palette returns to the palette. `Esc` in the editor returns to the view with the
+An overlay keeps its caller. `Esc` closes a child overlay and returns to its parent. `Esc` in
+the editor returns to the view with the
 event selected. If the editor has changes, `Esc` asks first, and `Esc` in that question returns
 to the editor.
 
@@ -220,7 +222,7 @@ stays visible. `Enter` answers no question.
 
 ## Calendar Manager
 
-`m` opens the Calendar Manager. It fills the screen above the status bar with two panes. The
+`gc` or `m` opens the Calendar Manager. It fills the screen above the status bar with two panes. The
 list at the left shows the calendars by account. The details pane at the right shows the name,
 the color, the source, the ID, the permissions and the helper capabilities of the selected
 calendar. The pane with the focus has the colored box. The other pane is dim.
@@ -231,9 +233,9 @@ In the list:
 | --- | --- |
 | `j` / `k`, `↓` / `↑` | Select the previous / next calendar |
 | `Space`, `Enter` | Show or hide the selected calendar |
-| `Tab`, `Shift-Tab`, `l` | Move the focus to the details pane |
-| `c` | If the helper can create calendars, create a calendar |
-| `d` | If the calendar allows the change, delete the selected calendar after a confirmation |
+| `Tab`, `Shift-Tab`, `l`, `i` | Move the focus to the details pane |
+| `a` | If the helper can create calendars, create a calendar |
+| `x` | If the calendar allows the change, delete the selected calendar after a confirmation |
 | `?` | Open the Help |
 | `Esc`, `q` | Return to the normal mode |
 
@@ -276,7 +278,7 @@ on a later day, the same rule holds. A timed event keeps its start time and its 
 
 ## Text fields
 
-Every text input uses these keys: the insert line, the date jump, the search, the palette, the
+Every text input uses these keys: the insert line, the date jump, the search, the command line, the
 text rows of the event editor, the alarm text steps, the create form and the Name row of the
 Calendar Manager. If a mode uses a
 key for another purpose, the mode key wins.
@@ -306,7 +308,7 @@ The mode keys that win:
 
 ## Insert line (INSERT mode)
 
-`i` or `a` opens one input line for the selected day in the omnibox, after the prompt `+`. The
+`a` opens one input line for the selected day in the omnibox, after the prompt `+`. The
 right edge names the day, for example `Wed 14 Jan`. The line has no popup. The line never holds
 a date. The grammar is:
 

@@ -28,7 +28,7 @@ use calendar_manager::{
     draw_calendar_manager,
 };
 use chrome::{draw_omnibox_row, draw_status_bar, omnibox_input_width};
-use modals::{draw_form, draw_help, draw_palette, draw_search, form_input_width};
+use modals::{draw_form, draw_help, draw_search, form_input_width};
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
@@ -90,7 +90,6 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
     match modal {
         Modal::CalendarCreate(form) => draw_calendar_create_form(frame, app, form, body),
         Modal::Search(search) => draw_search(frame, app, search, body),
-        Modal::Palette(palette) => draw_palette(frame, app, palette, body),
         Modal::Form(form) => draw_form(frame, app, form, body),
         // An editor below a question stays visible.
         Modal::DiscardConfirm | Modal::Delete(_) | Modal::RecurringScope(_) => {
@@ -98,12 +97,13 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
                 draw_form(frame, app, form, body);
             }
         }
-        // The Calendar Manager draws its own panes. The omnibox holds the whole insert line and
-        // the whole date jump.
+        // The Calendar Manager draws its own panes. The omnibox holds the whole insert line, the
+        // whole date jump and the whole command line.
         Modal::CalendarManager(_)
         | Modal::CalendarDeleteConfirm(_)
         | Modal::InsertLine(_)
-        | Modal::DateJump(_) => {}
+        | Modal::DateJump(_)
+        | Modal::Command(_) => {}
         Modal::Help { scroll } => draw_help(frame, *scroll, body),
     }
 }
@@ -113,7 +113,7 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
 fn text_input_width(app: &App, layout: &FrameLayout) -> Option<usize> {
     let body = layout.body;
     match app.modal()? {
-        Modal::InsertLine(_) | Modal::DateJump(_) | Modal::Search(_) | Modal::Palette(_) => {
+        Modal::InsertLine(_) | Modal::DateJump(_) | Modal::Search(_) | Modal::Command(_) => {
             omnibox_input_width(app, layout.omnibox)
         }
         Modal::Form(form) => form_input_width(form, body),

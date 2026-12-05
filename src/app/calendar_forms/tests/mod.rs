@@ -89,7 +89,7 @@ fn worker_command_text(command: WorkerCommand) -> String {
 fn submit_calendar_change(app: &mut App, change: CalendarChange) -> Option<AppCommand> {
     match change {
         CalendarChange::Create => {
-            press(app, KeyCode::Char('c'));
+            press(app, KeyCode::Char('a'));
             type_text(app, "Team");
             press(app, KeyCode::BackTab);
             press(app, KeyCode::Right);
@@ -107,7 +107,7 @@ fn submit_calendar_change(app: &mut App, change: CalendarChange) -> Option<AppCo
             save(app)
         }
         CalendarChange::Delete => {
-            press(app, KeyCode::Char('d'));
+            press(app, KeyCode::Char('x'));
             press(app, KeyCode::Char('y'))
         }
     }

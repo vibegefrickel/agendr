@@ -20,6 +20,13 @@ impl App {
         pointer: PointerEvent,
         geometry: Option<&CalendarHitGeometry>,
     ) -> Option<UserAction> {
+        if matches!(
+            pointer.action,
+            PointerAction::Press | PointerAction::Scroll { .. }
+        ) {
+            // A click or the wheel ends a waiting `g`, like any key that is no go key.
+            self.pending_prefix = None;
+        }
         match pointer.action {
             PointerAction::Press if pointer.button == Some(PointerButton::Primary) => {
                 let position = pointer.position?;

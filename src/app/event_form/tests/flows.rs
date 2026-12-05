@@ -98,7 +98,7 @@ async fn recurring_edit_scope_requires_a_choice_and_preserves_it_for_retry() {
     );
     // Scope modals own their input. Other commands do not reach the app.
     app.handle_key(key('j'));
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     assert_eq!(app.mode(), Mode::RecurringEditScope);
     assert_eq!(backend.last_update_span(), None);
 
@@ -196,7 +196,7 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
     assert!(app.event_form().is_none());
     assert!(app.recurring_mutation().is_none());
 
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     assert_eq!(app.mode(), Mode::RecurringDeleteScope);
     app.handle_key(key('2'));
     assert_eq!(app.mode(), Mode::Delete);
@@ -208,7 +208,7 @@ async fn recurring_scope_cancellation_and_delete_keep_a_stable_target() {
     assert!(app.delete_flow().is_none());
     assert_eq!(backend.last_delete_span(), None);
 
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     app.handle_key(key('1'));
     // A selection change while a modal is open must not change the delete target.
     app.selected_event = 1;
@@ -284,7 +284,7 @@ async fn recurring_scope_handles_disappearing_and_read_only_events_safely() {
     assert!(app.recurring_mutation().is_none());
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::Normal);
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     assert_eq!(app.mode(), Mode::Normal);
     assert!(app.recurring_mutation().is_none());
     assert_eq!(backend.last_update_span(), None);
@@ -478,7 +478,7 @@ async fn the_delete_question_refuses_an_event_that_vanished_and_ignores_other_ke
         .clone();
     app.snapshot.events = vec![review];
     app.selected_event = 0;
-    app.handle_key(key('d'));
+    app.handle_key(key('x'));
     assert_eq!(app.mode(), Mode::Delete);
 
     assert!(app.handle_key(key('x')).is_none());

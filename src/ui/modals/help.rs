@@ -1,4 +1,4 @@
-use crate::app::{App, Mode, PaletteCommand};
+use crate::app::{App, COMMANDS, Mode};
 use crate::ui::text::display_width;
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 use tuilibr::cells::to_u16;
@@ -7,8 +7,10 @@ use tuilibr::frame::{
     section_lines,
 };
 
-/// The key that opens the command palette. The status bar also uses it as the query prefix.
-pub(in crate::ui) const PALETTE_KEY: &str = ":";
+/// The key that opens the command line. The omnibox also uses it as the prompt.
+pub(in crate::ui) const COMMAND_KEY: &str = ":";
+/// The key that opens the search. The omnibox also uses it as the prompt.
+pub(in crate::ui) const SEARCH_KEY: &str = "/";
 /// The key that opens the help overlay.
 const HELP_KEY: &str = "?";
 /// The title of the Help box.
@@ -19,7 +21,7 @@ const HINT: &str = "j/k scroll · Esc close";
 const HELP_KEY_GAP: u16 = 3;
 
 /// The key help of every view and overlay. The Calendar Manager opens the same Help, so its keys
-/// are sections of this list. The keys of a palette command come from the palette.
+/// are sections of this list. The last section lists the commands, so that `:help` shows it.
 const HELP_SECTIONS: &[Section<'static>] = &[
     (
         "Navigation",
@@ -34,7 +36,8 @@ const HELP_SECTIONS: &[Section<'static>] = &[
                 "Fortnight, month, year: 7 days from the selected day",
             ),
             ("", "Years: the Year of the selected year"),
-            (PaletteCommand::Today.key_hint(), "Today"),
+            ("gt / t", "Today"),
+            ("gd", "Go to date"),
             ("+ = / -", "Zoom in / zoom out"),
             ("H/L", "Previous / next period of the zoom level"),
             ("Tab", "Next event of the selected day"),
@@ -44,42 +47,27 @@ const HELP_SECTIONS: &[Section<'static>] = &[
     (
         "Events",
         &[
-            (PaletteCommand::NewEvent.key_hint(), "New event"),
-            (
-                PaletteCommand::InsertEvent.key_hint(),
-                "Insert line on the selected day",
-            ),
-            (PaletteCommand::EditEvent.key_hint(), "Edit selected event"),
-            (
-                PaletteCommand::DuplicateEvent.key_hint(),
-                "Duplicate selected event",
-            ),
-            (
-                PaletteCommand::DeleteEvent.key_hint(),
-                "Delete selected event",
-            ),
+            ("n", "New event"),
+            ("a", "Insert line on the selected day"),
+            ("e", "Edit selected event"),
+            ("D", "Duplicate selected event"),
+            ("x", "Delete selected event"),
             ("u / Ctrl-R", "Undo / redo confirmed action"),
             ("Enter", "Open the selected event in the editor"),
             ("Alt-h/l", "Move selected event by one day"),
-            ("Alt-j/k", "Move selected timed event by the time step"),
-            ("J/K", "Make selected timed event longer / shorter"),
+            ("J/K", "Move selected timed event by the time step"),
+            ("Alt-j/k", "Make selected timed event longer / shorter"),
         ],
     ),
     (
         "Search, timeline & calendars",
         &[
-            (PaletteCommand::Search.key_hint(), "Search events"),
-            (PALETTE_KEY, "Command palette"),
+            (SEARCH_KEY, "Search events"),
+            (COMMAND_KEY, "Command line"),
             ("PgUp/PgDn", "Scroll the time grid of the day levels"),
-            (
-                PaletteCommand::CalendarManager.key_hint(),
-                "Calendars: show, rename, recolor, create, delete",
-            ),
-            (PaletteCommand::Refresh.key_hint(), "Refresh"),
-            (
-                PaletteCommand::RetryVisibleRange.key_hint(),
-                "Retry the visible range",
-            ),
+            ("gc / m", "Calendars: show, rename, recolor, create, delete"),
+            ("r", "Refresh"),
+            ("R", "Retry the visible range"),
         ],
     ),
     (
@@ -123,8 +111,8 @@ const HELP_SECTIONS: &[Section<'static>] = &[
         ],
     ),
     (
-        "Palette",
-        &[("↑↓", "Command"), ("Enter", "Run"), ("Esc", "Close")],
+        "Command line",
+        &[("Tab", "Complete"), ("Enter", "Run"), ("Esc", "Close")],
     ),
     (
         "Help",
@@ -141,9 +129,9 @@ const HELP_SECTIONS: &[Section<'static>] = &[
             ("j/k ↑/↓", "Calendar"),
             ("Space", "Show or hide the calendar"),
             ("Enter", "Show or hide the calendar"),
-            ("Tab / l", "Details pane"),
-            ("c", "Create"),
-            ("d", "Delete"),
+            ("Tab/l/i", "Details pane"),
+            ("a", "Create"),
+            ("x", "Delete"),
             ("Esc / q", "Close"),
         ],
     ),
@@ -191,6 +179,14 @@ const HELP_SECTIONS: &[Section<'static>] = &[
             (HELP_KEY, "This help"),
             ("q", "Quit in normal mode"),
             ("Esc", "Close overlays"),
+        ],
+    ),
+    (
+        "Commands: type : and the name",
+        &[
+            (":date", COMMANDS[0].about),
+            (":delete", COMMANDS[1].about),
+            (":help", COMMANDS[2].about),
         ],
     ),
 ];
@@ -257,7 +253,7 @@ pub(in crate::ui) fn draw_help(frame: &mut Frame<'_>, scroll: u16, body: Rect) {
 #[cfg(test)]
 mod tests {
     use super::{HELP_SECTIONS, HelpGeometry};
-    use crate::app::PaletteCommand;
+    use crate::app::COMMANDS;
     use ratatui::layout::Rect;
     use tuilibr::frame::{DIALOG_FRAME_ROWS, column_rows, dialog_rect};
 
@@ -291,22 +287,16 @@ mod tests {
     }
 
     #[test]
-    fn the_help_shows_the_keys_of_the_palette_commands() {
-        let keys = HELP_SECTIONS
+    fn the_last_section_lists_every_command_of_the_table() {
+        let (_, rows) = HELP_SECTIONS.last().unwrap();
+        let listed = rows
             .iter()
-            .flat_map(|(_, keys)| keys.iter().map(|(key, _)| *key))
+            .map(|(key, about)| (key.to_string(), *about))
             .collect::<Vec<_>>();
-        let undo_redo = format!(
-            "{} / {}",
-            PaletteCommand::Undo.key_hint(),
-            PaletteCommand::Redo.key_hint()
-        );
-        let zoom = format!(
-            "{} = / {}",
-            PaletteCommand::ZoomIn.key_hint(),
-            PaletteCommand::ZoomOut.key_hint()
-        );
-        assert!(keys.contains(&undo_redo.as_str()), "{undo_redo}");
-        assert!(keys.contains(&zoom.as_str()), "{zoom}");
+        let table = COMMANDS
+            .iter()
+            .map(|spec| (format!(":{}", spec.name), spec.about))
+            .collect::<Vec<_>>();
+        assert_eq!(listed, table);
     }
 }

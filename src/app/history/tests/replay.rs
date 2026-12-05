@@ -54,7 +54,7 @@ async fn stale_or_read_only_history_is_retained_without_dispatching_an_inverse()
 }
 
 #[tokio::test]
-async fn undo_shortcut_and_palette_dispatch_the_existing_history_actions() {
+async fn undo_and_redo_keys_dispatch_the_existing_history_actions() {
     let (mut keyboard, _) = app_with_mock_events().await;
     let event = snapshot_event(&keyboard, "mock-review");
     let command = keyboard
@@ -109,70 +109,14 @@ async fn undo_shortcut_and_palette_dispatch_the_existing_history_actions() {
             ..
         }))
     ));
-
-    let (mut palette, _) = app_with_mock_events().await;
-    let command = palette
-        .execute_action(UserAction::MoveEvent {
-            event_id: event.id.clone(),
-            target: EventMoveTarget::Timed {
-                start: event.start + SignedDuration::from_hours(1),
-                end: event.end + SignedDuration::from_hours(1),
-            },
-        })
-        .unwrap();
-    let session = dispatch_session(&mut palette, command);
-    palette.apply_update(WorkerUpdate::MutationSucceeded {
-        session,
-        effect: MutationEffect::Updated {
-            event_id: event.id,
-            before_interval: (event.start, event.end),
-            after_interval: (
-                event.start + SignedDuration::from_hours(1),
-                event.end + SignedDuration::from_hours(1),
-            ),
-            recurrence_scope: None,
-        },
-    });
-    let undo_entry = palette
-        .palette_entries()
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::Undo)
-        .unwrap();
-    assert!(undo_entry.enabled());
-    assert!(matches!(
-        palette.execute_palette(PaletteCommand::Undo),
-        Some(AppCommand::Event(EventMutation::Update {
-            span: EventSpan::ThisEvent,
-            recurrence_scope: None,
-            ..
-        }))
-    ));
 }
 
 #[tokio::test]
 async fn undo_controls_explain_unavailable_and_recurring_history_states() {
     let (mut app, _) = app_with_mock_events().await;
-    let undo_entry = app
-        .palette_entries()
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::Undo)
-        .unwrap();
-    let redo_entry = app
-        .palette_entries()
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::Redo)
-        .unwrap();
-    assert!(!undo_entry.enabled());
-    assert_eq!(undo_entry.unavailable_reason(), "Nothing to undo");
-    assert!(!redo_entry.enabled());
-    assert_eq!(redo_entry.unavailable_reason(), "Nothing to redo");
+    assert_eq!(app.history_available_reason(true), Some("Nothing to undo"));
+    assert_eq!(app.history_available_reason(false), Some("Nothing to redo"));
     assert!(app.handle_key(key('u')).is_none());
-    assert_eq!(status_text(&app), Some("Nothing to undo"));
-    app.enter_modal(Modal::Palette(QueryList {
-        query: "undo".into(),
-        ..QueryList::default()
-    }));
-    app.handle_palette(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(status_text(&app), Some("Nothing to undo"));
 
     let recurring = snapshot_event(&app, "mock-standup");
@@ -195,16 +139,11 @@ async fn undo_controls_explain_unavailable_and_recurring_history_states() {
             recurrence_scope: Some(RecurrenceMutationScope::FutureEvents),
         },
     });
-    let undo_entry = app
-        .palette_entries()
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::Undo)
-        .unwrap();
-    assert!(
-        !undo_entry.enabled(),
+    assert_eq!(
+        app.history_available_reason(true),
+        Some("Nothing to undo"),
         "recurring changes must stay excluded"
     );
-    assert_eq!(undo_entry.unavailable_reason(), "Nothing to undo");
 }
 
 #[tokio::test]
@@ -339,14 +278,8 @@ async fn a_second_undo_waits_for_the_reply_of_the_first() {
         status_text(&app),
         Some("A calendar change is still in progress")
     );
-    let redo_entry = app
-        .palette_entries()
-        .into_iter()
-        .find(|entry| entry.command == PaletteCommand::Redo)
-        .unwrap();
-    assert!(!redo_entry.enabled());
     assert_eq!(
-        redo_entry.unavailable_reason(),
-        "A calendar change is still in progress"
+        app.history_available_reason(false),
+        Some("A calendar change is still in progress")
     );
 }

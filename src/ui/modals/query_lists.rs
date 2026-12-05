@@ -1,8 +1,8 @@
-//! The result lists of the search and the palette. The omnibox holds the typed query, and the
+//! The result list of the search. The omnibox holds the typed query, and the
 //! list sits right above it, at the bottom of the body, like the list of a finder.
 
 use crate::{
-    app::{App, PaletteEntry, QueryList},
+    app::{App, QueryList},
     model::Event,
     ui::{
         calendar_colors::CalendarColors,
@@ -17,7 +17,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{List, ListItem, ListState},
 };
-use tuilibr::frame::{DIALOG_FRAME_ROWS, dialog_box};
+use tuilibr::frame::dialog_box;
 
 /// Draws the list of matching events.
 pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &QueryList, body: Rect) {
@@ -83,47 +83,9 @@ fn search_item(app: &App, event: &Event, colors: &CalendarColors) -> ListItem<'s
     ]))
 }
 
-/// Draws the list of matching commands.
-pub(in crate::ui) fn draw_palette(
-    frame: &mut Frame<'_>,
-    app: &App,
-    palette_state: &QueryList,
-    body: Rect,
-) {
-    let list_area = draw_list_box(
-        frame,
-        body,
-        "Command Palette",
-        palette_size(body),
-        "↑↓ command · Enter run · Esc close",
-    );
-    let commands = app.palette_entries_for(palette_state.query.text());
-    let items = commands.iter().map(palette_item).collect::<Vec<_>>();
-    let list = List::new(items)
-        .highlight_symbol("▶ ")
-        .highlight_style(selection_style());
-    let mut state = ListState::default().with_selected(if commands.is_empty() {
-        None
-    } else {
-        Some(palette_state.selected)
-    });
-    frame.render_stateful_widget(list, list_area, &mut state);
-}
-
 /// Gives the size of the search box from the size of the body.
 fn search_size(body: Rect) -> (u16, u16) {
     dialog_share(body, 78, 72)
-}
-
-/// The commands that the palette list shows without a scroll.
-const PALETTE_LIST_ROWS: u16 = 10;
-
-/// Gives the size of the palette box. The height holds `PALETTE_LIST_ROWS` commands.
-fn palette_size(body: Rect) -> (u16, u16) {
-    (
-        body.width.saturating_mul(3).saturating_div(4).max(36),
-        PALETTE_LIST_ROWS + DIALOG_FRAME_ROWS,
-    )
 }
 
 /// Draws a list box at the bottom of the body, right above the bar, and gives the area of the
@@ -153,32 +115,6 @@ fn bottom_anchor(body: Rect, (width, height): (u16, u16)) -> (Rect, (u16, u16)) 
     (area, (width, height))
 }
 
-/// Builds one command row. A disabled command is muted and names its reason.
-fn palette_item(entry: &PaletteEntry) -> ListItem<'static> {
-    let label_style = if entry.enabled() {
-        Style::default().fg(palette().text)
-    } else {
-        Style::default().fg(palette().muted)
-    };
-    let suffix = if entry.enabled() {
-        String::new()
-    } else {
-        format!("  — {}", entry.unavailable_reason())
-    };
-    ListItem::new(Line::from(vec![
-        Span::styled(entry.command.label(), label_style),
-        Span::styled(
-            if entry.command.key_hint().is_empty() {
-                String::new()
-            } else {
-                format!("  [{}]", entry.command.key_hint())
-            },
-            Style::default().fg(palette().muted),
-        ),
-        Span::styled(suffix, Style::default().fg(palette().muted)),
-    ]))
-}
-
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -188,17 +124,6 @@ mod tests {
     use jiff::SignedDuration;
     use ratatui::{Terminal, backend::TestBackend, layout::Rect};
     use tuilibr::frame::buffer;
-
-    #[test]
-    fn the_palette_box_shows_ten_commands_and_ends_on_the_last_row_of_the_body() {
-        let body = Rect::new(0, 0, 120, 38);
-        let (area, size) = super::bottom_anchor(body, super::palette_size(body));
-        let list = tuilibr::frame::dialog_rect(area, size);
-        assert_eq!(list.height, super::PALETTE_LIST_ROWS);
-        assert_eq!(super::PALETTE_LIST_ROWS, 10);
-        // The list, one padding row and the bottom border end on the last row of the body.
-        assert_eq!(list.bottom() + 2, body.bottom());
-    }
 
     #[test]
     fn a_box_taller_than_the_body_keeps_its_top_border_inside_the_body() {

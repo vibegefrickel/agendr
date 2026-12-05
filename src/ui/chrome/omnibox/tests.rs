@@ -72,15 +72,8 @@ async fn each_typed_line_shows_its_prompt_and_puts_the_cursor_after_the_text() {
             "2 results",
             6,
         ),
-        (
-            Modal::Palette(QueryList {
-                query: "zoom".into(),
-                ..QueryList::default()
-            }),
-            ":zoom",
-            "",
-            5,
-        ),
+        (Modal::Command("d".into()), ":d", "date delete", 2),
+        (Modal::Command("he".into()), ":he", "help", 3),
     ];
     for (modal, line, right, column) in cases {
         app.close_all_modals();
@@ -101,7 +94,7 @@ async fn each_typed_line_shows_its_prompt_and_puts_the_cursor_after_the_text() {
 #[tokio::test]
 async fn the_insert_line_types_into_the_omnibox_and_draws_no_popup() {
     let mut app = fixed_berlin_app(|_| {}).await;
-    press(&mut app, KeyCode::Char('i'));
+    press(&mut app, KeyCode::Char('a'));
     type_text(&mut app, "14:00 Stand-up");
     let (buffer, cursor) = render(&mut app, 120);
     let omnibox = row(&buffer, 39);

@@ -24,7 +24,7 @@ fn browse_keys_move_the_selection_and_wrap_in_both_directions() {
         "5m before · > 15m before · 1h before"
     );
     // The form owns every other key of the list, for example its navigation and Esc.
-    for code in [KeyCode::Char('x'), KeyCode::Tab, KeyCode::Esc] {
+    for code in [KeyCode::Char('z'), KeyCode::Tab, KeyCode::Esc] {
         assert_eq!(state.handle_key(press(code), "UTC"), None, "{code:?}");
     }
 }
@@ -33,7 +33,7 @@ fn browse_keys_move_the_selection_and_wrap_in_both_directions() {
 fn an_empty_list_leaves_the_delete_edit_and_move_keys_to_the_form() {
     let mut state = AlarmEditorState::from_existing(&[]);
     for code in [
-        KeyCode::Char('d'),
+        KeyCode::Char('x'),
         KeyCode::Enter,
         KeyCode::Char('j'),
         KeyCode::Down,
@@ -53,10 +53,10 @@ fn delete_removes_the_selected_alarm_and_keeps_the_selection_in_the_list() {
         relative_alarm(-3600),
     ]);
     alarm_key(&mut state, key('k')).unwrap();
-    assert_eq!(alarm_key(&mut state, key('d')), Ok(true));
+    assert_eq!(alarm_key(&mut state, key('x')), Ok(true));
     assert_eq!(state.display_in_timezone("UTC"), "5m before · > 15m before");
     alarm_key(&mut state, key('k')).unwrap();
-    assert_eq!(alarm_key(&mut state, key('d')), Ok(true));
+    assert_eq!(alarm_key(&mut state, key('x')), Ok(true));
     assert_eq!(state.display_in_timezone("UTC"), "> 15m before");
 }
 
@@ -340,7 +340,7 @@ fn the_ambiguous_prompt_shows_the_two_offsets_of_the_event_zone() {
 #[test]
 fn a_protected_alarm_list_leaves_every_key_to_the_form() {
     let mut state = AlarmEditorState::from_existing(&[relative_alarm(-630)]);
-    for code in [KeyCode::Char('a'), KeyCode::Char('d'), KeyCode::Enter] {
+    for code in [KeyCode::Char('a'), KeyCode::Char('x'), KeyCode::Enter] {
         assert_eq!(state.handle_key(press(code), "UTC"), None, "{code:?}");
     }
     assert_eq!(state.display_in_timezone("UTC"), "Custom / protected alarm");
@@ -385,6 +385,6 @@ fn only_a_list_of_absolute_alarms_allows_the_all_day_actions() {
     assert!(!allows(&[relative_alarm(-900)]));
     assert!(!allows(&[]));
     let mut emptied = AlarmEditorState::from_existing(&[absolute]);
-    alarm_key(&mut emptied, key('d')).unwrap();
+    alarm_key(&mut emptied, key('x')).unwrap();
     assert!(!emptied.allows_all_day_actions());
 }

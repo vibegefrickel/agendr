@@ -21,7 +21,7 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
         .position(|calendar| calendar.id == "calendar-delete-test")
         .unwrap();
 
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
     assert_eq!(
         app.status().map(|status| status.text.as_str()),
@@ -29,7 +29,7 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
     );
 
     app.calendar_capabilities.can_delete = true;
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarDeleteConfirm);
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
@@ -39,12 +39,12 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
     app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
 
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
 
     // The alias `q` keeps the calendar. An unknown key leaves the question open.
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     assert!(
         app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE))
             .is_none()
@@ -53,7 +53,7 @@ async fn calendar_delete_is_capability_permission_gated_and_requires_y_confirmat
     app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
 
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     let command = app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
     assert!(matches!(
         command,
@@ -184,7 +184,7 @@ async fn the_calendar_delete_question_names_the_calendar_and_then_the_progress()
         .position(|calendar| calendar.id == "calendar-delete-test")
         .unwrap();
     let title = app.snapshot.calendars[app.selected_calendar].title.clone();
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
 
     let question = app.question().unwrap();
     let view = question.view();

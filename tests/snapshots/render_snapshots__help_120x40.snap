@@ -11,33 +11,33 @@ expression: "render(&mut app, 120, 40)"
  08:00  ▔               ▔│               Year: the cell below / above · Years: ten years       │       ▔                
         ⠉               ⠉│  Enter        Fortnight, month, year: 7 days from the selected day  │       ⠉                
  09:00  ▏Team stand-up ▕▔│               Years: the Year of the selected year                  │       ▔                
-        ⠉               ⠉│  gg / t       Today                                                 │       ⠉                
- 10:00  ▔               ▏│  + = / -      Zoom in / zoom out                                    │       ▔                
-        ━━━━━ NOW ━━━━━━▏│  H/L          Previous / next period of the zoom level              │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
- 11:00  ▔               ▔│  Tab          Next event of the selected day                        │       ▔                
-        ⠉               ⠉│               Not in the Year and the Years                         │       ⠉                
- 12:00  ▔               ▔│                                                                     │       ▔                
-        ⠉               ⠉│  Events                                                             │       ⠉                
- 13:00  ▏Architecture  ▕▔│  n            New event                                             │       ▔                
-        ▏review        ▕⠉│  i / a        Insert line on the selected day                       │       ⠉                
- 14:00  ▔               ▔│  e            Edit selected event                                   │       ▔                
-        ⠉               ⠉│  D            Duplicate selected event                              │       ⠉                
- 15:00  ▔               ▔│  d            Delete selected event                                 │       ▔                
-        ⠉               ⠉│  u / Ctrl-R   Undo / redo confirmed action                          │       ⠉                
- 16:00  ▔               ▔│  Enter        Open the selected event in the editor                 │       ▔                
-        ⠉               ⠉│  Alt-h/l      Move selected event by one day                        │       ⠉                
- 17:00  ▔               ▔│  Alt-j/k      Move selected timed event by the time step            │       ▔                
-        ⠉               ⠉│  J/K          Make selected timed event longer / shorter            │       ⠉                
- 18:00  ▏Gym           ▕▔│                                                                     │       ▔                
-        ▏18:00–19:30   ▕⠉│  Search, timeline & calendars                                       │       ⠉                
- 19:00  ▏              ▕▔│  /            Search events                                         │       ▔                
-        ⠉               ⠉│  :            Command palette                                       │       ⠉                
- 20:00  ▔               ▔│  PgUp/PgDn    Scroll the time grid of the day levels                │       ▔                
-        ⠉               ⠉│  m            Calendars: show, rename, recolor, create, delete      │       ⠉                
- 21:00  ▔               ▔│  r            Refresh                                               │       ▔                
-        ⠉               ⠉│  R            Retry the visible range                               │       ⠉                
- 22:00  ▔               ▔│                                                                     │       ▔                
-        ⠉               ⠉│  Editor                                                             │       ⠉                
- 23:00  ▔               ▔│  Tab / ↑↓     Field                                                 │       ▔                
+        ⠉               ⠉│  gt / t       Today                                                 │       ⠉                
+ 10:00  ▔               ▏│  gd           Go to date                                            │       ▔                
+        ━━━━━ NOW ━━━━━━▏│  + = / -      Zoom in / zoom out                                    │┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ 
+ 11:00  ▔               ▔│  H/L          Previous / next period of the zoom level              │       ▔                
+        ⠉               ⠉│  Tab          Next event of the selected day                        │       ⠉                
+ 12:00  ▔               ▔│               Not in the Year and the Years                         │       ▔                
+        ⠉               ⠉│                                                                     │       ⠉                
+ 13:00  ▏Architecture  ▕▔│  Events                                                             │       ▔                
+        ▏review        ▕⠉│  n            New event                                             │       ⠉                
+ 14:00  ▔               ▔│  a            Insert line on the selected day                       │       ▔                
+        ⠉               ⠉│  e            Edit selected event                                   │       ⠉                
+ 15:00  ▔               ▔│  D            Duplicate selected event                              │       ▔                
+        ⠉               ⠉│  x            Delete selected event                                 │       ⠉                
+ 16:00  ▔               ▔│  u / Ctrl-R   Undo / redo confirmed action                          │       ▔                
+        ⠉               ⠉│  Enter        Open the selected event in the editor                 │       ⠉                
+ 17:00  ▔               ▔│  Alt-h/l      Move selected event by one day                        │       ▔                
+        ⠉               ⠉│  J/K          Move selected timed event by the time step            │       ⠉                
+ 18:00  ▏Gym           ▕▔│  Alt-j/k      Make selected timed event longer / shorter            │       ▔                
+        ▏18:00–19:30   ▕⠉│                                                                     │       ⠉                
+ 19:00  ▏              ▕▔│  Search, timeline & calendars                                       │       ▔                
+        ⠉               ⠉│  /            Search events                                         │       ⠉                
+ 20:00  ▔               ▔│  :            Command line                                          │       ▔                
+        ⠉               ⠉│  PgUp/PgDn    Scroll the time grid of the day levels                │       ⠉                
+ 21:00  ▔               ▔│  gc / m       Calendars: show, rename, recolor, create, delete      │       ▔                
+        ⠉               ⠉│  r            Refresh                                               │       ⠉                
+ 22:00  ▔               ▔│  R            Retry the visible range                               │       ▔                
+        ⠉               ⠉│                                                                     │       ⠉                
+ 23:00  ▔               ▔│  Editor                                                             │       ▔                
         ⠉               ⠉╰──────────────────────────────────────────── j/k scroll · Esc close ─╯       ⠉                
  HELP  NEXT: 13:00 Architecture review                                               7-DAY  Wed 14 Jan  10:30  ✓ Cached

@@ -167,13 +167,12 @@ async fn tui_searches_cached_events_opens_the_editor_and_returns_in_a_pseudo_ter
 }
 
 #[tokio::test]
-async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_terminal() {
+async fn tui_runs_the_date_command_of_the_command_line_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    // Filter the palette to Go to date and run it. Cancel the date prompt back to the palette.
-    // Cancel the palette and quit.
-    session.press(b":Go to date\r", "Go to date:").await;
-    session.press(b"\x1b", "New event  [n]").await;
-    session.press_until_gone(b"\x1b", "New event  [n]").await;
+    // `:` shows the names of the commands. `:date` opens the date line, and Esc closes it.
+    session.press(b":", "date delete help").await;
+    session.press(b"date\r", "Go to date:").await;
+    session.press_until_gone(b"\x1b", "Go to date:").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 }
@@ -182,7 +181,7 @@ async fn tui_opens_filters_executes_and_cancels_the_command_palette_in_a_pseudo_
 async fn tui_opens_and_cancels_the_insert_line_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     // The insert line lies in the omnibox under the bar, after its prompt `+`.
-    session.press(b"i", " INSERT ").await;
+    session.press(b"a", " INSERT ").await;
     session.press(b"Lunch", "+Lunch").await;
     session.press_until_gone(b"\x1b", "+Lunch").await;
     let status = session.quit(b"q").await;
@@ -225,7 +224,7 @@ async fn tui_adds_a_structured_relative_alarm_in_a_pseudo_terminal() {
 async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
     session.press(b"m", "─ Calendars ").await;
-    session.press(b"c", "Create Calendar").await;
+    session.press(b"a", "Create Calendar").await;
     session
         .press(b"Calendar Created", "Title:      Calendar Created")
         .await;
@@ -304,11 +303,11 @@ async fn tui_deletes_a_calendar_only_after_explicit_confirmation_in_a_pseudo_ter
     // delete fixture follows Work.
     session.press(b"m", "─ Calendars ").await;
     session.press(b"j", "calendar-delete-test").await;
-    session.press(b"d", "delete calendar").await;
+    session.press(b"x", "delete calendar").await;
     // The test cancels the first confirmation. The second `d` and `y` show that the delete
     // request follows only an explicit consent.
     session.press_until_gone(b"n", "delete calendar").await;
-    session.press(b"d", "delete calendar").await;
+    session.press(b"x", "delete calendar").await;
     // The list entry goes with the calendar list that the worker sends after the save.
     session.press_until_gone(b"y", "[x] ● Delete Test").await;
     session.press_until_gone(b"\x1b", "─ Calendars ").await;
@@ -409,7 +408,7 @@ async fn tui_opens_the_recurring_edit_scope_modal_in_a_pseudo_terminal() {
 #[tokio::test]
 async fn tui_cancels_the_recurring_delete_scope_modal_in_a_pseudo_terminal() {
     let mut session = Session::start_mock().await;
-    let modal = session.press(b"d", "delete recurring event").await;
+    let modal = session.press(b"x", "delete recurring event").await;
     assert!(modal.contains("this occurrence"), "{modal}");
     assert!(modal.contains("this and future"), "{modal}");
     assert!(!modal.contains("Entire series"), "{modal}");

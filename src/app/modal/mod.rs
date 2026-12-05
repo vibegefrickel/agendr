@@ -30,8 +30,8 @@ pub enum Mode {
     InsertLine,
     /// The search of events.
     Search,
-    /// The command palette.
-    Palette,
+    /// The command line (`:`).
+    Command,
     /// The input line that jumps to a date.
     DateJump,
     /// The event editor with write access.
@@ -63,7 +63,7 @@ impl Mode {
     }
 }
 
-/// A typed query and the selected row of its result list. The search and the palette use it.
+/// A typed query and the selected row of its result list. The search uses it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueryList {
     /// The text that the user typed.
@@ -71,7 +71,7 @@ pub struct QueryList {
     /// The index of the selected row.
     pub selected: usize,
     /// The ranked matches of the search as indices into `Snapshot::events`. When the query or
-    /// the snapshot changes, the search refreshes it. The palette leaves it empty.
+    /// the snapshot changes, the search refreshes it.
     /// A caller that sets `query` directly must call `App::refresh_search_results`.
     pub(crate) result_indices: Vec<usize>,
 }
@@ -104,8 +104,8 @@ pub enum Modal {
     InsertLine(TextField),
     /// The search of events.
     Search(QueryList),
-    /// The command palette.
-    Palette(QueryList),
+    /// The command line (`:`).
+    Command(TextField),
     /// The input line of the date jump.
     DateJump(TextField),
     /// The event editor. The box keeps the other variants small.
@@ -133,7 +133,7 @@ impl Modal {
             Self::CalendarDeleteConfirm(_) => Mode::CalendarDeleteConfirm,
             Self::InsertLine(_) => Mode::InsertLine,
             Self::Search(_) => Mode::Search,
-            Self::Palette(_) => Mode::Palette,
+            Self::Command(_) => Mode::Command,
             Self::DateJump(_) => Mode::DateJump,
             Self::Form(form) if form.is_read_only() => Mode::View,
             Self::Form(_) => Mode::Form,

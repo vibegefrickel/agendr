@@ -25,7 +25,7 @@ fn control(app: &mut App, character: char) -> Option<AppCommand> {
 /// Opens the insert line on `FIXED_DAY` and types `input`, as the user does.
 async fn typed(input: &str) -> App {
     let mut app = app_on_fixed_day().await;
-    press(&mut app, KeyCode::Char('i'));
+    press(&mut app, KeyCode::Char('a'));
     for character in input.chars() {
         press(&mut app, KeyCode::Char(character));
     }
@@ -58,7 +58,7 @@ fn input_of(app: &App) -> Option<&str> {
 async fn i_opens_an_empty_insert_line() {
     let (mut app, _) = app_with_mock_events().await;
     app.mutation_state = MutationState::Saving;
-    press(&mut app, KeyCode::Char('i'));
+    press(&mut app, KeyCode::Char('a'));
     assert_eq!(app.mode(), Mode::InsertLine);
     assert_eq!(input_of(&app), Some(""));
     assert_eq!(app.mutation_state, MutationState::Idle);

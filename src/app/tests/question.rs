@@ -40,7 +40,7 @@ fn scope_app() -> App {
     let mut app = App::new(Config::default(), Snapshot::default());
     app.enter_modal(Modal::RecurringScope(RecurringMutation {
         event_id: "missing".into(),
-        action: RecurrenceMutationAction::Delete,
+        action: RecurrenceMutationAction::Delete { ask: true },
     }));
     app
 }
@@ -161,7 +161,7 @@ async fn the_scope_question_answers_one_and_two() {
             .iter()
             .position(|event| event.id == "mock-standup")
             .unwrap();
-        app.handle_key(key('d'));
+        app.handle_key(key('x'));
         assert_eq!(app.mode(), Mode::RecurringDeleteScope);
         press_char(&mut app, pressed);
         assert_eq!(app.mode(), Mode::Delete);

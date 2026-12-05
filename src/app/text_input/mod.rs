@@ -110,7 +110,6 @@ impl App {
                 search.selected = 0;
                 self.refresh_search_results();
             }
-            Some(Modal::Palette(palette)) => palette.selected = 0,
             Some(Modal::Form(form)) => form.after_text_change(&clock),
             _ => {}
         }
@@ -126,8 +125,8 @@ impl App {
 /// text inputs.
 fn focused_text_field(modal: &mut Modal) -> Option<&mut TextField> {
     match modal {
-        Modal::InsertLine(field) | Modal::DateJump(field) => Some(field),
-        Modal::Search(list) | Modal::Palette(list) => Some(&mut list.query),
+        Modal::InsertLine(field) | Modal::DateJump(field) | Modal::Command(field) => Some(field),
+        Modal::Search(list) => Some(&mut list.query),
         Modal::Form(form) => form.focused_text_field_mut(),
         Modal::CalendarCreate(form) => form.focused_text_field_mut(),
         Modal::CalendarManager(CalendarManagerFocus::Details(form))

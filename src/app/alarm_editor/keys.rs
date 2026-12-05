@@ -51,14 +51,14 @@ impl AlarmEditorState {
 }
 
 impl EditableAlarmData {
-    /// Handles the list. The list is the one step that owns `a`, `d` and Enter.
+    /// Handles the list. The list is the one step that owns `a`, `x` and Enter.
     fn handle_browse_key(&mut self, key: KeyEvent, time_zone: &str) -> KeyResult {
         match key.code {
             KeyCode::Char('a') => {
                 self.interaction = AlarmInteraction::Preset { selected: 0 };
                 Some(Ok(false))
             }
-            KeyCode::Char('d') if !self.alarms.is_empty() => {
+            KeyCode::Char('x') if !self.alarms.is_empty() => {
                 self.alarms.remove(self.selected);
                 self.selected = self.selected.min(self.alarms.len().saturating_sub(1));
                 Some(Ok(true))

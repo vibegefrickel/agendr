@@ -11,33 +11,33 @@ expression: "render(&mut app, 120, 40)"
 │                        │               Year: the cell below / above · Years: ten years       │                       │
 │ Subscriptions          │  Enter        Fortnight, month, year: 7 days from the selected day  │                       │
 │   [x] ● Holidays  🔒    │               Years: the Year of the selected year                  │                       │
-│                        │  gg / t       Today                                                 │                       │
-│ On My Mac              │  + = / -      Zoom in / zoom out                                    │                       │
-│   [x] ● Delete Test    │  H/L          Previous / next period of the zoom level              │                       │
-│                        │  Tab          Next event of the selected day                        │                       │
-│ Team Exchange          │               Not in the Year and the Years                         │                       │
-│   [x] ● Shared Calendar│                                                                     │                       │
+│                        │  gt / t       Today                                                 │                       │
+│ On My Mac              │  gd           Go to date                                            │                       │
+│   [x] ● Delete Test    │  + = / -      Zoom in / zoom out                                    │                       │
+│                        │  H/L          Previous / next period of the zoom level              │                       │
+│ Team Exchange          │  Tab          Next event of the selected day                        │                       │
+│   [x] ● Shared Calendar│               Not in the Year and the Years                         │                       │
+│                        │                                                                     │                       │
 │                        │  Events                                                             │                       │
 │                        │  n            New event                                             │                       │
-│                        │  i / a        Insert line on the selected day                       │                       │
+│                        │  a            Insert line on the selected day                       │                       │
 │                        │  e            Edit selected event                                   │                       │
 │                        │  D            Duplicate selected event                              │                       │
-│                        │  d            Delete selected event                                 │                       │
+│                        │  x            Delete selected event                                 │                       │
 │                        │  u / Ctrl-R   Undo / redo confirmed action                          │                       │
 │                        │  Enter        Open the selected event in the editor                 │                       │
 │                        │  Alt-h/l      Move selected event by one day                        │                       │
-│                        │  Alt-j/k      Move selected timed event by the time step            │                       │
-│                        │  J/K          Make selected timed event longer / shorter            │                       │
+│                        │  J/K          Move selected timed event by the time step            │                       │
+│                        │  Alt-j/k      Make selected timed event longer / shorter            │                       │
 │                        │                                                                     │                       │
 │                        │  Search, timeline & calendars                                       │                       │
 │                        │  /            Search events                                         │                       │
-│                        │  :            Command palette                                       │                       │
+│                        │  :            Command line                                          │                       │
 │                        │  PgUp/PgDn    Scroll the time grid of the day levels                │                       │
-│                        │  m            Calendars: show, rename, recolor, create, delete      │                       │
+│                        │  gc / m       Calendars: show, rename, recolor, create, delete      │                       │
 │                        │  r            Refresh                                               │                       │
 │                        │  R            Retry the visible range                               │                       │
 │                        │                                                                     │                       │
 │                        │  Editor                                                             │                       │
-│                        │  Tab / ↑↓     Field                                                 │                       │
 ╰────────────────────────╰──────────────────────────────────────────── j/k scroll · Esc close ─╯───────────────────────╯
  HELP  NEXT: 13:00 Architecture review                                               7-DAY  Wed 14 Jan  10:30  ✓ Cached

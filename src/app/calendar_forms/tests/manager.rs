@@ -115,7 +115,7 @@ async fn calendar_delete_prevents_read_only_calendars_and_keeps_manager_usable_a
         .iter()
         .position(|calendar| calendar.id == "shared")
         .unwrap();
-    app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
     assert_eq!(app.mode(), Mode::CalendarManager);
     assert_eq!(
         app.status().map(|status| status.text.as_str()),
@@ -242,7 +242,7 @@ async fn calendar_list_keys_move_the_selection_and_toggle_a_calendar() {
     );
     assert!(app.snapshot.calendars[1].enabled);
 
-    assert!(press(&mut app, KeyCode::Char('x')).is_none());
+    assert!(press(&mut app, KeyCode::Char('z')).is_none());
     assert_eq!(modes(&app), [Mode::CalendarManager]);
     assert_eq!(app.selected_calendar, 1);
 }
@@ -258,7 +258,7 @@ async fn q_and_esc_in_the_list_close_the_calendar_manager() {
 }
 
 #[tokio::test]
-async fn tab_shift_tab_h_and_l_move_the_focus_between_the_panes() {
+async fn tab_shift_tab_h_l_and_i_move_the_focus_between_the_panes() {
     let mut app = app_in_calendar_manager().await;
     press(&mut app, KeyCode::Char('j'));
     for (code, mode) in [
@@ -288,6 +288,11 @@ async fn tab_shift_tab_h_and_l_move_the_focus_between_the_panes() {
     press(&mut app, KeyCode::Right);
     press(&mut app, KeyCode::Left);
     assert_eq!(modes(&app), [Mode::CalendarManager]);
+    // `e` only edits and never enters a box. `i` enters the details pane.
+    press(&mut app, KeyCode::Char('e'));
+    assert_eq!(modes(&app), [Mode::CalendarManager]);
+    press(&mut app, KeyCode::Char('i'));
+    assert_eq!(modes(&app), [Mode::CalendarDetails]);
 }
 
 #[tokio::test]
@@ -314,7 +319,12 @@ async fn calendar_manager_without_calendars_opens_no_details_and_no_delete() {
     ));
     press(&mut app, KeyCode::Char('m'));
 
-    for code in [KeyCode::Tab, KeyCode::Char('l'), KeyCode::Char('d')] {
+    for code in [
+        KeyCode::Tab,
+        KeyCode::Char('l'),
+        KeyCode::Char('i'),
+        KeyCode::Char('x'),
+    ] {
         assert!(press(&mut app, code).is_none());
         assert_eq!(modes(&app), [Mode::CalendarManager], "{code:?}");
     }

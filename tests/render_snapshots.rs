@@ -314,7 +314,7 @@ fn calendar_manager_modes() {
     insta::assert_snapshot!("calendar_details_120x40", render(&mut app, 120, 40));
 
     let mut app = calendar_manager();
-    press(&mut app, KeyCode::Char('c'));
+    press(&mut app, KeyCode::Char('a'));
     assert_eq!(app.mode(), Mode::CalendarCreate);
     type_text(&mut app, "Side project");
     insta::assert_snapshot!("calendar_create_120x40", render(&mut app, 120, 40));
@@ -323,7 +323,7 @@ fn calendar_manager_modes() {
     for _ in 0..3 {
         press(&mut app, KeyCode::Char('j'));
     }
-    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('x'));
     assert_eq!(app.mode(), Mode::CalendarDeleteConfirm);
     insta::assert_snapshot!("calendar_delete_question_120x40", render(&mut app, 120, 40));
 }
@@ -331,7 +331,7 @@ fn calendar_manager_modes() {
 #[test]
 fn insert_line_with_input() {
     let mut app = fixture(Zoom::Days(7));
-    press(&mut app, KeyCode::Char('i'));
+    press(&mut app, KeyCode::Char('a'));
     assert_eq!(app.mode(), Mode::InsertLine);
     type_text(&mut app, "14:00 Stand-up @ Room 3");
     insta::assert_snapshot!("insert_line_120x40", render(&mut app, 120, 40));
@@ -341,7 +341,7 @@ fn insert_line_with_input() {
 #[test]
 fn long_text_fields_scroll_to_the_cursor() {
     let mut app = fixture(Zoom::Days(7));
-    press(&mut app, KeyCode::Char('i'));
+    press(&mut app, KeyCode::Char('a'));
     type_text(
         &mut app,
         "14:00 Quarterly planning review with the whole product team @ Room 3 / Bring the roadmap",
@@ -466,13 +466,13 @@ fn search_with_a_query_and_results() {
 }
 
 #[test]
-fn palette() {
+fn command_line() {
     let mut app = fixture(Zoom::Days(7));
     press(&mut app, KeyCode::Char(':'));
-    assert_eq!(app.mode(), Mode::Palette);
-    insta::assert_snapshot!("palette_120x40", render(&mut app, 120, 40));
-    type_text(&mut app, "view");
-    insta::assert_snapshot!("palette_query_120x40", render(&mut app, 120, 40));
+    assert_eq!(app.mode(), Mode::Command);
+    insta::assert_snapshot!("command_line_120x40", render(&mut app, 120, 40));
+    type_text(&mut app, "d");
+    insta::assert_snapshot!("command_line_query_120x40", render(&mut app, 120, 40));
 }
 
 #[test]
@@ -529,13 +529,13 @@ fn edit_form_of_a_recurring_event() {
 fn delete_confirmations() {
     let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Architecture review");
-    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('x'));
     assert_eq!(app.mode(), Mode::Delete);
     insta::assert_snapshot!("delete_question_120x40", render(&mut app, 120, 40));
 
     let mut app = fixture(Zoom::Days(1));
     select(&mut app, "Team stand-up");
-    press(&mut app, KeyCode::Char('d'));
+    press(&mut app, KeyCode::Char('x'));
     assert_eq!(app.mode(), Mode::RecurringDeleteScope);
     insta::assert_snapshot!(
         "recurring_delete_question_120x40",
