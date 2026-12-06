@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tracing::Level;
-use tuilibr::dirs::{Moved, OtherVolume, move_once_with};
+use tuilibr::dirs::{Moved, move_once_with};
 
 /// One step of the move. The move runs before the logger starts, so the caller logs the steps
 /// later.
@@ -191,7 +191,7 @@ pub(super) fn move_old_folder_with(
             continue;
         }
         let to = folder.join(name);
-        let result = move_once_with(&file, &to, OtherVolume::Copy { remove_old: true }, &rename);
+        let result = move_once_with(&file, &to, &rename);
         match result {
             Ok(Moved::Renamed | Moved::Copied) => moves.push(FolderMove::Moved { from: file, to }),
             Ok(Moved::NewExists) => moves.push(FolderMove::BothExist { old: file, new: to }),
@@ -200,7 +200,7 @@ pub(super) fn move_old_folder_with(
                 to,
                 error: error.to_string(),
             }),
-            Ok(Moved::NoOld | Moved::LeftOnOtherVolume) => {}
+            Ok(Moved::NoOld) => {}
             Err(error) => moves.push(FolderMove::Failed {
                 from: file,
                 to,
