@@ -38,7 +38,7 @@ impl DiagnosticDay {
         if event.all_day_date_range().is_some() {
             event.all_day_intersects_dates(self.date, self.next_date)
         } else {
-            event.start < self.end && event.end > self.start
+            event.instants_intersect(self.start, self.end)
         }
     }
 }

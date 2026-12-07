@@ -86,6 +86,10 @@ impl App {
             self.set_drag_error(DragSessionError::NoActiveSession);
             return None;
         };
+        if self.event_change_is_pending() {
+            self.set_notice(crate::app::event_form::CHANGE_PENDING);
+            return None;
+        }
         // The event check comes first, so that a read-only error is not hidden.
         let event = self.drag_event(&event_id).ok()?;
         let Some(target) = self.drag_session.current_target.clone() else {

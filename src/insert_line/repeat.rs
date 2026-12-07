@@ -51,6 +51,8 @@ struct Language {
     ordinals: &'static [&'static str],
     /// The words for Monday to Friday. They stand alone or after a lead.
     workdays: &'static [&'static str],
+    /// The words before the weekdays of a weekly interval: `alle 2 Wochen am Montag`.
+    day_leads: &'static [&'static str],
 }
 
 /// The German repeat words.
@@ -77,6 +79,7 @@ const GERMAN: Language = Language {
     plural_lead: None,
     ordinals: &["zweite", "zweiten"],
     workdays: &["werktags", "mo-fr", "mo–fr"],
+    day_leads: &["am"],
 };
 
 /// The English repeat words.
@@ -103,6 +106,7 @@ const ENGLISH: Language = Language {
     plural_lead: Some("on"),
     ordinals: &["other"],
     workdays: &["weekdays", "mon-fri", "mon–fri"],
+    day_leads: &["on"],
 };
 
 /// The repeat that a line gives. The rule needs the first date, so the parser builds it later.
@@ -372,8 +376,32 @@ impl Language {
     /// 0 gives no repeat, so that its words stay text.
     fn interval(&self, interval: u32, words: &[&str]) -> Option<(Option<Repeat>, usize)> {
         let frequency = words.first().and_then(|word| self.unit(word))?;
-        let repeat = (interval > 0).then(|| Repeat::every(frequency, interval));
-        Some((repeat, 2))
+        let mut repeat = (interval > 0).then(|| Repeat::every(frequency, interval));
+        // A weekly interval takes its weekdays, else `on Monday` goes into the title.
+        let days = (frequency == RecurrenceFrequency::Weekly)
+            .then(|| self.interval_days(words.get(1..).unwrap_or_default()))
+            .flatten();
+        let Some((days, taken)) = days else {
+            return Some((repeat, 2));
+        };
+        if let Some(repeat) = &mut repeat {
+            repeat.days = Repeat::weekly_on(days).days;
+        }
+        Some((repeat, 2 + taken))
+    }
+
+    /// Reads the weekdays after a weekly interval, with or without a lead: `on Monday`,
+    /// `on Mondays`, `montags`, `am Mo und Do`.
+    fn interval_days(&self, words: &[&str]) -> Option<(Vec<Weekday>, usize)> {
+        let lead = usize::from(
+            words
+                .first()
+                .is_some_and(|word| is_word_of(word, self.day_leads)),
+        );
+        let rest = words.get(lead..).unwrap_or_default();
+        self.weekday_list(rest, Form::Plural)
+            .or_else(|| self.weekday_list(rest, Form::Single))
+            .map(|(days, taken)| (days, lead + taken))
     }
 
     /// Gives the period of a unit word in the singular or the plural.

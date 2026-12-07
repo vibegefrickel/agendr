@@ -1,6 +1,8 @@
 //! The event changes: create, update and delete, and the refresh of the ranges they touch.
 
-use super::{EventMutation, Interval, MutationEffect, WorkerTask, WorkerUpdate};
+use super::{
+    EventMutation, Interval, MutationEffect, WorkerTask, WorkerUpdate, sync::OutsideCoverage,
+};
 use crate::{
     backend::{BackendError, CalendarBackend},
     cache::{Cache, DateRange},
@@ -65,12 +67,7 @@ impl WorkerTask {
                 });
                 refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
-            Err(error) => {
-                self.updates.send_or_drop(WorkerUpdate::MutationFailed {
-                    session,
-                    error: format!("Unable to save event: {error}"),
-                });
-            }
+            Err(error) => self.report_mutation_failure(session, "save", &error).await,
         }
     }
 
@@ -113,12 +110,24 @@ impl WorkerTask {
                 }
                 refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
-            Err(error) => {
-                self.updates.send_or_drop(WorkerUpdate::MutationFailed {
-                    session,
-                    error: format!("Unable to save event: {error}"),
-                });
-            }
+            Err(error) => self.report_mutation_failure(session, "save", &error).await,
+        }
+    }
+
+    /// Reports a failed event change. After a timeout or a lost helper, the helper can still
+    /// write the change, so the message says that and a refresh shows the real state. Without
+    /// it, a retry makes a second event.
+    async fn report_mutation_failure(&self, session: u64, verb: &str, error: &BackendError) {
+        let unknown = matches!(error, BackendError::Timeout(_) | BackendError::HelperExited);
+        let error = if unknown {
+            format!("The {verb} has an unknown result ({error}). agendr loads the calendar again")
+        } else {
+            format!("Unable to {verb} event: {error}")
+        };
+        self.updates
+            .send_or_drop(WorkerUpdate::MutationFailed { session, error });
+        if unknown {
+            self.synchronize(OutsideCoverage::Refetch).await;
         }
     }
 
@@ -142,11 +151,14 @@ impl WorkerTask {
 
     /// Resolves the provider target of a delete from the cache, so that the UI never sends it.
     /// Gives the interval that the event leaves.
-    async fn delete_cached_event(&self, id: &str, span: EventSpan) -> Result<Interval, String> {
-        let selected = self
-            .cache
-            .event(id)
-            .map_err(|error| format!("local cache could not be read: {error}"))?;
+    async fn delete_cached_event(
+        &self,
+        id: &str,
+        span: EventSpan,
+    ) -> Result<Interval, BackendError> {
+        let selected = self.cache.event(id).map_err(|error| {
+            BackendError::Unavailable(format!("local cache could not be read: {error}"))
+        })?;
         let Some(Event {
             provider_id: Some(provider_id),
             calendar_id,
@@ -157,18 +169,14 @@ impl WorkerTask {
         else {
             return Err(BackendError::Invalid(
                 "event provider identity is unavailable; refresh before deleting".into(),
-            )
-            .to_string());
+            ));
         };
         let target = EventMutationTarget {
             provider_id,
             calendar_id,
             occurrence_start: start,
         };
-        self.backend
-            .delete_event(target, span)
-            .await
-            .map_err(|error| error.to_string())?;
+        self.backend.delete_event(target, span).await?;
         Ok((start, end))
     }
 
@@ -196,10 +204,8 @@ impl WorkerTask {
                 refresh_mutation_effect(&self.backend, &self.cache, &self.updates, &effect).await;
             }
             Err(error) => {
-                self.updates.send_or_drop(WorkerUpdate::MutationFailed {
-                    session,
-                    error: format!("Unable to delete event: {error}"),
-                });
+                self.report_mutation_failure(session, "delete", &error)
+                    .await;
             }
         }
     }

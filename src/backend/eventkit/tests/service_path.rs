@@ -43,3 +43,13 @@ fn helper_search_paths_preserve_an_explicit_missing_path_for_diagnostics() {
     let paths = service_search_paths(Some(&configured));
     assert_eq!(paths.first(), Some(&configured));
 }
+
+#[test]
+fn helper_search_paths_name_the_own_checkout_and_no_relative_path() {
+    // cargo runs the unit tests in the package folder, so the run is inside the own checkout.
+    let paths = service_search_paths(None);
+    let debug = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("macos-calendar-service/.build/debug/agendr-service");
+    assert_eq!(paths.last(), Some(&debug));
+    assert!(paths.iter().all(|path| path.is_absolute()), "{paths:?}");
+}

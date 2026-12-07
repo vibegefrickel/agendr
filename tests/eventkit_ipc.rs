@@ -88,9 +88,7 @@ fn missing_helper_names_every_searched_path() {
         backend_line,
         format!(
             "EventKit backend       FAILED: calendar service is unavailable: agendr-service not found; \
-             searched {}, {}, {}, macos-calendar-service/.build/release/agendr-service, \
-             macos-calendar-service/.build/debug/agendr-service; run `just build` or set \
-             service_path in config.toml",
+             searched {}, {}, {}; run `just build` or set service_path in config.toml",
             configured.display(),
             root.join("libexec/agendr/agendr-service").display(),
             root.join("bin/agendr-service").display(),

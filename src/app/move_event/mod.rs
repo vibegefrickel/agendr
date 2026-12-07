@@ -165,9 +165,9 @@ impl App {
         Some(moved_event_update(event, time, time_mutation, None).into())
     }
 
-    /// Tells whether the snapshot still lacks the result of the last event change. A key move
-    /// reads the snapshot, so a repeated key during that time sends the same target again.
-    const fn event_change_is_pending(&self) -> bool {
+    /// Tells whether the snapshot still lacks the result of the last event change. A key move,
+    /// a drop and the editor read the snapshot, so during that time they use the old start.
+    pub(in crate::app) const fn event_change_is_pending(&self) -> bool {
         self.active_mutation_session.is_some() || self.pending_selection.is_some()
     }
 

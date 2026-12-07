@@ -6,8 +6,11 @@ use crate::{
         history::{PendingHistory, ReversibleEventDraft, UndoRecord},
         worker::EventMutation,
     },
-    model::{Event, EventSpan},
+    model::{AlarmMutation, Event, EventDraft, EventSpan, EventTimeMutation},
 };
+
+/// The reason when the event of the top record is gone. Such a record can never run again.
+const EVENT_GONE: &str = "Provider state changed; event no longer exists";
 
 /// The calendar and the existing event that one undo or redo step changes.
 struct HistoryTarget<'a> {
@@ -82,36 +85,104 @@ impl App {
                 draft.id = None;
                 Some(EventMutation::Create { event: draft })
             }
-            (UndoRecord::Updated { before, .. }, true) => {
-                Self::history_update(target.event?, before)
+            (UndoRecord::Updated { before, after, .. }, true) => {
+                Self::history_update(target.event?, before, after)
             }
-            (UndoRecord::Updated { after, .. }, false) => {
-                Self::history_update(target.event?, after)
+            (UndoRecord::Updated { before, after, .. }, false) => {
+                Self::history_update(target.event?, after, before)
             }
         }
     }
 
-    /// Replays `reversible` on the current occurrence of `event`. An event without a provider
-    /// identity gives `None`.
-    fn history_update(event: &Event, reversible: &ReversibleEventDraft) -> Option<EventMutation> {
-        let mut draft = reversible.draft.clone();
-        draft.id = Some(event.provider_id.clone()?);
-        draft.occurrence_id = Some(event.id.clone());
-        draft.occurrence_start = Some(event.start);
-        draft.occurrence_calendar_id = Some(event.calendar_id.clone());
+    /// Replays `wanted` on the current occurrence of `event`. Only the fields that differ from
+    /// `other` change, so that an edit from another device to another field stays. An event
+    /// without a provider identity gives `None`.
+    fn history_update(
+        event: &Event,
+        wanted: &ReversibleEventDraft,
+        other: &ReversibleEventDraft,
+    ) -> Option<EventMutation> {
+        let current = Self::reversible_event_draft(event, None, false)?;
+        let (target, old) = (&wanted.draft, &other.draft);
+        let pick = |changed: bool, from_record: &String, from_event: &String| {
+            if changed { from_record } else { from_event }.clone()
+        };
+        // `Preserve` on either side means that the change kept the time.
+        let preserved =
+            [&wanted.time_mutation, &other.time_mutation].contains(&&EventTimeMutation::Preserve);
+        let time_changed =
+            !preserved && (target.time != old.time || wanted.time_mutation != other.time_mutation);
+        let alarms_changed =
+            target.alarms != old.alarms || wanted.alarm_mutation != other.alarm_mutation;
+        let draft = EventDraft {
+            id: Some(event.provider_id.clone()?),
+            occurrence_id: Some(event.id.clone()),
+            occurrence_start: Some(event.start),
+            occurrence_calendar_id: Some(event.calendar_id.clone()),
+            calendar_id: pick(
+                target.calendar_id != old.calendar_id,
+                &target.calendar_id,
+                &event.calendar_id,
+            ),
+            title: pick(target.title != old.title, &target.title, &event.title),
+            time: if time_changed {
+                &target.time
+            } else {
+                &current.draft.time
+            }
+            .clone(),
+            location: pick(
+                target.location != old.location,
+                &target.location,
+                &event.location,
+            ),
+            notes: pick(target.notes != old.notes, &target.notes, &event.notes),
+            url: pick(target.url != old.url, &target.url, &event.url),
+            time_zone: pick(
+                target.time_zone != old.time_zone,
+                &target.time_zone,
+                &current.draft.time_zone,
+            ),
+            availability: if target.availability == old.availability {
+                event.availability
+            } else {
+                target.availability
+            },
+            attendees: vec![],
+            alarms: if alarms_changed {
+                &target.alarms
+            } else {
+                &event.alarms
+            }
+            .clone(),
+            recurrence: event.recurrence.clone(),
+        };
         Some(EventMutation::Update {
             event: draft,
             span: EventSpan::ThisEvent,
             recurrence_scope: None,
-            alarms: reversible.alarm_mutation.clone(),
-            time_mutation: reversible.time_mutation.clone(),
+            alarms: if alarms_changed {
+                wanted.alarm_mutation.clone()
+            } else {
+                AlarmMutation::Preserve
+            },
+            time_mutation: if time_changed {
+                wanted.time_mutation.clone()
+            } else {
+                EventTimeMutation::Preserve
+            },
         })
     }
 
-    /// Gives the change that undoes or redoes the top record. A record that cannot run stays on
-    /// its stack.
+    /// Gives the change that undoes or redoes the top record. A record that cannot run now stays
+    /// on its stack. A record of a gone event leaves it.
     pub(in crate::app) fn execute_history(&mut self, undo: bool) -> Option<EventMutation> {
         if let Some(reason) = self.history_available_reason(undo) {
+            // A record of a gone event leaves the stack, so that the records below it can run.
+            // Before the snapshot of the last change, a missing event can still arrive.
+            if reason == EVENT_GONE && !self.event_change_is_pending() {
+                self.history_stack_mut(undo).pop();
+            }
             self.set_error(reason);
             return None;
         }
@@ -133,7 +204,7 @@ impl App {
     fn history_unavailable_reason(&self, undo: bool) -> Option<&'static str> {
         let record = self.history_stack(undo).last()?;
         let Some(target) = self.history_target(record, undo) else {
-            return Some("Provider state changed; event no longer exists");
+            return Some(EVENT_GONE);
         };
         // An update needs the provider identity. A later refresh can give it, so the record stays.
         if matches!(record, UndoRecord::Updated { .. })

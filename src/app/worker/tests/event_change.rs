@@ -198,6 +198,35 @@ async fn a_failed_create_or_update_sends_the_backend_error_with_its_session() {
     );
 }
 
+#[tokio::test]
+async fn a_timed_out_create_says_that_its_result_is_unknown_and_loads_the_calendar() {
+    let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+        change_error: Some(|| BackendError::Timeout("createEvent".into())),
+        ..FailingMetadataBackend::new(false)
+    });
+    worker
+        .handle_command(WorkerCommand::MutateEvent {
+            session: 6,
+            mutation: Box::new(EventMutation::Create {
+                event: new_draft("Planning poker"),
+            }),
+        })
+        .await;
+    let updates = describe(&drain_updates(&mut receiver));
+    // The helper can still save the event, so a plain failure would invite a duplicate.
+    assert!(
+        updates[1]
+            .starts_with("MutationFailed { session: 6, error: \"The save has an unknown result"),
+        "{updates:?}"
+    );
+    assert!(
+        updates[2..]
+            .iter()
+            .any(|update| update.starts_with("Snapshot(")),
+        "the refresh shows the real state: {updates:?}"
+    );
+}
+
 /// Gives an update of the cached `event` to the new time `start` and one hour.
 fn moved_update(event: &Event, start: Timestamp, occurrence: bool) -> EventMutation {
     let mut draft = new_draft(&event.title);

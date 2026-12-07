@@ -212,6 +212,26 @@ fn a_readable_cache_with_a_broken_index_moves_aside() {
 }
 
 #[test]
+fn a_cache_with_a_row_that_this_build_cannot_read_moves_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    drop(Cache::open(&path).unwrap());
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "INSERT INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
+                 VALUES('newer','cal-1','x','2026','2026','x','{\"availability\":\"new\"}');",
+        )
+        .unwrap();
+    drop(connection);
+
+    let (cache, recovery) = Cache::open_with_recovery(&path).unwrap();
+
+    assert_eq!(recovery.unwrap().quarantined_paths.len(), 1);
+    assert!(cache.load_snapshot().unwrap().events.is_empty());
+}
+
+#[test]
 fn only_sqlite_corruption_messages_count_as_corruption() {
     for text in [
         "file is not a database",
@@ -219,13 +239,13 @@ fn only_sqlite_corruption_messages_count_as_corruption() {
         "opening cache: database corruption at page 4",
     ] {
         assert!(
-            is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+            is_unreadable_cache(&anyhow::anyhow!(text.to_owned())),
             "{text}"
         );
     }
     for text in ["permission denied", "disk I/O error", "database is locked"] {
         assert!(
-            !is_sqlite_corruption(&anyhow::anyhow!(text.to_owned())),
+            !is_unreadable_cache(&anyhow::anyhow!(text.to_owned())),
             "{text}"
         );
     }

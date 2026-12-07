@@ -18,7 +18,9 @@ async fn delete_reports_the_cache_error_instead_of_a_missing_identity() {
         })
         .expect("the delete must fail");
     assert!(
-        failure.starts_with("Unable to delete event: local cache could not be read"),
+        failure.starts_with(
+            "Unable to delete event: calendar service is unavailable: local cache could not be read"
+        ),
         "{failure}"
     );
     assert!(!failure.contains("provider identity"), "{failure}");

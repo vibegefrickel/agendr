@@ -103,6 +103,15 @@ import Foundation
                 (acceptsTitle(" ", existing: "", creating: false), "empty title can move"),
                 (!acceptsTitle("", existing: "Probe", creating: false), "title cannot be cleared"),
                 (!acceptsTitle("", existing: nil, creating: true), "new event needs a title"),
+                (textToWrite("", current: nil) == nil, "an empty text keeps a missing text"),
+                (textToWrite("Ort", current: "Ort") == nil, "an unchanged text is not written"),
+                (textToWrite("Neu", current: "Ort") == .some("Neu"), "a changed text is written"),
+                (textToWrite(nil, current: "Ort") == .some(nil), "a removed text is written"),
+                (isPlainAlert(.display), "a message alert is editable"),
+                (
+                    !isPlainAlert(.email) && !isPlainAlert(.audio) && !isPlainAlert(.procedure),
+                    "email, sound and script alerts are protected"
+                ),
                 (
                     keepsFloatingZone(
                         requested: machine.identifier, existing: nil, machine: machine),

@@ -4,7 +4,7 @@
 use crate::model::instant;
 use anyhow::Result;
 use jiff::{Timestamp, civil::Date};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use super::Cache;
 use crate::model::{AuthorizationStatus, CalendarInfo, Event, Snapshot};
@@ -14,6 +14,11 @@ impl Cache {
     /// falls back to its default. An unreadable row fails the read.
     pub fn load_snapshot(&self) -> Result<Snapshot> {
         self.with_connection(|connection| {
+            // One read transaction gives all reads one state, also while another agendr writes.
+            // A deferred read takes no write lock.
+            let transaction =
+                connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+            let connection = &*transaction;
             let calendars = {
                 let mut statement = connection
                     .prepare("SELECT raw_json, enabled FROM calendars ORDER BY account, title")?;
@@ -85,7 +90,7 @@ impl Cache {
                     let intersects = if event.all_day_date_range().is_some() {
                         event.all_day_intersects_dates(start_date, end_date_exclusive)
                     } else {
-                        event.start < end && (event.end > start || event.start >= start)
+                        event.instants_intersect(start, end)
                     };
                     Ok(intersects.then_some(event))
                 })

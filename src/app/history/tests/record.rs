@@ -506,3 +506,33 @@ async fn a_delete_of_an_invitation_has_no_record() {
         "a restore drops the organizer"
     );
 }
+
+#[tokio::test]
+async fn an_update_that_adds_a_repeat_has_no_record() {
+    let (app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let mut draft = App::reversible_event_draft(&event, event.provider_id.clone(), false)
+        .unwrap()
+        .draft;
+    draft.recurrence = vec![crate::model::RecurrenceRule {
+        frequency: crate::model::RecurrenceFrequency::Weekly,
+        interval: 1,
+        days_of_week: vec![],
+        occurrence_count: None,
+        end_date: None,
+    }];
+    let update = |draft: EventDraft| EventMutation::Update {
+        event: draft,
+        span: EventSpan::ThisEvent,
+        recurrence_scope: None,
+        alarms: AlarmMutation::Preserve,
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+    };
+    // The undo would send a `ThisEvent` change without a rule to the new series.
+    assert!(
+        app.undo_record_for_mutation(&update(draft.clone()))
+            .is_none()
+    );
+    draft.recurrence.clear();
+    assert!(app.undo_record_for_mutation(&update(draft)).is_some());
+}

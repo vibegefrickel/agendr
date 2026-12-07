@@ -221,6 +221,26 @@ async fn a_failed_rename_keeps_the_changed_name_for_a_retry() {
 }
 
 #[tokio::test]
+async fn a_color_success_after_a_failed_rename_keeps_the_rename_error() {
+    let mut app = app_in_details_of("work").await;
+    type_text(&mut app, " 2");
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Right);
+    assert!(save(&mut app).is_some());
+    app.apply_update(WorkerUpdate::CalendarRenameFailed(
+        CalendarError::PermissionDenied,
+    ));
+    let error = status(&app).map(|(text, kind)| (text.to_owned(), kind));
+    let colored = confirmed(&app, "work", "Work", "#CC2222");
+    app.apply_update(WorkerUpdate::CalendarColorSucceeded(colored));
+    assert_eq!(
+        status(&app).map(|(text, kind)| (text.to_owned(), kind)),
+        error
+    );
+    assert_eq!(form(&app).name.text(), "Work 2");
+}
+
+#[tokio::test]
 async fn a_read_only_calendar_keeps_its_rows_and_the_status_line_says_why() {
     let mut app = app_in_details_of("shared").await;
     press(&mut app, KeyCode::Left);

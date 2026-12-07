@@ -371,7 +371,10 @@ impl App {
                 self.focus_calendar_list();
             }
         }
-        self.set_notice(change.success_message());
+        // A failed part of the same save keeps its error in the status line.
+        if self.mutation_state != MutationState::Failed {
+            self.set_notice(change.success_message());
+        }
     }
 
     /// Keeps the form of a failed rename or color change open for a retry.

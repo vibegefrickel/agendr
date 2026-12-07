@@ -203,6 +203,11 @@ impl Config {
             self.refresh_seconds > 0,
             "refresh_seconds must be greater than zero"
         );
+        // A larger value overflows the first tick of the worker interval.
+        anyhow::ensure!(
+            self.refresh_seconds <= 86_400,
+            "refresh_seconds must be at most 86400 (one day)"
+        );
         anyhow::ensure!(
             self.event.default_duration_minutes > 0,
             "event.default_duration_minutes must be greater than zero"

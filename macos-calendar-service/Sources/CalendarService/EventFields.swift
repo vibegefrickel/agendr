@@ -9,15 +9,25 @@ extension CalendarService {
     ) throws {
         let (title, calendar) = try titleAndCalendar(input, for: event, creating: creating)
         // An accepted empty title replaces only an empty title, so the event stays untitled.
-        if !isBlank(title) {
+        if !isBlank(title), title != event.title {
             event.title = title
         }
         event.calendar = calendar
         let assignTimeZone = try applyTime(
             input, to: event, creating: creating, timeMutation: timeMutation)
-        event.location = input["location"] as? String
-        event.notes = input["notes"] as? String
-        event.url = URL(string: input["url"] as? String ?? "")
+        if case .some(let location) = textToWrite(
+            input["location"] as? String, current: event.location)
+        {
+            event.location = location
+        }
+        if case .some(let notes) = textToWrite(input["notes"] as? String, current: event.notes) {
+            event.notes = notes
+        }
+        if case .some(let url) = textToWrite(
+            input["url"] as? String, current: event.url?.absoluteString)
+        {
+            event.url = URL(string: url ?? "")
+        }
         if assignTimeZone {
             applyTimeZone(input, to: event, creating: creating)
         }

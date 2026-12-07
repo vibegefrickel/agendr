@@ -49,6 +49,11 @@ async fn diagnostic_day_contains_timed_and_all_day_events() {
     outside.start = end + SignedDuration::from_hours(1);
     outside.end = outside.start + SignedDuration::from_hours(1);
     assert!(!day.contains(&outside));
+
+    // The TUI shows a zero-length event at the day start on that day, so the report does too.
+    let mut zero_length = timed.clone();
+    (zero_length.start, zero_length.end) = (start, start);
+    assert!(day.contains(&zero_length));
 }
 
 #[tokio::test]

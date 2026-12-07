@@ -33,7 +33,8 @@ impl App {
                     .events
                     .iter()
                     .find(|event| draft.id.as_deref() == Some(event.id.as_str()))?;
-                if event.has_recurrence {
+                // A save that adds a repeat makes a series, and a series change has no record.
+                if event.has_recurrence || !draft.recurrence.is_empty() {
                     return None;
                 }
                 let mut before =

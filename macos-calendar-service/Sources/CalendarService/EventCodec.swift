@@ -77,8 +77,8 @@ extension CalendarService {
         ]
     }
 
-    /// agendr edits only an alarm without a location or proximity trigger, with an absolute date
-    /// or an offset in whole seconds.
+    /// agendr edits only a plain message alert without a location or proximity trigger, with an
+    /// absolute date or an offset in whole seconds.
     private func alarmJSON(_ alarm: EKAlarm) -> [String: Any] {
         let isAbsolute = alarm.absoluteDate != nil
         let integralOffset = alarm.relativeOffset.rounded() == alarm.relativeOffset
@@ -87,7 +87,7 @@ extension CalendarService {
                 ? Int64(alarm.relativeOffset) as Any : NSNull(),
             "absoluteDate": alarm.absoluteDate.map(iso.string) ?? NSNull(),
             "isEditable": alarm.structuredLocation == nil && alarm.proximity == .none
-                && (isAbsolute || integralOffset),
+                && isPlainAlert(alarm.type) && (isAbsolute || integralOffset),
         ]
     }
 

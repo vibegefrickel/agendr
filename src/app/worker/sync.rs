@@ -17,7 +17,8 @@ use tokio::sync::mpsc;
 pub(super) enum OutsideCoverage {
     /// Keep the ranges, so that a later store change still finds the range that the user views.
     Keep,
-    /// Forget the ranges at startup, because the store can change while agendr does not run.
+    /// Delete the ranges and their events at startup, because the store can change while agendr
+    /// does not run.
     Forget,
     /// Forget the ranges and fetch them again at once, after a store change or a manual refresh.
     Refetch,
@@ -120,12 +121,19 @@ async fn refresh_window(
     let DateRange { start, end } = window;
     // The forget comes first, so that a failed access check or window load still releases the
     // stale coverage outside the window.
-    let released = if outside == OutsideCoverage::Keep {
-        Vec::new()
-    } else {
-        cache
+    // At startup, the rows outside the window go too. Else search finds an event that another
+    // device deleted, and the table grows by one day of rows each day.
+    let released = match outside {
+        OutsideCoverage::Keep => Vec::new(),
+        OutsideCoverage::Forget => {
+            cache
+                .prune_outside(start, end)
+                .map_err(|error| error.to_string())?;
+            Vec::new()
+        }
+        OutsideCoverage::Refetch => cache
             .forget_coverage_outside(start, end)
-            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?,
     };
     ensure_full_access(backend, cache, updates).await?;
     load_calendar_metadata(backend, updates).await;

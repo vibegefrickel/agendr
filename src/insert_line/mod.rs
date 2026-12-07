@@ -23,7 +23,11 @@ mod repeat;
 mod result;
 mod time;
 
-use crate::{config::EventConfig, model::CalendarInfo};
+use crate::{
+    config::EventConfig,
+    layout::MINUTES_PER_DAY,
+    model::{CalendarInfo, EventTimeInput},
+};
 use calendar::calendar_id;
 use jiff::{civil::Date, tz::TimeZone};
 use lexer::{Parts, part_text, split};
@@ -71,6 +75,18 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     }
     let context = InsertLineContext { date, ..context };
     let time = event_time(parts.time, days, context).map_err(Problem::Invalid);
+    // A long default duration can make a timed event longer than its repeat, and `EventKit`
+    // refuses that on save.
+    if let (Some(repeat), Ok(EventTimeInput::Timed { start, end })) = (&parts.repeat, &time)
+        && end.duration_since(*start).as_mins()
+            > i64::from(repeat.longest_event_days()) * i64::from(MINUTES_PER_DAY)
+    {
+        problems.push(Problem::Invalid(format!(
+            "An event of {} minutes cannot repeat {}",
+            end.duration_since(*start).as_mins(),
+            repeat.name()
+        )));
+    }
     let calendar_id = calendar_id(
         parts.calendar.as_ref(),
         context.calendars,

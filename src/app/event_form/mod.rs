@@ -24,6 +24,9 @@ use crate::{
     },
 };
 use draft::{TIMED_FORMAT, event_zone};
+
+/// The notice when the editor or a drop waits for the result of the last event change.
+pub(in crate::app) const CHANGE_PENDING: &str = "Wait until the last change is saved";
 use jiff::{SignedDuration, Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use std::collections::BTreeSet;
 use tuilibr::text_field::TextField;
@@ -165,6 +168,7 @@ pub(super) struct OpenedText {
     pub(super) title: String,
     pub(super) location: String,
     pub(super) notes: String,
+    pub(super) url: String,
 }
 
 impl OpenedTime {
@@ -305,6 +309,7 @@ impl EventForm {
                 title: event.title.clone(),
                 location: event.location.clone(),
                 notes: event.notes.clone(),
+                url: event.url.clone(),
             }),
             start: start.into(),
             end: end.into(),

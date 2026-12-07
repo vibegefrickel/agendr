@@ -417,6 +417,22 @@ async fn a_floating_event_saves_without_a_zone_until_the_user_picks_one() {
 }
 
 /// A change of the form and the error that the save gives for it.
+#[tokio::test]
+async fn an_unchanged_url_without_slashes_saves_and_a_typed_one_fails() {
+    let (calendars, mut event) = mock_standup().await;
+    event.url = "mailto:team@example.com".into();
+    let mut form = EventForm::from_event(&event, &calendars, &Clock::System);
+    form.title = "Renamed".into();
+    let (draft, _, _) = form.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(draft.url, "mailto:team@example.com");
+
+    form.url = "mailto:other@example.com".into();
+    assert_eq!(
+        form.to_draft(&calendars, &Clock::System).unwrap_err(),
+        "URL must include a scheme, such as https://"
+    );
+}
+
 type DraftErrorCase = (&'static str, fn(&mut EventForm, usize), &'static str);
 
 #[tokio::test]
@@ -426,7 +442,7 @@ async fn each_draft_error_names_the_field_that_blocks_the_save() {
         .iter()
         .position(|calendar| !calendar.is_writable)
         .unwrap();
-    let cases: [DraftErrorCase; 4] = [
+    let cases: [DraftErrorCase; 5] = [
         (
             "an edit without a provider identity",
             |form, _| form.id = None,
@@ -446,6 +462,11 @@ async fn each_draft_error_names_the_field_that_blocks_the_save() {
             "an end at the start",
             |form, _| form.end = form.start.clone(),
             "End must be after start",
+        ),
+        (
+            "a misspelled time zone",
+            |form, _| form.time_zone = "Europe/Berln".into(),
+            "Unknown time zone “Europe/Berln”",
         ),
     ];
     for (case, change, error) in cases {

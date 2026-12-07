@@ -495,6 +495,26 @@ async fn a_repeated_key_move_waits_for_the_snapshot_of_the_last_change() {
 }
 
 #[tokio::test]
+async fn the_editor_and_a_drop_wait_for_the_snapshot_of_the_last_change() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-review"));
+    let event = app.selected_event_ref().unwrap().clone();
+    let first = app.move_selected_event(0, 15).unwrap();
+    app.dispatch(first);
+
+    // The form would keep the old start, and the helper would not find the occurrence.
+    app.begin_edit_event(event.clone());
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        status_text(&app),
+        Some(crate::app::event_form::CHANGE_PENDING)
+    );
+
+    app.drag_session.event_id = Some(event.id);
+    assert!(app.drop_drag_session().is_none());
+}
+
+#[tokio::test]
 async fn a_move_of_a_zero_length_event_points_to_the_editor() {
     let mut app = app_on_fixed_day().await;
     let event = snapshot_event_mut(&mut app, "mock-review");

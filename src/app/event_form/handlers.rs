@@ -1,6 +1,6 @@
 //! The keys of the event editor, its save and the paths that open it.
 
-use super::{EventForm, FormAccess, FormField, RecurrenceMutationAction};
+use super::{CHANGE_PENDING, EventForm, FormAccess, FormField, RecurrenceMutationAction};
 use crate::app::question::folded_case;
 use crate::{
     app::{
@@ -171,7 +171,7 @@ impl App {
     }
 
     /// Opens a new event editor with a clean state, so that every editor origin starts the same.
-    pub(super) fn open_event_form(&mut self, form: EventForm) {
+    pub(in crate::app) fn open_event_form(&mut self, form: EventForm) {
         self.mutation_state = MutationState::Idle;
         // The limit of the last read-only form does not fit the new form.
         self.form_scroll_limit = None;
@@ -207,6 +207,10 @@ impl App {
     /// Opens the editor for `event`. A recurring event asks for the scope first. The event of
     /// a read-only calendar opens a read-only editor without the question.
     pub(in crate::app) fn begin_edit_event(&mut self, event: Event) {
+        if self.event_change_is_pending() {
+            self.set_notice(CHANGE_PENDING);
+            return;
+        }
         let Some(calendar) = self.calendar(&event.calendar_id) else {
             self.set_error("This calendar is read-only");
             return;

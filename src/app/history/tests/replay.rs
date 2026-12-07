@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn stale_or_read_only_history_is_retained_without_dispatching_an_inverse() {
+async fn read_only_history_is_retained_without_dispatching_an_inverse() {
     let (mut app, _) = app_with_mock_events().await;
     let event = snapshot_event(&app, "mock-review");
     let command = app
@@ -28,17 +28,6 @@ async fn stale_or_read_only_history_is_retained_without_dispatching_an_inverse()
     });
 
     app.snapshot
-        .events
-        .retain(|candidate| candidate.id != event.id);
-    assert!(app.execute_action(UserAction::Undo).is_none());
-    assert_eq!(app.undo_stack.len(), 1, "stale history must not be popped");
-    assert_eq!(
-        status_text(&app),
-        Some("Provider state changed; event no longer exists")
-    );
-
-    app.snapshot.events.push(event.clone());
-    app.snapshot
         .calendars
         .iter_mut()
         .find(|calendar| calendar.id == event.calendar_id)
@@ -51,6 +40,39 @@ async fn stale_or_read_only_history_is_retained_without_dispatching_an_inverse()
         "permission failures retain history"
     );
     assert_eq!(status_text(&app), Some("This calendar is read-only"));
+}
+
+#[tokio::test]
+async fn the_record_of_a_gone_event_leaves_the_stack_after_the_snapshot() {
+    let (mut app, _) = app_with_mock_events().await;
+    let first = snapshot_event(&app, "mock-review");
+    let session = move_one_hour_later(&mut app, &first);
+    app.apply_update(moved_one_hour_later(session, &first));
+    let second = snapshot_event(&app, "mock-gym");
+    let session = move_one_hour_later(&mut app, &second);
+    app.apply_update(moved_one_hour_later(session, &second));
+    assert_eq!(app.undo_stack.len(), 2);
+
+    // Before the snapshot, the event can still arrive, so the record stays.
+    let mut snapshot = app.snapshot.clone();
+    snapshot
+        .events
+        .retain(|candidate| candidate.id != second.id);
+    app.snapshot
+        .events
+        .retain(|candidate| candidate.id != second.id);
+    assert!(app.execute_action(UserAction::Undo).is_none());
+    assert_eq!(app.undo_stack.len(), 2);
+
+    // After the snapshot, the event is gone for good. The record leaves, and the next undo runs.
+    app.apply_update(WorkerUpdate::Snapshot(snapshot));
+    assert!(app.execute_action(UserAction::Undo).is_none());
+    assert_eq!(
+        status_text(&app),
+        Some("Provider state changed; event no longer exists")
+    );
+    assert_eq!(app.undo_stack.len(), 1);
+    assert!(app.execute_action(UserAction::Undo).is_some());
 }
 
 #[tokio::test]
@@ -282,4 +304,38 @@ async fn a_second_undo_waits_for_the_reply_of_the_first() {
         app.history_available_reason(false),
         Some("A calendar change is still in progress")
     );
+}
+
+#[tokio::test]
+async fn an_undo_keeps_the_fields_that_another_device_changed() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let session = move_one_hour_later(&mut app, &event);
+    app.apply_update(moved_one_hour_later(session, &event));
+
+    // The phone adds notes to the moved event, and the snapshot brings them.
+    let mut snapshot = app.snapshot.clone();
+    let row = snapshot
+        .events
+        .iter_mut()
+        .find(|row| row.id == event.id)
+        .unwrap();
+    row.start += SignedDuration::from_hours(1);
+    row.end += SignedDuration::from_hours(1);
+    row.notes = "Bring slides".into();
+    app.apply_update(WorkerUpdate::Snapshot(snapshot));
+
+    let Some(AppCommand::Event(EventMutation::Update {
+        event: draft,
+        alarms,
+        time_mutation,
+        ..
+    })) = app.execute_action(UserAction::Undo)
+    else {
+        panic!("the undo of a move must update the event");
+    };
+    assert_eq!(draft.notes, "Bring slides");
+    assert_eq!(draft.time.as_timed_range(), Some((event.start, event.end)));
+    assert_eq!(time_mutation, EventTimeMutation::ReplaceLegacy);
+    assert_eq!(alarms, AlarmMutation::Preserve);
 }

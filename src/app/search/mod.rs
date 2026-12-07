@@ -214,9 +214,9 @@ impl SearchQuery {
                 query.recurring = parse_search_bool(value);
             } else if let Some(value) = lower.strip_prefix("/all-day:") {
                 query.all_day = parse_search_bool(value);
-            } else if let Some(value) = token.strip_prefix("/from:") {
+            } else if let Some(value) = lower.strip_prefix("/from:") {
                 query.from = Date::strptime("%Y-%m-%d", value).ok();
-            } else if let Some(value) = token.strip_prefix("/to:") {
+            } else if let Some(value) = lower.strip_prefix("/to:") {
                 query.to = Date::strptime("%Y-%m-%d", value).ok();
             } else if !token.starts_with('/') {
                 query.terms.push(lower);

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::Cache;
 
-/// The files that agendr moved aside after it found SQLite corruption. agendr does not touch
+/// The files that agendr moved aside after it found SQLite corruption or an unreadable row. agendr does not touch
 /// `EventKit` during the recovery. The new cache starts empty and fills on the next refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CacheRecovery {
@@ -14,11 +14,16 @@ pub struct CacheRecovery {
 }
 
 impl Cache {
-    /// Opens the cache and moves a corrupt one aside. Only SQLite corruption starts a recovery.
-    /// A permission error or another file system error stays an error, so that no data goes
-    /// away without need.
+    /// Opens the cache and moves a corrupt one aside. Only SQLite corruption and a row that this
+    /// build cannot read start a recovery. A permission error or another file system error stays
+    /// an error, so that no data goes away without need.
     pub fn open_with_recovery(path: impl AsRef<Path>) -> Result<(Self, Option<CacheRecovery>)> {
-        Self::open_with_recovery_using(path, |opened| Self::open(opened))
+        Self::open_with_recovery_using(path, |opened| {
+            let cache = Self::open(opened)?;
+            // A row from a newer build stops the snapshot, and the cache is disposable.
+            cache.load_snapshot()?;
+            Ok(cache)
+        })
     }
 
     /// Runs the recovery with a given open step. A test uses it to change the files between the
@@ -36,7 +41,7 @@ impl Cache {
                 discard_companion_backups(&companion_backups)?;
                 Ok((cache, None))
             }
-            Err(error) if is_sqlite_corruption(&error) => {
+            Err(error) if is_unreadable_cache(&error) => {
                 let recovery = quarantine(&path, &companion_backups)?;
                 let cache = open(&path)?;
                 Ok((cache, Some(recovery)))
@@ -49,8 +54,12 @@ impl Cache {
     }
 }
 
-/// Tells if an open error comes from a damaged database file.
-pub(super) fn is_sqlite_corruption(error: &anyhow::Error) -> bool {
+/// Tells if an open error comes from a damaged database file or from a row that this build
+/// cannot read.
+pub(super) fn is_unreadable_cache(error: &anyhow::Error) -> bool {
+    if error.downcast_ref::<serde_json::Error>().is_some() {
+        return true;
+    }
     let text = format!("{error:#}").to_ascii_lowercase();
     [
         "file is not a database",

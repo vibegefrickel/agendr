@@ -15,6 +15,21 @@ func acceptsTitle(_ requested: String, existing: String?, creating: Bool) -> Boo
     !isBlank(requested) || (!creating && isBlank(existing ?? ""))
 }
 
+/// Gives the text to write, or nil when it equals the current text.
+///
+/// EventKit reports a missing text as "", so nil and "" are equal. A write of the same location
+/// can drop the map data.
+func textToWrite(_ requested: String?, current: String?) -> String?? {
+    (requested ?? "") == (current ?? "") ? .none : .some(requested)
+}
+
+/// Tells if an alarm is a plain message alert.
+///
+/// An email, sound or script alert keeps its target only when the helper does not write it again.
+func isPlainAlert(_ type: EKAlarmType) -> Bool {
+    type == .display
+}
+
 /// The helper reports the machine zone for a floating event, and the draft sends that zone back.
 ///
 /// An event zone that equals that fallback is not a choice of the user.

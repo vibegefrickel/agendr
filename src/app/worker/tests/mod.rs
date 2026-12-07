@@ -27,7 +27,8 @@ fn temp_cache() -> (Cache, tempfile::TempDir) {
 struct FailingMetadataBackend {
     inner: crate::backend::MockBackend,
     fail_calendars: bool,
-    /// The error of each calendar create, rename, color change and delete. `None` is success.
+    /// The error of each calendar create, rename, color change and delete, and of each event
+    /// create. `None` is success.
     change_error: Option<fn() -> BackendError>,
     /// Fails the event reads, so that a range refresh fails.
     fail_events: bool,
@@ -124,6 +125,7 @@ impl CalendarBackend for FailingMetadataBackend {
         self.inner.fetch_events(request, calendar_ids).await
     }
     async fn create_event(&self, event: EventDraft) -> Result<Event, BackendError> {
+        self.change_failure()?;
         self.inner.create_event(event).await
     }
     async fn update_event(

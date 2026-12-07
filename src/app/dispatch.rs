@@ -96,7 +96,12 @@ mod tests {
             panic!("event mutation must receive a session");
         };
 
-        app.begin_edit_event(second.clone());
+        // The editor refuses to open while a change is pending, so the test opens it directly.
+        app.open_event_form(crate::app::event_form::EventForm::from_event(
+            &second,
+            &app.snapshot.calendars,
+            &app.clock,
+        ));
         let second_command = app.dispatch(
             EventMutation::Create {
                 event: EventDraft::new_fixed(second.calendar_id.clone(), app.active_date),

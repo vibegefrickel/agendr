@@ -6,7 +6,7 @@ mod maintenance;
 mod opening;
 mod snapshots;
 
-use super::recovery::{free_path, is_sqlite_corruption};
+use super::recovery::{free_path, is_unreadable_cache};
 use super::schema::CACHE_SCHEMA_VERSION;
 use super::*;
 use crate::model::{

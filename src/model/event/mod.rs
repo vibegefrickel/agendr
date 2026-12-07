@@ -236,6 +236,12 @@ impl Event {
             })
     }
 
+    /// Tells if the instants overlap `[start, end)`. A zero-length event at `start` belongs to
+    /// the interval, so that every view and the debug report show it on the same day.
+    pub fn instants_intersect(&self, start: Timestamp, end: Timestamp) -> bool {
+        self.start < end && (self.end > start || self.start >= start)
+    }
+
     /// Gives the start date in `zone` for read-only grouping, so that no test depends on the
     /// machine. Valid all-day dates never go through `zone` or `time_zone`.
     pub fn display_start_date_in(&self, zone: &TimeZone) -> Date {

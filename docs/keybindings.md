@@ -373,7 +373,8 @@ Repeats: `täglich`, `jeden Tag`, `daily` and `every day` repeat daily. `wöchen
 `every other year` set the interval 2. `werktags`, `weekdays`, `on weekdays`, `Mo-Fr` and
 `Mon-Fri` repeat weekly on Monday to Friday. `jeden Mo`, `jeden Montag`, `jeden Mo und Do`,
 `jeden Mo, Mi und Fr`, `montags`, `every Mon`, `every Monday and Thursday` and `on Mondays`
-repeat weekly on those days.
+repeat weekly on those days. A weekly interval takes weekdays after it: `alle 2 Wochen montags`,
+`alle 2 Wochen am Mo und Do`, `every 2 weeks on Monday` and `every 3 weeks on Tue and Thu`.
 
 The German weekdays are `Montag` to `Sonntag` and `Mo` to `So` with a capital first letter. The
 English weekdays are `Monday` to `Sunday` and `Mon` to `Sun`. One phrase uses one language, so
@@ -399,7 +400,8 @@ period is 1 day for daily, 7 days for weekly, 28 days for monthly and 365 days f
 a weekday list, the limit is the smallest gap between two listed days: 3 days for
 `jeden Mo und Do`, 1 day for `werktags`. A longer event, such as `Urlaub 3 Tage täglich`, is
 invalid. Then `Ctrl-S` saves nothing and shows "An event of 3 days cannot repeat daily".
-`Enter` opens the editor with both values.
+`Enter` opens the editor with both values. The same limit applies to a timed event in minutes,
+for example when the default duration is longer than one day and the event repeats daily.
 
 Counts: `5 mal`, `5 times` and `5x` directly after a repeat end the repeat after that number of
 occurrences. Elsewhere they stay text, so `2x Kaffee` is a title.

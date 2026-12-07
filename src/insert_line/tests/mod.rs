@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::instant;
 use crate::model::local_time;
-use crate::model::{CalendarPermissions, EventTimeInput, RecurrenceRule};
+use crate::model::{CalendarPermissions, RecurrenceRule};
 use crate::test_time::berlin;
 use jiff::{
     ToSpan,
@@ -238,6 +238,30 @@ fn a_start_without_an_end_uses_the_default_duration() {
     let draft = result.draft.unwrap();
     let next_day = DateTime::strptime("%Y-%m-%d %H:%M", "2026-11-06 00:15").unwrap();
     assert_eq!(local_range(&draft), (local("23:30"), next_day));
+}
+
+#[test]
+fn a_timed_event_longer_than_its_repeat_is_invalid() {
+    let config = EventConfig {
+        default_duration_minutes: 1500,
+        ..EventConfig::default()
+    };
+    let calendars = calendars();
+    let result = parse(
+        "9 Standup täglich",
+        InsertLineContext {
+            date: DATE,
+            zone: &berlin(),
+            event: &config,
+            calendars: &calendars,
+            default_calendar_id: None,
+        },
+    );
+    assert_eq!(result.status, InsertLineStatus::Invalid, "{result:?}");
+    assert_eq!(
+        result.warnings,
+        ["An event of 1500 minutes cannot repeat daily"]
+    );
 }
 
 #[test]

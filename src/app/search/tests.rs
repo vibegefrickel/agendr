@@ -100,6 +100,14 @@ fn parses_deterministic_search_filters_with_quotes() {
     assert_eq!(query.terms, ["migration"]);
 }
 
+#[test]
+fn date_filters_ignore_the_case_of_their_name() {
+    let query = SearchQuery::parse("/From:2026-09-01 /TO:2026-09-30 dentist");
+    assert_eq!(query.from.unwrap().to_string(), "2026-09-01");
+    assert_eq!(query.to.unwrap().to_string(), "2026-09-30");
+    assert_eq!(query.terms, ["dentist"]);
+}
+
 #[tokio::test]
 async fn offline_search_filters_and_ranks_cached_events_deterministically() {
     let backend = crate::backend::MockBackend::seeded();

@@ -43,13 +43,16 @@ impl EventForm {
             return Err("Selected calendar is read-only".into());
         }
         let (time, recurrence_start) = self.draft_time(clock)?;
+        let opened = self.opened_text.as_ref();
         let url = self.url.text().trim();
-        if !url.is_empty() && !url.contains("://") {
+        // An unchanged URL goes out as it came, so that a `mailto:` or `tel:` link stays savable.
+        let url_changed = opened.is_none_or(|opened| opened.url.trim() != url);
+        if url_changed && !url.is_empty() && !url.contains("://") {
             return Err("URL must include a scheme, such as https://".into());
         }
+        self.check_time_zone()?;
         let updating = self.id.is_some();
         let (alarms, alarm_mutation) = self.alarm_state.draft_alarms_and_mutation(updating)?;
-        let opened = self.opened_text.as_ref();
         Ok((
             EventDraft {
                 id: self.id.clone(),
@@ -157,6 +160,19 @@ impl EventForm {
             None => parse_local(self.end.text(), &zone)?,
         };
         Ok((start, end))
+    }
+
+    /// Refuses a changed zone name that jiff does not know, because the helper skips it silently.
+    fn check_time_zone(&self) -> Result<(), String> {
+        let zone = self.time_zone.text().trim();
+        let opened = self
+            .opened_time
+            .as_ref()
+            .map(|opened| opened.time_zone_text.trim());
+        if zone.is_empty() || opened == Some(zone) || TimeZone::get(zone).is_ok() {
+            return Ok(());
+        }
+        Err(format!("Unknown time zone “{zone}”"))
     }
 
     /// Sends no zone for a floating event whose zone field the user did not change.

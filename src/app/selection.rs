@@ -45,7 +45,7 @@ impl App {
                 let intersects = if event.all_day_date_range().is_some() {
                     event.all_day_intersects_dates(visible_start_date, visible_end_date)
                 } else {
-                    event.start < end && (event.end > start || event.start >= start)
+                    event.instants_intersect(start, end)
                 };
                 intersects && enabled.contains(event.calendar_id.as_str())
             })

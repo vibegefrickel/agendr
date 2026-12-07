@@ -70,7 +70,9 @@ async fn startup_forgets_the_coverage_outside_the_cache_window() {
         late.start - SignedDuration::from_hours(24),
         late.start + SignedDuration::from_hours(24),
     );
-    cache.replace_events(start, end, &[late]).unwrap();
+    cache
+        .replace_events(start, end, std::slice::from_ref(&late))
+        .unwrap();
     let (commands, mut updates) = spawn_worker(
         Arc::<crate::backend::MockBackend>::clone(&backend),
         cache.clone(),
@@ -85,6 +87,8 @@ async fn startup_forgets_the_coverage_outside_the_cache_window() {
     .await
     .expect("the startup refresh must end");
     assert!(!cache.range_is_fetched(start, end).unwrap());
+    // Search reads every row, so a kept row shows an event that another device deleted.
+    assert!(cache.event(&late.id).unwrap().is_none());
     drop(commands);
 }
 

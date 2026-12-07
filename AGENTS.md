@@ -456,8 +456,9 @@ docs/todo.md           the open work
   its first start. This can take about 6 s. A test that writes a new helper script must not
   use a short limit for the first start of that script.
 - **Without `--mock`, the helper search can reach the real calendars.** The search does not
-  stop at `AGENDR_SERVICE`. It also looks next to the binary and in
-  `macos-calendar-service/.build/{release,debug}` below the start folder. A test that needs
+  stop at `AGENDR_SERVICE`. It also looks next to the real path of the binary. When the start
+  folder is the checkout that built agendr, it also looks in
+  `macos-calendar-service/.build/{release,debug}` of that checkout. A test that needs
   "no helper" copies the binary into an empty `tempfile` directory, starts it there and
   removes `AGENDR_SERVICE` (`tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal`).
 - **A test that starts the binary without `AGENDR_DATA_DIR` and `AGENDR_CONFIG` sets `HOME` to a

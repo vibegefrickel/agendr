@@ -59,6 +59,9 @@ fn rejects_invalid_runtime_settings_instead_of_silently_falling_back() {
     fs::write(&path, "refresh_seconds = 0\n").unwrap();
     assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("refresh_seconds"));
 
+    fs::write(&path, "refresh_seconds = 9223372036854775807\n").unwrap();
+    assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("at most 86400"));
+
     fs::write(&path, "[event]\nunknown_event_setting = 1\n").unwrap();
     assert!(
         Config::load_from(&path)

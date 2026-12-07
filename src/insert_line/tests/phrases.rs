@@ -510,6 +510,23 @@ fn every_unit_after_a_number_gives_the_interval() {
 }
 
 #[test]
+fn a_weekly_interval_takes_its_weekdays() {
+    let rows = [
+        ("Plan every 2 weeks on Monday", vec!["MO"]),
+        ("Plan every 2 weeks on Mondays", vec!["MO"]),
+        ("Plan every 3 weeks on Tue and Thu", vec!["TU", "TH"]),
+        ("Plan alle 2 Wochen montags", vec!["MO"]),
+        ("Plan alle 2 Wochen am Mo und Do", vec!["MO", "TH"]),
+    ];
+    for (input, days) in rows {
+        let (frequency, interval, codes, _) = rule_of(input);
+        assert_eq!(frequency, RecurrenceFrequency::Weekly, "{input}");
+        assert!(interval > 1, "{input}");
+        assert_eq!(codes, days, "{input}");
+    }
+}
+
+#[test]
 fn every_weekday_word_gives_its_day() {
     let codes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
     let german = [
