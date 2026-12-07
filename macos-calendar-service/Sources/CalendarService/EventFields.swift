@@ -63,7 +63,7 @@ extension CalendarService {
     /// The result tells whether the zone of the request applies.
     ///
     /// An update without a time mutation is a legacy request with a timed start and end.
-    private func applyTime(
+    func applyTime(
         _ input: [String: Any], to event: EKEvent, creating: Bool, timeMutation: [String: Any]?
     ) throws -> Bool {
         if creating {
@@ -83,9 +83,7 @@ extension CalendarService {
             else {
                 throw ServiceFailure("invalid", "invalid all-day date range")
             }
-            event.startDate = dates.0
-            event.endDate = dates.1
-            event.isAllDay = true
+            setAllDayDates(dates, on: event)
             return false
         case "preserve":
             return false
@@ -116,6 +114,19 @@ extension CalendarService {
         }
     }
 
+    /// Writes floating all-day dates, so that EventKit keeps the requested days.
+    ///
+    /// On an all-day event, the end setter reads the exclusive end as the last day and adds a
+    /// day. On a zoned timed event, the all-day flag moves the dates to the days of the old zone.
+    /// A timed, floating event takes the dates without a change.
+    private func setAllDayDates(_ dates: (Date, Date), on event: EKEvent) {
+        event.isAllDay = false
+        event.timeZone = nil
+        event.startDate = dates.0
+        event.endDate = dates.1
+        event.isAllDay = true
+    }
+
     /// The result tells whether the zone of the request applies.
     ///
     /// An all-day event stays floating. The zone that `allDayDates` uses only builds the dates, so
@@ -141,9 +152,7 @@ extension CalendarService {
                 throw ServiceFailure(
                     "invalid", "valid all-day start and exclusive end dates are required")
             }
-            event.startDate = dates.0
-            event.endDate = dates.1
-            event.isAllDay = true
+            setAllDayDates(dates, on: event)
             return false
         case "legacyAllDayUnknown":
             throw ServiceFailure("invalid", "legacy all-day create input is not supported")

@@ -12,7 +12,6 @@ use agendr::{
     backend::{BackendError, BackendState, CalendarBackend, MockBackend, OfflineBackend},
     cache::Cache,
     config::Config,
-    hit_test::ScreenRect,
     model::{
         AlarmMutation, AuthorizationStatus, CalendarCapabilities, CalendarInfo, CalendarSource,
         CreateCalendarRequest, CreateCalendarResponse, DeleteCalendarRequest,
@@ -23,6 +22,7 @@ use agendr::{
 };
 use async_trait::async_trait;
 use jiff::SignedDuration;
+use ratatui::layout::Rect;
 use std::{io, sync::Arc};
 use tokio::sync::broadcast;
 
@@ -277,7 +277,7 @@ async fn print_timeline_rectangles_reports_each_failed_write() {
     let rectangles = [
         TimelineRectangle {
             title: "Meeting".into(),
-            rect: Some(ScreenRect::new(10, 20, 30, 40)),
+            rect: Some(Rect::new(10, 20, 30, 40)),
             in_bounds: true,
         },
         TimelineRectangle {

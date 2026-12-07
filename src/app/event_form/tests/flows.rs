@@ -467,6 +467,30 @@ async fn a_duplicate_is_refused_for_protected_alarms() {
 }
 
 #[tokio::test]
+async fn a_duplicate_is_refused_for_an_all_day_event_with_a_relative_alarm() {
+    let (mut app, _) = app_with_mock_events().await;
+    let mut event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    event.all_day = true;
+    event.alarms = vec![Alarm {
+        relative_seconds: Some(-300),
+        absolute_date: None,
+        is_editable: true,
+    }];
+    app.begin_duplicate_event(&event);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("This event has custom/protected alarms and cannot be duplicated")
+    );
+}
+
+#[tokio::test]
 async fn the_delete_question_refuses_an_event_that_vanished_and_ignores_other_keys() {
     let (mut app, _) = app_with_mock_events().await;
     let review = app

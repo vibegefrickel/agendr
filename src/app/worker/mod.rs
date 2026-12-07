@@ -96,6 +96,8 @@ pub enum WorkerCommand {
 pub enum WorkerUpdate {
     /// The worker starts or ends a synchronization.
     Syncing(bool),
+    /// A window refresh ended without an error and changed no cache row, so it sent no snapshot.
+    Synced,
     /// The connection state of the backend changed.
     BackendState(BackendState),
     /// A new snapshot of the cache is ready.

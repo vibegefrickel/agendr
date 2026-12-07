@@ -79,6 +79,9 @@ impl WorkerTask {
 
     /// Sends the result of one calendar change. Each change alters the calendar list, so a
     /// success reloads it. `action` names the change in a reload error.
+    ///
+    /// After a timeout or a lost helper, the helper can still make the change. The message says
+    /// that and a reload shows the real list. Without it, a retry makes a second calendar.
     async fn run_calendar_change<T>(
         &self,
         change: impl Future<Output = Result<T, BackendError>>,
@@ -89,6 +92,15 @@ impl WorkerTask {
         match change.await {
             Ok(response) => {
                 self.updates.send_or_drop(succeeded(response));
+                refresh_calendar_metadata(&self.backend, &self.cache, &self.updates, action).await;
+            }
+            Err(error @ (BackendError::Timeout(_) | BackendError::HelperExited)) => {
+                // The failed update ends the saving state of the form. The error replaces its text.
+                self.updates.send_or_drop(failed(CalendarError::Internal));
+                self.updates.send_or_drop(WorkerUpdate::Error(format!(
+                    "The calendar change has an unknown result ({error}). agendr loads the calendars again"
+                )));
+                let action = "The calendar change has an unknown result";
                 refresh_calendar_metadata(&self.backend, &self.cache, &self.updates, action).await;
             }
             Err(error) => {
@@ -119,7 +131,7 @@ async fn refresh_calendar_metadata(
     match backend.calendars().await {
         Ok(calendars) => match cache
             .save_calendars(&calendars)
-            .and_then(|()| cache.load_snapshot())
+            .and_then(|_| cache.load_snapshot())
         {
             Ok(snapshot) => {
                 updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));

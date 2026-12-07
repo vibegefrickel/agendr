@@ -327,7 +327,7 @@ async fn runs_join_rows_of_one_width_and_split_where_a_short_event_narrows_a_lon
     );
     let events = vec![&long, &short];
     let day = date(2026, 8, 27);
-    let items = crate::layout::timed_items(&TimeZone::system(), &events, day);
+    let items = timed_items(&TimeZone::system(), &events, day);
     let cell = Rect::new(10, 2, 30, 16);
     let viewport = crate::layout::TimelineViewport {
         start_minute: 8 * 60,

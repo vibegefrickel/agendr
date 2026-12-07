@@ -1,14 +1,8 @@
 //! The folders of agendr under the XDG base folders: the config in `~/.config/agendr`, the cache
 //! in `~/.cache/agendr` and the log in `~/.local/state/agendr`.
-//!
-//! `move_old_folder` moves the cache, the log and the config file of
-//! `~/Library/Application Support/agendr` one time.
 
-mod old_folder;
 #[cfg(test)]
 mod tests;
-
-pub use old_folder::{FolderMove, log_moves, move_old_folder};
 
 use std::{
     ffi::OsString,
@@ -24,9 +18,6 @@ const DATA_FOLDER_VARIABLE: &str = "AGENDR_DATA_DIR";
 
 /// The variable with the path of the config file, for tests and other install paths.
 pub const CONFIG_FILE_VARIABLE: &str = "AGENDR_CONFIG";
-
-/// The folder of agendr before the XDG folders, below the home folder.
-const OLD_FOLDER: &str = "Library/Application Support/agendr";
 
 /// The folders that agendr reads and writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,17 +51,4 @@ impl Folders {
             log: folders.state,
         }
     }
-}
-
-/// The old folder of agendr, when the one-time move applies.
-///
-/// An override of the data folder or the config file stops the move, so that a test never moves
-/// the files of the user.
-pub fn old_folder(lookup: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if lookup(DATA_FOLDER_VARIABLE).is_some() || lookup(CONFIG_FILE_VARIABLE).is_some() {
-        return None;
-    }
-    AppDirs::from_vars(APP_NAME, None, &lookup)
-        .ok()
-        .map(|folders| folders.home.join(OLD_FOLDER))
 }

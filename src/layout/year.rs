@@ -1,13 +1,10 @@
 //! The Year level: twelve small months as a day selector. The layout is the only source of the
 //! rects. The painter and the hit test read it.
 
-use super::{
-    frame::{spread, title_and_grid},
-    hit_geometry::screen_rect,
-};
+use super::frame::{spread, title_and_grid};
 use crate::{
     app::App,
-    hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
+    hit_test::{CalendarHitGeometry, CalendarMonthCell, MonthHitGeometry},
 };
 use jiff::{
     ToSpan as _,
@@ -318,10 +315,13 @@ pub(crate) fn year_hit_geometry(layout: &YearLayout) -> CalendarHitGeometry {
         .cells()
         .map(|cell| CalendarMonthCell {
             date: cell.date,
-            rect: screen_rect(cell.rect),
+            rect: cell.rect,
         })
         .collect();
-    CalendarHitGeometry::Year(YearHitGeometry { cells })
+    CalendarHitGeometry::Year(MonthHitGeometry {
+        cells,
+        event_regions: Vec::new(),
+    })
 }
 
 #[cfg(test)]

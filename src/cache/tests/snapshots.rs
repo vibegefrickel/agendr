@@ -166,6 +166,42 @@ fn refresh_removes_a_deleted_zero_length_event_at_the_range_start() {
 }
 
 #[test]
+fn refresh_writes_only_the_changed_and_the_deleted_rows() {
+    let (_dir, cache) = temporary_cache();
+    let start: Timestamp = "2026-08-21T00:00:00Z".parse().unwrap();
+    let end = start + SignedDuration::from_hours(24);
+    let hour = |hours: i64| start + SignedDuration::from_hours(hours);
+    let outside = event_between("outside", "Outside", hour(30), hour(31));
+    cache
+        .replace_events(hour(24), hour(48), &[outside])
+        .unwrap();
+    let kept = event_between("kept", "Kept", hour(1), hour(2));
+    let changed = event_between("changed", "Before", hour(3), hour(4));
+    let deleted = event_between("deleted", "Deleted", hour(5), hour(6));
+    let all = [kept.clone(), changed.clone(), deleted];
+    assert_eq!(cache.replace_events(start, end, &all).unwrap(), 3);
+
+    assert_eq!(cache.replace_events(start, end, &all).unwrap(), 0);
+
+    let renamed = Event {
+        title: "After".into(),
+        ..changed
+    };
+    assert_eq!(
+        cache.replace_events(start, end, &[kept, renamed]).unwrap(),
+        2
+    );
+    let titles = cache
+        .load_snapshot()
+        .unwrap()
+        .events
+        .into_iter()
+        .map(|event| event.title)
+        .collect::<Vec<_>>();
+    assert_eq!(titles, ["Kept", "After", "Outside"]);
+}
+
+#[test]
 fn authorization_round_trips_and_defaults_to_not_determined() {
     let (_dir, cache) = temporary_cache();
     let snapshot = cache.load_snapshot().unwrap();

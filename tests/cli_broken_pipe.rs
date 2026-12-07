@@ -20,7 +20,7 @@ fn run_with_early_closed_stdout(args: &[&str]) -> io::Result<Output> {
     let config = directory.path().join("config.toml");
     let data = directory.path().join("data");
     std::fs::create_dir(&data)?;
-    std::fs::write(&config, "backend = \"mock\"\n")?;
+    std::fs::write(&config, "")?;
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(args)

@@ -6,10 +6,10 @@ use crate::cli::debug_events::{DiagnosticDay, day_range_in, event_kind};
 use agendr::{
     app::{App, Zoom},
     config::Config,
-    hit_test::ScreenRect,
     model::{AuthorizationStatus, Snapshot},
 };
 use jiff::{SignedDuration, Timestamp};
+use ratatui::layout::Rect;
 
 #[tokio::test]
 async fn diagnostic_day_contains_timed_and_all_day_events() {
@@ -137,7 +137,7 @@ async fn print_timeline_rectangles_handles_empty_and_nonempty() {
 
     let rectangle = TimelineRectangle {
         title: "Meeting".into(),
-        rect: Some(ScreenRect::new(10, 20, 30, 40)),
+        rect: Some(Rect::new(10, 20, 30, 40)),
         in_bounds: true,
     };
     let clipped = TimelineRectangle {

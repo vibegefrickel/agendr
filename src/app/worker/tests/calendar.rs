@@ -84,7 +84,7 @@ async fn a_sequence_runs_its_calendar_changes_in_order() {
 
 #[tokio::test]
 async fn a_failed_calendar_change_sends_the_calendar_error_of_the_manager() {
-    let cases: [(fn() -> BackendError, CalendarError); 4] = [
+    let cases: [(fn() -> BackendError, CalendarError); 3] = [
         (
             || BackendError::Calendar(CalendarError::ReadOnly),
             CalendarError::ReadOnly,
@@ -97,7 +97,6 @@ async fn a_failed_calendar_change_sends_the_calendar_error_of_the_manager() {
             || BackendError::Unsupported("color".into()),
             CalendarError::Unsupported,
         ),
-        (|| BackendError::HelperExited, CalendarError::Internal),
     ];
     for (error, expected) in cases {
         let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
@@ -137,6 +136,48 @@ async fn a_failed_calendar_change_sends_the_calendar_error_of_the_manager() {
                 format!("CalendarColorFailed({expected:?})"),
                 format!("CalendarDeleteFailed({expected:?})"),
             ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_calendar_change_with_an_unknown_result_says_so_and_reloads_the_calendars() {
+    let timeout: fn() -> BackendError = || BackendError::Timeout("createCalendar".into());
+    let cases = [
+        (timeout, "calendar service timed out: createCalendar"),
+        (
+            || BackendError::HelperExited,
+            "calendar service helper exited",
+        ),
+    ];
+    for (error, text) in cases {
+        let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+            change_error: Some(error),
+            ..FailingMetadataBackend::new(false)
+        });
+        worker
+            .handle_command(WorkerCommand::CreateCalendar(CreateCalendarRequest {
+                title: "Created".into(),
+                color: "#336699".into(),
+                source_id: "mock-work".into(),
+            }))
+            .await;
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            [
+                "CalendarCreateFailed(Internal)".to_owned(),
+                format!(
+                    "Error(\"The calendar change has an unknown result ({text}). agendr loads the \
+                     calendars again\")"
+                ),
+                "Snapshot([])".to_owned(),
+            ]
+        );
+        // The reload stored the calendar list of the helper.
+        let calendars = worker.backend.calendars().await.unwrap();
+        assert_eq!(
+            worker.cache.load_snapshot().unwrap().calendars.len(),
+            calendars.len()
         );
     }
 }

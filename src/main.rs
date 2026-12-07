@@ -10,7 +10,7 @@ use agendr::{
     },
     cache::{Cache, CacheRecovery},
     config::Config,
-    folders::{self, Folders},
+    folders::Folders,
     model::Snapshot,
 };
 use anyhow::{Context, Result};
@@ -44,19 +44,15 @@ async fn run(arguments: Cli) -> Result<()> {
         return cli::end_on_closed_pipe(cli::print_config_path());
     }
 
-    // The move runs before agendr opens a file in the folders. The log keeps its steps later.
     let folders = Folders::from_env();
-    let moves = folders::old_folder(|name| std::env::var_os(name))
-        .map_or_else(Vec::new, |old| folders::move_old_folder(&old, &folders));
     let config = Config::load().context("loading configuration")?;
     // The TUI owns the screen, so only a command logs to a terminal stderr.
     let is_command = arguments.is_logging_command();
     let log_problem = cli::init_logging(&folders.log, is_command && io::stderr().is_terminal());
-    folders::log_moves(&moves);
     if is_command && let Some(problem) = &log_problem {
         cli::print_notice(problem).context("writing the log file notice")?;
     }
-    let use_mock = arguments.mock || config.backend.eq_ignore_ascii_case("mock");
+    let use_mock = arguments.mock;
     // A demo run never touches the real cache, because a mock sync replaces the cached calendars.
     let cache_name = if use_mock {
         "mock-cache.sqlite3"

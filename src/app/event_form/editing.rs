@@ -2,7 +2,7 @@
 
 use super::{
     EditorMode, EventForm, FormField,
-    draft::{DATE_FORMAT, TIMED_FORMAT, form_calendar_date, parse_local},
+    draft::{DATE_FORMAT, form_calendar_date},
     weekday_selection,
 };
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     },
     model::{Availability, CalendarInfo, RecurrenceFrequency},
 };
-use jiff::civil::{Date, DateTime};
+use jiff::civil::Date;
 use tuilibr::text_field::TextField;
 
 impl EventForm {
@@ -102,14 +102,10 @@ impl EventForm {
         }
     }
 
-    /// Gives the start date of the timed text in the zone of `clock`. If the text does not
-    /// parse, gives today.
+    /// Gives the date of the timed or the all-day start text. If the text does not parse,
+    /// gives today.
     fn start_date_or_today(&self, clock: &Clock) -> Date {
-        let zone = clock.zone();
-        parse_local(self.start.text(), &zone).map_or_else(
-            |_| clock.today(),
-            |date| date.to_zoned_datetime(zone.clone()).date(),
-        )
+        form_calendar_date(self.start.text()).unwrap_or_else(|| clock.today())
     }
 
     /// Changes the selected toggle by one step in `direction`. Text fields ignore it.
@@ -172,8 +168,7 @@ impl EventForm {
 
     /// Moves to the next repeat preset. A weekly preset selects the weekday of the start date.
     fn cycle_recurrence(&mut self, direction: i32, clock: &Clock) {
-        let date = DateTime::strptime(TIMED_FORMAT, self.start.text())
-            .map_or_else(|_| clock.today(), DateTime::date);
+        let date = self.start_date_or_today(clock);
         self.recurrence.cycle_mode(direction, date);
         if let RecurrenceEditorState::Structured(data) = &self.recurrence {
             if data.rule.frequency == RecurrenceFrequency::Weekly {

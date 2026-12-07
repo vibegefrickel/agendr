@@ -323,6 +323,11 @@ impl AlarmEditorState {
             if data.alarms.iter().any(|alarm| matches!(alarm, EditableAlarm::Relative { .. })))
     }
 
+    /// Tells whether the alarm list is in its browse step, where `a` opens the presets.
+    pub(super) fn is_browsing(&self) -> bool {
+        matches!(self, Self::NoAlarms { data } | Self::EditableBasic { data } if data.interaction == AlarmInteraction::Browse)
+    }
+
     /// Tells whether an all-day event can edit this list: it holds only absolute alarms.
     pub(super) fn allows_all_day_actions(&self) -> bool {
         matches!(self, Self::EditableBasic { data } if !data.alarms.is_empty() && data.alarms.iter().all(|alarm| matches!(alarm, EditableAlarm::Absolute { .. })))

@@ -1,6 +1,6 @@
 //! The delete confirmation and the scope question of a recurring event.
 
-use super::EventForm;
+use super::{CHANGE_PENDING, EventForm};
 use crate::{
     app::{App, AppCommand, Modal, Mode, drag::EventMoveTarget, worker::EventMutation},
     model::{Event, EventSpan, RecurrenceMutationScope},
@@ -79,6 +79,10 @@ impl App {
         event: Event,
         ask: bool,
     ) -> Option<AppCommand> {
+        if self.event_change_is_pending() {
+            self.set_notice(CHANGE_PENDING);
+            return None;
+        }
         if !self.require_writable_calendar(&event) {
             return None;
         }

@@ -6,8 +6,8 @@ use agendr::{
     app::{App, Zoom},
     cache::{Cache, DateRange},
     config::Config,
-    hit_test::{CalendarHitGeometry, ScreenRect},
-    layout::{TimelineItem, item_for_day_in},
+    hit_test::CalendarHitGeometry,
+    layout::{TimelineItem, timed_items},
     model::{Event as CalendarEvent, Snapshot, instant},
     ui,
 };
@@ -19,7 +19,7 @@ use std::io::{self, Write};
 /// The drawn rectangle of one timed event, so the report shows what the renderer draws.
 pub(super) struct TimelineRectangle {
     pub(super) title: String,
-    pub(super) rect: Option<ScreenRect>,
+    pub(super) rect: Option<Rect>,
     pub(super) in_bounds: bool,
 }
 
@@ -56,7 +56,7 @@ pub(super) fn print_local_layers(
     day_app.zoom = Zoom::Days(1);
     day_app.active_date = date;
     let visible_day = day_app.visible_events();
-    let day_items = timed_day_items(day, &visible_day);
+    let day_items = timed_items(&day.clock.zone(), &visible_day, date);
     let (timed_rectangles, all_day_rectangles, timeline_rectangles) =
         renderer_rectangles(&day_app, &visible_day, &day_items);
     let agenda_day = agenda_count(config, snapshot, day);
@@ -83,25 +83,6 @@ pub(super) fn print_local_layers(
         &day.clock.zone(),
     )?;
     Ok(())
-}
-
-/// Places the timed events of the day view, as the timeline does.
-fn timed_day_items(day: &DiagnosticDay, visible_day: &[&CalendarEvent]) -> Vec<TimelineItem> {
-    visible_day
-        .iter()
-        .enumerate()
-        .filter(|(_, event)| !event.all_day)
-        .filter_map(|(index, event)| {
-            item_for_day_in(
-                &day.clock.zone(),
-                index,
-                event.start,
-                event.end,
-                false,
-                day.date,
-            )
-        })
-        .collect()
 }
 
 /// Counts the agenda events on the day. The agenda filters on its own, so it has its own app.
@@ -199,11 +180,11 @@ pub(super) fn renderer_rectangles(
         .collect::<Vec<_>>();
     // The renderer draws one region per 15-minute row. One rectangle per event makes the count
     // match the timed timeline items.
-    let mut timed_events = BTreeMap::<&str, ScreenRect>::new();
+    let mut timed_events = BTreeMap::<&str, Rect>::new();
     for region in &timed_regions {
         timed_events
             .entry(region.event_id.as_str())
-            .and_modify(|rect| *rect = union(*rect, region.rect))
+            .and_modify(|rect| *rect = rect.union(region.rect))
             .or_insert(region.rect);
     }
     let rectangles = timeline_items
@@ -212,20 +193,7 @@ pub(super) fn renderer_rectangles(
             let event = visible_day[item.event_index];
             let rect = timed_events.get(event.id.as_str()).copied();
             let in_bounds = rect.is_some_and(|rect| {
-                rect.width > 0
-                    && rect.height > 0
-                    && rect.x >= geometry.timed_area.x
-                    && rect.x.saturating_add(rect.width)
-                        <= geometry
-                            .timed_area
-                            .x
-                            .saturating_add(geometry.timed_area.width)
-                    && rect.y >= geometry.timed_area.y
-                    && rect.y.saturating_add(rect.height)
-                        <= geometry
-                            .timed_area
-                            .y
-                            .saturating_add(geometry.timed_area.height)
+                !rect.is_empty() && rect.intersection(geometry.timed_area) == rect
             });
             TimelineRectangle {
                 title: event.title.replace(['\n', '\r'], " "),
@@ -242,26 +210,6 @@ pub(super) fn renderer_rectangles(
             .saturating_sub(timed_regions.len()),
         rectangles,
     )
-}
-
-/// Gives the smallest rectangle that holds both rectangles.
-fn union(first: ScreenRect, second: ScreenRect) -> ScreenRect {
-    let x = first.x.min(second.x);
-    let y = first.y.min(second.y);
-    let right = first
-        .x
-        .saturating_add(first.width)
-        .max(second.x.saturating_add(second.width));
-    let bottom = first
-        .y
-        .saturating_add(first.height)
-        .max(second.y.saturating_add(second.height));
-    ScreenRect {
-        x,
-        y,
-        width: right - x,
-        height: bottom - y,
-    }
 }
 
 /// Shows clipped placements apart from drawn ones, because clipping hides events.
@@ -290,53 +238,4 @@ pub(super) fn print_timeline_rectangles(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::union;
-    use agendr::hit_test::ScreenRect;
-
-    /// When the first rectangle is not the outer one, the union still spans both.
-    #[test]
-    fn the_union_of_two_rectangles_spans_both() {
-        let upper = ScreenRect {
-            x: 4,
-            y: 2,
-            width: 3,
-            height: 1,
-        };
-        let lower_left = ScreenRect {
-            x: 1,
-            y: 5,
-            width: 2,
-            height: 2,
-        };
-        let expected = ScreenRect {
-            x: 1,
-            y: 2,
-            width: 6,
-            height: 5,
-        };
-        assert_eq!(union(upper, lower_left), expected);
-        assert_eq!(union(lower_left, upper), expected);
-    }
-
-    /// A rectangle inside another one does not grow the union.
-    #[test]
-    fn the_union_with_an_inner_rectangle_is_the_outer_one() {
-        let outer = ScreenRect {
-            x: 0,
-            y: 0,
-            width: 10,
-            height: 8,
-        };
-        let inner = ScreenRect {
-            x: 3,
-            y: 3,
-            width: 2,
-            height: 2,
-        };
-        assert_eq!(union(outer, inner), outer);
-    }
 }

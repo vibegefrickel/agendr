@@ -8,7 +8,7 @@ import Foundation
             let checks =
                 recurrenceChecks() + mergeChecks() + fieldChecks() + availabilityChecks()
                 + requestChecks() + timedSwitchChecks() + storeChangeChecks()
-                + mutationTargetChecks()
+                + mutationTargetChecks() + allDayWriteChecks() + allDayCalendarChecks()
                 + [(Self.requestThread {}.stackSize == 8 << 20, "request thread has 8 MiB stack")]
             return checks.compactMap { passed, name in
                 passed ? nil : name
@@ -197,6 +197,89 @@ import Foundation
                     !isMutationTarget(
                         providerID: "other", start: start, id: "item", occurrenceStart: sent),
                     "mutation lookup refuses another identifier"
+                ),
+            ]
+        }
+
+        /// Gives the reply dates of `event` after an all-day write of 2027-01-15 to 2027-01-17.
+        private func datesAfterAllDayWrite(_ event: EKEvent, creating: Bool) -> AllDayDateRange? {
+            let dates: [String: Any] = [
+                "startDate": "2027-01-15", "endDateExclusive": "2027-01-17",
+            ]
+            let written =
+                creating
+                ? try? applyTime(
+                    ["time": dates.merging(["kind": "allDay"]) { old, _ in old }], to: event,
+                    creating: true, timeMutation: nil)
+                : try? applyTime(
+                    [:], to: event, creating: false,
+                    timeMutation: dates.merging(["kind": "replaceAllDay"]) { old, _ in old })
+            guard written != nil, event.isAllDay else { return nil }
+            return normalizedAllDayDateRange(
+                start: event.startDate, end: event.endDate, calendar: .current)
+        }
+
+        /// Makes an in-memory event from 2027-01-15 09:00 UTC to 10:00 UTC in `zone`.
+        private func probeEvent(allDay: Bool, zone: String?) -> EKEvent {
+            let event = EKEvent(eventStore: store)
+            let start = Date(timeIntervalSince1970: 1_800_003_600)
+            event.isAllDay = allDay
+            event.timeZone = zone.flatMap(TimeZone.init(identifier:))
+            event.startDate = start
+            event.endDate = start.addingTimeInterval(3600)
+            return event
+        }
+
+        private func allDayWriteChecks() -> [(Bool, String)] {
+            let expected = AllDayDateRange(startDate: "2027-01-15", endDateExclusive: "2027-01-17")
+            let allDay = probeEvent(allDay: true, zone: nil)
+            // The write moves the event from other days.
+            if let dates = allDayDates(start: "2027-01-20", endExclusive: "2027-01-23") {
+                (allDay.startDate, allDay.endDate) = dates
+            }
+            return [
+                (
+                    datesAfterAllDayWrite(allDay, creating: false) == expected,
+                    "an all-day event moves to the requested dates"
+                ),
+                (
+                    datesAfterAllDayWrite(
+                        probeEvent(allDay: false, zone: "Asia/Tokyo"), creating: false)
+                        == expected,
+                    "a timed event in Tokyo becomes all-day on the requested dates"
+                ),
+                (
+                    datesAfterAllDayWrite(
+                        probeEvent(allDay: false, zone: "America/Los_Angeles"), creating: false)
+                        == expected,
+                    "a timed event in Los Angeles becomes all-day on the requested dates"
+                ),
+                (
+                    datesAfterAllDayWrite(EKEvent(eventStore: store), creating: true) == expected,
+                    "a new all-day event takes the requested dates"
+                ),
+            ]
+        }
+
+        /// A user can set another calendar in macOS, but the date text is always Gregorian.
+        private func allDayCalendarChecks() -> [(Bool, String)] {
+            var buddhist = Calendar(identifier: .buddhist)
+            buddhist.timeZone = TimeZone(identifier: "Europe/Berlin") ?? .current
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = buddhist.timeZone
+            let parsed = allDayDates(
+                start: "2026-12-07", endExclusive: "2026-12-08", calendar: buddhist)
+            let midnight = gregorian.date(from: DateComponents(year: 2026, month: 12, day: 7))
+            let text = midnight.flatMap {
+                normalizedAllDayDateRange(
+                    start: $0, end: $0.addingTimeInterval(86400), calendar: buddhist)
+            }
+            return [
+                (parsed?.0 == midnight, "a Buddhist calendar parses the date text as Gregorian"),
+                (
+                    text
+                        == AllDayDateRange(startDate: "2026-12-07", endDateExclusive: "2026-12-08"),
+                    "a Buddhist calendar writes the date text as Gregorian"
                 ),
             ]
         }

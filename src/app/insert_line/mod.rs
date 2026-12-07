@@ -158,6 +158,7 @@ impl App {
             return;
         };
         let zone = self.clock.zone();
+        let instants = draft.time.as_timed_range();
         let (start, end, all_day) = match &draft.time {
             EventTimeInput::Timed { start, end } => {
                 (timed_text(*start, &zone), timed_text(*end, &zone), false)
@@ -192,6 +193,10 @@ impl App {
             )
         }
         .with_recurrence(&draft.recurrence, &zone);
+        let form = match instants {
+            Some((start, end)) => form.with_opened_time(start, end),
+            None => form,
+        };
         self.replace_modal(Modal::Form(Box::new(form)));
         if let Some(problem) = problem {
             self.set_error(problem);

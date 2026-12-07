@@ -1,7 +1,7 @@
 //! The debug logs of the range loader. They never change the coverage or the cache.
 
-use crate::model::Event;
 use crate::model::instant;
+use crate::model::{Event, duplicate_occurrence_ids};
 use jiff::Timestamp;
 use std::sync::atomic::AtomicU64;
 use tracing::Level;
@@ -70,7 +70,7 @@ pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Opt
     }
 }
 
-/// Logs the IDs that occur more than once in one gap.
+/// Logs the IDs that occur with different instants in one gap.
 ///
 /// After the write, it also logs how many fetched occurrences the cache holds. Two occurrences
 /// with one ID overwrite each other in the cache, so this log shows lost occurrences. IDs and
@@ -83,20 +83,22 @@ pub(super) fn cache_identity_log(
     if !tracing::enabled!(target: IDENTITY, Level::DEBUG) {
         return;
     }
-    let mut by_id = std::collections::BTreeMap::<&str, Vec<&Event>>::new();
-    for event in gap.events {
-        by_id.entry(&event.id).or_default().push(event);
-    }
+    let unique_ids = gap
+        .events
+        .iter()
+        .map(|event| event.id.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
     tracing::debug!(
         target: IDENTITY,
         phase,
         range_start = %instant::rfc3339(gap.start),
         range_end = %instant::rfc3339(gap.end),
         incoming_events = gap.events.len(),
-        unique_ids = by_id.len(),
+        unique_ids,
         "identity gap"
     );
-    for (id, occurrences) in by_id.iter().filter(|(_, events)| events.len() > 1) {
+    for (id, occurrences) in duplicate_occurrence_ids(gap.events) {
         tracing::debug!(target: IDENTITY, id, occurrences = occurrences.len(), "identity duplicate");
         for event in occurrences {
             tracing::trace!(

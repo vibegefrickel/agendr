@@ -102,13 +102,13 @@ fn all_day_lane_layout(total_lanes: usize, inner_height: u16) -> (u16, usize) {
 }
 
 /// Clips the timed events to one day, so that the painter and the hit testing get the same items.
-pub(crate) fn timed_items(zone: &TimeZone, events: &[&Event], day: Date) -> Vec<TimelineItem> {
+pub fn timed_items(zone: &TimeZone, events: &[&Event], day: Date) -> Vec<TimelineItem> {
     events
         .iter()
         .enumerate()
         .filter(|(_, event)| !event.all_day)
         .filter_map(|(event_index, event)| {
-            item_for_day_in(zone, event_index, event.start, event.end, false, day)
+            item_for_day_in(zone, event_index, event.start, event.end, day)
         })
         .collect()
 }
@@ -344,7 +344,7 @@ impl TimelineLayout {
             .iter()
             .enumerate()
             .filter_map(|(day_index, day)| {
-                let item = item_for_day_in(&self.zone, 0, start, end, false, *day)?;
+                let item = item_for_day_in(&self.zone, 0, start, end, *day)?;
                 let (row, rows) = self
                     .viewport
                     .rows_for_range(item.start_minute, item.end_minute)?;

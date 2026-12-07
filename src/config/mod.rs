@@ -19,8 +19,6 @@ pub struct Config {
     pub time_format: String,
     /// The seconds between two background refreshes of the visible range.
     pub refresh_seconds: u64,
-    /// The calendar source, `eventkit` or `mock`.
-    pub backend: String,
     /// The path of the helper. If it is `None`, agendr searches for the helper.
     pub service_path: Option<PathBuf>,
     /// The defaults for new events.
@@ -121,7 +119,6 @@ impl Default for Config {
             week_start: "monday".into(),
             time_format: "24h".into(),
             refresh_seconds: 60,
-            backend: "eventkit".into(),
             service_path: None,
             event: EventConfig::default(),
             cache: CacheConfig::default(),
@@ -191,13 +188,6 @@ impl Config {
                 "12h" | "24h"
             ),
             "time_format must be either \"12h\" or \"24h\""
-        );
-        anyhow::ensure!(
-            matches!(
-                self.backend.to_ascii_lowercase().as_str(),
-                "eventkit" | "mock"
-            ),
-            "backend must be either \"eventkit\" or \"mock\""
         );
         anyhow::ensure!(
             self.refresh_seconds > 0,

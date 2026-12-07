@@ -7,34 +7,39 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Padding, Paragraph},
+    widgets::Paragraph,
 };
 use tuilibr::{
     frame::{self, Rows, TextFieldView, draw_text_field},
     text_field::TextField,
 };
 
-/// Gives the borderless view block, so that the grid fills the content area up to the separator.
-pub(in crate::ui) fn content_block() -> Block<'static> {
-    Block::default().padding(Padding::horizontal(1))
-}
-
 /// Builds the label of a form row. The selected row uses the accent color.
 pub(in crate::ui) fn form_label(label: &str, selected: bool) -> Paragraph<'static> {
-    Paragraph::new(format!("{label}:")).style(if selected {
+    Paragraph::new(format!("{label}:")).style(label_style(selected))
+}
+
+/// Gives the style of a row label, so that the forms and the Calendar Manager agree.
+pub(in crate::ui) fn label_style(selected: bool) -> Style {
+    if selected {
         frame::accent_bold()
     } else {
         Style::default().fg(palette().muted)
-    })
+    }
 }
 
 /// Builds the value of a form row. The selected row takes the selection style.
 pub(in crate::ui) fn form_value(value: String, selected: bool) -> Paragraph<'static> {
-    Paragraph::new(value).style(if selected {
+    Paragraph::new(value).style(value_style(selected))
+}
+
+/// Gives the style of a row value, so that the forms and the Calendar Manager agree.
+pub(in crate::ui) fn value_style(selected: bool) -> Style {
+    if selected {
         selection_style()
     } else {
         Style::default().fg(palette().text)
-    })
+    }
 }
 
 /// Gives the view of a one-row input with the focus, so that every input draws through tuilibr

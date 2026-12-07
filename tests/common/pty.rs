@@ -148,7 +148,7 @@ pub(crate) struct Session {
 impl Session {
     /// Starts agendr with the demo calendars and waits for the first frame with demo events.
     pub(crate) async fn start_mock() -> Self {
-        let session = Self::start(tempdir().unwrap(), "backend = \"mock\"\n", &["--mock"]);
+        let session = Self::start(tempdir().unwrap(), "", &["--mock"]);
         session.wait_for(FIRST_FRAME_TITLE).await;
         session
     }

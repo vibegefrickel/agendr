@@ -37,7 +37,7 @@ impl FrameLayout {
     }
 }
 
-/// Gives the inner area of a view block, so that the geometry matches `ui::text::content_block`.
+/// Gives the inner area of a view: one column of padding at the left and the right edge.
 pub(crate) fn content_inner(area: Rect) -> Rect {
     Block::new().padding(Padding::horizontal(1)).inner(area)
 }

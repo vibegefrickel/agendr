@@ -1,5 +1,5 @@
-//! Process-level regression: the XDG folders and the one-time move from the old folder. Each test
-//! sets `HOME` to a temporary folder, so no test reads or moves the files of the user.
+//! Process-level regression: the XDG folders. Each test sets `HOME` to a temporary folder, so no
+//! test reads or writes the files of the user.
 
 #![expect(
     clippy::tests_outside_test_module,
@@ -44,48 +44,6 @@ fn config_path_shows_the_xdg_config_file() {
             home.path().join(".config/agendr/config.toml").display()
         )
     );
-}
-
-#[test]
-fn the_first_start_moves_the_old_folder_and_logs_the_move_in_the_new_log() {
-    let home = tempdir().unwrap();
-    let old = home.path().join("Library/Application Support/agendr");
-    std::fs::create_dir_all(&old).unwrap();
-    std::fs::write(old.join("agendr.log"), "a line of the old log\n").unwrap();
-    std::fs::write(old.join("config.toml"), "backend = \"mock\"\n").unwrap();
-
-    let output = run_at_home(home.path(), &["cache", "info"]);
-
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let cache = home.path().join(".cache/agendr/mock-cache.sqlite3");
-    assert!(String::from_utf8_lossy(&output.stdout).contains(&cache.display().to_string()));
-    let config = home.path().join(".config/agendr/config.toml");
-    assert_eq!(
-        std::fs::read_to_string(config).unwrap(),
-        "backend = \"mock\"\n"
-    );
-    let log = std::fs::read_to_string(home.path().join(".local/state/agendr/agendr.log")).unwrap();
-    assert!(log.starts_with("a line of the old log\n"), "{log}");
-    assert!(
-        log.contains(&format!(
-            "agendr moved {}",
-            old.join("agendr.log").display()
-        )),
-        "{log}"
-    );
-    assert!(
-        log.contains(&format!(
-            "agendr removed the empty folder {}",
-            old.display()
-        )),
-        "{log}"
-    );
-    assert!(!old.exists());
 }
 
 #[test]

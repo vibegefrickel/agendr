@@ -38,6 +38,15 @@ impl App {
             self.set_error("Reminders are unavailable for all-day events");
             return None;
         }
+        // Every preset of `a` is relative, and an all-day form takes only absolute alarms.
+        if form.field() == FormField::Alarms
+            && form.all_day
+            && key.code == KeyCode::Char('a')
+            && form.alarm_state.is_browsing()
+        {
+            self.set_error("Reminders are unavailable for all-day events");
+            return None;
+        }
         if form.field() == FormField::Alarms
             && !alarms_locked
             && let Some(result) = form.alarm_state.handle_key(key, form.time_zone.text())
@@ -235,10 +244,21 @@ impl App {
 
     /// Opens a create form with the values of `event`. Protected alarms block the copy.
     pub(in crate::app) fn begin_duplicate_event(&mut self, event: &Event) {
+        if self.event_change_is_pending() {
+            self.set_notice(CHANGE_PENDING);
+            return;
+        }
         if !self.require_writable_calendar(event) {
             return;
         }
-        if AlarmEditorState::from_existing(&event.alarms).is_protected() {
+        // The copy reads the alarms like the form, so an alarm that the form protects stops it.
+        if AlarmEditorState::from_event_alarms(
+            &event.alarms,
+            event.all_day,
+            event.time_zone_provenance,
+        )
+        .is_protected()
+        {
             self.set_error("This event has custom/protected alarms and cannot be duplicated");
             return;
         }

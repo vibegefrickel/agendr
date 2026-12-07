@@ -5,12 +5,13 @@ use agendr::{
     backend::{CalendarBackend, EventKitBackend, MockBackend},
     cache::Cache,
     config::Config,
-    model::{Event as CalendarEvent, FetchRequest, InstantRange, instant},
+    model::{
+        Event as CalendarEvent, FetchRequest, InstantRange, duplicate_occurrence_ids, instant,
+    },
     range::{RangeLoader, RangeRequest},
 };
 use anyhow::Result;
 use std::{
-    collections::BTreeMap,
     io::{self, Write},
     sync::Arc,
 };
@@ -140,21 +141,6 @@ pub(super) fn print_provider_identities(
         }
     }
     Ok(())
-}
-
-pub(super) fn duplicate_occurrence_ids(
-    events: &[CalendarEvent],
-) -> BTreeMap<String, Vec<&CalendarEvent>> {
-    let mut occurrences = BTreeMap::<String, Vec<&CalendarEvent>>::new();
-    for event in events {
-        occurrences.entry(event.id.clone()).or_default().push(event);
-    }
-    occurrences.retain(|_, events| {
-        events
-            .windows(2)
-            .any(|pair| pair[0].start != pair[1].start || pair[0].end != pair[1].end)
-    });
-    occurrences
 }
 
 /// Runs the `--refresh` sync and shows the cache layers it changed.

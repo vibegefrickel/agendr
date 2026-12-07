@@ -129,60 +129,6 @@ fn the_serde_forms_of_the_model_match_the_old_writer() {
 }
 
 #[test]
-fn the_alarm_text_takes_the_rfc_3339_forms_of_the_old_parser() {
-    let nine = |hour: i8, minute: i8| {
-        date(2026, 9, 1)
-            .at(hour, minute, 0, 0)
-            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-            .unwrap()
-            .timestamp()
-    };
-    // The old parser took these texts.
-    let taken = [
-        ("2026-09-01T09:00:00Z", nine(9, 0)),
-        ("2026-09-01t09:00:00z", nine(9, 0)),
-        ("2026-09-01 09:00:00Z", nine(9, 0)),
-        ("2026-09-01T09:00:00+02:00", nine(7, 0)),
-        ("2026-09-01T09:00:00-00:00", nine(9, 0)),
-        (
-            "2026-09-01T09:00:00+23:59",
-            nine(9, 1) - SignedDuration::from_hours(24),
-        ),
-        (
-            "2026-09-01T09:00:00.5Z",
-            nine(9, 0) + SignedDuration::from_millis(500),
-        ),
-        (
-            "2026-09-01T09:00:00.123456789123Z",
-            nine(9, 0) + SignedDuration::from_nanos(123_456_789),
-        ),
-    ];
-    for (text, expected) in taken {
-        assert_eq!(parse_rfc3339(text), Some(expected), "{text}");
-    }
-    // The old parser refused these texts. `jiff` alone takes most of them.
-    let refused = [
-        "2026-09-01T09:00:00+0200",
-        "2026-09-01T09:00:00+02",
-        "2026-09-01T09:00Z",
-        "2026-09-01T09Z",
-        "2026-09-01T09:00:00,5Z",
-        "2026-09-01T09:00:00Z[Europe/Berlin]",
-        "20260901T090000Z",
-        "+002026-09-01T09:00:00Z",
-        " 2026-09-01T09:00:00Z",
-        "2026-09-01T09:00:00Z ",
-        "2026-9-1T09:00:00Z",
-        "2026-09-01T24:00:00Z",
-        "2026-09-01T09:00:00+24:00",
-        "2026-09-01T09:00:00.Z",
-    ];
-    for text in refused {
-        assert_eq!(parse_rfc3339(text), None, "{text}");
-    }
-}
-
-#[test]
 fn a_date_and_time_outside_the_range_gives_the_nearest_end() {
     let datetime = |year: i16, month: i8, day: i8| date(year, month, day).at(0, 0, 0, 0);
     assert_eq!(from_utc(datetime(9999, 12, 31)), Timestamp::MAX);

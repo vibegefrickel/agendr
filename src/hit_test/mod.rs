@@ -5,39 +5,7 @@
 
 use crate::layout::TimelineViewport;
 use jiff::civil::Date;
-
-/// A terminal-space rectangle. Right and bottom edges are exclusive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScreenRect {
-    /// The left column. Column 0 is the left edge of the terminal.
-    pub x: u16,
-    /// The top row. Row 0 is the top edge of the terminal.
-    pub y: u16,
-    /// The width in columns.
-    pub width: u16,
-    /// The height in rows.
-    pub height: u16,
-}
-
-impl ScreenRect {
-    /// Makes a rectangle from its left column, top row, width and height.
-    pub const fn new(x: u16, y: u16, width: u16, height: u16) -> Self {
-        Self {
-            x,
-            y,
-            width,
-            height,
-        }
-    }
-
-    /// Tells whether the terminal cell at `x` and `y` lies inside the rectangle.
-    pub const fn contains(self, x: u16, y: u16) -> bool {
-        x >= self.x
-            && x < self.x.saturating_add(self.width)
-            && y >= self.y
-            && y < self.y.saturating_add(self.height)
-    }
-}
+use ratatui::layout::{Position, Rect};
 
 /// A rendered calendar column with its local calendar date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +13,7 @@ pub struct CalendarDayColumn {
     /// The local calendar date of the column.
     pub date: Date,
     /// The bounds of the column on the screen.
-    pub rect: ScreenRect,
+    pub rect: Rect,
 }
 
 /// A rendered month cell with its local calendar date.
@@ -54,7 +22,7 @@ pub struct CalendarMonthCell {
     /// The local calendar date of the cell.
     pub date: Date,
     /// The bounds of the cell on the screen.
-    pub rect: ScreenRect,
+    pub rect: Rect,
 }
 
 /// The rendered bounds of an event. Event bounds take precedence over empty slots.
@@ -63,7 +31,7 @@ pub struct CalendarEventRegion {
     /// The ID of the event that `EventKit` assigns.
     pub event_id: String,
     /// The bounds of the event on the screen.
-    pub rect: ScreenRect,
+    pub rect: Rect,
 }
 
 /// The provider-neutral calendar target under a terminal coordinate.
@@ -109,9 +77,9 @@ pub struct TimelineHitGeometry {
     /// sizes.
     pub day_columns: Vec<CalendarDayColumn>,
     /// All-day event lanes, excluding the timeline label.
-    pub all_day_area: Option<ScreenRect>,
+    pub all_day_area: Option<Rect>,
     /// The bounds of the timed part of the grid.
-    pub timed_area: ScreenRect,
+    pub timed_area: Rect,
     /// The first minute, the minutes per row and the number of rows of the grid.
     pub viewport: TimelineViewport,
     /// The bounds of the drawn events.
@@ -127,16 +95,6 @@ pub struct MonthHitGeometry {
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
-/// The geometry that a year renderer emits: one cell for each day, no events.
-///
-/// The Years level has one cell for each year. The date of a year cell is the active date in
-/// that year.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct YearHitGeometry {
-    /// The drawn cells.
-    pub cells: Vec<CalendarMonthCell>,
-}
-
 /// Calendar-view geometry that converts screen positions to logical targets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
@@ -148,10 +106,11 @@ pub enum CalendarHitGeometry {
     Fortnight(Vec<TimelineHitGeometry>),
     /// The day grid of the Month level.
     Month(MonthHitGeometry),
-    /// The day cells of the Year level.
-    Year(YearHitGeometry),
-    /// The year cells of the Years level.
-    Years(YearHitGeometry),
+    /// The day cells of the Year level, without events.
+    Year(MonthHitGeometry),
+    /// The year cells of the Years level, without events. The date of a cell is the active date
+    /// in that year.
+    Years(MonthHitGeometry),
     /// The two panes of the Calendar Manager.
     CalendarManager(CalendarManagerHitGeometry),
 }
@@ -162,7 +121,7 @@ pub struct CalendarRowRegion {
     /// The position of the calendar in the snapshot.
     pub index: usize,
     /// The bounds of the row on the screen.
-    pub rect: ScreenRect,
+    pub rect: Rect,
 }
 
 /// The geometry of the Calendar Manager: the visible calendar rows and the details pane.
@@ -171,16 +130,20 @@ pub struct CalendarManagerHitGeometry {
     /// The drawn calendar rows.
     pub rows: Vec<CalendarRowRegion>,
     /// The bounds of the details pane.
-    pub details: ScreenRect,
+    pub details: Rect,
 }
 
 impl CalendarManagerHitGeometry {
     /// Gives the calendar row or the details pane under a point.
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
-        if let Some(row) = self.rows.iter().find(|row| row.rect.contains(x, y)) {
+        if let Some(row) = self
+            .rows
+            .iter()
+            .find(|row| row.rect.contains(Position::new(x, y)))
+        {
             return CalendarHitTarget::CalendarRow { index: row.index };
         }
-        if self.details.contains(x, y) {
+        if self.details.contains(Position::new(x, y)) {
             return CalendarHitTarget::CalendarDetails;
         }
         CalendarHitTarget::OutsideCalendar
@@ -193,8 +156,9 @@ impl CalendarHitGeometry {
         match self {
             Self::Day(geometry) | Self::Week(geometry) => geometry.hit_test(x, y),
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.hit_test(x, y)),
-            Self::Month(geometry) => geometry.hit_test(x, y),
-            Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
+            Self::Month(geometry) | Self::Year(geometry) | Self::Years(geometry) => {
+                geometry.hit_test(x, y)
+            }
             Self::CalendarManager(geometry) => geometry.hit_test(x, y),
         }
     }
@@ -206,8 +170,9 @@ impl CalendarHitGeometry {
         match self {
             Self::Day(geometry) | Self::Week(geometry) => geometry.slot_hit_test(x, y),
             Self::Fortnight(grids) => first_hit(grids, |grid| grid.slot_hit_test(x, y)),
-            Self::Month(geometry) => geometry.cell_hit_test(x, y),
-            Self::Year(geometry) | Self::Years(geometry) => geometry.hit_test(x, y),
+            Self::Month(geometry) | Self::Year(geometry) | Self::Years(geometry) => {
+                geometry.cell_hit_test(x, y)
+            }
             Self::CalendarManager(geometry) => geometry.hit_test(x, y),
         }
     }
@@ -246,7 +211,7 @@ impl TimelineHitGeometry {
             .event_regions
             .iter()
             .rev()
-            .find(|event| event.rect.contains(x, y))
+            .find(|event| event.rect.contains(Position::new(x, y)))
         {
             return CalendarHitTarget::ExistingEvent {
                 event_id: event.event_id.clone(),
@@ -260,15 +225,18 @@ impl TimelineHitGeometry {
         let Some(column) = self
             .day_columns
             .iter()
-            .find(|column| column.rect.contains(x, y))
+            .find(|column| column.rect.contains(Position::new(x, y)))
         else {
             return CalendarHitTarget::OutsideCalendar;
         };
 
-        if self.all_day_area.is_some_and(|area| area.contains(x, y)) {
+        if self
+            .all_day_area
+            .is_some_and(|area| area.contains(Position::new(x, y)))
+        {
             return CalendarHitTarget::AllDayRow { date: column.date };
         }
-        if !self.timed_area.contains(x, y) {
+        if !self.timed_area.contains(Position::new(x, y)) {
             return CalendarHitTarget::OutsideCalendar;
         }
 
@@ -296,7 +264,7 @@ impl MonthHitGeometry {
         if let Some(event) = self
             .event_regions
             .iter()
-            .find(|event| event.rect.contains(x, y))
+            .find(|event| event.rect.contains(Position::new(x, y)))
         {
             return CalendarHitTarget::ExistingEvent {
                 event_id: event.event_id.clone(),
@@ -309,19 +277,7 @@ impl MonthHitGeometry {
     pub fn cell_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         self.cells
             .iter()
-            .find(|cell| cell.rect.contains(x, y))
-            .map_or(CalendarHitTarget::OutsideCalendar, |cell| {
-                CalendarHitTarget::EmptyCalendarCell { date: cell.date }
-            })
-    }
-}
-
-impl YearHitGeometry {
-    /// Resolves a point to the date of a day cell. A year cell holds no events.
-    pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
-        self.cells
-            .iter()
-            .find(|cell| cell.rect.contains(x, y))
+            .find(|cell| cell.rect.contains(Position::new(x, y)))
             .map_or(CalendarHitTarget::OutsideCalendar, |cell| {
                 CalendarHitTarget::EmptyCalendarCell { date: cell.date }
             })

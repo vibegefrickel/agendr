@@ -1,8 +1,7 @@
 use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
 use super::text::{
-    TOO_SMALL_HINT, content_block, display_width, draw_empty, iso_week_of_row, time_text,
-    truncate_width,
+    TOO_SMALL_HINT, display_width, draw_empty, iso_week_of_row, time_text, truncate_width,
 };
 use super::theme::{
     event_style, is_weekend, palette, selection_style, title_block_style, today_shade_style,
@@ -12,7 +11,7 @@ use super::theme::{
 use crate::layout::day_grid_layout;
 use crate::{
     app::{App, DragPreview},
-    layout::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget},
+    layout::{DayGridLayout, MonthCellLayout, MonthGrid, content_inner, month_row_budget},
     model::{Event, local_time},
 };
 use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
@@ -93,9 +92,7 @@ pub(super) fn draw_month(
     preview: Option<&DragPreview>,
     area: Rect,
 ) {
-    let block = content_block();
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = content_inner(area);
     let Some(grid) = grid else {
         draw_empty(
             frame,

@@ -64,21 +64,7 @@ async fn august_27_timeline_keeps_short_foreground_events_readable_and_hittable(
     assert_ne!(jira.rect, northwind.rect);
 
     let events = app.visible_events();
-    let items = events
-        .iter()
-        .enumerate()
-        .filter(|(_, event)| !event.all_day)
-        .filter_map(|(event_index, event)| {
-            item_for_day_in(
-                &TimeZone::system(),
-                event_index,
-                event.start,
-                event.end,
-                false,
-                app.active_date,
-            )
-        })
-        .collect::<Vec<_>>();
+    let items = timed_items(&TimeZone::system(), &events, app.active_date);
     let cell = Rect::new(
         geometry.timed_area.x,
         geometry.timed_area.y,

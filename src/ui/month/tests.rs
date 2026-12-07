@@ -204,7 +204,7 @@ async fn month_cells_and_event_rows_stay_in_bounds_on_narrow_and_wide_terminals(
             let cell = geometry
                 .cells
                 .iter()
-                .find(|cell| cell.rect.contains(region.rect.x, region.rect.y))
+                .find(|cell| cell.rect.contains(region.rect.as_position()))
                 .unwrap_or_else(|| panic!("{} escaped its month cell", region.event_id));
             assert!(
                 region.rect.x.saturating_add(region.rect.width)
@@ -313,7 +313,7 @@ async fn month_tab_follows_the_display_order_of_the_active_cell() {
     let displayed = geometry
         .event_regions
         .iter()
-        .filter(|region| cell.rect.contains(region.rect.x, region.rect.y))
+        .filter(|region| cell.rect.contains(region.rect.as_position()))
         .map(|region| region.event_id.clone())
         .collect::<Vec<_>>();
     assert_eq!(

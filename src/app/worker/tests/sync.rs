@@ -356,15 +356,19 @@ async fn a_failed_visible_range_sends_range_failed_with_the_backend_error() {
     };
     for force_refresh in [false, true] {
         load_visible_range(&backend, &cache, &updates, request, force_refresh).await;
-        assert_eq!(
-            describe(&drain_updates(&mut receiver)),
-            [
-                "RangeStarted(7)".to_owned(),
-                "Snapshot([])".to_owned(),
+        // A gap load sends the snapshot. The failed refresh changed no row and sends none.
+        let snapshot = (!force_refresh).then(|| "Snapshot([])".to_owned());
+        let expected = std::iter::once("RangeStarted(7)".to_owned())
+            .chain(snapshot)
+            .chain(std::iter::once(
                 "RangeFailed(7, \"Could not load requested range: calendar service is \
                  unavailable: events test failure\")"
                     .to_owned(),
-            ],
+            ))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            describe(&drain_updates(&mut receiver)),
+            expected,
             "force_refresh {force_refresh}"
         );
     }
@@ -481,6 +485,17 @@ async fn the_refresh_command_loads_the_cache_window_again() {
     let (worker, mut receiver, _directory) = failing_metadata_worker(false);
     worker.synchronize(OutsideCoverage::Forget).await;
     drain_updates(&mut receiver);
+    // A row that the store does not hold, so that the refresh changes the cache window.
+    let soon = Timestamp::now() + SignedDuration::from_hours(1);
+    let gone = Event {
+        start: soon,
+        end: soon + SignedDuration::from_hours(1),
+        ..event_in_three_years(&crate::backend::MockBackend::seeded()).await
+    };
+    worker
+        .cache
+        .replace_events(soon, soon + SignedDuration::from_hours(1), &[gone])
+        .unwrap();
     worker.handle_command(WorkerCommand::Refresh).await;
     let updates = drain_updates(&mut receiver);
     assert!(matches!(updates.first(), Some(WorkerUpdate::Syncing(true))));
@@ -553,11 +568,19 @@ fn snapshot_count(updates: &[WorkerUpdate]) -> usize {
 async fn a_refetch_of_several_released_ranges_sends_one_snapshot_for_them() {
     let (worker, mut receiver, _directory) = failing_metadata_worker(false);
     let late = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
+    let stale = event_in_three_years(&crate::backend::MockBackend::seeded()).await;
     for offset in [0, 240] {
         let start = late + SignedDuration::from_hours(offset);
+        // A row that the store no longer holds, so that the refetch changes the cache.
+        let gone = Event {
+            id: format!("gone-{offset}"),
+            start: start + SignedDuration::from_hours(1),
+            end: start + SignedDuration::from_hours(2),
+            ..stale.clone()
+        };
         worker
             .cache
-            .replace_events(start, start + SignedDuration::from_hours(24), &[])
+            .replace_events(start, start + SignedDuration::from_hours(24), &[gone])
             .unwrap();
     }
 
@@ -575,7 +598,13 @@ async fn a_failed_window_chunk_still_refetches_the_released_ranges() {
         ..FailingMetadataBackend::new(false)
     });
     let end = late + SignedDuration::from_hours(24);
-    worker.cache.replace_events(late, end, &[]).unwrap();
+    // A row that the store no longer holds, so that the refetch changes the cache.
+    let gone = Event {
+        start: late + SignedDuration::from_hours(1),
+        end: late + SignedDuration::from_hours(2),
+        ..event_in_three_years(&crate::backend::MockBackend::seeded()).await
+    };
+    worker.cache.replace_events(late, end, &[gone]).unwrap();
 
     worker.synchronize(OutsideCoverage::Refetch).await;
 
@@ -588,4 +617,105 @@ async fn a_failed_window_chunk_still_refetches_the_released_ranges() {
         "the window error must stay"
     );
     assert!(worker.cache.range_is_fetched(late, end).unwrap());
+}
+
+#[tokio::test]
+async fn a_periodic_refresh_sends_a_snapshot_only_after_a_store_change() {
+    let mock = crate::backend::MockBackend::seeded();
+    let base = event_in_three_years(&mock).await;
+    // The test worker keeps a window of one day before and after now.
+    let soon = Timestamp::now() + SignedDuration::from_hours(1);
+    let at = |id: &str, hours: i64| Event {
+        id: id.into(),
+        start: soon + SignedDuration::from_hours(hours),
+        end: soon + SignedDuration::from_hours(hours + 1),
+        ..base.clone()
+    };
+    let (kept, changed) = (at("kept", 0), at("changed", 2));
+    mock.set_events_for_test(vec![kept.clone(), changed.clone()]);
+    let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+        inner: mock.clone(),
+        ..FailingMetadataBackend::new(false)
+    });
+    let snapshots = |receiver: &mut mpsc::UnboundedReceiver<WorkerUpdate>| {
+        drain_updates(receiver)
+            .into_iter()
+            .filter_map(|update| match update {
+                WorkerUpdate::Snapshot(snapshot) => Some(
+                    snapshot
+                        .events
+                        .into_iter()
+                        .map(|event| format!("{}={}", event.id, event.title))
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let title = base.title.clone();
+    worker.synchronize(OutsideCoverage::Keep).await;
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(
+        snapshots(&mut receiver),
+        [[format!("kept={title}"), format!("changed={title}")]]
+    );
+
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(snapshots(&mut receiver), Vec::<Vec<String>>::new());
+
+    let renamed = Event {
+        title: "Renamed".into(),
+        ..changed
+    };
+    mock.set_events_for_test(vec![kept.clone(), renamed]);
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(
+        snapshots(&mut receiver),
+        [[format!("kept={title}"), "changed=Renamed".to_owned()]]
+    );
+
+    mock.set_events_for_test(vec![kept]);
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(snapshots(&mut receiver), [[format!("kept={title}")]]);
+}
+
+#[tokio::test]
+async fn a_refresh_without_a_change_sends_synced_instead_of_a_snapshot() {
+    let mock = crate::backend::MockBackend::seeded();
+    let base = event_in_three_years(&mock).await;
+    let soon = Timestamp::now() + SignedDuration::from_hours(1);
+    let event = Event {
+        id: "kept".into(),
+        start: soon,
+        end: soon + SignedDuration::from_hours(1),
+        ..base
+    };
+    mock.set_events_for_test(vec![event.clone()]);
+    let (worker, mut receiver, _directory) = worker_on(FailingMetadataBackend {
+        inner: mock.clone(),
+        ..FailingMetadataBackend::new(false)
+    });
+    let kinds = |receiver: &mut mpsc::UnboundedReceiver<WorkerUpdate>| {
+        drain_updates(receiver)
+            .into_iter()
+            .filter_map(|update| match update {
+                WorkerUpdate::Snapshot(_) => Some("snapshot"),
+                WorkerUpdate::Synced => Some("synced"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(kinds(&mut receiver), ["snapshot"]);
+
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(kinds(&mut receiver), ["synced"]);
+
+    mock.set_events_for_test(vec![Event {
+        title: "Renamed".into(),
+        ..event
+    }]);
+    worker.synchronize(OutsideCoverage::Keep).await;
+    assert_eq!(kinds(&mut receiver), ["snapshot"]);
 }

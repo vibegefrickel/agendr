@@ -36,6 +36,8 @@ pub(crate) async fn run(
     // Input and worker updates wake the loop at once. The tick of 1 s only moves the
     // relative-time labels forward and expires the status messages.
     let mut redraw = tokio::time::interval(Duration::from_secs(1));
+    // After a long `$EDITOR` session, the default `Burst` draws one frame per missed tick.
+    redraw.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
         let size = terminal.size()?;

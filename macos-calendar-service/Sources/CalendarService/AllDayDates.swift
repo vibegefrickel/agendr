@@ -9,7 +9,8 @@ struct AllDayDateRange: Equatable {
 /// Prevents locale and zone defaults from changing all-day date text.
 private func allDayDateFormatter(calendar: Calendar) -> DateFormatter {
     let formatter = DateFormatter()
-    formatter.calendar = calendar
+    // The text is ISO 8601. Another calendar in macOS, such as Buddhist, changes the year.
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = calendar.timeZone
     formatter.dateFormat = "yyyy-MM-dd"
@@ -49,9 +50,11 @@ func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> Al
 }
 
 extension CalendarService {
-    /// The current calendar builds the dates, so that EventKit shows them on the same days.
-    func allDayDates(start: String, endExclusive: String) -> (Date, Date)? {
-        let formatter = allDayDateFormatter(calendar: .current)
+    /// The zone of the current calendar builds the dates, so that EventKit shows them on the same days.
+    func allDayDates(start: String, endExclusive: String, calendar: Calendar = .current)
+        -> (Date, Date)?
+    {
+        let formatter = allDayDateFormatter(calendar: calendar)
         guard let startDate = formatter.date(from: start),
             let endDate = formatter.date(from: endExclusive), endDate > startDate
         else { return nil }

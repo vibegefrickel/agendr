@@ -5,7 +5,7 @@ use crate::{
     backend::CalendarBackend,
     cache::{Cache, DateRange},
     channel::SendOrDrop as _,
-    model::{AuthorizationStatus, instant},
+    model::{AuthorizationStatus, Snapshot, instant},
     range::{RangeLoader, RangeRequest},
 };
 use std::sync::Arc;
@@ -24,7 +24,8 @@ pub(super) enum OutsideCoverage {
     Refetch,
 }
 
-/// Loads one visible range. If the cache covers it, only `force_refresh` fetches it again.
+/// Loads one visible range. If the cache covers it, only `force_refresh` fetches it again. A
+/// refresh that changed no cache row sends no snapshot.
 pub(super) async fn load_visible_range(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
@@ -35,16 +36,25 @@ pub(super) async fn load_visible_range(
     updates.send_or_drop(WorkerUpdate::RangeStarted(request.id));
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
     let result = if force_refresh {
-        loader.refresh_range(request).await.map(Some)
+        let range = DateRange {
+            start: request.start,
+            end: request.end,
+        };
+        loader
+            .refresh_changed(vec![range], request.all_day_range)
+            .await
     } else {
-        loader.ensure_range(request).await
+        loader.ensure_range(request).await.map(|loaded| {
+            loaded.map_or((None, None), |(snapshot, first_error)| {
+                (Some(snapshot), first_error)
+            })
+        })
     };
     let failure = match result {
-        Ok(Some((snapshot, first_error))) => {
-            updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+        Ok((snapshot, first_error)) => {
+            send_snapshot(updates, snapshot);
             first_error
         }
-        Ok(None) => None,
         Err(error) => Some(error),
     };
     updates.send_or_drop(match failure {
@@ -54,6 +64,13 @@ pub(super) async fn load_visible_range(
             format!("Could not load requested range: {error}"),
         ),
     });
+}
+
+/// Sends the snapshot of a refresh that changed a cache row.
+fn send_snapshot(updates: &mpsc::UnboundedSender<WorkerUpdate>, snapshot: Option<Snapshot>) {
+    if let Some(snapshot) = snapshot {
+        updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    }
 }
 
 /// Sends one message for all metadata failures, because the UI shows one status at a time.
@@ -88,8 +105,8 @@ async fn refetch_outside_window(
     if released.is_empty() {
         return Ok(());
     }
-    let (snapshot, first_error) = loader.refresh_ranges(released).await?;
-    updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    let (snapshot, first_error) = loader.refresh_changed(released, None).await?;
+    send_snapshot(updates, snapshot);
     first_error.map_or(Ok(()), Err)
 }
 
@@ -144,18 +161,27 @@ async fn refresh_window(
         "cache refresh authoritative"
     );
     let loader = RangeLoader::new(Arc::clone(backend), cache.clone());
-    let (snapshot, first_error) = loader
-        .refresh_range(RangeRequest {
-            id: 0,
-            start,
-            end,
-            all_day_range: None,
-        })
-        .await?;
-    updates.send_or_drop(WorkerUpdate::Snapshot(snapshot));
+    let (snapshot, first_error) = if outside == OutsideCoverage::Forget {
+        // The prune at startup removed rows that the app still shows.
+        loader
+            .refresh_range(RangeRequest {
+                id: 0,
+                start,
+                end,
+                all_day_range: None,
+            })
+            .await
+            .map(|(snapshot, first_error)| (Some(snapshot), first_error))?
+    } else {
+        loader.refresh_changed(vec![window], None).await?
+    };
     if first_error.is_none() {
-        tracing::debug!(snapshot = "updated", "cache refresh completed");
+        tracing::debug!(changed = snapshot.is_some(), "cache refresh completed");
+        if snapshot.is_none() {
+            updates.send_or_drop(WorkerUpdate::Synced);
+        }
     }
+    send_snapshot(updates, snapshot);
     // A failed window chunk does not stop the refetch, so that a viewed range outside the
     // window still shows the store change. The window error comes first.
     let outside_result = if outside == OutsideCoverage::Refetch {

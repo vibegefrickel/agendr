@@ -22,10 +22,6 @@ pub struct Palette {
     pub today: Color,
     /// Positive state: granted permissions, enabled calendars, notices.
     pub success: Color,
-    /// Errors and destructive confirmations.
-    pub error: Color,
-    /// Block borders.
-    pub border: Color,
     /// The separators: the rule between the two Fortnight grids and the month grid. They are
     /// dimmer than the text.
     pub border_muted: Color,
@@ -50,8 +46,6 @@ const PALETTE: Palette = Palette {
     fallback: Color::Blue,
     today: Color::Red,
     success: Color::Green,
-    error: frame::alert_color(),
-    border: Color::Reset,
     border_muted: Color::DarkGray,
     grid: Color::DarkGray,
     weekend: Color::Indexed(234),
@@ -172,8 +166,6 @@ mod tests {
             palette.accent,
             palette.today,
             palette.success,
-            palette.error,
-            palette.border,
             palette.border_muted,
             palette.grid,
         ] {
@@ -183,7 +175,6 @@ mod tests {
             );
         }
         assert_eq!(palette.text, Color::Reset);
-        assert_eq!(palette.border, Color::Reset);
         assert_eq!(palette.border_muted, Color::DarkGray);
         assert_eq!(palette.grid, Color::DarkGray);
     }
@@ -243,7 +234,6 @@ mod tests {
         assert_eq!(accent_style().bg, Some(frame::accent()));
         assert_eq!(accent_style().fg, Some(Color::Black));
         assert_eq!(palette().muted, frame::dim_color());
-        assert_eq!(palette().error, frame::alert_color());
     }
 
     #[test]

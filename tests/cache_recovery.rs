@@ -17,7 +17,7 @@ fn corrupt_cache_setup() -> (TempDir, PathBuf, PathBuf) {
     let config = directory.path().join("config.toml");
     let data = directory.path().join("data");
     std::fs::create_dir(&data).unwrap();
-    std::fs::write(&config, "backend = \"mock\"\n").unwrap();
+    std::fs::write(&config, "").unwrap();
     std::fs::write(data.join("mock-cache.sqlite3"), "not a sqlite database").unwrap();
     (directory, config, data)
 }

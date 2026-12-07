@@ -32,10 +32,10 @@ fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
     CalendarHitGeometry::Day(crate::hit_test::TimelineHitGeometry {
         day_columns: vec![crate::hit_test::CalendarDayColumn {
             date: MOCK_DAY,
-            rect: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
+            rect: ratatui::layout::Rect::new(10, 10, 20, 10),
         }],
         all_day_area: None,
-        timed_area: crate::hit_test::ScreenRect::new(10, 10, 20, 10),
+        timed_area: ratatui::layout::Rect::new(10, 10, 20, 10),
         viewport: crate::layout::TimelineViewport {
             start_minute: 8 * 60,
             minutes_per_row: 60,
@@ -43,7 +43,7 @@ fn timed_drag_geometry(event_id: &str) -> CalendarHitGeometry {
         },
         event_regions: vec![crate::hit_test::CalendarEventRegion {
             event_id: event_id.into(),
-            rect: crate::hit_test::ScreenRect::new(10, 10, 20, 1),
+            rect: ratatui::layout::Rect::new(10, 10, 20, 1),
         }],
     })
 }
@@ -67,13 +67,13 @@ async fn timed_month_app(event_id: &str) -> (App, CalendarHitGeometry) {
     event.end = event.start + SignedDuration::from_mins(75);
     let cell = |day: i8, x: u16| crate::hit_test::CalendarMonthCell {
         date: date(2026, 10, day),
-        rect: crate::hit_test::ScreenRect::new(x, 10, 20, 3),
+        rect: ratatui::layout::Rect::new(x, 10, 20, 3),
     };
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![cell(21, 10), cell(23, 30), cell(26, 50)],
         event_regions: vec![crate::hit_test::CalendarEventRegion {
             event_id: event_id.into(),
-            rect: crate::hit_test::ScreenRect::new(10, 11, 20, 1),
+            rect: ratatui::layout::Rect::new(10, 11, 20, 1),
         }],
     });
     (app, geometry)
@@ -97,11 +97,11 @@ async fn two_day_month_app(all_day: bool) -> (App, CalendarHitGeometry) {
     }
     let cell = |day: i8, x: u16| crate::hit_test::CalendarMonthCell {
         date: date(2026, 10, day),
-        rect: crate::hit_test::ScreenRect::new(x, 10, 20, 3),
+        rect: ratatui::layout::Rect::new(x, 10, 20, 3),
     };
     let region = |x: u16| crate::hit_test::CalendarEventRegion {
         event_id: "mock-review".into(),
-        rect: crate::hit_test::ScreenRect::new(x, 11, 20, 1),
+        rect: ratatui::layout::Rect::new(x, 11, 20, 1),
     };
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![cell(21, 10), cell(22, 30), cell(24, 50)],

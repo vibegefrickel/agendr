@@ -66,7 +66,7 @@ fn field_columns(row: Rect) -> [Rect; 2] {
 }
 
 /// Builds the input row of a text value. The row style gives the text its color.
-fn input_row(text: &TextField) -> TextFieldView<'_> {
+pub(super) fn input_row(text: &TextField) -> TextFieldView<'_> {
     input_view(Span::raw(""), text, Style::default())
 }
 

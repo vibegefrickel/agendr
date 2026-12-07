@@ -256,6 +256,30 @@ async fn enter_opens_the_full_editor_with_a_timed_draft() {
 }
 
 #[tokio::test]
+async fn the_editor_saves_a_time_in_the_repeated_hour_like_the_insert_line() {
+    // On 25 October 2026, Berlin repeats the hour from 02:00 to 03:00.
+    let line_save = async |enter: bool| {
+        let mut app = app_on_fixed_day().await;
+        app.active_date = date(2026, 10, 25);
+        press(&mut app, KeyCode::Char('a'));
+        for character in "Lauf 2:30".chars() {
+            press(&mut app, KeyCode::Char(character));
+        }
+        if enter {
+            assert!(press(&mut app, KeyCode::Enter).is_none());
+            assert_eq!(app.mode(), Mode::Form);
+        }
+        created(control(&mut app, 's')).time.as_timed_range()
+    };
+    let expected = Some((
+        crate::test_time::utc(2026, 10, 25, 0, 30, 0),
+        crate::test_time::utc(2026, 10, 25, 1, 30, 0),
+    ));
+    assert_eq!(line_save(false).await, expected);
+    assert_eq!(line_save(true).await, expected);
+}
+
+#[tokio::test]
 async fn enter_opens_the_full_editor_with_an_all_day_draft() {
     let mut app = typed("Geburtstag Anna").await;
     press(&mut app, KeyCode::Enter);

@@ -717,3 +717,90 @@ fn a_german_am_after_a_time_stays_text() {
         );
     }
 }
+
+#[test]
+fn a_spoken_pm_counts_in_the_middle_of_the_line() {
+    for (input, time, location, notes) in [
+        (
+            "Dinner at 7 pm (bring wine)",
+            ("19:00", "20:00"),
+            None,
+            Some("bring wine"),
+        ),
+        (
+            "Dinner at 1 pm @Cafe",
+            ("13:00", "14:00"),
+            Some("Cafe"),
+            None,
+        ),
+        ("7 pm Dinner", ("19:00", "20:00"), None, None),
+        (
+            "Dinner from 1 pm to 2 pm (bring wine)",
+            ("13:00", "14:00"),
+            None,
+            Some("bring wine"),
+        ),
+    ] {
+        assert_line(
+            input,
+            &Line {
+                time: Some(time),
+                title: "Dinner",
+                location,
+                notes,
+                ..Line::default()
+            },
+        );
+    }
+}
+
+#[test]
+fn a_spoken_pm_only_after_the_end_is_invalid() {
+    assert_eq!(
+        invalid("Lunch from 1 to 2 pm"),
+        ["Write am or pm after both “1” and “2 pm”"]
+    );
+    assert_eq!(
+        invalid("Lunch from 1 to 2 pm @Cafe"),
+        ["Write am or pm after both “1” and “2 pm”"]
+    );
+}
+
+#[test]
+fn a_german_am_stays_text_next_to_a_spoken_pm() {
+    assert_line(
+        "Treffen um 3 pm am Bahnhof",
+        &Line {
+            time: Some(("15:00", "16:00")),
+            title: "Treffen am Bahnhof",
+            ..Line::default()
+        },
+    );
+    assert_line(
+        "Bern am 18.5.",
+        &Line {
+            title: "Bern am 18.5.",
+            ..Line::default()
+        },
+    );
+}
+
+#[test]
+fn a_range_can_end_at_12am_or_0() {
+    for (input, start) in [
+        ("Party 10pm-12am", "22:00"),
+        ("Party 11pm to 12am", "23:00"),
+        ("Party from 10 pm to 12 am", "22:00"),
+        ("Party von 22 bis 0", "22:00"),
+        ("Party 22-0", "22:00"),
+    ] {
+        assert_line(
+            input,
+            &Line {
+                time: Some((start, "24:00")),
+                title: "Party",
+                ..Line::default()
+            },
+        );
+    }
+}

@@ -197,6 +197,15 @@ The review of 3cfb460 left these items. When you tick every item, the list ends.
       covers: email and sound alarms stay protected, a write writes only changed texts, and a
       timed-out write refreshes.
 
+## Audit of 7 December 2026 (afternoon)
+
+A second whole-repo audit found 20 items. The fixes are uncommitted. Each fix has a regression
+test that failed without the fix. When you tick every item, the list ends.
+
+- [ ] Run `just live-test` (user, needs Calendar access) for the new case
+      `all_day_event_moves_to_the_requested_dates`. Before the fix, a move of an all-day event
+      added one day in memory. Only the helper self-test proves the fix.
+
 ## Docs
 
 The deslop of 7 December 2026 found these stale facts. When you tick every item, the list ends.

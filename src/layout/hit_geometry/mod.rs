@@ -11,7 +11,7 @@ use crate::{
     app::{App, FrameView, Mode, Zoom},
     hit_test::{
         CalendarDayColumn, CalendarEventRegion, CalendarHitGeometry, CalendarManagerHitGeometry,
-        CalendarMonthCell, CalendarRowRegion, MonthHitGeometry, ScreenRect, TimelineHitGeometry,
+        CalendarMonthCell, CalendarRowRegion, MonthHitGeometry, TimelineHitGeometry,
     },
     model::Event,
 };
@@ -66,11 +66,6 @@ pub fn calendar_hit_geometry_of(app: &App, view: &FrameView) -> Option<CalendarH
     }
 }
 
-/// Converts a Ratatui rectangle into the provider-neutral rectangle of the hit testing.
-pub(super) const fn screen_rect(rect: Rect) -> ScreenRect {
-    ScreenRect::new(rect.x, rect.y, rect.width, rect.height)
-}
-
 /// Gives the event regions in paint order: the all-day lanes, then the timed segments by day.
 fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> TimelineHitGeometry {
     let inner = layout.inner;
@@ -80,24 +75,24 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
         .zip(layout.day_columns())
         .map(|(date, column)| CalendarDayColumn {
             date: *date,
-            rect: screen_rect(Rect::new(
+            rect: Rect::new(
                 column.x,
                 layout.all_day_y(),
                 column.width,
                 inner.height.saturating_sub(1),
-            )),
+            ),
         })
         .collect::<Vec<_>>();
     let all_day_area = (layout.all_day_lanes > 0)
-        .then(|| screen_rect(layout.day_span(layout.all_day_y(), layout.all_day_lanes)));
-    let timed_area = screen_rect(layout.day_span(layout.grid_y, layout.viewport.rows));
+        .then(|| layout.day_span(layout.all_day_y(), layout.all_day_lanes));
+    let timed_area = layout.day_span(layout.grid_y, layout.viewport.rows);
     let mut event_regions = Vec::new();
     for lane in 0..layout.all_day_lanes {
         for day_index in 0..layout.days.len() {
             if let Some(event_index) = layout.all_day_event(day_index, lane) {
                 event_regions.push(CalendarEventRegion {
                     event_id: events[event_index].id.clone(),
-                    rect: screen_rect(layout.all_day_lane(day_index, lane)),
+                    rect: layout.all_day_lane(day_index, lane),
                 });
             }
         }
@@ -107,7 +102,7 @@ fn timeline_hit_geometry(layout: &TimelineLayout, events: &[&Event]) -> Timeline
     for run in layout.day_runs().iter().flatten() {
         event_regions.push(CalendarEventRegion {
             event_id: events[run.event_index].id.clone(),
-            rect: screen_rect(run.rect),
+            rect: run.rect,
         });
     }
     TimelineHitGeometry {
@@ -124,12 +119,9 @@ fn calendar_manager_hit_geometry(layout: &CalendarManagerLayout) -> CalendarHitG
     CalendarHitGeometry::CalendarManager(CalendarManagerHitGeometry {
         rows: layout
             .calendar_rows()
-            .map(|(index, rect)| CalendarRowRegion {
-                index,
-                rect: screen_rect(rect),
-            })
+            .map(|(index, rect)| CalendarRowRegion { index, rect })
             .collect(),
-        details: screen_rect(layout.details_box),
+        details: layout.details_box,
     })
 }
 
@@ -141,13 +133,13 @@ fn month_hit_geometry(app: &App, grid: &MonthGrid) -> CalendarHitGeometry {
     for (cell, events) in grid.cells(app).filter(|(cell, _)| cell.in_month) {
         cells.push(CalendarMonthCell {
             date: cell.date,
-            rect: screen_rect(cell.rect),
+            rect: cell.rect,
         });
         let (shown_count, _) = month_row_budget(events.len(), cell.content.height);
         for (line, event) in events.into_iter().take(shown_count).enumerate() {
             event_regions.push(CalendarEventRegion {
                 event_id: event.id.clone(),
-                rect: screen_rect(cell.event_row(line)),
+                rect: cell.event_row(line),
             });
         }
     }

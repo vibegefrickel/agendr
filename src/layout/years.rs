@@ -1,13 +1,10 @@
 //! The Years level: a grid of years from 1970 as a year selector, one decade in each row. The
 //! layout is the only source of the rects. The painter and the hit test read it.
 
-use super::{
-    frame::{spread, title_and_grid},
-    hit_geometry::screen_rect,
-};
+use super::frame::{spread, title_and_grid};
 use crate::{
     app::App,
-    hit_test::{CalendarHitGeometry, CalendarMonthCell, YearHitGeometry},
+    hit_test::{CalendarHitGeometry, CalendarMonthCell, MonthHitGeometry},
 };
 use jiff::civil::Date;
 use ratatui::layout::Rect;
@@ -96,11 +93,14 @@ pub(crate) fn years_hit_geometry(app: &App, layout: &YearsLayout) -> CalendarHit
         .filter_map(|cell| {
             Some(CalendarMonthCell {
                 date: date_in_year(app.active_date, cell.year)?,
-                rect: screen_rect(cell.rect),
+                rect: cell.rect,
             })
         })
         .collect();
-    CalendarHitGeometry::Years(YearHitGeometry { cells })
+    CalendarHitGeometry::Years(MonthHitGeometry {
+        cells,
+        event_regions: Vec::new(),
+    })
 }
 
 #[cfg(test)]

@@ -369,6 +369,19 @@ impl EventForm {
         self
     }
 
+    /// Keeps the instants of a parsed draft. An unchanged time text then needs no new parse,
+    /// so that a time in a repeated hour saves like the insert line.
+    pub(in crate::app) fn with_opened_time(mut self, start: Timestamp, end: Timestamp) -> Self {
+        self.opened_time = Some(OpenedTime {
+            start_text: self.start.text().into(),
+            end_text: self.end.text().into(),
+            start,
+            end,
+            time_zone_text: self.time_zone.text().into(),
+        });
+        self
+    }
+
     /// Opens a create form with the values of `event`, without its identity and recurrence.
     pub fn duplicate_from(event: &Event, calendars: &[CalendarInfo], clock: &Clock) -> Self {
         let mut form = Self::from_event(event, calendars, clock);

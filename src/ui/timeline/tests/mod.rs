@@ -10,7 +10,7 @@ use crate::{
     backend::CalendarBackend,
     config::Config,
     hit_test::{CalendarHitGeometry, CalendarHitTarget},
-    layout::item_for_day_in,
+    layout::timed_items,
     model::{AuthorizationStatus, Snapshot},
     ui::{
         calendar_hit_geometry, draw,

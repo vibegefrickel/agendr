@@ -5,16 +5,14 @@ mod tests;
 
 use super::calendar_colors::CalendarColors;
 use super::drag_preview::{draw_drag_ghost_rect, draw_drag_preview};
-use super::text::{
-    TOO_SMALL_HINT, content_block, display_width, draw_empty, fit_timeline_label, hour_text,
-};
+use super::text::{TOO_SMALL_HINT, display_width, draw_empty, fit_timeline_label, hour_text};
 use super::theme::{
     emphasis_style, event_style, is_weekend, palette, selection_style, today_shade_style,
     today_style, weekend_style,
 };
 use crate::{
     app::{App, DragPreview, FrameView},
-    layout::TimelineLayout,
+    layout::{TimelineLayout, content_inner},
     model::Event,
 };
 use events::{draw_thin_now_lines, draw_timeline_events, draw_today_now_line};
@@ -35,9 +33,7 @@ pub(super) fn draw_timeline_view(frame: &mut Frame<'_>, app: &App, view: &FrameV
 /// Paints the view block, then each grid from the layouts that the hit testing also uses. It
 /// gives the drag ghost rects, so that the preview box does not cover them.
 fn draw_timeline(frame: &mut Frame<'_>, app: &App, view: &FrameView, area: Rect) -> Vec<Rect> {
-    let block = content_block();
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = content_inner(area);
     let events = view.events(app);
     let Some(layouts) = view
         .timeline()

@@ -114,16 +114,12 @@ rule that the editor cannot show stays unchanged and shows as
 
 If `~/.config/agendr/config.toml` (or `$XDG_CONFIG_HOME/agendr/config.toml`) exists, agendr reads
 that file. Otherwise it creates that file.
-`agendr config path` shows the file in use. Older versions kept the config, the cache and the
-log in `~/Library/Application Support/agendr`. At the first start, agendr moves these files to
-the new folders. When a new folder already exists, agendr keeps it and leaves the old files.
-These are the defaults:
+`agendr config path` shows the file in use. These are the defaults:
 
 ```toml
 week_start = "monday"          # "monday" or "sunday"
 time_format = "24h"            # "24h" or "12h"
 refresh_seconds = 60
-backend = "eventkit"           # "eventkit" or "mock" (demo calendars)
 
 [event]
 default_duration_minutes = 60

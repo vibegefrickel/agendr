@@ -229,6 +229,39 @@ async fn a_removed_form_calendar_gets_an_invalid_index_and_an_error() {
 }
 
 #[tokio::test]
+async fn a_form_without_its_calendar_never_saves_into_a_new_calendar() {
+    let mut app = app_on_fixed_day().await;
+    app.begin_new_form();
+    app.clear_event_selection();
+    app.event_form_mut().unwrap().title = "Lunch".into();
+    let form_index = app.event_form().unwrap().calendar_index;
+    let removed = app.snapshot.calendars[form_index].clone();
+
+    let mut remaining = app.snapshot.calendars.clone();
+    remaining.retain(|calendar| calendar.id != removed.id);
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app,
+        remaining.clone(),
+    )));
+    let mut grown = remaining;
+    grown.push(CalendarInfo {
+        id: "new-calendar".into(),
+        title: "New".into(),
+        ..removed
+    });
+    let grown_count = grown.len();
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(&app, grown)));
+    assert_eq!(app.event_form().unwrap().calendar_index, grown_count);
+
+    let command = app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(command.is_none());
+    assert_eq!(
+        app.visible_message(),
+        Some(VisibleStatus::Error("Select a calendar"))
+    );
+}
+
+#[tokio::test]
 async fn a_removed_calendar_in_the_details_pane_returns_the_focus_to_the_list() {
     let mut app = app_on_fixed_day().await;
     app.selected_calendar = 0;

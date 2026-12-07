@@ -1,12 +1,12 @@
 //! The Years level: the years from 1970 as a year selector. It shows no events.
 
 use super::{
-    text::{content_block, draw_empty},
+    text::draw_empty,
     theme::{selection_style, title_block_style, today_style},
 };
 use crate::{
     app::App,
-    layout::{FIRST_YEAR, LAST_YEAR, YearsLayout},
+    layout::{FIRST_YEAR, LAST_YEAR, YearsLayout, content_inner},
 };
 use ratatui::{
     Frame,
@@ -23,9 +23,7 @@ pub(super) fn draw_years(
     layout: Option<&YearsLayout>,
     area: Rect,
 ) {
-    let block = content_block();
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = content_inner(area);
     let title = format!("{FIRST_YEAR} – {LAST_YEAR}");
     let Some(layout) = layout else {
         draw_empty(

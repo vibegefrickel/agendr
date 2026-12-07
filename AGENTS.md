@@ -76,15 +76,11 @@ Files at run time:
 - Config: `~/.config/agendr/config.toml` (`$XDG_CONFIG_HOME/agendr`). `agendr config path`
   shows the active file.
 - Cache: `~/.cache/agendr/cache.sqlite3` (`$XDG_CACHE_HOME/agendr`, SQLite WAL, schema v4).
-  With `--mock` or `backend = "mock"`, agendr uses `mock-cache.sqlite3` in the same folder, so
+  With `--mock`, agendr uses `mock-cache.sqlite3` in the same folder, so
   that a demo run never changes the real cache.
 - Log: `agendr.log` in `~/.local/state/agendr` (`$XDG_STATE_HOME/agendr`). At 10 MiB
   (`tuilibr::log_file::DEFAULT_CAP`), it moves to `agendr.log.1`. The files are owner-only
   (0600). `AGENDR_LOG` sets the `EnvFilter`, and the default is `warn`.
-- At the first start, agendr moves the files of `~/Library/Application Support/agendr` to these
-  folders, one kind at a time (`src/folders/old_folder.rs`). A kind stays when its new folder
-  exists. A symlink always counts as an existing folder. `AGENDR_DATA_DIR` or `AGENDR_CONFIG`
-  stops the move.
 - Overrides for tests and other install paths: `AGENDR_CONFIG` (the config file),
   `AGENDR_DATA_DIR` (one folder for the cache and the log), `AGENDR_SERVICE`, `AGENDR_LOG`.
 
@@ -265,8 +261,7 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   - `pty_smoke.rs` drives the real binary in a pseudo-terminal through `script`. The session
     helper is `tests/common/pty.rs`.
   - `cache_recovery.rs` starts the binary with a corrupt cache.
-  - `cli_folders.rs` starts the binary with `HOME` in a temp folder and checks the XDG paths
-    and the move of the old folder.
+  - `cli_folders.rs` starts the binary with `HOME` in a temp folder and checks the XDG paths.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
   - `debug_events_without_helper.rs` starts `agendr debug-events` from a binary copy without
@@ -309,8 +304,7 @@ src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `agendr doctor`
 src/cli/debug_events/  `agendr debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
-src/folders/           the XDG folders of the config, the cache and the log (mod.rs), the one-time
-                       move from the old folder (old_folder.rs)
+src/folders/           the XDG folders of the config, the cache and the log
 src/lib.rs             the library: module list
 src/app/mod.rs         App state, constructors, apply_update; re-exports
 src/app/snapshot.rs    apply_snapshot: the selection and the calendars across a snapshot
@@ -371,7 +365,7 @@ src/ui/modals/         one file per popup: query_lists (the result list of the s
                        body), form (form/view.rs: the read-only VIEW), help.
                        Every popup draws its frame through tuilibr::frame::dialog_box, and the Help renders section_lines
 src/ui/text/            shared text helpers: width.rs (label fit, wrap), hyphen.rs (word breaks),
-                       widgets.rs (content block, form rows, empty state, the dialog share of the body), time.rs (clock text)
+                       widgets.rs (the label and value styles, form rows, empty state, the dialog share of the body), time.rs (clock text)
 src/layout/mod.rs      pure day geometry (no ratatui); re-exports
 src/layout/frame.rs    FrameLayout: body (the view, the Calendar Manager and the popup bounds), the bar and the omnibox
 src/layout/calendar_manager.rs  CalendarManagerLayout: the two pane boxes, their inner areas (tuilibr pane_inner plus
@@ -462,7 +456,7 @@ docs/todo.md           the open work
   "no helper" copies the binary into an empty `tempfile` directory, starts it there and
   removes `AGENDR_SERVICE` (`tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal`).
 - **A test that starts the binary without `AGENDR_DATA_DIR` and `AGENDR_CONFIG` sets `HOME` to a
-  temp folder and removes the `XDG_*_HOME` variables.** Else the folder move reaches the real
+  temp folder and removes the `XDG_*_HOME` variables.** Else agendr reads and writes the real
   folders.
 - **`--disable-sandbox` for SwiftPM.** SwiftPM fails inside sandboxed shells and agents without
   it. The justfile passes it by default (`SWIFT_BUILD_FLAGS` overrides it).

@@ -56,12 +56,16 @@ impl App {
 
     /// Keeps the calendar of the open event form. A removed calendar leaves the draft intact
     /// with an invalid index, so that a save cannot go to another calendar.
+    /// A form that lost its calendar before keeps an invalid index, also when the list grows.
     fn reconcile_form_calendar(&mut self, id: Option<String>) {
+        let calendar_count = self.snapshot.calendars.len();
         let Some(id) = id else {
+            if let Some(form) = self.event_form_mut() {
+                form.calendar_index = calendar_count;
+            }
             return;
         };
         let index = self.calendar_index(&id);
-        let calendar_count = self.snapshot.calendars.len();
         if let Some(form) = self.event_form_mut() {
             form.calendar_index = index.unwrap_or(calendar_count);
         }

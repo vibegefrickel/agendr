@@ -23,14 +23,7 @@ fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
             .timestamp()
     };
     // 22:00 to 23:00 on the day before the gap.
-    let evening = item_for_day_in(
-        &zone,
-        0,
-        local(before, 22),
-        local(before, 23),
-        false,
-        before,
-    );
+    let evening = item_for_day_in(&zone, 0, local(before, 22), local(before, 23), before);
     assert_eq!(evening, Some(item(0, 22 * 60, 23 * 60)));
     // 02:00 to 03:00 on the change day.
     let morning = item_for_day_in(
@@ -38,7 +31,6 @@ fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
         1,
         local(change_day, 2),
         local(change_day, 3),
-        false,
         change_day,
     );
     assert_eq!(morning, Some(item(1, 2 * 60, 3 * 60)));
@@ -48,7 +40,6 @@ fn a_dst_gap_at_midnight_keeps_the_events_of_both_days() {
         2,
         local(before, 22),
         local(change_day, 2),
-        false,
         change_day,
     );
     assert_eq!(overnight, Some(item(2, 60, 2 * 60)));
@@ -91,7 +82,6 @@ fn a_day_before_a_long_gap_keeps_its_evening() {
         0,
         utc(2011, 12, 30, 6, 0, 0),
         utc(2011, 12, 30, 10, 0, 0),
-        false,
         before,
     );
     assert_eq!(party, Some(item(0, 20 * 60, MINUTES_PER_DAY)));
@@ -105,7 +95,6 @@ fn an_event_inside_a_dst_overlap_keeps_its_length() {
         0,
         utc(2026, 10, 25, 0, 30, 0),
         utc(2026, 10, 25, 1, 15, 0),
-        false,
         date(2026, 10, 25),
     );
     assert_eq!(fold, Some(item(0, 150, 195)));
@@ -117,17 +106,17 @@ fn a_zero_length_event_gets_one_minute_on_its_day() {
     let day = date(2026, 11, 28);
     let ten = utc(2026, 11, 28, 9, 0, 0);
     assert_eq!(
-        item_for_day_in(&zone, 0, ten, ten, false, day),
+        item_for_day_in(&zone, 0, ten, ten, day),
         Some(item(0, 600, 601))
     );
     // At the day start, the event belongs to the new day only.
     let midnight = utc(2026, 11, 27, 23, 0, 0);
     assert_eq!(
-        item_for_day_in(&zone, 1, midnight, midnight, false, day),
+        item_for_day_in(&zone, 1, midnight, midnight, day),
         Some(item(1, 0, 1))
     );
     assert_eq!(
-        item_for_day_in(&zone, 1, midnight, midnight, false, day - 1.day()),
+        item_for_day_in(&zone, 1, midnight, midnight, day - 1.day()),
         None
     );
 }
@@ -158,27 +147,24 @@ fn clips_timed_events_across_midnight_for_each_day() {
         .single()
         .unwrap()
         .timestamp();
-    let item_for_day = |event_index, start, end, all_day, day| {
-        item_for_day_in(&zone, event_index, start, end, all_day, day)
-    };
+    let item_for_day =
+        |event_index, start, end, day| item_for_day_in(&zone, event_index, start, end, day);
     assert_eq!(
-        item_for_day(1, start, end, false, day)
-            .unwrap()
-            .start_minute,
+        item_for_day(1, start, end, day).unwrap().start_minute,
         22 * 60
     );
     assert_eq!(
-        item_for_day(1, start, end, false, day).unwrap().end_minute,
+        item_for_day(1, start, end, day).unwrap().end_minute,
         MINUTES_PER_DAY
     );
     assert_eq!(
-        item_for_day(1, start, end, false, day + 1.day())
+        item_for_day(1, start, end, day + 1.day())
             .unwrap()
             .start_minute,
         0
     );
     assert_eq!(
-        item_for_day(1, start, end, false, day + 1.day())
+        item_for_day(1, start, end, day + 1.day())
             .unwrap()
             .end_minute,
         2 * 60
@@ -192,8 +178,7 @@ fn the_zone_decides_the_day_and_the_minutes_of_a_timed_item() {
     let day = date(2026, 1, 14);
     let next = day + 1.day();
     let item = |zone: &TimeZone, date| {
-        item_for_day_in(zone, 3, start, end, false, date)
-            .map(|item| (item.start_minute, item.end_minute))
+        item_for_day_in(zone, 3, start, end, date).map(|item| (item.start_minute, item.end_minute))
     };
     assert_eq!(item(&TimeZone::UTC, day), Some((23 * 60, MINUTES_PER_DAY)));
     assert_eq!(item(&TimeZone::UTC, next), Some((0, 60)));
@@ -209,19 +194,18 @@ fn a_timed_item_on_the_spring_dst_day_uses_the_wall_clock_minutes() {
     // 01:00 CET is 00:00 UTC, and 04:00 CEST is 02:00 UTC.
     let start: Timestamp = "2026-03-29T00:00:00Z".parse().unwrap();
     let end: Timestamp = "2026-03-29T02:00:00Z".parse().unwrap();
-    let item = item_for_day_in(&zone, 0, start, end, false, day).unwrap();
+    let item = item_for_day_in(&zone, 0, start, end, day).unwrap();
     assert_eq!((item.start_minute, item.end_minute), (60, 4 * 60));
 }
 
 #[test]
-fn all_day_and_reversed_events_get_no_timeline_item() {
+fn reversed_events_get_no_timeline_item() {
     let day = date(2026, 3, 29);
     let start: Timestamp = "2026-03-29T08:00:00Z".parse().unwrap();
     let end = start + SignedDuration::from_hours(1);
-    assert!(item_for_day_in(&TimeZone::UTC, 0, start, end, true, day).is_none());
     assert_eq!(
-        item_for_day_in(&TimeZone::UTC, 0, start, start, false, day),
+        item_for_day_in(&TimeZone::UTC, 0, start, start, day),
         Some(item(0, 480, 481))
     );
-    assert!(item_for_day_in(&TimeZone::UTC, 0, end, start, false, day).is_none());
+    assert!(item_for_day_in(&TimeZone::UTC, 0, end, start, day).is_none());
 }

@@ -111,7 +111,7 @@ async fn week_view_compacts_labels_without_crossing_day_columns_or_losing_hits()
                 .unwrap_or_else(|| {
                     panic!("{} escaped a day column at width {width}", region.event_id)
                 });
-            assert!(column.rect.contains(region.rect.x, region.rect.y));
+            assert!(column.rect.contains(region.rect.as_position()));
         }
         let nas_region = geometry
             .event_regions

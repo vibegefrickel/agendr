@@ -1,11 +1,12 @@
 use super::*;
 use crate::{
     app::test_support::{FIXED_DAY, app_on_fixed_day},
-    hit_test::{CalendarMonthCell, ScreenRect, TimelineHitGeometry, YearHitGeometry},
+    hit_test::{CalendarMonthCell, MonthHitGeometry, TimelineHitGeometry},
     input::{PointerButton, PointerPosition},
 };
 use jiff::civil::Time;
 use jiff::{SignedDuration, ToSpan as _, civil::date, tz::TimeZone};
+use ratatui::layout::Rect;
 
 /// Gives an app without events on `FIXED_DAY` at the start zoom.
 fn zoom_app() -> App {
@@ -530,7 +531,7 @@ fn a_click_on_a_years_cell_hits_the_drawn_cell() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
     app.active_date = date(2026, 11, 8);
-    let area = ratatui::layout::Rect::new(0, 0, 120, 40);
+    let area = Rect::new(0, 0, 120, 40);
     let content = crate::layout::FrameLayout::new(area).body;
     let cell = crate::layout::years_layout(content)
         .unwrap()
@@ -576,11 +577,12 @@ fn a_click_on_a_years_cell_opens_the_year_of_its_date() {
     let mut app = zoom_app();
     app.zoom = Zoom::Years;
     let target = date(1981, 9, 10);
-    let geometry = CalendarHitGeometry::Years(YearHitGeometry {
+    let geometry = CalendarHitGeometry::Years(MonthHitGeometry {
         cells: vec![CalendarMonthCell {
             date: target,
-            rect: ScreenRect::new(10, 10, 6, 1),
+            rect: Rect::new(10, 10, 6, 1),
         }],
+        event_regions: Vec::new(),
     });
     let range_before = app.view_range();
     let action = app.handle_pointer_with_hit_test(
@@ -602,11 +604,12 @@ fn a_click_on_a_year_cell_selects_its_date_and_loads_its_month() {
     let mut app = zoom_app();
     app.zoom = Zoom::Year;
     let target = date(2026, 12, 24);
-    let geometry = CalendarHitGeometry::Year(YearHitGeometry {
+    let geometry = CalendarHitGeometry::Year(MonthHitGeometry {
         cells: vec![CalendarMonthCell {
             date: target,
-            rect: ScreenRect::new(10, 10, 3, 1),
+            rect: Rect::new(10, 10, 3, 1),
         }],
+        event_regions: Vec::new(),
     });
     let range_before = app.view_range();
     let action = app.handle_pointer_with_hit_test(
@@ -642,7 +645,7 @@ async fn fortnight_with_second_row_event() -> (App, CalendarHitGeometry, (u16, u
     event.id = "second-row".into();
     app.snapshot.events.push(event);
     app.zoom = Zoom::Fortnight;
-    let area = ratatui::layout::Rect::new(0, 0, 160, 50);
+    let area = Rect::new(0, 0, 160, 50);
     let geometry = crate::layout::calendar_hit_geometry(&app, area).unwrap();
     let region = fortnight_grids(&geometry)[1]
         .event_regions
@@ -676,7 +679,7 @@ fn slot_point(grid: &TimelineHitGeometry, date: Date) -> (u16, u16) {
 #[tokio::test]
 async fn a_click_in_the_lower_fortnight_grid_selects_the_day_and_keeps_the_grids() {
     let (mut app, geometry, (x, y)) = fortnight_with_second_row_event().await;
-    let area = ratatui::layout::Rect::new(0, 0, 160, 50);
+    let area = Rect::new(0, 0, 160, 50);
     let range = app.view_date_range();
     let wednesday = FIXED_DAY + 6.days();
     app.handle_pointer_with_hit_test(pointer_at(x, y, PointerAction::Press), Some(&geometry));
@@ -726,9 +729,7 @@ async fn a_fortnight_drag_moves_an_event_from_the_upper_into_the_lower_grid() {
     let mut event = timeline_event(&template, FIXED_DAY, 9 * 60, 10 * 60, "upper");
     event.id = "upper".into();
     app.snapshot.events.push(event);
-    let geometry =
-        crate::layout::calendar_hit_geometry(&app, ratatui::layout::Rect::new(0, 0, 160, 50))
-            .unwrap();
+    let geometry = crate::layout::calendar_hit_geometry(&app, Rect::new(0, 0, 160, 50)).unwrap();
     let grids = fortnight_grids(&geometry);
     let region = grids[0]
         .event_regions
@@ -830,8 +831,8 @@ async fn the_wheel_scrolls_both_fortnight_grids_and_keeps_the_selection() {
 
 /// Gives the content rect of a frame whose inner area has `columns` and `rows`. The frame rule
 /// makes the rect, so a change of the padding fails here and not in the layout tests.
-fn content_with_inner(columns: u16, rows: u16) -> ratatui::layout::Rect {
-    let content = ratatui::layout::Rect::new(0, 0, columns + 2, rows);
+fn content_with_inner(columns: u16, rows: u16) -> Rect {
+    let content = Rect::new(0, 0, columns + 2, rows);
     let inner = crate::layout::content_inner(content);
     assert_eq!((inner.width, inner.height), (columns, rows));
     content

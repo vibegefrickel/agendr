@@ -53,6 +53,13 @@ impl std::fmt::Debug for RangeLoader {
 /// A failure before the first chunk or in the cache read gives no snapshot.
 pub type LoadResult = Result<(Snapshot, Option<String>), String>;
 
+/// The snapshot after a refresh and the first error of a failed chunk. A refresh that changed
+/// no cache row gives no snapshot, because the app holds the cached events.
+pub type RefreshResult = Result<(Option<Snapshot>, Option<String>), String>;
+
+/// Tells whether a load changed a cache row, and gives the first error of a failed chunk.
+type GapResult = Result<(bool, Option<String>), String>;
+
 impl RangeLoader {
     /// Builds a loader over one backend and one cache.
     pub fn new(backend: Arc<dyn CalendarBackend>, cache: Cache) -> Self {
@@ -75,21 +82,24 @@ impl RangeLoader {
         if gaps.is_empty() {
             return Ok(None);
         }
-        self.load_gaps(gaps, request.all_day_range).await.map(Some)
+        let (_, first_error) = self.load_gaps(gaps, request.all_day_range).await?;
+        self.with_snapshot(first_error).map(Some)
     }
 
     /// Fetches the full range again, with or without coverage in the cache.
     ///
     /// A refresh after an `EventKit` change uses it. Navigation uses `ensure_range`.
     pub async fn refresh_range(&self, request: RangeRequest) -> LoadResult {
-        self.load_gaps(
-            vec![DateRange {
-                start: request.start,
-                end: request.end,
-            }],
-            request.all_day_range,
-        )
-        .await
+        let (_, first_error) = self
+            .load_gaps(
+                vec![DateRange {
+                    start: request.start,
+                    end: request.end,
+                }],
+                request.all_day_range,
+            )
+            .await?;
+        self.with_snapshot(first_error)
     }
 
     /// Fetches several ranges again with one calendar read and gives one snapshot.
@@ -97,23 +107,45 @@ impl RangeLoader {
     /// A range that fails keeps its rows, and the next ranges still load. The snapshot comes
     /// with the first error.
     pub async fn refresh_ranges(&self, ranges: Vec<DateRange>) -> LoadResult {
-        self.load_gaps(ranges, None).await
+        let (_, first_error) = self.load_gaps(ranges, None).await?;
+        self.with_snapshot(first_error)
+    }
+
+    /// Fetches several ranges again and reads a snapshot only if a cache row changed.
+    ///
+    /// The periodic refresh uses it, so that a store without changes costs no cache read and
+    /// no snapshot for the app.
+    pub async fn refresh_changed(
+        &self,
+        ranges: Vec<DateRange>,
+        all_day_range: Option<CalendarDateRange>,
+    ) -> RefreshResult {
+        let (changed, first_error) = self.load_gaps(ranges, all_day_range).await?;
+        if !changed {
+            return Ok((None, first_error));
+        }
+        self.with_snapshot(first_error)
+            .map(|(snapshot, first_error)| (Some(snapshot), first_error))
+    }
+
+    /// Reads the snapshot that goes with the first error of a load.
+    fn with_snapshot(&self, first_error: Option<String>) -> LoadResult {
+        self.cache
+            .load_snapshot()
+            .map(|snapshot| (snapshot, first_error))
+            .map_err(|error| error.to_string())
     }
 
     async fn load_gaps(
         &self,
         gaps: Vec<DateRange>,
         all_day_range: Option<CalendarDateRange>,
-    ) -> LoadResult {
+    ) -> GapResult {
         if gaps.is_empty() {
-            return self
-                .cache
-                .load_snapshot()
-                .map(|snapshot| (snapshot, None))
-                .map_err(|error| error.to_string());
+            return Ok((false, None));
         }
-        let calendars = match self.read_calendars().await {
-            Ok(calendars) => calendars,
+        let (calendars, mut changed) = match self.read_calendars().await {
+            Ok(read) => read,
             Err(error) => {
                 for &gap in &gaps {
                     self.forget_coverage_of(gap);
@@ -127,28 +159,29 @@ impl RangeLoader {
             .collect::<Vec<_>>();
         let mut first_error = None;
         for gap in gaps.into_iter().flat_map(fetch_chunks) {
-            if let Err(error) = self.load_gap(gap, &ids, all_day_range).await {
-                self.forget_coverage_of(gap);
-                first_error.get_or_insert(error);
+            match self.load_gap(gap, &ids, all_day_range).await {
+                Ok(rows) => changed |= rows > 0,
+                Err(error) => {
+                    self.forget_coverage_of(gap);
+                    first_error.get_or_insert(error);
+                }
             }
         }
-        self.cache
-            .load_snapshot()
-            .map(|snapshot| (snapshot, first_error))
-            .map_err(|error| error.to_string())
+        Ok((changed, first_error))
     }
 
-    /// Reads the calendars and saves them in the cache.
-    async fn read_calendars(&self) -> Result<Vec<crate::model::CalendarInfo>, String> {
+    /// Reads the calendars and saves them in the cache. Tells whether a calendar row changed.
+    async fn read_calendars(&self) -> Result<(Vec<crate::model::CalendarInfo>, bool), String> {
         let calendars = self
             .backend
             .calendars()
             .await
             .map_err(|error| error.to_string())?;
-        self.cache
+        let changed = self
+            .cache
             .save_calendars(&calendars)
             .map_err(|error| error.to_string())?;
-        Ok(calendars)
+        Ok((calendars, changed > 0))
     }
 
     /// Removes a range from the coverage after a failed load.
@@ -160,7 +193,7 @@ impl RangeLoader {
         }
     }
 
-    /// Fetches one chunk and replaces its events in the cache.
+    /// Fetches one chunk and replaces its events in the cache. Gives the number of changed rows.
     ///
     /// If their log target is enabled, the diagnostics read the cache before and after.
     async fn load_gap(
@@ -168,7 +201,7 @@ impl RangeLoader {
         gap: DateRange,
         ids: &[String],
         all_day_range: Option<CalendarDateRange>,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let trace = PIPELINE_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         // The counts need extra cache reads, so agendr reads only for an enabled log.
         let pipeline_debug = tracing::enabled!(target: PIPELINE, Level::DEBUG);
@@ -204,7 +237,8 @@ impl RangeLoader {
         };
         pipeline_log(&diagnostics, "backend", None);
         cache_identity_log(&diagnostics, "before", None);
-        self.cache
+        let changed = self
+            .cache
             .replace_events(gap.start, gap.end, &events)
             .map_err(|error| error.to_string())?;
         let persisted = if identity_debug || pipeline_debug {
@@ -221,7 +255,7 @@ impl RangeLoader {
         }
         // A date directive enables only the event lines, so they run without the counts.
         pipeline_log(&diagnostics, "cache", persisted.as_deref());
-        Ok(())
+        Ok(changed)
     }
 }
 

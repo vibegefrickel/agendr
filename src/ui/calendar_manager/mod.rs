@@ -4,9 +4,10 @@ pub(super) use forms::draw_calendar_create_form;
 
 use super::calendar_colors::CalendarColors;
 use super::text::{
-    detail_line, display_width, draw_empty, draw_selected_input, input_view, truncate_width,
+    detail_line, display_width, draw_empty, draw_selected_input, form_value, label_style,
+    truncate_width, value_style,
 };
-use super::theme::{palette, permission_color, selection_style};
+use super::theme::{palette, permission_color};
 use crate::{
     app::{App, CalendarDetailsForm, CalendarDetailsRow, Mode},
     layout::{CalendarListLine, CalendarManagerLayout},
@@ -20,7 +21,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use std::borrow::Cow;
-use tuilibr::frame::{self, TextFieldView, dim_pane, pane_box};
+use tuilibr::frame::{self, dim_pane, pane_box};
 
 /// The columns of a row label in the details pane, as `detail_line` writes them.
 const LABEL_COLUMNS: u16 = 14;
@@ -208,7 +209,7 @@ fn draw_calendar_details(
     let color_text = form.map_or_else(|| calendar.color.clone(), CalendarDetailsForm::color_label);
     let selected = selected_row == Some(CalendarDetailsRow::Color);
     let [label, value] = label_columns(color_row);
-    frame.render_widget(row_label("Color", selected), label);
+    frame.render_widget(Paragraph::new("Color").style(label_style(selected)), label);
     frame.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled("● ", Style::default().fg(color)),
@@ -232,46 +233,17 @@ fn draw_name_row(
 ) {
     let selected = selected_row == Some(CalendarDetailsRow::Name);
     let [label, value] = label_columns(row);
-    frame.render_widget(row_label("Name", selected), label);
+    frame.render_widget(Paragraph::new("Name").style(label_style(selected)), label);
     match form {
-        Some(form) if selected => draw_selected_input(frame, value, &name_input(form)),
-        Some(form) => frame.render_widget(
-            Paragraph::new(form.name.text().to_owned()).style(value_style(false)),
-            value,
-        ),
-        None => frame.render_widget(
-            Paragraph::new(calendar.title.clone()).style(value_style(false)),
-            value,
-        ),
+        Some(form) if selected => draw_selected_input(frame, value, &forms::input_row(&form.name)),
+        Some(form) => frame.render_widget(form_value(form.name.text().to_owned(), false), value),
+        None => frame.render_widget(form_value(calendar.title.clone(), false), value),
     }
-}
-
-/// Builds the input row of the Name field. The row style gives the text its color.
-fn name_input(form: &CalendarDetailsForm) -> TextFieldView<'_> {
-    input_view(Span::raw(""), &form.name, Style::default())
 }
 
 /// Splits a row of the details pane into the label and the value.
 fn label_columns(row: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(LABEL_COLUMNS), Constraint::Min(1)]).areas(row)
-}
-
-/// Gives the label of an editable row. The selected row uses the active style.
-fn row_label(label: &str, selected: bool) -> Paragraph<'static> {
-    Paragraph::new(label.to_owned()).style(if selected {
-        frame::accent_bold()
-    } else {
-        Style::default().fg(palette().muted)
-    })
-}
-
-/// Gives the style of an editable value. The selected row takes the selection style.
-fn value_style(selected: bool) -> Style {
-    if selected {
-        selection_style()
-    } else {
-        Style::default().fg(palette().text)
-    }
 }
 
 /// Lists the account, the ID, the event permissions and the backend capabilities.
@@ -458,23 +430,6 @@ mod tests {
         assert_eq!(buffer[details].fg, tuilibr::frame::accent());
         let row = buffer::find(&buffer, "Personal").unwrap();
         assert!(buffer[row].modifier.contains(Modifier::DIM));
-    }
-
-    #[test]
-    fn the_selected_detail_row_takes_the_accent_for_its_label_and_its_value() {
-        use super::{row_label, value_style};
-        use ratatui::{layout::Rect, widgets::Paragraph};
-        let render = |paragraph: Paragraph<'static>| {
-            let mut buffer = ratatui::buffer::Buffer::empty(Rect::new(0, 0, 8, 1));
-            ratatui::widgets::Widget::render(paragraph, buffer.area, &mut buffer);
-            buffer[(0, 0)].style()
-        };
-        let label = render(row_label("Name", true));
-        assert_eq!(label.fg, Some(tuilibr::frame::accent()));
-        assert!(label.add_modifier.contains(Modifier::BOLD));
-        let value = render(Paragraph::new("v").style(value_style(true)));
-        assert_eq!(value.bg, Some(tuilibr::frame::accent()));
-        assert_eq!(value.fg, Some(Color::Black));
     }
 
     #[tokio::test]

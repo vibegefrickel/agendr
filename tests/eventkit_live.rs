@@ -312,3 +312,61 @@ async fn all_day_event_takes_a_zone_when_it_becomes_timed() {
         local_time::zone_name(&TimeZone::system())
     );
 }
+
+// On an all-day event, the end setter of `EventKit` reads the exclusive end as the last day.
+// Without the helper fix, the moved event ends one day late.
+#[tokio::test]
+#[ignore = "touches the real calendars; run `just live-test`"]
+async fn all_day_event_moves_to_the_requested_dates() {
+    let Some(service) = live_service() else {
+        return;
+    };
+    let backend = connect(&service).await;
+    if !has_full_access(&backend).await {
+        return;
+    }
+    let Some(calendar) = TemporaryCalendar::create(&backend, &service).await else {
+        return;
+    };
+    let title = "agendr live all-day move";
+    let days = EventTimeInput::all_day(DAY, DAY.tomorrow().unwrap()).unwrap();
+    let created = backend
+        .create_event(draft(&calendar.id, title, days))
+        .await
+        .unwrap();
+    let (start_date, end_date_exclusive) = (date(2027, 3, 15), date(2027, 3, 17));
+    let mut update = draft(
+        &calendar.id,
+        title,
+        EventTimeInput::all_day(start_date, end_date_exclusive).unwrap(),
+    );
+    update.id.clone_from(&created.provider_id);
+    update.occurrence_id = Some(created.id.clone());
+    update.occurrence_start = Some(created.start);
+    update.occurrence_calendar_id = Some(calendar.id.clone());
+    let updated = backend
+        .update_event(
+            update,
+            EventSpan::ThisEvent,
+            AlarmMutation::Preserve,
+            EventTimeMutation::ReplaceAllDay {
+                start_date,
+                end_date_exclusive,
+            },
+        )
+        .await
+        .unwrap();
+    let fetched = fetch(&backend, &calendar)
+        .await
+        .into_iter()
+        .find(|event| event.provider_id == created.provider_id)
+        .expect("the fetch misses the moved event");
+    for event in [&updated, &fetched] {
+        assert!(event.all_day, "{event:?}");
+        assert_eq!(
+            (event.all_day_start_date, event.all_day_end_date_exclusive),
+            (Some(start_date), Some(end_date_exclusive)),
+            "{event:?}"
+        );
+    }
+}

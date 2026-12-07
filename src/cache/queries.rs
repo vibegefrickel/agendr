@@ -100,18 +100,21 @@ impl Cache {
     }
 
     /// Stores the calendar list of the helper. A calendar that is not in the list goes away
-    /// with its events. A known calendar keeps the visibility that the user chose.
-    pub fn save_calendars(&self, calendars: &[CalendarInfo]) -> Result<()> {
+    /// with its events. A known calendar keeps the visibility that the user chose. Gives the
+    /// number of calendar rows that changed, so that a refresh sends a new calendar color.
+    pub fn save_calendars(&self, calendars: &[CalendarInfo]) -> Result<usize> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
+            let mut changed = 0;
             for calendar in calendars {
-                transaction.execute(
+                changed += transaction.execute(
                     "INSERT INTO calendars(id,title,account,provider,color,is_writable,enabled,is_default,raw_json)
                      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)
                      ON CONFLICT(id) DO UPDATE SET title=excluded.title, account=excluded.account,
                        provider=excluded.provider, color=excluded.color,
                        is_writable=excluded.is_writable, is_default=excluded.is_default,
-                       raw_json=excluded.raw_json",
+                       raw_json=excluded.raw_json
+                     WHERE raw_json IS NOT excluded.raw_json",
                     params![calendar.id, calendar.title, calendar.account, calendar.provider,
                         calendar.color, calendar.is_writable, calendar.enabled,
                         calendar.is_default, serde_json::to_string(calendar)?]
@@ -128,11 +131,11 @@ impl Cache {
                     .collect::<rusqlite::Result<Vec<_>>>()?
             };
             for id in stale.into_iter().filter(|id| !ids.contains(id.as_str())) {
-                transaction.execute("DELETE FROM calendars WHERE id=?1", [&id])?;
+                changed += transaction.execute("DELETE FROM calendars WHERE id=?1", [&id])?;
                 transaction.execute("DELETE FROM events WHERE calendar_id=?1", [&id])?;
             }
             transaction.commit()?;
-            Ok(())
+            Ok(changed)
         })
     }
 
@@ -148,29 +151,58 @@ impl Cache {
     }
 
     /// Replaces the events that overlap `[start, end)` with the fetched events and records the
-    /// range as fetched.
-    pub fn replace_events(&self, start: Timestamp, end: Timestamp, events: &[Event]) -> Result<()> {
+    /// range as fetched. Gives the number of event rows that changed.
+    ///
+    /// An unchanged row is not written, so that a refresh without a store change stays cheap.
+    pub fn replace_events(
+        &self,
+        start: Timestamp,
+        end: Timestamp,
+        events: &[Event],
+    ) -> Result<usize> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
+            let fetched = events
+                .iter()
+                .map(|event| event.id.as_str())
+                .collect::<std::collections::HashSet<_>>();
             // A zero-length event at the range start does not satisfy `ends_at > start`.
-            // The `starts_at >= start` term removes it too.
-            transaction.execute(
-                "DELETE FROM events WHERE starts_at < ?2 AND (ends_at > ?1 OR starts_at >= ?1)",
-                params![instant::rfc3339(start), instant::rfc3339(end)]
-            )?;
-            for event in events {
-                transaction.execute(
-                    "INSERT OR REPLACE INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
-                     VALUES(?1,?2,?3,?4,?5,?6,?7)",
-                    params![event.id, event.calendar_id, event.title, instant::rfc3339(event.start),
-                        instant::rfc3339(event.end), "", serde_json::to_string(event)?]
+            // The `starts_at >= start` term finds it too.
+            let in_range = {
+                let mut statement = transaction.prepare(
+                    "SELECT id FROM events WHERE starts_at < ?2 AND (ends_at > ?1 OR starts_at >= ?1)",
                 )?;
+                statement
+                    .query_map(
+                        params![instant::rfc3339(start), instant::rfc3339(end)],
+                        |row| row.get::<_, String>(0),
+                    )?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            let mut changed = 0;
+            for id in in_range.iter().filter(|id| !fetched.contains(id.as_str())) {
+                changed += transaction.execute("DELETE FROM events WHERE id=?1", [id])?;
+            }
+            {
+                let mut upsert = transaction.prepare(
+                    "INSERT INTO events(id,calendar_id,title,starts_at,ends_at,search_text,raw_json)
+                     VALUES(?1,?2,?3,?4,?5,?6,?7)
+                     ON CONFLICT(id) DO UPDATE SET calendar_id=excluded.calendar_id,
+                       title=excluded.title, starts_at=excluded.starts_at, ends_at=excluded.ends_at,
+                       search_text=excluded.search_text, raw_json=excluded.raw_json
+                     WHERE raw_json IS NOT excluded.raw_json",
+                )?;
+                for event in events {
+                    changed += upsert.execute(params![event.id, event.calendar_id, event.title,
+                        instant::rfc3339(event.start), instant::rfc3339(event.end), "",
+                        serde_json::to_string(event)?])?;
+                }
             }
             transaction.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('updated_at',?1)",
                 [instant::rfc3339(Timestamp::now())])?;
             Self::record_fetched_range(&transaction, start, end)?;
             transaction.commit()?;
-            Ok(())
+            Ok(changed)
         })
     }
 

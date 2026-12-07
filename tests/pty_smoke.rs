@@ -115,12 +115,8 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
 
 #[tokio::test]
 async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseudo_terminal() {
-    let mut session = Session::start_with_log_filter(
-        tempdir().unwrap(),
-        "backend = \"mock\"\n",
-        &["--mock"],
-        Some("trace"),
-    );
+    let mut session =
+        Session::start_with_log_filter(tempdir().unwrap(), "", &["--mock"], Some("trace"));
     session.wait_for(FIRST_FRAME_TITLE).await;
     // The Agenda level sends the agenda events, and the startup sync sends the pipeline events.
     // The dot before the title shows only in the agenda rows, not in the time grid.
@@ -145,7 +141,7 @@ async fn tui_starts_and_shows_a_log_file_problem_in_a_pseudo_terminal() {
     let directory = tempdir().unwrap();
     // A directory in the place of the log file makes the open fail.
     std::fs::create_dir_all(directory.path().join("data").join("agendr.log")).unwrap();
-    let mut session = Session::start(directory, "backend = \"mock\"\n", &["--mock"]);
+    let mut session = Session::start(directory, "", &["--mock"]);
     session.wait_for("agendr cannot write the log file").await;
     session.wait_for(FIRST_FRAME_TITLE).await;
     let status = session.quit(b"q").await;
@@ -613,7 +609,7 @@ async fn tui_takes_a_key_that_comes_right_after_the_editor_of_the_user_in_a_pseu
     let (editor, started, go) = waiting_editor(directory.path(), "Edited in the editor").unwrap();
     let mut session = Session::launch(
         directory,
-        "backend = \"mock\"\n",
+        "",
         &["--mock"],
         &[("VISUAL", editor.as_os_str())],
         Path::new(env!("CARGO_BIN_EXE_agendr")),
@@ -661,7 +657,7 @@ async fn tui_takes_a_field_text_from_the_editor_of_the_user_in_a_pseudo_terminal
     let editor = fake_editor(directory.path(), "Edited in the editor").unwrap();
     let mut session = Session::launch(
         directory,
-        "backend = \"mock\"\n",
+        "",
         &["--mock"],
         &[("VISUAL", editor.as_os_str())],
         Path::new(env!("CARGO_BIN_EXE_agendr")),
@@ -692,7 +688,7 @@ async fn tui_ends_cleanly_on_sigint_before_and_after_an_edit_in_a_pseudo_termina
     let editor = fake_editor(directory.path(), "Edited in the editor").unwrap();
     let mut session = Session::launch(
         directory,
-        "backend = \"mock\"\n",
+        "",
         &["--mock"],
         &[("VISUAL", editor.as_os_str())],
         Path::new(env!("CARGO_BIN_EXE_agendr")),

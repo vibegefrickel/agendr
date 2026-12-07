@@ -65,11 +65,6 @@ impl EventTimeInput {
         self.validate().map(|()| self)
     }
 
-    /// Tells if the range is an all-day range, also a legacy one.
-    pub const fn is_all_day(&self) -> bool {
-        !matches!(self, Self::Timed { .. })
-    }
-
     /// Tells why the range is empty or reversed. A value from serde skips the constructors, so
     /// the callers make sure that it is valid.
     pub fn validate(&self) -> Result<(), String> {
@@ -105,14 +100,6 @@ impl EventTimeInput {
                 start_date,
                 end_date_exclusive,
             } if end_date_exclusive > start_date => Some((*start_date, *end_date_exclusive)),
-            _ => None,
-        }
-    }
-
-    /// Gives the instants of a valid legacy all-day range.
-    pub fn as_legacy_range(&self) -> Option<(Timestamp, Timestamp)> {
-        match self {
-            Self::LegacyAllDayUnknown { start, end } if end > start => Some((*start, *end)),
             _ => None,
         }
     }
@@ -289,7 +276,6 @@ mod tests {
             serde_json::from_value::<EventTimeInput>(encoded).unwrap(),
             time
         );
-        assert!(time.is_all_day());
     }
 
     #[test]
@@ -307,19 +293,14 @@ mod tests {
         let end: Timestamp = "2026-10-26T00:00:00Z".parse().unwrap();
         let date = date(2026, 10, 25);
         let legacy = EventTimeInput::legacy_all_day_unknown(start, end).unwrap();
-        assert!(legacy.is_all_day());
-        assert_eq!(legacy.as_legacy_range(), Some((start, end)));
         assert_eq!(legacy.as_timed_range(), None);
         assert_eq!(legacy.validate(), Ok(()));
 
         let all_day = EventTimeInput::all_day(date, date + 1.day()).unwrap();
-        assert_eq!(all_day.as_legacy_range(), None);
         assert_eq!(all_day.as_timed_range(), None);
         assert_eq!(all_day.validate(), Ok(()));
 
         let timed = EventTimeInput::timed(start, end).unwrap();
-        assert!(!timed.is_all_day());
-        assert_eq!(timed.as_legacy_range(), None);
         assert_eq!(timed.validate(), Ok(()));
     }
 
@@ -338,7 +319,6 @@ mod tests {
             end: instant - SignedDuration::from_hours(1),
         };
         assert_eq!(legacy.validate(), Err("End must be after start".into()));
-        assert_eq!(legacy.as_legacy_range(), None);
         let all_day = EventTimeInput::AllDay {
             start_date: date,
             end_date_exclusive: date,

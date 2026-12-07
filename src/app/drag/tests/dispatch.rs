@@ -113,15 +113,15 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
         day_columns: vec![
             crate::hit_test::CalendarDayColumn {
                 date: start,
-                rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
+                rect: ratatui::layout::Rect::new(10, 2, 10, 10),
             },
             crate::hit_test::CalendarDayColumn {
                 date: start + SignedDuration::from_hours(24),
-                rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
+                rect: ratatui::layout::Rect::new(20, 2, 10, 10),
             },
         ],
-        all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
-        timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
+        all_day_area: Some(ratatui::layout::Rect::new(10, 4, 20, 1)),
+        timed_area: ratatui::layout::Rect::new(10, 5, 20, 7),
         viewport: crate::layout::TimelineViewport {
             start_minute: 8 * 60,
             minutes_per_row: 60,
@@ -129,7 +129,7 @@ async fn dispatched_pointer_all_day_and_recurring_moves_preserve_existing_safety
         },
         event_regions: vec![crate::hit_test::CalendarEventRegion {
             event_id: all_day.id.clone(),
-            rect: crate::hit_test::ScreenRect::new(10, 4, 5, 1),
+            rect: ratatui::layout::Rect::new(10, 4, 5, 1),
         }],
     });
     let _ = app.handle_pointer_with_hit_test(

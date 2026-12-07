@@ -291,6 +291,10 @@ impl App {
     pub fn apply_update(&mut self, update: WorkerUpdate) {
         match update {
             WorkerUpdate::Syncing(value) => self.backend.syncing = value,
+            // The status bar reads the time of the last refresh from the snapshot.
+            WorkerUpdate::Synced => {
+                self.snapshot.updated_at = Some(self.clock.zoned_now().timestamp());
+            }
             WorkerUpdate::BackendState(state) => self.backend.state = state,
             WorkerUpdate::CalendarCapabilities(capabilities) => {
                 self.calendar_capabilities = capabilities;

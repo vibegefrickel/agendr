@@ -114,22 +114,6 @@ fn a_dialog_share_keeps_the_floor_of_a_small_area() {
     assert_eq!(super::dialog_share(Rect::new(0, 0, 10, 4), 84, 92), (20, 6));
 }
 
-#[test]
-fn the_layout_inner_area_matches_the_drawn_content_block() {
-    for area in [
-        Rect::new(0, 3, 120, 35),
-        Rect::new(28, 3, 92, 35),
-        Rect::new(0, 0, 3, 1),
-        Rect::new(5, 5, 0, 0),
-    ] {
-        assert_eq!(
-            crate::layout::content_inner(area),
-            super::content_block().inner(area),
-            "{area:?}"
-        );
-    }
-}
-
 #[tokio::test]
 async fn the_status_bar_never_names_the_start_of_a_long_event() {
     let mut app = august_27_mixed_event_app().await;

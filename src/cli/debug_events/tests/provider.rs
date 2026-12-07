@@ -4,10 +4,10 @@ use super::{
     three_day_provider,
 };
 use crate::cli::debug_events::provider_layers::{
-    duplicate_occurrence_ids, print_provider_identities, print_provider_layers,
-    refresh_provider_range,
+    print_provider_identities, print_provider_layers, refresh_provider_range,
 };
 use agendr::backend::{MockBackend, OfflineBackend};
+use agendr::model::duplicate_occurrence_ids;
 use jiff::SignedDuration;
 use std::sync::Arc;
 

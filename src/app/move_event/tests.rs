@@ -515,6 +515,45 @@ async fn the_editor_and_a_drop_wait_for_the_snapshot_of_the_last_change() {
 }
 
 #[tokio::test]
+async fn a_delete_and_a_duplicate_wait_for_the_snapshot_of_the_last_change() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-review"));
+    let event = app.selected_event_ref().unwrap().clone();
+    let first = app.move_selected_event(0, 15).unwrap();
+    app.dispatch(first);
+
+    // A delete would record the old time for its undo.
+    assert!(app.begin_delete_event(event.clone(), false).is_none());
+    assert_eq!(app.undo_stack.len(), 0);
+    assert_eq!(
+        status_text(&app),
+        Some(crate::app::event_form::CHANGE_PENDING)
+    );
+
+    app.clear_status();
+    app.begin_duplicate_event(&event);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(
+        status_text(&app),
+        Some(crate::app::event_form::CHANGE_PENDING)
+    );
+}
+
+#[tokio::test]
+async fn a_minute_key_move_of_an_all_day_event_sends_nothing() {
+    let mut app = app_on_fixed_day().await;
+    assert!(app.select_visible_event_id("mock-all-day-one"));
+    assert!(app.handle_key(key('J')).is_none());
+    assert!(app.handle_key(key('K')).is_none());
+    assert_eq!(app.undo_stack.len(), 0);
+
+    // A recurring event asks no scope question for a move that changes nothing.
+    snapshot_event_mut(&mut app, "mock-all-day-one").has_recurrence = true;
+    assert!(app.handle_key(key('J')).is_none());
+    assert_eq!(app.mode(), Mode::Normal);
+}
+
+#[tokio::test]
 async fn a_move_of_a_zero_length_event_points_to_the_editor() {
     let mut app = app_on_fixed_day().await;
     let event = snapshot_event_mut(&mut app, "mock-review");

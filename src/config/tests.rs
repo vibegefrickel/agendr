@@ -106,13 +106,9 @@ fn malformed_toml_is_a_parse_error_with_the_path() {
 
 #[test]
 fn enumerated_settings_accept_any_ascii_case() {
-    let config = load_text(
-        "week_start = \"Sunday\"\ntime_format = \"12H\"\n\
-         backend = \"Mock\"\n",
-    )
-    .unwrap();
+    let config = load_text("week_start = \"Sunday\"\ntime_format = \"12H\"\n").unwrap();
     assert_eq!(config.week_start, "Sunday");
-    assert_eq!(config.backend, "Mock");
+    assert_eq!(config.time_format, "12H");
 }
 
 #[test]
@@ -128,7 +124,8 @@ fn the_timeline_window_defaults_to_eight_until_twenty_one() {
 #[test]
 fn rejects_each_invalid_setting_with_its_name() {
     for (text, name) in [
-        ("backend = \"caldav\"", "backend"),
+        // `--mock` replaced the `backend` key.
+        ("backend = \"mock\"", "unknown field `backend`"),
         ("week_start = \"\"", "week_start"),
         (
             "[event]\ntime_rounding_minutes = 0",

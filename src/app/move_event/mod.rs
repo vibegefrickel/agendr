@@ -109,6 +109,10 @@ impl App {
             return None;
         };
         let target = if event.all_day {
+            // An all-day event has no time of day, so a minute move leaves it in place.
+            if day_delta == 0 {
+                return None;
+            }
             let Some((start_date, end_date_exclusive)) = event.all_day_date_range() else {
                 self.set_error("Legacy all-day events must be refreshed before moving");
                 return None;

@@ -15,12 +15,12 @@ use std::{
 use tempfile::tempdir;
 use tracing_subscriber::EnvFilter;
 
-/// Runs agendr with a mock config and an empty data directory in a temporary directory.
+/// Runs agendr with an empty config and an empty data directory in a temporary directory.
 fn run(args: &[&str]) -> io::Result<Output> {
     let directory = tempdir()?;
     let config = directory.path().join("config.toml");
     let data = directory.path().join("data");
-    std::fs::write(&config, "backend = \"mock\"\n")?;
+    std::fs::write(&config, "")?;
 
     Command::new(env!("CARGO_BIN_EXE_agendr"))
         .args(args)
@@ -130,18 +130,19 @@ fn config_path_shows_the_configuration_file() {
 
 #[test]
 fn cache_info_reports_the_mock_cache() {
-    let output = run(&["cache", "info"]).unwrap();
+    let output = run(&["--mock", "cache", "info"]).unwrap();
 
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(stdout(&output).starts_with("agendr Cache"));
 }
 
-/// Runs agendr with a mock config, the data directory `data` and the `AGENDR_LOG` value `log`.
+/// Runs agendr with `--mock`, the data directory `data` and the `AGENDR_LOG` value `log`.
 fn run_with_data(directory: &Path, args: &[&str], log: Option<&str>) -> io::Result<Output> {
     let config = directory.join("config.toml");
-    std::fs::write(&config, "backend = \"mock\"\n")?;
+    std::fs::write(&config, "")?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_agendr"));
     command
+        .arg("--mock")
         .args(args)
         .env("AGENDR_CONFIG", &config)
         .env("AGENDR_DATA_DIR", directory.join("data"))

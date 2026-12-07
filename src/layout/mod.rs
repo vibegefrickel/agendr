@@ -34,10 +34,11 @@ pub(crate) use month::day_grid_layout;
 pub(crate) use month::{DayGridLayout, MonthCellLayout, MonthGrid, month_row_budget};
 #[cfg(test)]
 pub(crate) use timeline::RunClip;
+pub use timeline::timed_items;
 pub(crate) use timeline::{MIN_DAY_COLUMNS, TIME_LABEL_COLUMNS};
 pub(crate) use timeline::{TimelineLayout, TimelineRun};
 #[cfg(test)]
-pub(crate) use timeline::{TimelineSegment, timed_items, timeline_runs, timeline_segments};
+pub(crate) use timeline::{TimelineSegment, timeline_runs, timeline_segments};
 pub(crate) use year::{
     YEAR_GRID_SIZE, YearDayCell, YearLayout, YearMonthBlock, year_layout, year_layout_for,
 };
@@ -115,17 +116,15 @@ pub(crate) fn local_midnight_in(zone: &TimeZone, date: Date) -> Timestamp {
 }
 
 /// Clips a timed event to one calendar day of `zone`, so that tests and a fixed clock do not
-/// depend on the machine. The renderer lays out the all-day events on its own, so this gives
-/// `None` for them.
+/// depend on the machine. The renderer lays out the all-day events on its own.
 pub fn item_for_day_in(
     zone: &TimeZone,
     event_index: usize,
     start: Timestamp,
     end: Timestamp,
-    all_day: bool,
     day: Date,
 ) -> Option<TimelineItem> {
-    if all_day || end < start {
+    if end < start {
         return None;
     }
     let day_start = local_midnight_in(zone, day);

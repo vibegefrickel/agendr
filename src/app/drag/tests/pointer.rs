@@ -19,7 +19,7 @@ async fn a_drag_over_the_rows_of_the_event_itself_moves_it() {
     let (mut app, _) = app_with_mock_events().await;
     let mut geometry = timed_drag_geometry("mock-review");
     if let CalendarHitGeometry::Day(timeline) = &mut geometry {
-        timeline.event_regions[0].rect = crate::hit_test::ScreenRect::new(10, 10, 20, 4);
+        timeline.event_regions[0].rect = ratatui::layout::Rect::new(10, 10, 20, 4);
     }
     let _ =
         app.handle_pointer_with_hit_test(primary(12, 10, PointerAction::Press), Some(&geometry));
@@ -39,7 +39,7 @@ async fn two_hour_event_app() -> (App, CalendarHitGeometry) {
     app.active_date = day;
     let mut geometry = timed_drag_geometry("mock-review");
     if let CalendarHitGeometry::Day(timeline) = &mut geometry {
-        timeline.event_regions[0].rect = crate::hit_test::ScreenRect::new(10, 12, 20, 2);
+        timeline.event_regions[0].rect = ratatui::layout::Rect::new(10, 12, 20, 2);
     }
     (app, geometry)
 }
@@ -168,15 +168,15 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
         day_columns: vec![
             crate::hit_test::CalendarDayColumn {
                 date: start,
-                rect: crate::hit_test::ScreenRect::new(10, 2, 10, 10),
+                rect: ratatui::layout::Rect::new(10, 2, 10, 10),
             },
             crate::hit_test::CalendarDayColumn {
                 date: start + SignedDuration::from_hours(24),
-                rect: crate::hit_test::ScreenRect::new(20, 2, 10, 10),
+                rect: ratatui::layout::Rect::new(20, 2, 10, 10),
             },
         ],
-        all_day_area: Some(crate::hit_test::ScreenRect::new(10, 4, 20, 1)),
-        timed_area: crate::hit_test::ScreenRect::new(10, 5, 20, 7),
+        all_day_area: Some(ratatui::layout::Rect::new(10, 4, 20, 1)),
+        timed_area: ratatui::layout::Rect::new(10, 5, 20, 7),
         viewport: crate::layout::TimelineViewport {
             start_minute: 8 * 60,
             minutes_per_row: 60,
@@ -184,7 +184,7 @@ async fn pointer_drag_ignores_empty_presses_and_cancels_stale_or_all_day_session
         },
         event_regions: vec![crate::hit_test::CalendarEventRegion {
             event_id: all_day.id.clone(),
-            rect: crate::hit_test::ScreenRect::new(10, 4, 5, 1),
+            rect: ratatui::layout::Rect::new(10, 4, 5, 1),
         }],
     });
     let _ = app.handle_pointer_with_hit_test(
@@ -318,13 +318,13 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
     let columns = (0..4u16)
         .map(|index| crate::hit_test::CalendarDayColumn {
             date: first_day + SignedDuration::from_hours(24 * (i64::from(index))),
-            rect: crate::hit_test::ScreenRect::new(10 + index * 20, 10, 20, 10),
+            rect: ratatui::layout::Rect::new(10 + index * 20, 10, 20, 10),
         })
         .collect();
     let geometry = CalendarHitGeometry::Week(crate::hit_test::TimelineHitGeometry {
         day_columns: columns,
-        all_day_area: Some(crate::hit_test::ScreenRect::new(10, 10, 80, 1)),
-        timed_area: crate::hit_test::ScreenRect::new(10, 11, 80, 9),
+        all_day_area: Some(ratatui::layout::Rect::new(10, 10, 80, 1)),
+        timed_area: ratatui::layout::Rect::new(10, 11, 80, 9),
         viewport: crate::layout::TimelineViewport {
             start_minute: 8 * 60,
             minutes_per_row: 60,
@@ -332,7 +332,7 @@ async fn an_all_day_lane_drop_keeps_the_grabbed_day_of_a_three_day_event() {
         },
         event_regions: vec![crate::hit_test::CalendarEventRegion {
             event_id: "mock-review".into(),
-            rect: crate::hit_test::ScreenRect::new(10, 10, 60, 1),
+            rect: ratatui::layout::Rect::new(10, 10, 60, 1),
         }],
     });
     // Press on 23 October, the last day. Release on 24 October, one day to the right.
@@ -363,11 +363,11 @@ fn fortnight_grid(
         day_columns: (0..4u16)
             .map(|index| crate::hit_test::CalendarDayColumn {
                 date: first_day + SignedDuration::from_hours(24 * (i64::from(index))),
-                rect: crate::hit_test::ScreenRect::new(10 + index * 20, top, 20, 5),
+                rect: ratatui::layout::Rect::new(10 + index * 20, top, 20, 5),
             })
             .collect(),
-        all_day_area: Some(crate::hit_test::ScreenRect::new(10, top, 80, 1)),
-        timed_area: crate::hit_test::ScreenRect::new(10, top + 1, 80, 4),
+        all_day_area: Some(ratatui::layout::Rect::new(10, top, 80, 1)),
+        timed_area: ratatui::layout::Rect::new(10, top + 1, 80, 4),
         viewport: crate::layout::TimelineViewport {
             start_minute: 8 * 60,
             minutes_per_row: 60,
@@ -376,7 +376,7 @@ fn fortnight_grid(
         event_regions: event_id
             .map(|id| crate::hit_test::CalendarEventRegion {
                 event_id: id.into(),
-                rect: crate::hit_test::ScreenRect::new(10, top, 60, 1),
+                rect: ratatui::layout::Rect::new(10, top, 60, 1),
             })
             .into_iter()
             .collect(),

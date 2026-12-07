@@ -1,14 +1,14 @@
 //! The Year level: twelve small months as a day selector. It shows no events.
 
 use super::{
-    text::{content_block, draw_empty},
+    text::draw_empty,
     theme::{
         emphasis_style, is_weekend, selection_style, title_block_style, today_style, weekend_style,
     },
 };
 use crate::{
     app::App,
-    layout::{YearLayout, YearMonthBlock},
+    layout::{YearLayout, YearMonthBlock, content_inner},
 };
 use jiff::civil::{Date, Weekday};
 use ratatui::{
@@ -22,9 +22,7 @@ use tuilibr::frame;
 
 /// Draws the twelve months of the year of the active date.
 pub(super) fn draw_year(frame: &mut Frame<'_>, app: &App, layout: Option<&YearLayout>, area: Rect) {
-    let block = content_block();
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = content_inner(area);
     let Some(layout) = layout else {
         draw_empty(
             frame,

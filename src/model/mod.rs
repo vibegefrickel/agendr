@@ -18,7 +18,9 @@ pub use calendar::{
     SetCalendarColorResponse, parse_hex_color,
 };
 pub use draft::EventDraft;
-pub use event::{Attendee, Availability, Event, InvitationStatus, TimeZoneProvenance};
+pub use event::{
+    Attendee, Availability, Event, InvitationStatus, TimeZoneProvenance, duplicate_occurrence_ids,
+};
 pub use mutation::{
     EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, RecurrenceMutationScope,
 };

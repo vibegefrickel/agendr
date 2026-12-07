@@ -46,7 +46,8 @@ pub(super) fn event_time(
             if meridiem_of(start_text).is_some() != meridiem_of(end_text).is_some() {
                 return Err(format!(
                     "Write am or pm after both “{}” and “{}”",
-                    start_text.text, end_text.text
+                    shown(start_text),
+                    shown(end_text)
                 ));
             }
             let end = local_instant(end_text, context, true)?.timestamp();
@@ -72,8 +73,17 @@ fn meridiem_of(clock: Clock<'_>) -> Option<Meridiem> {
         .or(clock.spoken)
 }
 
-/// Gives the instant of a clock time on the date of the context. An end of `24` or `24:00` is
-/// the first instant of the day after the date. In a DST overlap, the earlier instant wins. A
+/// Gives the clock as the user wrote it, with a spoken `am` or `pm`.
+fn shown(clock: Clock<'_>) -> String {
+    match clock.spoken {
+        Some(Meridiem::Am) => format!("{} am", clock.text),
+        Some(Meridiem::Pm) => format!("{} pm", clock.text),
+        None => clock.text.to_owned(),
+    }
+}
+
+/// Gives the instant of a clock time on the date of the context. An end of `24`, `24:00`, `0`,
+/// `00:00` or `12am` is the first instant of the day after the date. In a DST overlap, the earlier instant wins. A
 /// time in a DST gap does not exist, so it is an error.
 fn local_instant(
     clock: Clock<'_>,
@@ -87,6 +97,9 @@ fn local_instant(
             minute: 0,
             meridiem: None,
         }) if end => (context.date.tomorrow().ok(), Some(Time::midnight()), true),
+        Some(word) if end && word.time(clock.spoken) == Some(Time::midnight()) => {
+            (context.date.tomorrow().ok(), Some(Time::midnight()), true)
+        }
         Some(word) => (Some(context.date), word.time(clock.spoken), false),
         None => (None, None, false),
     };

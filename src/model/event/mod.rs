@@ -1,6 +1,7 @@
 use super::{instant, local_time};
 use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use super::{Alarm, CalendarInfo, RecurrenceRule};
 
@@ -292,6 +293,23 @@ impl Event {
         .join(" ")
         .to_lowercase()
     }
+}
+
+/// Groups the events by an ID that occurs with different instants.
+///
+/// The cache keeps one row for each ID, so such an ID loses occurrences. Repeats with equal
+/// instants overwrite each other with the same row and lose nothing.
+pub fn duplicate_occurrence_ids(events: &[Event]) -> BTreeMap<&str, Vec<&Event>> {
+    let mut occurrences = BTreeMap::<&str, Vec<&Event>>::new();
+    for event in events {
+        occurrences.entry(&event.id).or_default().push(event);
+    }
+    occurrences.retain(|_, events| {
+        events
+            .windows(2)
+            .any(|pair| pair[0].start != pair[1].start || pair[0].end != pair[1].end)
+    });
+    occurrences
 }
 
 #[cfg(test)]

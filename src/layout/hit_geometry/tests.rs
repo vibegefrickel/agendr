@@ -69,7 +69,7 @@ async fn all_day_events_stay_out_of_timed_overlap_geometry() {
     assert!(
         timed_regions
             .iter()
-            .all(|region| !all_day_region.rect.contains(region.rect.x, region.rect.y))
+            .all(|region| !all_day_region.rect.contains(region.rect.as_position()))
     );
 }
 

@@ -515,17 +515,18 @@ fn an_impossible_time_is_invalid() {
 #[test]
 fn a_range_can_end_at_midnight() {
     let midnight = DateTime::strptime("%Y-%m-%d %H:%M", "2026-11-06 00:00").unwrap();
-    for input in ["22-24 Party", "22:00-24:00 Party"] {
+    for input in [
+        "22-24 Party",
+        "22:00-24:00 Party",
+        "22-0 Party",
+        "22:00-00:00 Party",
+    ] {
         assert_eq!(
             local_range(&ready(input)),
             (local("22:00"), midnight),
             "{input}"
         );
     }
-    assert_eq!(
-        invalid("22-0 Party"),
-        ["The end “0” is not after the start “22”"]
-    );
 }
 
 #[test]

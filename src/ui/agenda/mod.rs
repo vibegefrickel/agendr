@@ -1,9 +1,9 @@
 use super::calendar_colors::CalendarColors;
-use super::text::{content_block, display_width, time_text, truncate_width};
+use super::text::{display_width, time_text, truncate_width};
 use super::theme::{emphasis_style, palette, selection_style, today_style};
 use crate::{
     app::App,
-    layout::{AgendaRow, AgendaRows, HEADER_ROWS},
+    layout::{AgendaRow, AgendaRows, HEADER_ROWS, content_inner},
     model::{Event, local_time},
 };
 use jiff::{civil::Date, tz::TimeZone};
@@ -41,7 +41,7 @@ struct AgendaColumns {
 /// Draws the agenda list of the selected day in the middle of the content area. The log lines use
 /// `trace`, because they hold event titles and come with each frame.
 pub(super) fn draw_agenda(frame: &mut Frame<'_>, app: &App, events: &[&Event], area: Rect) {
-    let inner = content_block().inner(area);
+    let inner = content_inner(area);
     let agenda = AgendaRows::new(app, events);
     let today = app.clock.today();
     if events.is_empty() {

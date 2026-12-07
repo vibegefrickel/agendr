@@ -230,6 +230,24 @@ async fn a_weekly_repeat_starts_on_the_start_weekday_and_space_toggles_days() {
 }
 
 #[tokio::test]
+async fn a_weekly_repeat_on_an_all_day_form_starts_on_the_start_weekday() {
+    let mut app = new_form_at(FormField::Recurrence).await;
+    let form = open_form_mut(&mut app);
+    form.all_day = true;
+    // 9 December 2026 is a Wednesday. The fixed clock gives a Thursday as today.
+    form.start = "2026-12-09".into();
+    form.end = "2026-12-09".into();
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Right);
+    assert_eq!(open_form(&app).recurrence.picker_label(), "Weekly");
+    assert_eq!(
+        open_form(&app).weekday_selection,
+        BTreeSet::from([WeekdayCursor::Wednesday])
+    );
+    assert_eq!(open_form(&app).weekday_cursor, WeekdayCursor::Wednesday);
+}
+
+#[tokio::test]
 async fn the_repeat_end_rows_validate_the_typed_date_and_count() {
     let mut app = daily_form_at(FormField::RecurrenceEnds).await;
     press(&mut app, KeyCode::Right);
@@ -279,9 +297,15 @@ async fn the_repeat_end_rows_validate_the_typed_date_and_count() {
 #[tokio::test]
 async fn the_repeat_end_date_counts_from_the_typed_start_or_else_from_today() {
     // The fixed clock gives today as 10 September 2026.
-    for (start, accepted) in [("2026-09-20 10:00", false), ("not a date", true)] {
+    for (start, all_day, accepted) in [
+        ("2026-09-20 10:00", false, false),
+        ("2026-09-20", true, false),
+        ("not a date", false, true),
+    ] {
         let mut app = daily_form_at(FormField::Start).await;
-        app.event_form_mut().unwrap().start = start.into();
+        let form = open_form_mut(&mut app);
+        form.start = start.into();
+        form.all_day = all_day;
         select_form_field(&mut app, FormField::RecurrenceEnds);
         press(&mut app, KeyCode::Right);
         select_form_field(&mut app, FormField::RecurrenceEndDate);
@@ -471,6 +495,41 @@ async fn a_locked_reminder_field_rejects_edits_but_not_navigation() {
 
     press(&mut app, KeyCode::BackTab);
     assert_ne!(open_form(&app).field(), FormField::Alarms);
+}
+
+#[tokio::test]
+async fn an_all_day_form_with_an_absolute_alarm_refuses_a_relative_preset() {
+    let (mut app, _) = app_with_mock_events().await;
+    let mut event = app
+        .snapshot
+        .events
+        .iter()
+        .find(|event| event.id == "mock-review")
+        .unwrap()
+        .clone();
+    let absolute = Alarm {
+        relative_seconds: None,
+        absolute_date: Some(event.start - SignedDuration::from_hours(1)),
+        is_editable: true,
+    };
+    event.alarms = vec![absolute.clone()];
+    app.begin_edit_event(event);
+    select_form_field(&mut app, FormField::AllDay);
+    press(&mut app, KeyCode::Char(' '));
+    assert!(open_form(&app).all_day);
+    select_form_field(&mut app, FormField::Alarms);
+    assert!(open_form(&app).alarm_state.allows_all_day_actions());
+
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        app.status().map(|status| status.text.as_str()),
+        Some("Reminders are unavailable for all-day events")
+    );
+    assert!(open_form(&app).alarm_state.is_browsing());
+    assert_eq!(
+        open_form(&app).alarm_state.draft_alarms_and_mutation(true),
+        Ok((vec![absolute], AlarmMutation::Preserve))
+    );
 }
 
 #[tokio::test]

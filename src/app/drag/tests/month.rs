@@ -11,7 +11,7 @@ async fn a_month_click_on_an_event_in_another_cell_makes_it_selectable() {
     } else {
         date + 1.day()
     };
-    let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+    let rect = ratatui::layout::Rect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
         event_regions: vec![crate::hit_test::CalendarEventRegion {
@@ -39,7 +39,7 @@ async fn a_month_click_on_a_padding_cell_asks_for_the_new_range_on_the_release()
     let id = event.id.clone();
     app.zoom = Zoom::Month;
     app.active_date = jiff::civil::date(2026, 11, 15);
-    let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+    let rect = ratatui::layout::Rect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
         event_regions: vec![crate::hit_test::CalendarEventRegion { event_id: id, rect }],
@@ -197,7 +197,7 @@ async fn a_month_press_on_an_unknown_event_restores_the_active_date() {
     let selected_before = app.selected_event;
     if let CalendarHitGeometry::Month(month) = &mut geometry {
         month.event_regions[0].event_id = "ghost".into();
-        month.event_regions[0].rect = crate::hit_test::ScreenRect::new(30, 11, 20, 1);
+        month.event_regions[0].rect = ratatui::layout::Rect::new(30, 11, 20, 1);
     }
     let action =
         app.handle_pointer_with_hit_test(primary(32, 11, PointerAction::Press), Some(&geometry));
@@ -226,7 +226,7 @@ async fn a_month_click_on_a_padding_cell_clears_the_selection_of_a_removed_event
     let id = event.id.clone();
     app.zoom = Zoom::Month;
     app.active_date = jiff::civil::date(2026, 11, 15);
-    let rect = crate::hit_test::ScreenRect::new(10, 10, 20, 1);
+    let rect = ratatui::layout::Rect::new(10, 10, 20, 1);
     let geometry = CalendarHitGeometry::Month(crate::hit_test::MonthHitGeometry {
         cells: vec![crate::hit_test::CalendarMonthCell { date, rect }],
         event_regions: vec![crate::hit_test::CalendarEventRegion {

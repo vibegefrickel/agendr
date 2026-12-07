@@ -340,12 +340,13 @@ time only as the first word of the line or directly after a repeat at the start,
 stays text. Before a clock shape, `at`
 starts a time. Before another word, `at` starts a location. A line without a time creates an
 all-day event. A start without an end uses `event.default_duration_minutes`. A range can end at
-`24:00`.
+midnight: `22-24`, `22:00-24:00`, `22-0` or `10pm-12am`.
 
 A time can also have `am` or `pm`: `1pm`, `1:30pm` or `at 1 pm`. `12am` is 00:00, and `12pm` is
-12:00. A separate `am` or `pm` word counts only when the time then ends the line, because
-German `am` means "on the". So `Treffen um 10 am Bahnhof` keeps "am Bahnhof" in the title. A
-range needs `am` or `pm` on both times: `9am-1pm`. `1-2pm` is invalid.
+12:00. A separate `pm` word counts anywhere: `Dinner at 7 pm (bring wine)` starts at 19:00. A
+separate `am` word counts only when the time then ends the line, because German `am` means
+"on the". So `Treffen um 10 am Bahnhof` keeps "am Bahnhof" in the title. A range needs `am` or
+`pm` on both times: `9am-1pm`. `1-2pm` and `from 1 to 2 pm` are invalid.
 
 `im`, `in`, `bei`, `at` and `@` start the location. As the last word of the line, `im`, `in`,
 `bei` and `at` are text, so `Check in` is a title. `mit` and `with` end the location, and they go
