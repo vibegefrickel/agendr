@@ -151,9 +151,8 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   (`tuilibr::text_field::TextField`).
   A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
   `tuilibr::text_field::edit_for_key` and `TextField::apply`. `focused_text_field`
-  (`src/app/text_input.rs`) is the one list of the inputs. The viewport sync gives the field
-  width from `frame::text_field_width`, or from `omnibox_input_width` for the insert line, the
-  date jump, the search and the command line, to `App::scroll_text_into_view`. The four typed lines
+  (`src/app/text_input.rs`) is the one list of the inputs. The draw scrolls the field:
+  `TextField::visible` keeps the cursor in its window and stores the window. The four typed lines
   draw through `tuilibr::frame::draw_omnibox`. A right text of the omnibox gives way when it
   leaves the typed text fewer than 12 columns. The other fields draw through
   `frame::draw_text_field` with `Rows::One`, and the Notes field of the editor with

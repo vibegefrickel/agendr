@@ -23,12 +23,9 @@ use crate::{
     layout::{AgendaRows, FrameLayout, content_inner},
 };
 use agenda::draw_agenda;
-use calendar_manager::{
-    calendar_details_input_width, calendar_form_input_width, draw_calendar_create_form,
-    draw_calendar_manager,
-};
-use chrome::{draw_omnibox_row, draw_status_bar, omnibox_input_width};
-use modals::{draw_form, draw_help, draw_search, form_input_width};
+use calendar_manager::{draw_calendar_create_form, draw_calendar_manager};
+use chrome::{draw_omnibox_row, draw_status_bar};
+use modals::{draw_form, draw_help, draw_search};
 use month::draw_month;
 use ratatui::{Frame, layout::Rect};
 use timeline::draw_timeline_view;
@@ -108,20 +105,6 @@ fn draw_modal(frame: &mut Frame<'_>, app: &App, body: Rect) {
     }
 }
 
-/// Gives the columns of the focused text field of the top overlay. The draw of the overlay or
-/// of the omnibox shows the same window.
-fn text_input_width(app: &App, layout: &FrameLayout) -> Option<usize> {
-    let body = layout.body;
-    match app.modal()? {
-        Modal::InsertLine(_) | Modal::DateJump(_) | Modal::Search(_) | Modal::Command(_) => {
-            omnibox_input_width(app, layout.omnibox)
-        }
-        Modal::Form(form) => form_input_width(form, body),
-        Modal::CalendarCreate(_) => calendar_form_input_width(app, body),
-        _ => None,
-    }
-}
-
 /// Gives the application the frame size and the viewport height before a draw.
 ///
 /// It is the only bridge from the layout to the state. If the level does not fit, it zooms in,
@@ -149,9 +132,6 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
     if let Some(limit) = modals::form_scroll_limit(app, layout.body) {
         app.limit_form_scroll(limit);
     }
-    if let Some(width) = text_input_width(app, &layout) {
-        app.scroll_text_into_view(width);
-    }
     let in_manager = app.in_calendar_manager();
     if app.zoom == Zoom::Agenda && app.agenda_anchor == AgendaAnchor::Today && !in_manager {
         // The re-anchor changes only the selection, never the visible list.
@@ -167,13 +147,6 @@ fn sync_viewport(app: &mut App, frame_area: Rect) -> FrameView {
         app.refresh_auto_timeline_viewport();
     }
     let view = FrameView::new(app, frame_area);
-    // The Name field of the Calendar Manager lies in a pane of the view, not in a popup.
-    if let Some(width) = view
-        .calendar_manager()
-        .and_then(|manager| calendar_details_input_width(app, manager))
-    {
-        app.scroll_text_into_view(width);
-    }
     // If midnight leaves spare rows, the layout moves the start up. The state follows the
     // view, so that the next scroll moves the view at once. The layout stays valid, because it
     // gives the same viewport for its own start.

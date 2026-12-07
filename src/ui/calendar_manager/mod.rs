@@ -1,6 +1,6 @@
 mod forms;
 
-pub(super) use forms::{calendar_form_input_width, draw_calendar_create_form};
+pub(super) use forms::draw_calendar_create_form;
 
 use super::calendar_colors::CalendarColors;
 use super::text::{
@@ -20,7 +20,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use std::borrow::Cow;
-use tuilibr::frame::{self, TextFieldView, dim_pane, pane_box, text_field_width};
+use tuilibr::frame::{self, TextFieldView, dim_pane, pane_box};
 
 /// The columns of a row label in the details pane, as `detail_line` writes them.
 const LABEL_COLUMNS: u16 = 14;
@@ -244,16 +244,6 @@ fn draw_name_row(
             value,
         ),
     }
-}
-
-/// Gives the columns of the Name text field, so that the viewport sync scrolls it.
-pub(super) fn calendar_details_input_width(
-    app: &App,
-    layout: &CalendarManagerLayout,
-) -> Option<usize> {
-    let form = app.calendar_details()?;
-    let [_, value] = label_columns(layout.details);
-    Some(text_field_width(value, &name_input(form).prefix))
 }
 
 /// Builds the input row of the Name field. The row style gives the text its color.

@@ -93,15 +93,6 @@ impl App {
         }
     }
 
-    /// Keeps the cursor of the focused field in a window of `width` columns.
-    ///
-    /// The renderer knows the width, so the viewport sync calls this before the draw.
-    pub fn scroll_text_into_view(&mut self, width: usize) {
-        if let Some(field) = self.modal_mut().and_then(focused_text_field) {
-            field.scroll_into_view(width);
-        }
-    }
-
     /// Updates the state of the top overlay that follows its text.
     fn after_text_change(&mut self) {
         let clock = self.clock.clone();

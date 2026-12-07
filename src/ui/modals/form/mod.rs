@@ -9,9 +9,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
-use tuilibr::frame::{
-    Rows, TextFieldView, dialog_box, dialog_rect, draw_text_field, text_field_width,
-};
+use tuilibr::frame::{Rows, TextFieldView, dialog_box, dialog_rect, draw_text_field};
 
 mod view;
 
@@ -192,21 +190,7 @@ fn attendee_line(attendee: &Attendee) -> Line<'static> {
     ])
 }
 
-/// Gives the columns of the selected text field, so that the viewport sync scrolls it. A row
-/// without text gives `None`.
-pub(in crate::ui) fn form_input_width(form: &EventForm, body: Rect) -> Option<usize> {
-    if form.is_read_only() {
-        return None;
-    }
-    let inner = form_inner(body);
-    let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
-    Some(text_field_width(
-        value,
-        &input_row(form, form.field())?.prefix,
-    ))
-}
-
-/// Gives the size of the form box as a share of the body, so that the draw and the input width
+/// Gives the size of the form box as a share of the body, so that the draw and the scroll limit
 /// agree.
 fn form_size(body: Rect) -> (u16, u16) {
     dialog_share(body, 84, 92)
@@ -498,12 +482,9 @@ mod tests {
     #[tokio::test]
     async fn a_read_only_form_has_its_own_title_and_no_text_cursor() {
         let mut app = people_form_app().await;
-        let area = ratatui::layout::Rect::new(0, 0, 120, 40);
         let form = app.event_form().unwrap().clone();
-        assert!(super::form_input_width(&form, area).is_some());
         let mut read_only = form;
         read_only.access = crate::app::FormAccess::ReadOnly { scroll: 0 };
-        assert_eq!(super::form_input_width(&read_only, area), None);
         app.close_all_modals();
         app.enter_modal(crate::app::Modal::Form(Box::new(read_only)));
         let contents =

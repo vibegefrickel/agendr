@@ -2,24 +2,19 @@
 
 ## Handoff
 
-- Date: 2026-11-29
-- Commit: 1d2d2fd
-- Done: three audit rounds (28 and 29 November), the commits ad5a1a9 to 9cbdb01. Round 3 fixed
-  24 findings in 5 worker merges: cd6fdbc, 1c16636, 16be7d5, 48b8a18 and e20205e.
-- Done: the helper reads stdin on its own thread, so `storeChanged` arrives. `calendar.delete`
-  removes every calendar that is not immutable. `just live-test` passes and leaves no calendar.
-- Done (round 3): duplicate dates, key moves while a change runs, visible stale errors,
-  zero-length events, the permission state, IMMEDIATE cache transactions, no cache read for a
-  covered range, the Agenda TODAY anchor, the search and Month frame cost, am/pm in the insert
-  line, the weekdays of monthly repeats. The drag tests start through the real press.
-- Done: the date jump uses `tuilibr::time::Spoken` (b83295f). The insert line uses
-  `tuilibr::time::{ClockWord, Meridiem}` (1d2d2fd). agendr keeps the 24:00 range end, the spoken
-  am/pm gate and the 1970 to 2069 filter.
+- Date: 2026-12-07
+- Commit: 104300e
+- Done: the commits since 1d2d2fd replace the palette with the command line (`:`) and the
+  `GO_KEYS` table (702fcb6). agendr calls the new `tuilibr::dirs::move_once_with` (104300e).
+- Done: `just check` passes against the uncommitted audit fixes of tuilibr. agendr needs no
+  change for these fixes.
+- Done: the draw scrolls each text field through `TextField::visible`. The viewport sync, the
+  `scroll_text_into_view` function and its four width helpers are gone.
+- Done: serde_json 1.0.157 fixes RUSTSEC-2026-0649, which made `cargo deny` fail.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): no item. tuilibr c374ae0 holds `Spoken`, `ClockWord` and `Meridiem`.
-- Health: `just check` passes with 1381 tests and 3 skipped (the performance audit, the two live
-  tests), against tuilibr c374ae0. The performance audit and `just live-test` pass. No live
-  worker.
+- Open (user): commit the audit fixes in tuilibr. Its tree holds them uncommitted.
+- Health: `just check` passes with 1379 tests and 3 skipped (the performance audit, the two live
+  tests). No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.

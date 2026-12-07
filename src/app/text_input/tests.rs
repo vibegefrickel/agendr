@@ -375,17 +375,3 @@ async fn a_failed_edit_writes_the_status_line_and_keeps_the_text() {
     );
     assert_eq!(app.input_line(), Some("x"));
 }
-
-#[tokio::test]
-async fn the_viewport_width_keeps_the_cursor_of_the_focused_field_in_view() {
-    let mut app = app_on_fixed_day().await;
-    app.handle_key(key('a'));
-    for character in "abcdefghij".chars() {
-        app.handle_key(key(character));
-    }
-    app.scroll_text_into_view(5);
-    let Some(Modal::InsertLine(field)) = app.modal() else {
-        panic!("the insert line is not open");
-    };
-    assert_eq!(field.visible(5), ("ghij".into(), 4));
-}

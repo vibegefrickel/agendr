@@ -148,7 +148,6 @@ async fn the_formats_of_the_date_jump_stay_while_the_date_keeps_12_columns() {
         "{omnibox:?}"
     );
     assert_eq!(cursor, Position::new(22, 39));
-    assert_eq!(omnibox_input_width(&app, Rect::new(0, 39, 68, 1)), Some(12));
 }
 
 #[tokio::test]

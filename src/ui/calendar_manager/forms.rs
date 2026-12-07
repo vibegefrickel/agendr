@@ -1,4 +1,4 @@
-use crate::app::{App, CalendarForm, CalendarFormField, Modal};
+use crate::app::{App, CalendarForm, CalendarFormField};
 use crate::ui::text::{draw_selected_input, form_label, form_value, input_view};
 use crate::ui::theme::palette;
 use ratatui::{
@@ -9,10 +9,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use tuilibr::cells::to_u16;
-use tuilibr::frame::{
-    DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, TextFieldView, dialog_box, dialog_rect,
-    text_field_width,
-};
+use tuilibr::frame::{DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS, TextFieldView, dialog_box};
 use tuilibr::text_field::TextField;
 
 /// Draws the create form with its fields and the list of sources.
@@ -60,20 +57,7 @@ fn draw_create_fields(frame: &mut Frame<'_>, app: &App, form: &CalendarForm, inn
     }
 }
 
-/// Gives the columns of the selected text field of the create form, so that the
-/// viewport sync scrolls it.
-pub(in crate::ui) fn calendar_form_input_width(app: &App, body: Rect) -> Option<usize> {
-    let Some(Modal::CalendarCreate(form)) = app.modal() else {
-        return None;
-    };
-    let text = form.text_field(form.field())?;
-    let inner = dialog_rect(body, CREATE_FORM_SIZE);
-    let [_, value] = field_columns(Rect::new(inner.x, inner.y, inner.width, 1));
-    Some(text_field_width(value, &input_row(text).prefix))
-}
-
-/// The size of the create form box: a body of 62 columns and 9 rows plus the frame. The draw and
-/// the input width read it, so they agree.
+/// The size of the create form box: a body of 62 columns and 9 rows plus the frame.
 const CREATE_FORM_SIZE: (u16, u16) = (62 + DIALOG_FRAME_COLUMNS, 9 + DIALOG_FRAME_ROWS);
 
 /// Splits a form row into the label and the value.

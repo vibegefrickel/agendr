@@ -51,12 +51,6 @@ pub(in crate::ui) fn draw_omnibox_row(frame: &mut Frame<'_>, app: &App, area: Re
     }
 }
 
-/// Gives the columns of the typed text in the omnibox row, so that the viewport sync scrolls
-/// it. It gives nothing when the top modal types no line.
-pub(in crate::ui) fn omnibox_input_width(app: &App, area: Rect) -> Option<usize> {
-    typed_line(app, area.width).map(|line| text_columns(&line, area.width))
-}
-
 /// Gives the columns of the typed text in a row of `width` columns. It is the same split as
 /// `draw_omnibox`: one column of right padding, then the right text and one column of gap,
 /// then the prompt and the text.
