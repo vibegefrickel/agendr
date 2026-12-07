@@ -10,9 +10,11 @@
   change for these fixes.
 - Done: the draw scrolls each text field through `TextField::visible`. The viewport sync, the
   `scroll_text_into_view` function and its four width helpers are gone.
-- Done: serde_json 1.0.157 fixes RUSTSEC-2026-0649, which made `cargo deny` fail.
+- Done: serde_json 1.0.157 fixes RUSTSEC-2026-0649, which made `cargo deny` fail. A full
+  `cargo update` moved getrandom, memchr, r-efi and signal-hook-registry.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): commit the audit fixes in tuilibr. Its tree holds them uncommitted.
+- Open (user): commit tuilibr first. agendr needs its uncommitted `TextField::visible`. Then
+  commit agendr: `Cargo.lock` on its own, then the scroll cleanup.
 - Health: `just check` passes with 1379 tests and 3 skipped (the performance audit, the two live
   tests). No live worker.
 
