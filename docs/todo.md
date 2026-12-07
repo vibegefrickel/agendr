@@ -3,14 +3,18 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: e6eacb0
-- Done: 189d4b0 lets the draw scroll each text field through `TextField::visible` of tuilibr.
-  The viewport sync, `scroll_text_into_view` and its four width helpers are gone.
-- Done: 189d4b0 also holds the `cargo update` with serde_json 1.0.157 (RUSTSEC-2026-0649).
-- Done: tuilibr holds `TextField::visible` in a commit. Its tree is clean.
-- Done: a review of 104300e..e6eacb0 found no problem.
-- Open (agent): no item. The maintainer names the next goal.
-- Open (user): commit this handoff.
+- Commit: 510c851
+- Done: 510c851 rewrites the comments of 113 code files and two docs in STE. Only comment
+  lines change. AGENTS.md names the 11 modules that are now folders with their folder path.
+- Done: 510c851 also removes code slop: both `is_hex_color` copies, three copies of
+  `buffer::row`, the test copy of `file_size`, `KeyPrefix` (now `pending_go: bool`),
+  `open_log` and a dead catch branch in `calendarSources` (Swift).
+- Done: `tests/common/no_helper.rs` holds the no-helper setup of two integration tests.
+- Kept on purpose: the test zones in `src/cli/debug_events/tests/mod.rs` (the bin crate cannot
+  include `src/test_time.rs`), `unwrap_or(1)` in `navigation.rs`, the `interval == 0` guard and
+  the four calendar functions of the worker.
+- Open (agent): the section "Docs" below, after the decision of the maintainer.
+- Open (user): decide the section "Docs". Commit this handoff.
 - Health: `just check` passes with 1379 tests and 3 skipped (the performance audit, the two live
   tests). No live worker.
 
@@ -178,6 +182,21 @@ place. The create form and the delete confirmation stay as popups.
 - [x] Built as the herdr worker `calendar-manager`. Merged on 19 November 2026 as ae26ebe. The
       Color row cycles the twelve theme hues (the choice of the maintainer in the pane). The
       fixture `dense_day_app` has a fixed clock now, so `just check` no longer fails around 09:00.
+
+## Docs
+
+The deslop of 7 December 2026 found these stale facts. When you tick every item, the list ends.
+
+- [ ] `README.md` names a calendar sidebar. agendr has none.
+- [ ] `README.md`, section "Insert line": `Enter` saves and `Ctrl-E` opens the editor. The code
+      and `docs/keybindings.md` say that `Enter` opens the editor and `Ctrl-S` saves.
+- [ ] `README.md`, section "Event editor": the rule table uses `weekly:1:MO,WE,FR`. That syntax
+      does not exist in `src`.
+- [ ] `docs/input-rewrite.md` is the brief of a finished plan with stale facts (the palette,
+      `src/text_field.rs`, no 12-hour shapes). Decide: delete it, or move the grammar to
+      `docs/keybindings.md`.
+- [ ] `tests/performance_audit.rs:6` gives the command without `--release`. AGENTS.md gives it
+      with `--release`.
 
 ## Flaky tests
 
