@@ -3,7 +3,7 @@
 //! The audit uses local fixtures and no `EventKit` account. It never reads or writes the
 //! calendars of the user. Run it with:
 //!
-//! `cargo test --test performance_audit -- --ignored --nocapture`
+//! `cargo test --release --test performance_audit -- --ignored --nocapture`
 
 #![expect(
     clippy::tests_outside_test_module,

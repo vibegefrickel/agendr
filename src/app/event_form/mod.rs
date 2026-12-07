@@ -162,8 +162,8 @@ pub(super) struct OpenedTime {
     time_zone_text: String,
 }
 
-/// The title, the location and the notes of an opened event.
-#[derive(Debug, Clone)]
+/// The title, the location, the notes and the URL of an opened event.
+#[derive(Debug, Clone, Default)]
 pub(super) struct OpenedText {
     pub(super) title: String,
     pub(super) location: String,
@@ -384,7 +384,12 @@ impl EventForm {
         form.span = EventSpan::ThisEvent;
         form.blank_title = BlankTitle::Required;
         form.fallback_time_zone = None;
-        form.opened_text = None;
+        // A copy is a new event, so its texts go out trimmed. It keeps the source URL, so that
+        // a `mailto:` link of the source stays savable.
+        form.opened_text = Some(OpenedText {
+            url: event.url.clone(),
+            ..OpenedText::default()
+        });
         // The copy gets no invitation, so it shows no organizer and no attendees.
         form.organizer = None;
         form.attendees.clear();

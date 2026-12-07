@@ -232,6 +232,23 @@ fn a_cache_with_a_row_that_this_build_cannot_read_moves_aside() {
 }
 
 #[test]
+fn the_open_gives_the_snapshot_that_it_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    let stored = event("Standup");
+    Cache::open(&path)
+        .unwrap()
+        .replace_events(stored.start, stored.end, std::slice::from_ref(&stored))
+        .unwrap();
+
+    let ((cache, snapshot), recovery) = Cache::open_with_snapshot(&path).unwrap();
+
+    assert!(recovery.is_none());
+    assert_eq!(snapshot.events, cache.load_snapshot().unwrap().events);
+    assert_eq!(snapshot.events.len(), 1);
+}
+
+#[test]
 fn only_sqlite_corruption_messages_count_as_corruption() {
     for text in [
         "file is not a database",
@@ -380,7 +397,7 @@ fn a_probe_copy_that_cannot_go_away_fails_the_quarantine_of_a_companion() {
     std::fs::write(&path, "not a sqlite database").unwrap();
     std::fs::write(dir.path().join("cache.sqlite3-wal"), "wal").unwrap();
 
-    let result = Cache::open_with_recovery_using(&path, |_| {
+    let result = Cache::open_with_recovery_using(&path, |_| -> Result<Cache> {
         block_probe_copy_removal(dir.path());
         Err(corruption_error())
     });
@@ -443,7 +460,8 @@ fn a_database_that_cannot_move_aside_is_an_error() {
     let writable = std::fs::metadata(dir.path()).unwrap().permissions();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
 
-    let result = Cache::open_with_recovery_using(&path, |_| Err(corruption_error()));
+    let result =
+        Cache::open_with_recovery_using(&path, |_| -> Result<Cache> { Err(corruption_error()) });
 
     std::fs::set_permissions(dir.path(), writable).unwrap();
     let error = result.expect_err("the rename must fail");

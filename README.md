@@ -57,10 +57,10 @@ helper, the calendar permission and the number of calendars. It never shows even
   Agenda.
 - The selected event box covers the full width of its day and shows its times, its location
   and its notes. While a timed event is selected, the other boxes show only their titles.
-- An insert line (`a`): type `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`
-  and press `Enter`. The event goes on the selected day. A line without a time is an all-day
+- An insert line (`a`): type `14:00 Treffen mit Horst @ Ort in Kalender privat / Pulli mitbringen`
+  and press `Ctrl-S`. The event goes on the selected day. A line without a time is an all-day
   event.
-- A calendar sidebar grouped by account, a command line (`:`) and a date jump.
+- A command line (`:`) and a date jump.
 - A vim-like status bar with the mode, the next event, the zoom level, the time and the sync
   state. A message line under it shows the typed query, the notices and the errors.
 - Create, edit, duplicate and delete events, also single occurrences or all future occurrences
@@ -87,12 +87,13 @@ All keys are in [docs/keybindings.md](docs/keybindings.md).
 `a` opens one input line for the selected day:
 
 ```
-[HH:MM[-HH:MM]] title [@ location] [/ notes] [IN calendar]
+title  [time]  [im|in|bei|at|@ location]  [(notes)]  [im Kalender|in Kalender|in calendar name]
+       [N Tage|N days]  [repeat [N mal|N times]]  [/ notes to the end]
 ```
 
-Examples: `14:00 Treffen mit Horst @ Ort / Pulli mitbringen IN privat`, `9-10:30 Standup IN work`,
-`Geburtstag Anna`. `IN` in uppercase selects the calendar by a part of its name. `Enter` saves,
-`Ctrl-E` opens the full editor with the parsed values. The full grammar is in
+Examples: `14:00 Treffen mit Horst @ Ort in Kalender privat / Pulli mitbringen`,
+`9-10:30 Standup in calendar work`, `Yoga um 18 jeden Mo und Do`, `Geburtstag Anna`. `Ctrl-S`
+saves. `Enter` opens the full editor with the parsed values. The full grammar is in
 [docs/keybindings.md](docs/keybindings.md).
 
 ## Event editor
@@ -102,16 +103,12 @@ Dates and times use local time in the format `YYYY-MM-DD HH:MM`.
 To edit alarms, focus **Alerts**. `a` adds a preset or a custom duration (`5m`, `2h`, `1d`),
 `j` / `k` select an alarm, `Enter` edits it and `x` removes it.
 
-Recurrence rules:
-
-| Rule | Meaning |
-|------|---------|
-| `none` | No recurrence |
-| `daily:1` | Every day |
-| `weekly:1:MO,WE,FR` | Every week on Monday, Wednesday and Friday |
-| `weekly:2:TU` | Every second week on Tuesday |
-| `monthly:1:2TU` | Every month on the second Tuesday |
-| `yearly:1` | Every year |
+To edit the repeat, use the rows under **Repeat**. `←` and `→` choose `Never`, `Daily`,
+`Weekly`, `Monthly` or `Yearly`. **Interval** sets the step, for example every 2 weeks. **Days**
+holds the weekdays of a weekly repeat: `Space` toggles the day under the cursor. **Ends** chooses
+`Never`, `On date` or `After occurrences`, and **End date** or **Occurrences** holds the limit. A
+rule that the editor cannot show stays unchanged and shows as
+**Custom / Unsupported recurrence**.
 
 ## Configuration
 

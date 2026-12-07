@@ -3,20 +3,18 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 510c851
-- Done: 510c851 rewrites the comments of 113 code files and two docs in STE. Only comment
-  lines change. AGENTS.md names the 11 modules that are now folders with their folder path.
-- Done: 510c851 also removes code slop: both `is_hex_color` copies, three copies of
-  `buffer::row`, the test copy of `file_size`, `KeyPrefix` (now `pending_go: bool`),
-  `open_log` and a dead catch branch in `calendarSources` (Swift).
-- Done: `tests/common/no_helper.rs` holds the no-helper setup of two integration tests.
-- Kept on purpose: the test zones in `src/cli/debug_events/tests/mod.rs` (the bin crate cannot
-  include `src/test_time.rs`), `unwrap_or(1)` in `navigation.rs`, the `interval == 0` guard and
-  the four calendar functions of the worker.
-- Open (agent): the section "Docs" below, after the decision of the maintainer.
-- Open (user): decide the section "Docs". Commit this handoff.
-- Health: `just check` passes with 1379 tests and 3 skipped (the performance audit, the two live
-  tests). No live worker.
+- Commit: 3cfb460
+- Done: 3cfb460 fixes the 19 findings of the whole-repo audit (undo, alarms, write timeouts,
+  cache window, helper search, insert-line intervals with weekdays).
+- Done (uncommitted): a duplicate keeps the URL of its source, so a `mailto:` copy saves.
+  `Cache::open_with_snapshot` gives the startup the snapshot of the open, so the cache is read
+  once.
+- Done (uncommitted): the section "Docs" is closed. The README facts are fixed, and
+  `docs/input-rewrite.md` is deleted (decision of the maintainer).
+- Open (agent): nothing. A new tuilibr audit runs, so a request for `just check` can follow.
+- Open (user): run `just live-test` (the last item of "Audit of 7 December 2026"). Commit the
+  uncommitted changes.
+- Health: `just check` passes with 1392 tests and 3 skipped. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
@@ -42,8 +40,8 @@ ends. Do not add items from a new coverage or review pass without a stop rule.
 
 ## The input rewrite
 
-The brief is `docs/input-rewrite.md`. The maintainer decided the open points on 19 November
-2026. Steps 1 to 3 run as herdr workers in auto mode. Steps 4 to 6 run one after the other.
+The maintainer decided the open points on 19 November 2026. The brief was
+`docs/input-rewrite.md`. It went on 7 December 2026, and `docs/keybindings.md` holds the grammar. Steps 1 to 3 run as herdr workers in auto mode. Steps 4 to 6 run one after the other.
 
 - [x] 1. The parser: German and English phrases in `src/insert_line/`. Merged on 19 November
       2026 as 361ebad with a corpus of 142 rows (`src/insert_line/tests/corpus.rs`).
@@ -183,20 +181,37 @@ place. The create form and the delete confirmation stay as popups.
       Color row cycles the twelve theme hues (the choice of the maintainer in the pane). The
       fixture `dense_day_app` has a fixed clock now, so `just check` no longer fails around 09:00.
 
+## Audit of 7 December 2026
+
+The review of 3cfb460 left these items. When you tick every item, the list ends.
+
+- [x] The duplicate of an event with a `mailto:` URL fails to save. The duplicate form sets
+      `opened_text = None` (`src/app/event_form/mod.rs:387`), so the URL check does not see
+      the source URL. Keep the source URL for the check, and add a case to
+      `an_unchanged_url_without_slashes_saves_and_a_typed_one_fails`. Fixed on 7 December
+      2026: the copy keeps the source URL in `opened_text`.
+- [x] The startup reads the whole cache twice: once in `Cache::open_with_recovery` and once in
+      `run_tui`. Fixed on 7 December 2026: `Cache::open_with_snapshot` gives the snapshot that
+      the open read.
+- [ ] Run `just live-test` (user, needs Calendar access) for three fixes that only the self-test
+      covers: email and sound alarms stay protected, a write writes only changed texts, and a
+      timed-out write refreshes.
+
 ## Docs
 
 The deslop of 7 December 2026 found these stale facts. When you tick every item, the list ends.
 
-- [ ] `README.md` names a calendar sidebar. agendr has none.
-- [ ] `README.md`, section "Insert line": `Enter` saves and `Ctrl-E` opens the editor. The code
-      and `docs/keybindings.md` say that `Enter` opens the editor and `Ctrl-S` saves.
-- [ ] `README.md`, section "Event editor": the rule table uses `weekly:1:MO,WE,FR`. That syntax
-      does not exist in `src`.
-- [ ] `docs/input-rewrite.md` is the brief of a finished plan with stale facts (the palette,
+- [x] `README.md` names a calendar sidebar. agendr has none. Fixed on 7 December 2026.
+- [x] `README.md`, section "Insert line": `Enter` saves and `Ctrl-E` opens the editor. The code
+      and `docs/keybindings.md` say that `Enter` opens the editor and `Ctrl-S` saves. Fixed on
+      7 December 2026, with the grammar and the examples of `docs/keybindings.md`.
+- [x] `README.md`, section "Event editor": the rule table uses `weekly:1:MO,WE,FR`. That syntax
+      does not exist in `src`. Fixed on 7 December 2026: the README names the repeat rows.
+- [x] `docs/input-rewrite.md` is the brief of a finished plan with stale facts (the palette,
       `src/text_field.rs`, no 12-hour shapes). Decide: delete it, or move the grammar to
-      `docs/keybindings.md`.
-- [ ] `tests/performance_audit.rs:6` gives the command without `--release`. AGENTS.md gives it
-      with `--release`.
+      `docs/keybindings.md`. Deleted on 7 December 2026 (decision of the maintainer).
+- [x] `tests/performance_audit.rs:6` gives the command without `--release`. AGENTS.md gives it
+      with `--release`. Fixed on 7 December 2026.
 
 ## Flaky tests
 

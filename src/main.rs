@@ -11,6 +11,7 @@ use agendr::{
     cache::{Cache, CacheRecovery},
     config::Config,
     folders::{self, Folders},
+    model::Snapshot,
 };
 use anyhow::{Context, Result};
 use clap::Parser as _;
@@ -62,8 +63,9 @@ async fn run(arguments: Cli) -> Result<()> {
     } else {
         "cache.sqlite3"
     };
-    let (cache, cache_recovery) = Cache::open_with_recovery(folders.cache.join(cache_name))
-        .context("opening local calendar cache")?;
+    let ((cache, snapshot), cache_recovery) =
+        Cache::open_with_snapshot(folders.cache.join(cache_name))
+            .context("opening local calendar cache")?;
     if let Some(recovery) = &cache_recovery {
         cli::print_notice(&cli::cache_recovery_notice(&recovery.quarantined_paths))
             .context("writing the cache recovery notice")?;
@@ -85,7 +87,7 @@ async fn run(arguments: Cli) -> Result<()> {
                 log_problem,
                 cache_recovery,
             };
-            run_tui(config, cache, notices, use_mock).await
+            run_tui(config, (cache, snapshot), notices, use_mock).await
         }
     }
 }
@@ -99,14 +101,13 @@ struct StartupNotices {
 /// Starts the interactive calendar.
 async fn run_tui(
     config: Config,
-    cache: Cache,
+    (cache, snapshot): (Cache, Snapshot),
     notices: StartupNotices,
     use_mock: bool,
 ) -> Result<()> {
     config
         .write_example_if_missing()
         .context("creating default configuration")?;
-    let snapshot = cache.load_snapshot().context("loading cached calendars")?;
 
     let (backend, startup_error) = connect_backend(&config, use_mock).await;
     let refresh_seconds = config.refresh_seconds;

@@ -1,4 +1,4 @@
-use crate::model::instant;
+use crate::model::{Snapshot, instant};
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use std::path::{Path, PathBuf};
@@ -18,20 +18,28 @@ impl Cache {
     /// build cannot read start a recovery. A permission error or another file system error stays
     /// an error, so that no data goes away without need.
     pub fn open_with_recovery(path: impl AsRef<Path>) -> Result<(Self, Option<CacheRecovery>)> {
+        Self::open_with_snapshot(path).map(|((cache, _), recovery)| (cache, recovery))
+    }
+
+    /// Opens the cache like `open_with_recovery` and gives the snapshot that the open read, so
+    /// that the TUI does not read every row a second time.
+    pub fn open_with_snapshot(
+        path: impl AsRef<Path>,
+    ) -> Result<((Self, Snapshot), Option<CacheRecovery>)> {
         Self::open_with_recovery_using(path, |opened| {
             let cache = Self::open(opened)?;
             // A row from a newer build stops the snapshot, and the cache is disposable.
-            cache.load_snapshot()?;
-            Ok(cache)
+            let snapshot = cache.load_snapshot()?;
+            Ok((cache, snapshot))
         })
     }
 
     /// Runs the recovery with a given open step. A test uses it to change the files between the
     /// backup and the open.
-    pub(super) fn open_with_recovery_using(
+    pub(super) fn open_with_recovery_using<T>(
         path: impl AsRef<Path>,
-        open: impl Fn(&Path) -> Result<Self>,
-    ) -> Result<(Self, Option<CacheRecovery>)> {
+        open: impl Fn(&Path) -> Result<T>,
+    ) -> Result<(T, Option<CacheRecovery>)> {
         let path = path.as_ref().to_path_buf();
         // When SQLite opens a corrupt database, it can delete an invalid WAL pair. The copies keep
         // every file of the cache for the quarantine.

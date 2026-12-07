@@ -431,6 +431,13 @@ async fn an_unchanged_url_without_slashes_saves_and_a_typed_one_fails() {
         form.to_draft(&calendars, &Clock::System).unwrap_err(),
         "URL must include a scheme, such as https://"
     );
+
+    // A copy keeps the URL of its source, and its texts still go out trimmed.
+    event.title = " Standup ".into();
+    let copy = EventForm::duplicate_from(&event, &calendars, &Clock::System);
+    let (draft, _, _) = copy.to_draft(&calendars, &Clock::System).unwrap();
+    assert_eq!(draft.url, "mailto:team@example.com");
+    assert_eq!(draft.title, "Standup");
 }
 
 type DraftErrorCase = (&'static str, fn(&mut EventForm, usize), &'static str);
