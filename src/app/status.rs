@@ -72,7 +72,7 @@ impl App {
         self.status = None;
     }
 
-    /// Gives the last status text, also after its expiry, so that a test can read its kind.
+    /// Gives the last status text, also after its expiry.
     pub const fn status(&self) -> Option<&StatusLine> {
         self.status.as_ref()
     }

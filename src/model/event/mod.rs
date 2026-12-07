@@ -191,8 +191,8 @@ pub enum TimeZoneProvenance {
 }
 
 impl Event {
-    /// Gives the title for the screen. The helper sends the real title, also an empty one, so
-    /// that a save does not write a placeholder into the calendar.
+    /// Gives the title for the screen. The helper sends the real title, also an empty one.
+    /// Thus a save writes no placeholder into the calendar.
     pub fn display_title(&self) -> &str {
         if self.title.trim().is_empty() {
             "(Untitled)"
@@ -211,7 +211,7 @@ impl Event {
     }
 
     /// Gives the zone for a draft of this event. A floating event has only the helper fallback
-    /// zone, and an empty zone keeps it floating on save, also after the machine zone changed.
+    /// zone. An empty zone keeps it floating on save, also after the machine zone changed.
     pub fn draft_time_zone(&self) -> String {
         if self.time_zone_provenance == TimeZoneProvenance::HelperFallback {
             String::new()
@@ -236,9 +236,8 @@ impl Event {
             })
     }
 
-    /// Gives the start date in `zone` for read-only grouping, so that tests and a
-    /// fixed clock do not depend on the machine. Valid all-day dates never go through `zone` or
-    /// `time_zone`.
+    /// Gives the start date in `zone` for read-only grouping, so that no test depends on the
+    /// machine. Valid all-day dates never go through `zone` or `time_zone`.
     pub fn display_start_date_in(&self, zone: &TimeZone) -> Date {
         self.all_day_date_range().map_or_else(
             || self.start.to_zoned_datetime(zone.clone()).date(),

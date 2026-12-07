@@ -1,8 +1,9 @@
-//! Render snapshots of every zoom level and every modal. A refactor of `app` and `ui` must keep them.
+//! Render snapshots of every zoom level and every modal.
 //!
-//! The fixture fixes the clock (`Clock::Fixed`) in Europe/Berlin and seeds the mock events at
-//! Berlin wall-clock times in January, a month without DST changes. The rendered text is then
-//! the same on every machine. After an intended visual change, run `just snapshots`.
+//! A refactor of `app` and `ui` must keep them. The fixture fixes the clock (`Clock::Fixed`) in
+//! Europe/Berlin and seeds the mock events at Berlin wall-clock times in January, a month without
+//! DST changes. The rendered text is then the same on every machine. After an intended visual
+//! change, run `just snapshots`.
 
 #![expect(
     clippy::tests_outside_test_module,
@@ -141,8 +142,9 @@ fn fixture(zoom: Zoom) -> App {
     app
 }
 
-/// Steps the zoom with the zoom actions until it reaches `zoom`. No step reaches `Days(1)`, so
-/// that level is set directly.
+/// Steps the zoom with the zoom actions until it reaches `zoom`.
+///
+/// No step reaches `Days(1)`, so the function sets that level without a step.
 fn zoom_to(app: &mut App, zoom: Zoom) {
     if zoom == Zoom::Days(1) {
         app.zoom = zoom;
@@ -268,7 +270,7 @@ fn levels_at_all_sizes() {
         for (width, height) in SIZES {
             let mut app = fixture(zoom);
             let screen = render(&mut app, width, height);
-            // The content is 2 columns narrower (the block padding) and 1 row lower (the
+            // The content is 2 columns narrower (the block padding) and 1 row shorter (the
             // footer) than the frame.
             if zoom.fits(width - 2, height - 1) {
                 assert_eq!(app.zoom, zoom);

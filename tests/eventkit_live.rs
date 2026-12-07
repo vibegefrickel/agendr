@@ -32,7 +32,7 @@ const OPT_IN: &str = "AGENDR_LIVE_CALENDAR_TEST";
 /// The day of the test events. It is far from a DST change in Europe/Berlin.
 const DAY: Date = date(2027, 3, 10);
 
-/// The debug helper, only when the user opts in and the helper is built.
+/// If the user opts in and a helper build exists, gives the path of the debug helper.
 fn live_service() -> Option<PathBuf> {
     if std::env::var(OPT_IN).as_deref() != Ok("1") {
         eprintln!("skipping live calendar test; set {OPT_IN}=1 or run `just live-test`");
@@ -126,8 +126,8 @@ impl Drop for TemporaryCalendar {
         let request = DeleteCalendarRequest {
             calendar_id: self.id.clone(),
         };
-        // A drop cannot await, and the test runtime cannot block inside itself. So a thread with
-        // its own runtime and a new helper deletes the calendar, also when the old helper failed.
+        // A drop cannot await, and the test runtime cannot block inside itself. A thread with its
+        // own runtime and a new helper deletes the calendar, also when the old helper failed.
         let result = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -220,8 +220,8 @@ async fn helper_sees_an_event_from_another_process_after_store_changed() {
         ))
         .await
         .unwrap();
-    // A late notification of the own calendar save of A can come first. So each notification
-    // gets a fetch, until the event of B shows. Without the reset, the loop times out.
+    // A late notification of the calendar save of A can come first. Each notification gets a
+    // fetch until the event of B shows. Without the reset, the loop times out.
     let sees_the_event = async {
         loop {
             assert_ne!(

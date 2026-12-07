@@ -10,14 +10,14 @@ description = "A keyboard-first macOS Calendar client for the terminal"
 license = "MIT"
 repository = "https://github.com/vibegefrickel/agendr"
 
-# The lint set is the rule set. `just check` turns every warning into an error. A local
-# exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
+# `just check` turns every warning into an error. A local exception is
+# `#[expect(lint, reason = "...")]`, never `#[allow]`.
 [lints.rust]
 # agendr needs no unsafe code. A single exception needs `#[expect(unsafe_code, reason)]` and a
 # `// SAFETY:` comment.
 unsafe_code = "deny"
-# A `pub` item that no path outside the crate can reach must be `pub(crate)`, so rustc still
-# reports it as dead code. This guards new private modules. lib.rs exports the others.
+# A `pub` item that no path outside the crate reaches must be `pub(crate)`, so that rustc
+# reports it as dead code.
 unreachable_pub = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unused_qualifications = "warn"
@@ -130,7 +130,7 @@ unnecessary_self_imports = "warn"
 pub_without_shorthand = "warn"
 redundant_type_annotations = "warn"
 unused_async = "warn"
-# Nursery lints that the measure found useful (2026-11-19).
+# Nursery lints.
 too_long_first_doc_paragraph = "warn"
 or_fun_call = "warn"
 missing_const_for_fn = "warn"
@@ -167,7 +167,7 @@ tokio = { version = "1.54", features = [
 ] }
 toml = "1"
 tracing = "0.1"
-# The UI parts that agendr shares with schnattr, youtr and phewr: the status bar.
+# The terminal UI crate that agendr shares with schnattr, youtr and phewr.
 tuilibr = { path = "../tuilibr", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1.29", features = ["v4", "serde"] }

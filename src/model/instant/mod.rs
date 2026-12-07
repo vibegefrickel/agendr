@@ -1,13 +1,13 @@
 //! The text forms of an instant.
 //!
 //! The cache and the IPC protocol store instants as text, and SQL compares the cache text as
-//! strings. These forms are the forms of the date crate before `jiff`, so that the cache and the
-//! wire format stay byte-identical.
+//! strings. The forms match the text of the old writer byte for byte. Thus the cache rows and
+//! the wire payloads keep their form.
 
 use jiff::{Timestamp, civil, tz::Offset};
 
-/// Gives the cache text of an instant, for example `2026-11-19T12:00:00+00:00`, so that new
-/// rows compare as strings with the rows of the old writer.
+/// Gives the cache text of an instant, for example `2026-11-19T12:00:00+00:00`. New rows then
+/// compare as strings with the rows of the old writer.
 pub fn rfc3339(instant: Timestamp) -> String {
     let mut text = date_and_time(instant);
     text.push_str(&auto_fraction(instant));
@@ -15,8 +15,8 @@ pub fn rfc3339(instant: Timestamp) -> String {
     text
 }
 
-/// Gives the wire text of an instant, for example `2026-11-19T12:00:00Z`, so that the IPC
-/// payloads and the cached event JSON keep their form.
+/// Gives the wire text of an instant, for example `2026-11-19T12:00:00Z`. The IPC payloads and
+/// the cached event JSON then keep their form.
 pub fn wire(instant: Timestamp) -> String {
     let mut text = date_and_time(instant);
     text.push_str(&auto_fraction(instant));
@@ -24,8 +24,8 @@ pub fn wire(instant: Timestamp) -> String {
     text
 }
 
-/// Gives the compact text with nine fraction digits, for example `20261119T120000.000000000Z`,
-/// so that the names of the quarantined cache files keep their form.
+/// Gives the compact text with nine fraction digits, for example `20261119T120000.000000000Z`.
+/// The names of the quarantined cache files then keep their form.
 pub fn compact(instant: Timestamp) -> String {
     let civil = utc_datetime(instant);
     format!(
@@ -49,8 +49,8 @@ pub fn parse(text: &str) -> Result<Timestamp, jiff::Error> {
 /// Reads an instant in the strict RFC 3339 grammar of the alarm text.
 ///
 /// The grammar is a date, `T`, `t` or a space, a time with seconds, an optional fraction and
-/// `Z`, `z` or `+HH:MM`. The `jiff` parser also takes shorter forms, so the shape check keeps
-/// the old set of valid texts. A fraction with more than nine digits loses the rest.
+/// `Z`, `z` or `+HH:MM`. The `jiff` parser also takes shorter forms. The shape check keeps the
+/// old set of valid texts. A fraction with more than nine digits loses the rest.
 pub fn parse_rfc3339(text: &str) -> Option<Timestamp> {
     let bytes = text.as_bytes();
     if !has_date_and_time(bytes) {
@@ -123,7 +123,7 @@ pub fn utc_datetime(instant: Timestamp) -> civil::DateTime {
     Offset::UTC.to_datetime(instant)
 }
 
-/// Gives the instant of a date and a time in UTC, the old `and_utc`.
+/// Gives the instant of a date and a time in UTC.
 ///
 /// A date and time outside the range of `Timestamp` (before -9999-01-02T01:59:59Z or after
 /// 9999-12-30T22:00:00Z) gives the nearest end of the range.

@@ -38,7 +38,7 @@ pub enum UndoRecord {
 }
 
 /// The data that replays a change of a single event. The typed time and alarm changes keep
-/// the all-day dates and the protected alarms safe on undo and redo.
+/// the all-day dates and the protected alarms on undo and redo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReversibleEventDraft {
     draft: EventDraft,

@@ -47,11 +47,6 @@ fn fill_with_large_events(cache: &Cache) -> (Timestamp, Timestamp) {
     (start, end)
 }
 
-/// Gives the size of a file, or zero for a missing file.
-fn file_size(path: impl AsRef<Path>) -> u64 {
-    std::fs::metadata(path).map_or(0, |metadata| metadata.len())
-}
-
 #[test]
 fn stats_count_the_wal_file_that_another_connection_keeps() {
     let (_dir, cache) = temporary_cache();
@@ -64,7 +59,7 @@ fn stats_count_the_wal_file_that_another_connection_keeps() {
         .unwrap();
     fill_with_large_events(&cache);
 
-    let wal = file_size(format!("{}-wal", cache.path().display()));
+    let wal = file_size(Path::new(&format!("{}-wal", cache.path().display())));
     assert!(wal > 0);
     assert_eq!(cache.stats().unwrap().bytes, file_size(cache.path()) + wal);
 }
@@ -84,7 +79,10 @@ fn vacuum_shrinks_the_file_while_another_connection_stays_open() {
 
     cache.vacuum().unwrap();
 
-    assert_eq!(file_size(format!("{}-wal", cache.path().display())), 0);
+    assert_eq!(
+        file_size(Path::new(&format!("{}-wal", cache.path().display()))),
+        0
+    );
     let after = cache.stats().unwrap().bytes;
     assert!(after * 4 < before, "{before} -> {after} bytes");
 }

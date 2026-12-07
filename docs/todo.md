@@ -3,18 +3,14 @@
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 104300e
-- Done: the commits since 1d2d2fd replace the palette with the command line (`:`) and the
-  `GO_KEYS` table (702fcb6). agendr calls the new `tuilibr::dirs::move_once_with` (104300e).
-- Done: `just check` passes against the uncommitted audit fixes of tuilibr. agendr needs no
-  change for these fixes.
-- Done: the draw scrolls each text field through `TextField::visible`. The viewport sync, the
-  `scroll_text_into_view` function and its four width helpers are gone.
-- Done: serde_json 1.0.157 fixes RUSTSEC-2026-0649, which made `cargo deny` fail. A full
-  `cargo update` moved getrandom, memchr, r-efi and signal-hook-registry.
+- Commit: e6eacb0
+- Done: 189d4b0 lets the draw scroll each text field through `TextField::visible` of tuilibr.
+  The viewport sync, `scroll_text_into_view` and its four width helpers are gone.
+- Done: 189d4b0 also holds the `cargo update` with serde_json 1.0.157 (RUSTSEC-2026-0649).
+- Done: tuilibr holds `TextField::visible` in a commit. Its tree is clean.
+- Done: a review of 104300e..e6eacb0 found no problem.
 - Open (agent): no item. The maintainer names the next goal.
-- Open (user): commit tuilibr first. agendr needs its uncommitted `TextField::visible`. Then
-  commit agendr: `Cargo.lock` on its own, then the scroll cleanup.
+- Open (user): commit this handoff.
 - Health: `just check` passes with 1379 tests and 3 skipped (the performance audit, the two live
   tests). No live worker.
 

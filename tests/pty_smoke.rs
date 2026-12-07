@@ -3,8 +3,8 @@
 //!
 //! The tests do not wait for fixed delays. `script -F` writes the transcript after each output,
 //! and the tests replay it on a virtual screen. Each step writes keys and then waits until the
-//! screen shows the result. Thus no key arrives before raw mode, and no Esc arrives in one read
-//! with the next key, where crossterm reads the two as Alt-key.
+//! screen shows the result. No key then arrives before raw mode, and no Esc arrives in one read
+//! with the next key. crossterm reads such a pair as Alt-key.
 
 #![expect(
     clippy::tests_outside_test_module,
@@ -82,14 +82,14 @@ async fn tui_starts_navigates_and_quits_in_a_pseudo_terminal() {
     let before_start = ZonedDateTime::now().date();
     let mut session = Session::start_mock().await;
     let after_start = ZonedDateTime::now().date();
-    // The keys go through the PTY and not through App methods. They cover the real crossterm
-    // event loop.
+    // The keys go through the PTY, not through App methods, so they cover the crossterm event
+    // loop.
     // From the 7-day start, two steps reach Days(11), then the Fortnight and the Month.
     // The right edge of the status bar names the zoom level. The Month title names the month of
     // the selected day.
     session.press(b"----", " MONTH  ").await;
-    // Midnight at a month end can split the two reads. Then the title is not certain, so the
-    // test waits for the grid only.
+    // Midnight at a month end can split the two reads and change the title. The test waits for
+    // the grid only.
     let next_month = |date: jiff::civil::Date| {
         let next = date.checked_add(1.month()).unwrap();
         next.strftime("%B %Y").to_string().to_uppercase()
@@ -232,7 +232,7 @@ async fn tui_creates_a_calendar_in_the_manager_through_a_pseudo_terminal() {
     session
         .press(b"\t\t\x1b[C", "Source:     Google Workspace")
         .await;
-    // The worker saves the cache before it sends the new calendar list. Thus the list entry
+    // The worker saves the cache before it sends the new calendar list. The list entry then
     // proves the save. The footer status is no signal: a backend state can hide it.
     let manager = session.press(b"\x13", "[x] ● Calendar Created").await;
     assert!(!manager.contains("Create Calendar"), "{manager}");
@@ -289,7 +289,7 @@ async fn tui_changes_a_calendar_color_in_the_manager_through_a_pseudo_terminal()
         })
         .await;
     // The worker sends the success before it saves the cache, and the event loop applies a
-    // waiting update before a key. Thus the save leaves no change when Tab arrives. Tab returns
+    // waiting update before a key. The save then leaves no change when Tab arrives. Tab returns
     // to the list without a question, and `q` closes the manager.
     session.press_until_gone(b"\tq", "─ Calendars ").await;
     let status = session.quit(b"q").await;
@@ -451,19 +451,13 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
 
 #[tokio::test]
 async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal() {
-    // The helper search also looks next to the binary and below the start folder. A copy of the
-    // binary in an empty folder finds no helper, so the test never reaches the real calendars.
-    let directory = tempdir().unwrap();
-    let binary = directory.path().join("agendr");
-    std::fs::copy(env!("CARGO_BIN_EXE_agendr"), &binary).unwrap();
+    let (directory, binary, config) = common::no_helper::binary_without_helper();
     // macOS examines a new executable at its first start. This start takes the delay before
     // the session.
     std::process::Command::new(&binary)
         .arg("--version")
         .output()
         .unwrap();
-    let missing = directory.path().join("missing").join("agendr-service");
-    let config = format!("service_path = {:?}\n", missing.display().to_string());
     let working_directory = directory.path().to_path_buf();
     let mut session = Session::launch(
         directory,

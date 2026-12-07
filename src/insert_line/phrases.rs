@@ -102,10 +102,10 @@ fn spoken_meridiem(shape: &str, word: Option<&&str>) -> Option<Meridiem> {
 
 /// Reads the time phrase at the start of `words` and gives the number of words that it takes.
 /// A clock shape with a colon, `am`, `pm`, `Uhr`, `um`, `at` or a range dash is a time anywhere.
-/// A bare hour is a time only at the start of the line, so `Raum 3` stays text. A spoken `am`
-/// or `pm` after a bare hour needs the start of the line or `um`, `at`, `von`, `from`, because
-/// `3 am Bahnhof` is German. A spoken `am` or `pm` counts only when the phrase then ends the
-/// line, so that every German line with `am` keeps its meaning.
+/// A bare hour is a time only at the start of the line, so `Raum 3` stays text. After a bare
+/// hour, a spoken `am` or `pm` needs the start of the line or `um`, `at`, `von` or `from`. Thus
+/// `3 am Bahnhof` stays German. A spoken `am` or `pm` counts only when the phrase ends the line,
+/// so that every German line with `am` keeps its meaning.
 pub(super) fn time_phrase<'a>(words: &[&'a str], first: bool) -> Option<(TimeText<'a>, usize)> {
     let result = time_phrase_with(words, first, true)?;
     let ((start, end), taken) = result;

@@ -35,7 +35,7 @@ struct LayerCounts {
     coverage: bool,
 }
 
-/// Reports the cache, snapshot and renderer layers, which need no `EventKit` connection.
+/// Reports the cache, snapshot and renderer layers.
 pub(super) fn print_local_layers(
     out: &mut impl Write,
     config: &Config,

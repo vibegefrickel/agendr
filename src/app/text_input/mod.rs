@@ -1,8 +1,8 @@
 //! The keys of the text fields and the external editor of the focused field.
 //!
 //! Every text input of agendr uses the key map of tuilibr (`tuilibr::text_field::edit_for_key`).
-//! The handler of a mode first takes its own
-//! keys, for example `Enter`, `Esc` and `Tab`. Then it gives the key to `App::handle_text_key`.
+//! The handler of a mode first takes its own keys, for example `Enter`, `Esc` and `Tab`. Then it
+//! gives the key to `App::handle_text_key`.
 //!
 //! `Ctrl-G` opens the focused text in the external editor. The App owns no terminal and must not
 //! block in a key handler. So the handler stores an `EditorRequest`, and the event loop runs the
@@ -45,7 +45,7 @@ pub struct EditorRequest {
 impl App {
     /// Gives a key to the focused text field: an edit of the key map, or the editor request.
     ///
-    /// Gives `None` if no text field has the focus or if the key is not a text key. Else it
+    /// If no text field has the focus or the key is not a text key, it gives `None`. Else it
     /// gives whether the text changed.
     pub(in crate::app) fn handle_text_key(&mut self, key: &KeyEvent) -> Option<bool> {
         let multi_line = self.focused_field_is_multi_line();

@@ -23,7 +23,7 @@ impl App {
         self.enter_modal(Modal::InsertLine(TextField::default()));
     }
 
-    /// Parses the open insert line, or an empty input, so that the save and the editor read one result.
+    /// Parses the open insert line or an empty input. The save and the editor read one result.
     pub fn parse_insert_line(&self) -> InsertLineParseResult {
         let input = match self.modal() {
             Some(Modal::InsertLine(input)) => input.text(),
@@ -119,7 +119,7 @@ impl App {
     /// Replaces the insert line with the full editor that holds the parsed values. If the line
     /// has a problem, the editor still opens and the status line shows the first problem.
     fn open_insert_line_editor(&mut self) {
-        // The event is on its way. An editor now would save it a second time.
+        // A save runs. An editor here saves the event a second time.
         if self.mutation_state == MutationState::Saving {
             return;
         }

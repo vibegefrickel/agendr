@@ -59,7 +59,7 @@ pub(in crate::app) const fn folded_case(key: KeyEvent) -> KeyEvent {
 }
 
 impl App {
-    /// Gives the question of the top modal. It gives nothing when no question is open.
+    /// Gives the question of the top modal. If no question is open, it gives nothing.
     pub fn question(&self) -> Option<Question> {
         let (text, answers, cancel) = match self.modal()? {
             Modal::DiscardConfirm => (

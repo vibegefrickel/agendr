@@ -216,8 +216,8 @@ fn field_columns(row: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(LABEL_COLUMNS), Constraint::Min(10)]).areas(row)
 }
 
-/// Builds the input of `field` if it takes typed text now. The alarm row shows the text around
-/// the field of its text step. The Notes wrap in their box of rows.
+/// If `field` takes typed text in its current step, builds its input. The alarm row shows the
+/// text around the field of its text step. The Notes wrap in their box of rows.
 fn input_row(form: &EventForm, field: FormField) -> Option<TextFieldView<'_>> {
     if field == FormField::Alarms {
         let input = form.alarm_state.text_input()?;

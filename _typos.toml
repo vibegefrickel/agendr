@@ -1,5 +1,4 @@
-# The spelling check of typos-cli. The words below are names, domain terms and test data, not
-# typos.
+# Names, domain terms and test data that typos-cli must accept.
 [default.extend-words]
 agendr = "agendr"
 tuilibr = "tuilibr"

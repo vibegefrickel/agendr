@@ -214,7 +214,7 @@ async fn day_with_all_day_event() -> App {
     app
 }
 
-/// Selects the event with `title` and gives its index in the visible events.
+/// Selects the visible event with `title`.
 fn select_title(app: &mut App, title: &str) {
     app.selected_event = app
         .visible_events()

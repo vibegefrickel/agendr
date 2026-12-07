@@ -62,15 +62,15 @@ pub fn resolve(zone: &TimeZone, local: civil::DateTime) -> LocalInstants {
 }
 
 /// Gives the first instant of a local day. A day that starts in a gap starts at the end of the
-/// gap, and a day that starts in an overlap starts at the earlier midnight.
+/// gap. A day that starts in an overlap starts at the earlier midnight.
 pub fn start_of_day(zone: &TimeZone, date: Date) -> Option<ZonedDateTime> {
     zone.to_ambiguous_zoned_datetime(date.to_datetime(civil::Time::midnight()))
         .compatible()
         .ok()
 }
 
-/// Gives the local date of the last moment of an interval, so that an end at the start of a day
-/// belongs to the day before, also after a gap. A zero-length interval keeps its date.
+/// Gives the local date of the last moment of an interval. An end at the start of a day belongs
+/// to the day before, also after a gap. A zero-length interval keeps its date.
 pub fn end_date(zone: &TimeZone, start: Timestamp, end: Timestamp) -> Date {
     let last_moment = if end > start {
         end - SignedDuration::from_nanos(1)
@@ -86,7 +86,7 @@ const MACHINE_ZONE_LINK: &str = "/etc/localtime";
 /// Gives the IANA name of a zone for the helper.
 ///
 /// A zone without a name, for example a POSIX rule in `TZ`, gives the name of the macOS zone
-/// setting, as the old zone crate did. Without that setting, the name is `UTC`.
+/// setting. Without that setting, the name is `UTC`.
 pub fn zone_name(zone: &TimeZone) -> String {
     zone.iana_name()
         .map(str::to_owned)
@@ -98,8 +98,7 @@ pub fn zone_name(zone: &TimeZone) -> String {
         .unwrap_or_else(|| "UTC".to_owned())
 }
 
-/// Gives the IANA name in a link target such as `/var/db/timezone/zoneinfo/Europe/Berlin`, so
-/// that the zone setting of macOS gives a name also when `TZ` holds a rule without one.
+/// Gives the IANA name in a link target such as `/var/db/timezone/zoneinfo/Europe/Berlin`.
 fn name_of_link(target: &Path) -> Option<String> {
     let (_, name) = target.to_str()?.rsplit_once("zoneinfo/")?;
     TimeZone::get(name).is_ok().then(|| name.to_owned())

@@ -119,7 +119,7 @@ fn the_delete_question_answers_y_and_keeps_on_other_keys() {
         app.status().map(|status| status.text.as_str()),
         Some("Event no longer exists")
     );
-    // Enter deleted before. It answers nothing now.
+    // Enter does not answer the delete question.
     let mut app = delete_app();
     assert_stays(&mut app, Mode::Delete);
 }

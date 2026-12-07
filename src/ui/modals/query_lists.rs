@@ -30,7 +30,7 @@ pub(in crate::ui) fn draw_search(frame: &mut Frame<'_>, app: &App, search: &Quer
     );
     let results = app.resolve_search_results(search);
     let colors = CalendarColors::new(&app.snapshot.calendars);
-    // A query can match thousands of events, so only the rows of the list area get built. The
+    // A query can match thousands of events, so the draw builds only the rows of the list area. The
     // offset puts the selection on the last row, as the scroll of a `List` from offset 0 does.
     let rows = usize::from(list_area.height).max(1);
     let offset = search.selected.saturating_sub(rows - 1);

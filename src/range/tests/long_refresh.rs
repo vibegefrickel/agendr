@@ -1,5 +1,6 @@
 use super::*;
 /// Copies the `EventKit` predicate limit: a span longer than four years loses its tail.
+///
 /// A request that starts at or after `fail_from` fails.
 struct FourYearBackend {
     inner: MockBackend,

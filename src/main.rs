@@ -56,7 +56,7 @@ async fn run(arguments: Cli) -> Result<()> {
         cli::print_notice(problem).context("writing the log file notice")?;
     }
     let use_mock = arguments.mock || config.backend.eq_ignore_ascii_case("mock");
-    // The demo run never touches the real cache: it would delete the real calendars.
+    // A demo run never touches the real cache, because a mock sync replaces the cached calendars.
     let cache_name = if use_mock {
         "mock-cache.sqlite3"
     } else {
@@ -96,7 +96,7 @@ struct StartupNotices {
     cache_recovery: Option<CacheRecovery>,
 }
 
-/// Starts the interactive calendar. It runs only when no subcommand handled the call.
+/// Starts the interactive calendar.
 async fn run_tui(
     config: Config,
     cache: Cache,
@@ -140,8 +140,9 @@ async fn run_tui(
     Ok(restored?)
 }
 
-/// Shows the startup problems in the status line, because the TUI hides stderr. The status line
-/// shows one text, so the backend error comes last.
+/// Shows the startup problems in the status line, because the TUI hides stderr.
+///
+/// The status line shows one text, so the backend error comes last.
 fn apply_startup_state(app: &mut App, notices: StartupNotices, startup_error: Option<String>) {
     if let Some(problem) = notices.log_problem {
         app.apply_update(WorkerUpdate::Error(problem));

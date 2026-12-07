@@ -27,8 +27,10 @@ struct DoctorReport<'a> {
     capabilities: Option<&'a CalendarCapabilities>,
 }
 
-/// Probes the system, the cache and the backend. A failed connection still gives a report.
-/// The caller gives the writer, so that the tests can read the report.
+/// Probes the system, the cache and the backend.
+///
+/// A failed connection still gives a report. The caller gives the writer, so that the tests can
+/// read the report.
 pub(crate) async fn run_doctor(
     config: &Config,
     cache: &Cache,
@@ -177,8 +179,7 @@ mod tests {
             service_path: Some(PathBuf::from("/nonexistent/agendr-service")),
             ..Config::default()
         };
-        // An invariant check, no regression test: with a helper build, the old code passes too.
-        // A path that is no file must never be a found helper.
+        // A path that is no file is never a found helper.
         assert!(helper_path(&config, false).is_none_or(|path| path.is_file()));
         assert!(helper_path(&config, true).is_none());
     }

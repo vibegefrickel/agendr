@@ -64,10 +64,10 @@ fn nth_weekday(code: &str) -> Option<String> {
     Some(format!("the {ordinal} {}", weekday_name(day)?))
 }
 
-/// Adds the days of a monthly or yearly rule to the sentence. A day that the sentence cannot name
-/// gives "on custom days", so that the sentence never claims a plain rule. More than one plain day
-/// gives "on custom days" too, because the wire has no set positions: "the first weekday" would
-/// read as every weekday.
+/// Adds the days of a monthly or yearly rule to the sentence. A day that the sentence cannot
+/// name gives "on custom days", so that the sentence never claims a plain rule. More than one
+/// plain day gives "on custom days" too, because the wire has no set positions. Without them,
+/// "the first weekday" reads as every weekday.
 fn with_days(sentence: String, days: &[String]) -> String {
     if days.is_empty() {
         return sentence;

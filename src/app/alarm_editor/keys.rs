@@ -135,7 +135,6 @@ impl EditableAlarmData {
         };
         match text_key(&key, buffer) {
             Some(TextKey::Edited(changed)) => return Some(Ok(changed)),
-            // The form opens the external editor.
             Some(TextKey::OpenEditor) => return None,
             None => {}
         }
@@ -174,7 +173,6 @@ impl EditableAlarmData {
         };
         match text_key(&key, text) {
             Some(TextKey::Edited(changed)) => return Some(Ok(changed)),
-            // The form opens the external editor.
             Some(TextKey::OpenEditor) => return None,
             None => {}
         }

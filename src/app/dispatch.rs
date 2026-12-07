@@ -6,8 +6,8 @@ use crate::app::{
     worker::{EventMutation, WorkerCommand},
 };
 
-/// What a key, pointer or command line handler asks for. Only `App::dispatch` makes a worker command
-/// from it, so that each event change gets its session at the moment it leaves the UI.
+/// What a key, pointer or command line handler asks for. Only `App::dispatch` makes a worker
+/// command from it, so that each event change gets its session at the moment it leaves the UI.
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,

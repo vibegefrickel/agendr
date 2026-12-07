@@ -1,15 +1,19 @@
 //! The insert line parser.
 //!
-//! One line of text describes a new event on the active date. The line never parses a date, and
-//! the caller gives all context, so the result never depends on the machine clock or `EventKit`.
+//! One line of text describes a new event on the active date. The line never parses a date. The
+//! caller gives all context, so the result never depends on the machine clock or `EventKit`.
 //!
-//! German and English phrases start the parts, anywhere in the line: a time (`um 12`, `12 Uhr`,
-//! `from 12 to 14`, `12-14`), a location (`im`, `in`, `bei`, `at`, `@`), the notes (`( … )`, `/`)
-//! a calendar (`im Kalender`, `in Kalender`, `in calendar`), a number of days (`3 Tage`,
-//! `for 3 days`) and a repeat (`täglich`, `jeden Mo und Do`, `every 2 weeks 5x`). The other words
-//! are the title.
-//! The first phrase of a part starts it, and the part runs to the next phrase, marker or
-//! parenthesis. The `/` notes run to the end of the line.
+//! German and English phrases start the parts, anywhere in the line:
+//!
+//! - a time: `um 12`, `12 Uhr`, `from 12 to 14`, `12-14`
+//! - a location: `im`, `in`, `bei`, `at`, `@`
+//! - the notes: `( … )`, `/`
+//! - a calendar: `im Kalender`, `in Kalender`, `in calendar`
+//! - a number of days: `3 Tage`, `for 3 days`
+//! - a repeat: `täglich`, `jeden Mo und Do`, `every 2 weeks 5x`
+//!
+//! The other words are the title. The first phrase of a part starts it, and the part runs to
+//! the next phrase, marker or parenthesis. The `/` notes run to the end of the line.
 
 mod calendar;
 mod days;
@@ -48,7 +52,6 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     let mut parts = split(input);
     let mut problems = vec![];
     let days = days_of(&mut parts);
-    // A repeat on listed weekdays moves the start to the first listed day.
     let date = parts
         .repeat
         .as_ref()
@@ -100,8 +103,8 @@ pub fn parse(input: &str, context: InsertLineContext<'_>) -> InsertLineParseResu
     result(draft, problems)
 }
 
-/// Gives the number of days of an all-day event. A multi-day event has no time, so with a time
-/// the days phrase goes back into the title at its place.
+/// Gives the number of days of an all-day event. A multi-day event has no time. With a time, the
+/// days phrase goes back into the title at its place.
 fn days_of(parts: &mut Parts<'_>) -> u32 {
     let Some(days) = parts.days.take() else {
         return 1;

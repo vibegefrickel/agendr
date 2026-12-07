@@ -50,7 +50,7 @@ pub enum ProtocolError {
     VersionMismatch {
         /// The protocol version that agendr speaks.
         expected: u64,
-        /// The protocol version that the helper reports. `None` if it reports none.
+        /// The protocol version that the helper reports. It is `None` if the helper sends none.
         received: Option<u64>,
     },
 }

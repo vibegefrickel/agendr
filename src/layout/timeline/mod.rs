@@ -61,7 +61,7 @@ fn timeline_viewport(
     grid_height: u16,
     window_minutes: u16,
 ) -> TimelineViewport {
-    // The finest step whose rows for the window fit. A compact terminal keeps 60-minute rows
+    // Pick the finest step whose rows fit the window. A compact terminal keeps 60-minute rows
     // and scrolls through the rest of the day.
     let minutes_per_row = ROW_STEPS
         .into_iter()

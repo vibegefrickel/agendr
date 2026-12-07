@@ -7,7 +7,7 @@ use crate::ui::{
 };
 use jiff::{Timestamp, civil::date};
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, style::Modifier};
-use tuilibr::frame::buffer;
+use tuilibr::frame::buffer::{self, row};
 
 /// Gives a January 2026 instant in Europe/Berlin, the zone of the fixed fixture clock.
 fn berlin(day: i8, hour: i8, minute: i8) -> Timestamp {
@@ -48,13 +48,6 @@ async fn app_with_events(starts: &[(&str, Timestamp)]) -> App {
         event.calendar_id.clone_from(&first);
     }
     app
-}
-
-/// Gives the text of one buffer row.
-fn row(buffer: &Buffer, y: u16) -> String {
-    (0..buffer.area.width)
-        .map(|x| buffer[(x, y)].symbol())
-        .collect()
 }
 
 /// Draws only the status bar into a buffer of `width` columns and one row.

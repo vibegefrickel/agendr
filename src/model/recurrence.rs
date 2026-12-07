@@ -17,7 +17,7 @@ pub enum RecurrenceFrequency {
     Yearly,
 }
 
-/// One recurrence rule of an event. `days_of_week` holds iCalendar codes (`MO` to `SU`).
+/// One recurrence rule of an event.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecurrenceRule {

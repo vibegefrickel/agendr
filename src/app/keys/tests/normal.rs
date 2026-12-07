@@ -73,13 +73,13 @@ async fn g_prefix_goes_to_today_the_date_jump_and_the_calendar_manager() {
     app.active_date = FIXED_DAY + 10.days();
 
     app.handle_key(key('g'));
-    assert_eq!(app.pending_prefix, Some(KeyPrefix::G));
+    assert!(app.pending_go);
     assert!(matches!(
         app.handle_key(key('t')),
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
     assert_eq!(app.active_date, FIXED_DAY);
-    assert_eq!(app.pending_prefix, None);
+    assert!(!app.pending_go);
 
     // `gg`, `gw`, `gm` and `ga` are no commands. The letter only ends the prefix.
     let zoom = app.zoom;
@@ -103,7 +103,7 @@ async fn g_prefix_goes_to_today_the_date_jump_and_the_calendar_manager() {
         Some(AppCommand::Worker(WorkerCommand::EnsureRange(_)))
     ));
     assert!(!app.should_quit);
-    assert_eq!(app.pending_prefix, None);
+    assert!(!app.pending_go);
     assert_eq!(app.zoom, Zoom::Days(1));
 
     app.handle_key(key('g'));
@@ -279,7 +279,7 @@ async fn refresh_retry_undo_and_redo_keys_dispatch_their_actions() {
         app.handle_key(key('R')),
         Some(AppCommand::Worker(WorkerCommand::RefreshRange(_)))
     ));
-    // The palette runs both actions too, so each action closes the overlays.
+    // The command line runs both actions too, so each action closes the overlays.
     for action in [UserAction::Refresh, UserAction::RetryVisibleRange] {
         app.handle_key(key(':'));
         assert!(app.execute_action(action.clone()).is_some(), "{action:?}");

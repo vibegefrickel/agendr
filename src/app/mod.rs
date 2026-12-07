@@ -65,7 +65,7 @@ pub use worker::{EventMutation, MutationEffect, WorkerCommand, WorkerUpdate, spa
 pub use zoom::Zoom;
 
 use crate::{
-    app::{calendar_forms::CalendarChange, history::PendingHistory, keys::KeyPrefix},
+    app::{calendar_forms::CalendarChange, history::PendingHistory},
     backend::BackendState,
     config::Config,
     model::{CalendarCapabilities, CalendarInfo, CalendarSource, Snapshot},
@@ -175,8 +175,8 @@ pub struct App {
 
     /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
     modal_stack: Vec<Modal>,
-    /// The first key of a two-key command, while the second key is still to come.
-    pending_prefix: Option<KeyPrefix>,
+    /// `g` waits for the second key of a go command: `t`, `d` or `c`.
+    pending_go: bool,
     /// The state of the pointer drag that moves an event.
     pub drag_session: DragSession,
     /// The largest Help scroll offset that still shows text. Only the renderer knows the
@@ -253,7 +253,7 @@ impl App {
             pending_calendar_selection: None,
             interaction_context: None,
             modal_stack: vec![],
-            pending_prefix: None,
+            pending_go: false,
             drag_session: DragSession::default(),
             help_scroll_limit: None,
             form_scroll_limit: None,

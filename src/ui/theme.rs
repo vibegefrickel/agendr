@@ -26,10 +26,11 @@ pub struct Palette {
     pub error: Color,
     /// Block borders.
     pub border: Color,
-    /// Subtle separators: the rule between the two Fortnight grids and the month grid. Dimmer
-    /// than the text.
+    /// The separators: the rule between the two Fortnight grids and the month grid. They are
+    /// dimmer than the text.
     pub border_muted: Color,
-    /// Hour and half-hour rules in the timeline. Dimmer than the text, so events stand out.
+    /// The hour and half-hour rules of the timeline. They are dimmer than the text, so that the
+    /// events stand out.
     pub grid: Color,
     /// The background of a Saturday or a Sunday column or cell. This is a fixed shade:
     /// `#1c1c1c` from the 256-color table, a small step above a dark terminal background, so

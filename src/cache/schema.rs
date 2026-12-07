@@ -102,8 +102,8 @@ fn migrate_to_v2(connection: &Connection) -> Result<()> {
 
 /// Clears the events and the coverage, and keeps the calendars and their visibility.
 fn migrate_to_v3(connection: &Connection) -> Result<()> {
-    // v2 used the `EventKit` identifier as the event key. All occurrences of a recurring event
-    // share that identifier, so the old rows cannot get an occurrence identity. The next refresh
+    // A v2 row keys the event by the `EventKit` identifier. All occurrences of a recurring event
+    // share that identifier, so a v2 row cannot get an occurrence identity. The next refresh
     // fetches the events again.
     connection.execute("DELETE FROM events", [])?;
     connection.execute("DELETE FROM fetched_ranges", [])?;

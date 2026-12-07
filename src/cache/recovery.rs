@@ -21,7 +21,7 @@ impl Cache {
         Self::open_with_recovery_using(path, |opened| Self::open(opened))
     }
 
-    /// Runs the recovery with a given open step, so that a test can change the files between the
+    /// Runs the recovery with a given open step. A test uses it to change the files between the
     /// backup and the open.
     pub(super) fn open_with_recovery_using(
         path: impl AsRef<Path>,

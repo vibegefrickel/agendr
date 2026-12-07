@@ -387,15 +387,15 @@ fn a_color_with_signed_hex_digits_is_no_color() {
             "Calendar color must use #RRGGBB",
             "{color:?}"
         );
-        assert!(!is_hex_color(color), "{color:?}");
+        assert!(parse_hex_color(color).is_none(), "{color:?}");
     }
-    assert!(is_hex_color("#336699"));
+    assert!(parse_hex_color("#336699").is_some());
 }
 
 #[test]
 fn every_color_choice_is_a_valid_uppercase_color() {
     for (name, hex) in CALENDAR_COLOR_CHOICES {
-        assert!(is_hex_color(hex), "{name}");
+        assert!(parse_hex_color(hex).is_some(), "{name}");
         assert_eq!(hex, hex.to_ascii_uppercase(), "{name}");
     }
 }

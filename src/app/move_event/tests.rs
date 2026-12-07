@@ -529,7 +529,7 @@ async fn a_failed_refresh_after_a_key_move_lets_the_next_key_move() {
         },
     });
     assert!(app.move_selected_event(0, 15).is_none());
-    // The worker sends this error and no snapshot when the refresh fails.
+    // When the refresh fails, the worker sends this error and no snapshot.
     app.apply_update(crate::app::worker::WorkerUpdate::Error(
         "Event saved, but refreshing its range failed: offline".into(),
     ));

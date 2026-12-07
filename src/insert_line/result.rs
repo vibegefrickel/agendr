@@ -36,7 +36,7 @@ pub struct InsertLineParseResult {
     /// The state of the line: ready, incomplete or invalid.
     pub status: InsertLineStatus,
     /// If the time resolves, the draft is present. An incomplete line and a line with an
-    /// unknown calendar also have a draft, so that the preview and the full editor can show it.
+    /// unknown calendar also have a draft. The preview and the full editor show it.
     pub draft: Option<InsertLineDraft>,
     /// The errors come first, then the parts that are missing.
     pub warnings: Vec<String>,
@@ -49,7 +49,7 @@ pub(super) enum Problem {
     Invalid(String),
 }
 
-/// Builds the result. An error makes the line invalid, a missing part makes it incomplete.
+/// Builds the result. An error makes the line invalid. A missing part makes it incomplete.
 pub(super) fn result(
     draft: Option<InsertLineDraft>,
     problems: Vec<Problem>,

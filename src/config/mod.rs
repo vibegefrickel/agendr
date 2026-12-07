@@ -45,8 +45,9 @@ pub struct EventConfig {
     pub move_step_minutes: u16,
 }
 
-/// The hours of the time grid, like "Day starts at" and "Day ends at" in
-/// Calendar.app. The window between them fits onto the screen. The rest of the day scrolls.
+/// The hours of the time grid, like "Day starts at" and "Day ends at" in Calendar.app.
+///
+/// The window between them fits onto the screen. The rest of the day scrolls.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TimelineConfig {

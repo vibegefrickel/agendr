@@ -108,7 +108,7 @@ pub(super) async fn synchronize(
     updates.send_or_drop(WorkerUpdate::Syncing(false));
 }
 
-/// Forgets the coverage outside the window when `outside` asks for it. Then it makes sure that
+/// If `outside` asks for it, forgets the coverage outside the window. Then it makes sure that
 /// agendr has calendar access and loads the metadata and all events of the window.
 async fn refresh_window(
     backend: &Arc<dyn CalendarBackend>,

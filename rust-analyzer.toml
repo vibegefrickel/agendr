@@ -1,9 +1,8 @@
-# The rust-analyzer settings of the project. rust-analyzer reads them from the project root in
-# every editor. Editor settings such as inlay hints and completion live in the editor config.
+# rust-analyzer reads this file in every editor. Inlay hints and completion stay in the editor
+# config.
 
 [check]
-# The editor shows the clippy diagnostics with the lint table from Cargo.toml. The editor
-# shows exactly what `just check` fails on.
+# The editor shows the clippy diagnostics that fail `just check`.
 command = "clippy"
 extraArgs = ["--all-targets"]
 

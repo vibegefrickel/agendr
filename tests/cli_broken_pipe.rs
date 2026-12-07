@@ -13,7 +13,7 @@ use tempfile::tempdir;
 
 /// Runs a command whose stdout reader is gone before the first write, as with `| head -0`.
 ///
-/// The reader closes the pipe before agendr writes. Thus each write fails with `EPIPE`, and the
+/// The reader closes the pipe before agendr writes. Each write then fails with `EPIPE`, and the
 /// result does not depend on the speed of the two processes.
 fn run_with_early_closed_stdout(args: &[&str]) -> io::Result<Output> {
     let directory = tempdir()?;

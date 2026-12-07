@@ -21,7 +21,7 @@ use crate::model::{
 use async_trait::async_trait;
 use tokio::sync::broadcast;
 
-/// The connection state of the helper, which the status bar and the worker show and react to.
+/// The connection state of the helper. The status bar shows it, and the worker reacts to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendState {
     /// The helper process is starting.

@@ -161,8 +161,8 @@ fn validation_errors_have_the_exact_status_text() {
 #[test]
 fn to_rule_rejects_a_zero_interval_and_a_weekly_rule_without_days() {
     let start = date(2026, 12, 1);
-    // The load gives such rules as Unsupported, so the form never holds this state. The guards
-    // protect `to_rule` if a caller builds the data by hand.
+    // The load gives such rules as Unsupported, so the form never holds this state. If a caller
+    // builds the data by hand, the guards protect `to_rule`.
     let zero = RecurrenceEditorData::from_rule(plain_rule(RecurrenceFrequency::Daily, 0, &[]));
     assert_eq!(
         zero.to_rule(start, &UTC_ZONE),

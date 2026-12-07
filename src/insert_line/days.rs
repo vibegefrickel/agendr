@@ -1,5 +1,5 @@
-//! The days phrase of the insert line: `3 Tage`, `für 3 Tage`, `3 days`, `for 3 days` and the
-//! weeks `2 Wochen`, `for 2 weeks` give an all-day event over that number of days.
+//! The days phrase of the insert line: `3 Tage`, `für 3 Tage`, `3 days`, `for 3 days`, and the
+//! weeks `2 Wochen`, `for 2 weeks`. The phrase gives an all-day event over that number of days.
 
 use super::phrases::{is_word_of, number, same_word};
 use std::ops::RangeInclusive;

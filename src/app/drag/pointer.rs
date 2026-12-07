@@ -25,7 +25,7 @@ impl App {
             PointerAction::Press | PointerAction::Scroll { .. }
         ) {
             // A click or the wheel ends a waiting `g`, like any key that is no go key.
-            self.pending_prefix = None;
+            self.pending_go = false;
         }
         match pointer.action {
             PointerAction::Press if pointer.button == Some(PointerButton::Primary) => {

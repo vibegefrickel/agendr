@@ -22,8 +22,9 @@ use std::{
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt as _, util::SubscriberInitExt as _};
 use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
-/// Writes the help, the version or the usage error of clap. A usage error ends agendr with exit
-/// code 1. A closed stdout ends `--help` without an error.
+/// Writes the help, the version or the usage error of clap.
+///
+/// A usage error ends agendr with exit code 1. A closed stdout ends `--help` without an error.
 pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     match error.print() {
         Err(problem) if problem.kind() != io::ErrorKind::BrokenPipe => return Err(problem.into()),
@@ -36,8 +37,7 @@ pub(crate) fn finish_parse(error: &clap::Error) -> Result<ExitCode> {
     })
 }
 
-/// The notice for a quarantined cache on stderr and in the TUI status. It names the quarantined
-/// files, so that the user can find them.
+/// The notice for a quarantined cache on stderr and in the TUI status.
 pub(crate) fn cache_recovery_notice(quarantined_paths: &[std::path::PathBuf]) -> String {
     let mut notice = String::from("agendr found a corrupt cache and moved it to quarantine");
     if !quarantined_paths.is_empty() {
@@ -73,8 +73,7 @@ pub(crate) fn print_notice(notice: &str) -> io::Result<()> {
     write_notice(&mut io::stderr(), notice)
 }
 
-/// A closed stderr loses only the notice, and the TUI status line shows it too. Thus agendr
-/// ignores that error. Each other write error goes to the caller.
+/// Ignores a closed stderr, because the TUI status line shows the notice too.
 fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
     match writeln!(stderr, "{notice}") {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
@@ -82,12 +81,13 @@ fn write_notice(stderr: &mut impl Write, notice: &str) -> io::Result<()> {
     }
 }
 
-/// Sends diagnostics to `agendr.log`, because the TUI owns the screen. If `stderr` is true, a
-/// command also logs to stderr. A log problem does not stop agendr. The return value carries the
-/// problem to the status line or stderr.
+/// Sends diagnostics to `agendr.log`, because the TUI owns the screen.
+///
+/// If `stderr` is true, a command also logs to stderr. A log problem does not stop agendr. The
+/// return value carries the problem to the status line or stderr.
 pub(crate) fn init_logging(log_folder: &Path, stderr: bool) -> Option<String> {
     let (filter, invalid) = log_filter(std::env::var(LOG_FILTER_VARIABLE).ok().as_deref());
-    let (file_layer, problem) = match open_log(log_folder) {
+    let (file_layer, problem) = match CappedLog::open(log_folder.join(LOG_FILE_NAME), DEFAULT_CAP) {
         Ok(file) => (
             Some(fmt::layer().with_ansi(false).with_writer(Arc::new(file))),
             None,
@@ -111,14 +111,10 @@ pub(crate) fn init_logging(log_folder: &Path, stderr: bool) -> Option<String> {
     problem
 }
 
-/// Opens the log in its folder. `CappedLog::open` makes the folder, because the log is the first
-/// file that agendr opens.
-fn open_log(log_folder: &Path) -> io::Result<CappedLog> {
-    CappedLog::open(log_folder.join(LOG_FILE_NAME), DEFAULT_CAP)
-}
-
-/// Parses the `AGENDR_LOG` value. An empty or invalid value gives the default filter. An invalid
-/// value also gives its parse error for the log.
+/// Parses the `AGENDR_LOG` value.
+///
+/// An empty or invalid value gives the default filter. An invalid value also gives its parse
+/// error for the log.
 fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     let Some(directives) = directives.filter(|directives| !directives.trim().is_empty()) else {
         return (EnvFilter::new(DEFAULT_LOG_FILTER), None);
@@ -171,8 +167,9 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
     }
 }
 
-/// Writes the result of `agendr cache prune`. The rows are gone also after a failed vacuum, so
-/// that failure gives a hint and no error.
+/// Writes the result of `agendr cache prune`.
+///
+/// A failed vacuum gives a hint and no error, because the prune removed the rows already.
 fn write_prune_report(
     out: &mut impl Write,
     removed: usize,
@@ -318,8 +315,8 @@ mod tests {
 
     #[test]
     fn a_second_log_start_reports_the_problem() {
-        // This is the only test of the binary that sets the global subscriber. If a test ran before
-        // it in the same process, the first start also fails, so both results count.
+        // Only this test sets the global subscriber. If another test runs first in the same
+        // process, the first start fails too, so both results count.
         const PROBLEM: &str =
             "agendr cannot start the log: a global default trace dispatcher has already been set";
         let directory = tempfile::tempdir().unwrap();

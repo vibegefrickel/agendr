@@ -1,4 +1,4 @@
-# The TOML format of the manifests and the configs: 100 columns, as the Rust and the markdown.
+# 100 columns, as in the Rust code and the markdown.
 [formatting]
 column_width = 100
 align_comments = false

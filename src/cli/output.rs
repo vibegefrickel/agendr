@@ -85,8 +85,9 @@ pub(super) mod tests {
         }
     }
 
-    /// Writes a helper script that answers each request with the number 7 as its result. The
-    /// connect succeeds, and each call fails, because no reply type decodes from a number.
+    /// Writes a helper script that answers each request with the number 7 as its result.
+    ///
+    /// The connect succeeds, and each call fails, because no reply type decodes from a number.
     #[cfg(unix)]
     pub(in crate::cli) fn answering_helper_script(
         directory: &std::path::Path,

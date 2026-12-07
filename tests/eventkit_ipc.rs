@@ -7,7 +7,7 @@
 use agendr::backend::{CalendarBackend, EventKitBackend};
 use std::{path::PathBuf, process::Stdio};
 
-/// The debug helper. If it is not built, `None`, so that the test skips.
+/// Gives the path of the debug helper, or `None` without a build.
 fn built_service() -> Option<PathBuf> {
     let service = std::env::var_os("AGENDR_SERVICE").map_or_else(
         || PathBuf::from("macos-calendar-service/.build/debug/agendr-service"),

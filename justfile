@@ -1,4 +1,4 @@
-# The task runner. `just` lists the recipes. `just check` is the gate that a commit must pass.
+# `just check` is the gate that a commit must pass.
 # Homebrew's rustup is keg-only, so this file puts the toolchain shims on PATH.
 
 set shell := ["zsh", "-euo", "pipefail", "-c"]
@@ -23,13 +23,12 @@ fmt:
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets. The lint table lives in Cargo.toml. Every warning is an error here through
-# `CARGO_BUILD_WARNINGS=deny`, which changes no compiler flag, so rust-analyzer and the gate share
-# their artifacts.
+# Clippy over all targets, with every warning as an error. `CARGO_BUILD_WARNINGS=deny` changes no
+# compiler flag, so rust-analyzer and the gate share their artifacts.
 lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --release --all-targets
 
-# Apply the lint and formatting fixes clippy and rustfmt can do on their own.
+# Apply the automatic fixes of clippy and rustfmt.
 fix:
     cargo clippy --release --all-targets --fix --allow-dirty --allow-staged
     cargo fmt
@@ -80,8 +79,7 @@ deny:
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
-# The full gate. `audit` runs the nextest suite through cargo insta, so `check` has no separate
-# `test` step and runs the suite once.
+# The full gate. `audit` runs the test suite, so `check` has no `test` step.
 check: fmt-check lint swift-lint audit doc-test doc deny
 
 # The checks outside cargo, one text in every repository: the TOML format, the justfile format,

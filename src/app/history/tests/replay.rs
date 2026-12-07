@@ -265,7 +265,7 @@ async fn a_second_undo_waits_for_the_reply_of_the_first() {
     let undo = app
         .execute_action(UserAction::Undo)
         .expect("a confirmed move must be reversible");
-    // The record is staged until the dispatch, and pending until the reply.
+    // The record stays staged until the dispatch and pending until the reply.
     assert!(app.execute_action(UserAction::Undo).is_none());
     assert_eq!(
         status_text(&app),

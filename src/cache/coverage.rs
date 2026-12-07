@@ -238,8 +238,8 @@ fn overlapping_ranges(
     )
 }
 
-/// Reads the `(starts_at, ends_at)` rows of a coverage query as text. The callers parse each row
-/// only when they reach it, so a loop that stops early does not parse the rest.
+/// Reads the `(starts_at, ends_at)` rows of a coverage query as text. A caller parses a row only
+/// when it reaches it. Thus a loop that stops early skips the rest.
 fn select_ranges(
     connection: &Connection,
     sql: &str,

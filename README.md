@@ -5,7 +5,7 @@ set up in macOS: iCloud, Google, Exchange, CalDAV, local, subscribed and birthda
 never sees your account passwords and has no sync of its own. Apple's EventKit does all the
 calendar work.
 
-The keys follow Neovim, the data comes from Apple Calendar. agendr has one timeline with a zoom
+The keys follow Neovim. The data comes from Apple Calendar. agendr has one timeline with a zoom
 from one day to one hundred years. It has a command line, full event editing, recurring
 events, alarms, search and an offline cache.
 
@@ -201,7 +201,7 @@ and `agendr::backend::eventkit`. CAUTION: Do not share `trace` logs. They contai
        + preferences                                        + configured accounts
 ```
 
-The Rust binary draws the views and keeps the cache. A small Swift helper, `agendr-service`, is the
+The Rust binary draws the views and keeps the cache. A Swift helper, `agendr-service`, is the
 only part that talks to EventKit. The binary starts the helper and talks to it over stdin and
 stdout. It opens no network socket. [docs/ipc.md](docs/ipc.md) describes the protocol and how to
 recover from helper errors.

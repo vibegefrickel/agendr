@@ -6,13 +6,6 @@ use jiff::civil::Date;
 use tuilibr::frame::PrefixKey;
 use tuilibr::text_field::TextField;
 
-/// The first key of a two-key command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum KeyPrefix {
-    /// `g` waits for the second key of a go command: `t`, `d` or `c`.
-    G,
-}
-
 /// The keys after `g` with their actions, so that the key handler and the which-key hint of the
 /// bar read one table.
 pub const GO_KEYS: [(PrefixKey<'static>, UserAction); 3] = [
@@ -34,7 +27,7 @@ const fn go_key(key: &'static str, label: &'static str) -> PrefixKey<'static> {
 type DateMove = fn(&mut App, i32);
 
 impl App {
-    /// Tells if the event editor or the details pane of the Calendar Manager holds a change.
+    /// Tells whether the event editor or the details pane of the Calendar Manager holds a change.
     fn has_unsaved_form(&self) -> bool {
         // The Help sits above the details pane, and the lookup searches the whole modal stack.
         let details_changed = || {
@@ -98,7 +91,7 @@ impl App {
 
     /// Runs the key after a `g` prefix, so that `g` means go in every tuilibr app.
     fn handle_pending_g(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
-        self.pending_prefix = None;
+        self.pending_go = false;
         let action = GO_KEYS.into_iter().find_map(|(row, action)| {
             let KeyCode::Char(typed) = key.code else {
                 return None;
@@ -113,12 +106,12 @@ impl App {
 
     /// Tells whether `g` waits for its second key, so that the bar shows the go keys.
     pub const fn waits_for_go_key(&self) -> bool {
-        matches!(self.pending_prefix, Some(KeyPrefix::G))
+        self.pending_go
     }
 
     /// Dispatches a key of the normal mode: navigation, selection, event actions and overlays.
     fn handle_normal(&mut self, key: KeyEvent, today: Date) -> Option<AppCommand> {
-        if self.pending_prefix == Some(KeyPrefix::G) {
+        if self.pending_go {
             return self.handle_pending_g(key, today);
         }
         if let Some((navigate, direction)) = self.date_move(key) {
@@ -135,7 +128,7 @@ impl App {
             KeyCode::Char('-') => return self.execute_action(UserAction::ZoomOut),
             KeyCode::PageUp if self.zoom.has_time_grid() => self.scroll_timeline(-120),
             KeyCode::PageDown if self.zoom.has_time_grid() => self.scroll_timeline(120),
-            KeyCode::Char('g') => self.pending_prefix = Some(KeyPrefix::G),
+            KeyCode::Char('g') => self.pending_go = true,
             KeyCode::Char('t') => return self.execute_action_at(UserAction::Today, today),
             KeyCode::Char('m') => return self.execute_action(UserAction::OpenCalendarManager),
             KeyCode::Char('/') => return self.execute_action(UserAction::Search),

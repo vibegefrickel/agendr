@@ -23,8 +23,10 @@ pub(super) struct GapDiagnostics<'a> {
     pub(super) cache_before: Option<usize>,
 }
 
-/// Logs the counts of one gap at `debug`. The lines with event titles are `trace` events in a
-/// `pipeline` span with the UTC start date, so that a filter can select one day.
+/// Logs the counts of one gap at `debug`.
+///
+/// The lines with event titles are `trace` events in a `pipeline` span with the UTC start date,
+/// so that a filter can select one day.
 pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Option<&[Event]>) {
     if tracing::enabled!(target: PIPELINE, Level::DEBUG) {
         let unique = gap
@@ -68,9 +70,11 @@ pub(super) fn pipeline_log(gap: &GapDiagnostics<'_>, phase: &str, persisted: Opt
     }
 }
 
-/// Logs the IDs that occur more than once in one gap and, after the write, how many fetched
-/// occurrences the cache holds. Two occurrences with one ID overwrite each other in the cache, so
-/// this log shows lost occurrences. IDs and instants go to `debug`, the titles only to `trace`.
+/// Logs the IDs that occur more than once in one gap.
+///
+/// After the write, it also logs how many fetched occurrences the cache holds. Two occurrences
+/// with one ID overwrite each other in the cache, so this log shows lost occurrences. IDs and
+/// instants go to `debug`, the titles only to `trace`.
 pub(super) fn cache_identity_log(
     gap: &GapDiagnostics<'_>,
     phase: &str,

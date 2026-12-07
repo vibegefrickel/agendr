@@ -5,14 +5,13 @@ allow-expect-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 allow-panic-in-tests = true
-# Private binary: no exported API to keep stable.
+# agendr has no public API to keep stable.
 avoid-breaking-exported-api = false
-# Small functions with one-line docs (AGENTS.md). `too_many_lines` is the size limit, and
-# `cognitive_complexity` is the limit of the branches, as in tuilibr.
+# The function limits of AGENTS.md, as in tuilibr.
 too-many-arguments-threshold = 7
 too-many-lines-threshold = 150
 cognitive-complexity-threshold = 25
-# Local names that read fine in this codebase.
+# The short local names that clippy accepts.
 allowed-idents-below-min-chars = [
   "i",
   "j",

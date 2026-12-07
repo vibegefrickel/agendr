@@ -49,7 +49,6 @@ fn rejects_unknown_and_invalid_top_level_settings_with_field_context() {
 fn rejects_invalid_runtime_settings_instead_of_silently_falling_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
-    // The zoom replaced the views, so the old key is an unknown field.
     fs::write(&path, "default_view = \"week\"\n").unwrap();
     let error = format!("{:#}", Config::load_from(&path).unwrap_err());
     assert!(error.contains("unknown field") && error.contains("default_view"));

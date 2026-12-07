@@ -1,8 +1,8 @@
 //! Maps the calendar colors onto the colors of the terminal theme. The theme defines the
 //! sixteen ANSI colors, so an event looks like the rest of the screen. A calendar goes to the
 //! free slot with the nearest hue and brightness, so that the calendars stay apart on the
-//! screen. Red and green come last: red marks today, and green marks the enabled calendars. A
-//! calendar takes them only when the other eight slots are taken. A selected box takes the
+//! screen. Red and green come last: red marks today, and green marks the enabled calendars. If
+//! the other eight slots are full, a calendar takes them too. A selected box takes the
 //! partner slot of its color (`selected_color` in the theme).
 
 use super::theme::palette;

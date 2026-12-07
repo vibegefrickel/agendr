@@ -1,5 +1,6 @@
-//! The one-time move from the old folder to the XDG folders. The old folder held the cache, the
-//! log and a config file, so each kind of file moves to its own new folder.
+//! The one-time move from the old folder to the XDG folders.
+//!
+//! Each kind of file moves to its own new folder: the cache, the log and the config file.
 
 use super::Folders;
 use std::{
@@ -9,8 +10,7 @@ use std::{
 use tracing::Level;
 use tuilibr::dirs::{Moved, move_once_with};
 
-/// One step of the move. The move runs before the logger starts, so the caller logs the steps
-/// later.
+/// One step of the move.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderMove {
     /// agendr moved the file.
@@ -27,8 +27,7 @@ pub enum FolderMove {
         /// The new folder that agendr uses.
         new: PathBuf,
     },
-    /// The new file is a complete copy, but agendr cannot remove the old file. The old file
-    /// stays.
+    /// The new file is a complete copy, but agendr cannot remove the old file.
     OldStays {
         /// The old file that stays.
         from: PathBuf,
@@ -50,8 +49,9 @@ pub enum FolderMove {
     RemovedOldFolder(PathBuf),
 }
 
-/// Writes the steps of one move to the log. The move runs before the logger starts, so the
-/// caller gives the steps later.
+/// Writes the steps of one move to the log.
+///
+/// The move runs before the logger starts, so the caller gives the steps later.
 pub fn log_moves(moves: &[FolderMove]) {
     let moved = moves
         .iter()
@@ -66,9 +66,11 @@ pub fn log_moves(moves: &[FolderMove]) {
 }
 
 impl FolderMove {
-    /// The log level of the step. The default filter shows only warnings, so a move is a
-    /// warning: the log must keep where the files went. An old file that stays gives a "both
-    /// exist" step at each start, so that step is a warning only in the run that moved a file.
+    /// The log level of the step.
+    ///
+    /// The default filter shows only warnings, so a move is a warning: the log must keep where
+    /// the files went. An old file that stays gives a "both exist" step at each start, so that
+    /// step is a warning only in the run that moved a file.
     pub(super) const fn level(&self, moved: bool) -> Level {
         match self {
             Self::Failed { .. } => Level::ERROR,
@@ -109,7 +111,7 @@ impl fmt::Display for FolderMove {
     }
 }
 
-/// The kinds of files in the old folder. Each kind has its own new folder.
+/// The kinds of files in the old folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Config,
@@ -118,8 +120,10 @@ enum Kind {
 }
 
 impl Kind {
-    /// The kind of a file in the old folder, from its name. The cache names include the WAL
-    /// pair, the quarantined copies and the recovery backups. Other files stay where they are.
+    /// The kind of a file in the old folder, from its name.
+    ///
+    /// The cache names include the WAL pair, the quarantined copies and the recovery backups.
+    /// Other files stay where they are.
     fn of(name: &str) -> Option<Self> {
         if name == "config.toml" {
             Some(Self::Config)
@@ -141,9 +145,11 @@ impl Kind {
         }
     }
 
-    /// Whether the files of this kind can move. A symlink counts as a folder, also when it points
-    /// nowhere: agendr never writes through it. A config folder without `config.toml` takes the
-    /// old file, because the old agendr read the old file in that case.
+    /// Whether the files of this kind can move.
+    ///
+    /// A symlink counts as a folder, also when it points nowhere: agendr never writes through it.
+    /// A config folder without `config.toml` takes the old file, because the old file is the
+    /// active config.
     fn can_move(self, folders: &Folders) -> bool {
         let folder = self.folder(folders);
         match fs::symlink_metadata(folder) {

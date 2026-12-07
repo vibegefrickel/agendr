@@ -1,5 +1,4 @@
-# The pinned toolchain of this repository. rustup reads it, so `cargo`, `rustfmt`, `clippy`
-# and `rust-analyzer` use the same version.
+# rustup reads this file, so `cargo`, `rustfmt`, `clippy` and `rust-analyzer` use one version.
 [toolchain]
 channel = "stable"
 components = ["rustfmt", "clippy", "rust-analyzer", "rust-src", "llvm-tools-preview"]

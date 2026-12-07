@@ -127,23 +127,17 @@ pub struct MonthHitGeometry {
     pub event_regions: Vec<CalendarEventRegion>,
 }
 
-/// The geometry that a year renderer emits: one cell for each day, no events. The Years level
-/// uses it with one cell for each year, and the date of a year cell is the active date in that
-/// year.
+/// The geometry that a year renderer emits: one cell for each day, no events.
+///
+/// The Years level has one cell for each year. The date of a year cell is the active date in
+/// that year.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YearHitGeometry {
-    /// The drawn cells. A cell is a day in the Year level and a year in the Years level.
+    /// The drawn cells.
     pub cells: Vec<CalendarMonthCell>,
 }
 
 /// Calendar-view geometry that converts screen positions to logical targets.
-///
-/// - `Day`: the time grid with one column.
-/// - `Week`: the time grid with more columns.
-/// - `Fortnight`: the two stacked week grids from top to bottom.
-/// - `Month`: the day grid of the Month level.
-/// - `Year`: the day cells of the Year level.
-/// - `Years`: the year cells of the Years level.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarHitGeometry {
     /// The time grid with one column.
@@ -205,8 +199,9 @@ impl CalendarHitGeometry {
         }
     }
 
-    /// Returns the slot under a point and ignores event regions. A drop lands on the grid,
-    /// even where the dragged event or another event covers it.
+    /// Returns the slot under a point and ignores event regions.
+    ///
+    /// A drop lands on the grid, also where the dragged event or another event covers it.
     pub fn drop_hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
         match self {
             Self::Day(geometry) | Self::Week(geometry) => geometry.slot_hit_test(x, y),
@@ -217,8 +212,9 @@ impl CalendarHitGeometry {
         }
     }
 
-    /// Gives the date of the day under a point: a Month cell or a Fortnight day column. On these
-    /// levels the keys act on the active date only. The other levels give no date.
+    /// Gives the date of the day under a point: a Month cell or a Fortnight day column.
+    ///
+    /// On these levels the keys act on the active date only. The other levels give no date.
     pub fn day_cell_date(&self, x: u16, y: u16) -> Option<Date> {
         match (self, self.drop_hit_test(x, y)) {
             (Self::Month(_), CalendarHitTarget::EmptyCalendarCell { date })

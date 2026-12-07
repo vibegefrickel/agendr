@@ -154,7 +154,7 @@ async fn a_fully_covered_row_has_no_today_now_line() {
         .find(|y| row_text(&buffer, day_row(&geometry, today, *y)).contains("Standup"))
         .expect("the title shows whole");
     assert_eq!(title_y, expected_now_y(&geometry));
-    // The box fills the column, so the free cells are none and the line draws nothing.
+    // The box fills the column, so that no cell is free and the line draws nothing.
     assert_eq!(free_cells(&buffer, &geometry, today, title_y), 0);
     let row = day_row(&geometry, today, title_y);
     assert!(!row_text(&buffer, row).contains('━'));

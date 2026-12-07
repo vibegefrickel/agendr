@@ -65,7 +65,7 @@ pub enum CalendarError {
     ReadOnly,
     /// The calendar does not accept a new title or color.
     CannotModifyMetadata,
-    /// The calendar cannot be deleted.
+    /// The calendar does not allow a delete.
     CannotDelete,
     /// No source has the requested id.
     SourceNotFound,
@@ -163,7 +163,7 @@ pub struct RenameCalendarRequest {
 /// step.
 pub type RenameCalendarResponse = CalendarInfo;
 
-/// Asks the helper to change the color of a calendar. Protocol v2 accepts only `#RRGGBB`.
+/// Asks the helper to change the color of a calendar. The helper accepts only `#RRGGBB`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SetCalendarColorRequest {

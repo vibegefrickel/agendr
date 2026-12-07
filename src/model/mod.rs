@@ -1,5 +1,5 @@
 //! The provider-neutral calendar model. The IPC protocol, the cache and the views share these
-//! types, so a field change here is a wire format change.
+//! types. A field change here changes the wire format.
 
 mod alarm;
 mod calendar;

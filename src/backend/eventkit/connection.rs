@@ -20,8 +20,8 @@ use tokio::{
     sync::{Mutex, broadcast, mpsc, oneshot},
 };
 
-/// The log target of the client. It stays the parent module, so that the log lines keep their
-/// target.
+/// The log target of the client. It names the parent module, so that all client lines share
+/// one target.
 const LOG_TARGET: &str = "agendr::backend::eventkit";
 
 /// The callers that wait for a reply, by request ID.
@@ -137,9 +137,9 @@ impl EventKitBackend {
         if resources.writer.lock().await.is_some() {
             return Ok(());
         }
-        // The own process group keeps the Ctrl-C and Ctrl-\ of the terminal away from the
-        // helper while the external editor runs in cooked mode. The drop and the end of stdin
-        // still stop it.
+        // The terminal sends Ctrl-C and Ctrl-\ to its foreground process group. The own group
+        // keeps them from the helper while the external editor runs in cooked mode. The drop and
+        // the end of stdin still stop it.
         let mut child = Command::new(&resources.service)
             .process_group(0)
             .stdin(Stdio::piped())
@@ -258,7 +258,6 @@ async fn close_connection(resources: &ConnectionResources, terminal_error: Backe
     drop(waiting);
     *resources.writer.lock().await = None;
     *resources.child.lock().await = None;
-    // A restart does not repair a version mismatch, so the mismatch stays the last state.
     if mismatch {
         resources
             .states

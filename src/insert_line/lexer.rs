@@ -96,7 +96,7 @@ pub(super) fn split(input: &str) -> Parts<'_> {
         depth: 0,
     };
     let mut index = 0;
-    // A bare hour is a time as the first word, or directly after a repeat at the start, so that
+    // A bare hour is a time as the first word or directly after a leading repeat. Thus
     // `täglich 9 Laufen` is daily at 9:00.
     let mut hour_start = 0;
     while let Some(rest) = words.get(index..)

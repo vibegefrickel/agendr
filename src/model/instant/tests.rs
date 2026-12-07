@@ -73,7 +73,8 @@ fn every_text_form_matches_the_old_writer() {
 
 #[test]
 fn a_cached_row_of_the_old_writer_parses_and_writes_back_byte_identical() {
-    // A row of `fetched_ranges` and an event payload that `agendr --mock` wrote with the old writer.
+    // A row of `fetched_ranges` and an event payload that `agendr --mock` wrote with the old
+    // writer.
     let fetched = [
         "2026-11-18T23:00:00+00:00",
         "2026-11-20T23:00:00+00:00",

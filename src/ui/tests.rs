@@ -703,10 +703,7 @@ async fn the_notes_box_wraps_a_long_note_and_scrolls_to_the_cursor() {
 
 /// The text of row `y` of a 120x40 frame. Row 38 is the bar, row 39 the omnibox.
 fn frame_row(app: &mut App, y: u16) -> String {
-    let buffer = test_support::render_buffer(app, 120, 40);
-    (0..buffer.area.width)
-        .map(|x| buffer[(x, y)].symbol().to_owned())
-        .collect()
+    buffer::row(&test_support::render_buffer(app, 120, 40), y)
 }
 
 /// The text of the omnibox row of a 120x40 frame.

@@ -135,8 +135,8 @@ impl io::Write for LimitedWriter {
     }
 }
 
-/// Counts the writes of a run that completes, and then makes sure that each single write failure
-/// ends the run with an error.
+/// Makes sure that each single write failure of a complete run ends the run with an error.
+///
 /// `$call` is a future expression that writes to `$out`.
 macro_rules! assert_each_write_failure_is_reported {
     ($out:ident, $call:expr) => {{

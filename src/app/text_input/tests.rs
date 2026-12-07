@@ -43,8 +43,7 @@ fn text_key_reports_a_changed_text_a_cursor_move_and_the_editor_key() {
     assert_eq!(field.text(), "");
 }
 
-/// Types `text`, moves two characters to the left, deletes one and types `X`. The old code
-/// only pushed and popped at the end, so it gave `text` without its last character plus `X`.
+/// Types `text`, moves two characters to the left, deletes one and types `X`.
 fn edit_in_the_middle(app: &mut App, text: &str) {
     for character in text.chars() {
         app.handle_key(key(character));

@@ -150,7 +150,7 @@ impl App {
 
     /// Answers the discard question: `y` saves, `n` discards, Esc goes back to the form.
     pub(in crate::app) fn handle_discard_confirm(&mut self, key: KeyEvent) -> Option<AppCommand> {
-        // Both cases of `y` and `n` answer, as before.
+        // Both cases of `y` and `n` answer.
         match self.question_choice(&folded_case(key), &[])? {
             // The details pane of the Calendar Manager asks the same question.
             Choice::Picked(index) if self.calendar_details().is_some() => {

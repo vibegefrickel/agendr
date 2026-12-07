@@ -12,7 +12,7 @@ use crate::{
     app::worker::WorkerCommand,
     model::{
         CalendarCapabilities, CalendarSource, CreateCalendarRequest, RenameCalendarRequest,
-        SetCalendarColorRequest,
+        SetCalendarColorRequest, parse_hex_color,
     },
 };
 use tuilibr::text_field::TextField;
@@ -181,7 +181,7 @@ impl CalendarForm {
         if self.title.text().trim().is_empty() {
             return Err("Calendar title is required".into());
         }
-        if !is_hex_color(self.color.text()) {
+        if parse_hex_color(self.color.text()).is_none() {
             return Err("Calendar color must use #RRGGBB".into());
         }
         let source = self
@@ -194,11 +194,6 @@ impl CalendarForm {
             source_id: source.id.clone(),
         })
     }
-}
-
-/// Shares the `#RRGGBB` check between the create form and the color of the details pane.
-fn is_hex_color(color: &str) -> bool {
-    crate::model::parse_hex_color(color).is_some()
 }
 
 /// The calendar attribute that one worker command of the details pane changes.
@@ -262,7 +257,7 @@ impl CalendarTextForm {
                 }))
             }
             CalendarAttribute::Color => {
-                if !is_hex_color(self.value.text()) {
+                if parse_hex_color(self.value.text()).is_none() {
                     return Err("Calendar color must use #RRGGBB".into());
                 }
                 Ok(WorkerCommand::SetCalendarColor(SetCalendarColorRequest {

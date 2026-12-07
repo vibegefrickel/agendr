@@ -54,7 +54,7 @@ pub enum UserAction {
     OpenCalendarManager,
     /// Shows or hides the selected calendar of the Calendar Manager.
     ToggleSelectedCalendar,
-    /// Undo and redo replay a confirmed record through the normal worker commands.
+    /// Replays the last confirmed change backwards through the normal worker commands.
     Undo,
     /// Replays the last undone change again.
     Redo,

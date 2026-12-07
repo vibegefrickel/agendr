@@ -11,7 +11,7 @@ use crate::model::{
     CreateCalendarResponse, DeleteCalendarRequest, DeleteCalendarResponse, Event, EventDraft,
     EventMutationTarget, EventSpan, EventTimeInput, EventTimeMutation, FetchRequest, InstantRange,
     InvitationStatus, RenameCalendarRequest, RenameCalendarResponse, SetCalendarColorRequest,
-    SetCalendarColorResponse, TimeZoneProvenance,
+    SetCalendarColorResponse, TimeZoneProvenance, parse_hex_color,
 };
 use async_trait::async_trait;
 use jiff::{Timestamp, civil::Time};
@@ -46,7 +46,7 @@ impl MockBackend {
 }
 
 /// Gives the UTC dates that a range of instants touches. A local midnight east of UTC ends
-/// inside a UTC date, so the end rounds up, and the last local day keeps its all-day events.
+/// inside a UTC date. Thus the end rounds up, and the last local day keeps its all-day events.
 fn utc_dates_touched(start: Timestamp, end: Timestamp) -> CalendarDateRange {
     let end = instant::utc_datetime(end);
     let end_date = end.date();
@@ -91,7 +91,7 @@ impl CalendarBackend for MockBackend {
         if request.title.trim().is_empty() {
             return Err(BackendError::Calendar(CalendarError::InvalidTitle));
         }
-        if !is_hex_color(&request.color) {
+        if parse_hex_color(&request.color).is_none() {
             return Err(BackendError::Calendar(CalendarError::InvalidColor));
         }
         if request.source_id == "mock-denied" {
@@ -149,7 +149,7 @@ impl CalendarBackend for MockBackend {
         &self,
         request: SetCalendarColorRequest,
     ) -> Result<SetCalendarColorResponse, BackendError> {
-        if !is_hex_color(&request.color) {
+        if parse_hex_color(&request.color).is_none() {
             return Err(BackendError::Calendar(CalendarError::InvalidColor));
         }
         let mut store = self.lock_store();
@@ -306,11 +306,6 @@ impl CalendarBackend for MockBackend {
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState> {
         self.states.subscribe()
     }
-}
-
-/// Accepts a `#RRGGBB` color with the rule of the config file.
-pub(super) fn is_hex_color(color: &str) -> bool {
-    crate::model::parse_hex_color(color).is_some()
 }
 
 /// Builds the stored event of a draft. New attendees start as pending required persons.

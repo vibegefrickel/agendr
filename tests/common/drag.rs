@@ -5,8 +5,9 @@ use agendr::hit_test::CalendarHitTarget;
 use agendr::input::{PointerAction, PointerButton, PointerEvent, PointerPosition};
 use ratatui::layout::Rect;
 
-/// Presses the cell of the first day of the event in a 120x40 frame. It gives `false` when the
-/// frame shows no cell of the event.
+/// Presses the cell of the first day of the event in a 120x40 frame.
+///
+/// If the frame shows no cell of the event, the function gives `false`.
 /// `src/ui/test_support.rs` holds the copy for the unit tests. Change both together.
 pub(crate) fn press_on_event(app: &mut App, event_id: &str) -> bool {
     let area = Rect::new(0, 0, 120, 40);

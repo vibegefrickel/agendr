@@ -114,7 +114,8 @@ impl EventKitBackend {
         Ok(())
     }
 
-    /// Waits for the reply of `id`. A timeout removes the pending entry and counts toward a restart.
+    /// Waits for the reply of `id`. A timeout removes the pending entry and counts toward a
+    /// restart.
     async fn await_reply(
         &self,
         id: u64,

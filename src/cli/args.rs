@@ -79,8 +79,9 @@ pub(crate) enum ConfigAction {
 }
 
 impl Cli {
-    /// Tells if the subcommand logs to a terminal stderr. The TUI owns the screen, and
-    /// `config path` writes no log.
+    /// Tells if the subcommand logs to a terminal stderr.
+    ///
+    /// The TUI owns the screen, and `config path` writes no log.
     pub(crate) const fn is_logging_command(&self) -> bool {
         matches!(
             self.command,
@@ -91,7 +92,7 @@ impl Cli {
 
 /// Lets clap give a date error that names the argument, as `--range-start` or `<YYYY-MM-DD>`.
 fn parse_date(value: &str) -> Result<Date, String> {
-    // The old parser took a space after the date. `strptime` takes one only before it.
+    // `strptime` takes a space only before the date.
     Date::strptime("%Y-%m-%d", value.trim_end())
         .map_err(|error| format!("the date must use YYYY-MM-DD ({error})"))
 }
@@ -109,12 +110,11 @@ mod tests {
 
     #[test]
     fn a_date_argument_takes_the_forms_of_the_old_parser() {
-        // The old parser took these texts. Each one gives the same date.
         for text in ["2026-11-19", " 2026-11-19", "2026-11-19 ", "+2026-11-19"] {
             assert_eq!(parse_date(text), Ok(date(2026, 11, 19)), "{text:?}");
         }
         assert_eq!(parse_date("2026-1-9"), Ok(date(2026, 1, 9)));
-        // The old parser refused these texts. `jiff` reads some of them as a date.
+        // `jiff` reads some of these texts as a date. agendr refuses them.
         for text in [
             "20261119",
             "2026-11-19T10:00",

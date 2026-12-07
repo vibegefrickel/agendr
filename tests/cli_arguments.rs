@@ -31,12 +31,10 @@ fn run(args: &[&str]) -> io::Result<Output> {
         .output()
 }
 
-/// The stdout of a command as text.
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// The stderr of a command as text.
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }

@@ -37,20 +37,20 @@ pub enum EventMutation {
     Update {
         /// The draft with the changed fields.
         event: EventDraft,
-        /// Tells if the change covers one event or the following events of a series.
+        /// Tells whether the change covers one event or the following events of a series.
         span: EventSpan,
         /// The part of a recurring series that the change covers.
         recurrence_scope: Option<RecurrenceMutationScope>,
         /// The change to the alarms of the event.
         alarms: AlarmMutation,
-        /// Tells if the change moves the start, the end or both.
+        /// Tells how the update writes the time of the event.
         time_mutation: EventTimeMutation,
     },
     /// Removes an event or a part of its series.
     Delete {
         /// The event id that `EventKit` assigns.
         event_id: String,
-        /// Tells if the removal covers one event or the following events of a series.
+        /// Tells whether the removal covers one event or the following events of a series.
         span: EventSpan,
         /// The part of a recurring series that the removal covers.
         recurrence_scope: Option<RecurrenceMutationScope>,
@@ -64,7 +64,7 @@ pub enum WorkerCommand {
     Refresh,
     /// Loads one range again, even when the cache covers it.
     RefreshRange(RangeRequest),
-    /// Sets the calendar id and the visibility of a calendar in the views.
+    /// Shows or hides the calendar with this id in the views.
     SetCalendarEnabled(String, bool),
     /// Creates a calendar.
     CreateCalendar(CreateCalendarRequest),

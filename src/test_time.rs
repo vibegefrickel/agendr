@@ -25,8 +25,9 @@ pub(crate) fn utc(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i
     .timestamp()
 }
 
-/// Gives the instant of a local date and time in `zone`. A local time in a gap or an overlap
-/// fails the test.
+/// Gives the instant of a local date and time in `zone`.
+///
+/// A local time in a gap or an overlap fails the test.
 pub(crate) fn zoned(zone: &TimeZone, local: DateTime) -> ZonedDateTime {
     zone.to_ambiguous_zoned_datetime(local)
         .unambiguous()

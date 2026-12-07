@@ -73,8 +73,8 @@ fn meridiem_of(clock: Clock<'_>) -> Option<Meridiem> {
 }
 
 /// Gives the instant of a clock time on the date of the context. An end of `24` or `24:00` is
-/// the first instant of the day after the date. In a DST overlap, the earlier instant wins. A time in a DST gap
-/// does not exist, so it is an error.
+/// the first instant of the day after the date. In a DST overlap, the earlier instant wins. A
+/// time in a DST gap does not exist, so it is an error.
 fn local_instant(
     clock: Clock<'_>,
     context: InsertLineContext<'_>,

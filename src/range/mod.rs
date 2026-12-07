@@ -27,8 +27,9 @@ pub struct RangeRequest {
     pub start: Timestamp,
     /// The end of the range in UTC. The range excludes it.
     pub end: Timestamp,
-    /// The calendar dates that a visible all-day row needs. The coverage uses only the UTC
-    /// interval.
+    /// The calendar dates that a visible all-day row needs.
+    ///
+    /// The coverage uses only the UTC interval.
     pub all_day_range: Option<CalendarDateRange>,
 }
 
@@ -47,8 +48,9 @@ impl std::fmt::Debug for RangeLoader {
     }
 }
 
-/// The snapshot after a load and the first error of a failed chunk. A failure before the first
-/// chunk or in the cache read gives no snapshot.
+/// The snapshot after a load and the first error of a failed chunk.
+///
+/// A failure before the first chunk or in the cache read gives no snapshot.
 pub type LoadResult = Result<(Snapshot, Option<String>), String>;
 
 impl RangeLoader {
@@ -57,9 +59,11 @@ impl RangeLoader {
         Self { backend, cache }
     }
 
-    /// Fetches only the gaps in the coverage. An empty response also counts as coverage, so
-    /// that agendr does not ask for the range again. A covered range gives `None` and reads no
-    /// snapshot, because the app already holds the cached events.
+    /// Fetches only the gaps in the coverage.
+    ///
+    /// An empty response also counts as coverage, so that agendr does not ask for the range
+    /// again. A covered range gives `None` and reads no snapshot, because the app holds the
+    /// cached events.
     pub async fn ensure_range(
         &self,
         request: RangeRequest,
@@ -74,9 +78,9 @@ impl RangeLoader {
         self.load_gaps(gaps, request.all_day_range).await.map(Some)
     }
 
-    /// Fetches the full range again, with or without coverage in the cache. A refresh after an
-    /// `EventKit` change uses it. Navigation uses `ensure_range`, which asks `EventKit` only for
-    /// the gaps.
+    /// Fetches the full range again, with or without coverage in the cache.
+    ///
+    /// A refresh after an `EventKit` change uses it. Navigation uses `ensure_range`.
     pub async fn refresh_range(&self, request: RangeRequest) -> LoadResult {
         self.load_gaps(
             vec![DateRange {
@@ -88,9 +92,10 @@ impl RangeLoader {
         .await
     }
 
-    /// Fetches several ranges again with one calendar read and gives one snapshot, so that a
-    /// refresh of many ranges asks the helper for the calendars once. A range that fails keeps
-    /// its old rows and the next ranges still load. The snapshot comes with the first error.
+    /// Fetches several ranges again with one calendar read and gives one snapshot.
+    ///
+    /// A range that fails keeps its rows, and the next ranges still load. The snapshot comes
+    /// with the first error.
     pub async fn refresh_ranges(&self, ranges: Vec<DateRange>) -> LoadResult {
         self.load_gaps(ranges, None).await
     }
@@ -146,16 +151,18 @@ impl RangeLoader {
         Ok(calendars)
     }
 
-    /// Removes a range from the coverage after a failed load. The old rows stay, so the coverage
-    /// must not claim that they are fresh.
+    /// Removes a range from the coverage after a failed load.
+    ///
+    /// The stale rows stay, so the coverage must not claim that they are fresh.
     fn forget_coverage_of(&self, gap: DateRange) {
         if let Err(error) = self.cache.forget_coverage(gap.start, gap.end) {
             tracing::warn!("could not forget the coverage of a failed range: {error}");
         }
     }
 
-    /// Fetches one chunk and replaces its events in the cache. If their log target is enabled,
-    /// the diagnostics read the cache before and after.
+    /// Fetches one chunk and replaces its events in the cache.
+    ///
+    /// If their log target is enabled, the diagnostics read the cache before and after.
     async fn load_gap(
         &self,
         gap: DateRange,
@@ -218,9 +225,11 @@ impl RangeLoader {
     }
 }
 
-/// The longest span of one `fetchEvents` request. `EventKit` matches only the first four years
-/// of a longer span. Without the limit, the cache deletes the rest and marks it as fetched.
-/// Three years stay below the limit and keep the default window in one request.
+/// The longest span of one `fetchEvents` request.
+///
+/// `EventKit` matches only the first four years of a longer span. Without the limit, the cache
+/// deletes the rest and marks it as fetched. Three years stay below the limit and keep the
+/// default window in one request.
 const MAX_FETCH_DAYS: i64 = 3 * 365;
 
 /// Splits a gap into requests below the `EventKit` limit, so that each chunk records its own

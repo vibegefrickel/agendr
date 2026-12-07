@@ -330,9 +330,9 @@ pub(crate) fn popup_style_of(buffer: &Buffer, title: &str, needle: &str) -> (Col
     (buffer[(x, y)].fg, buffer[(x, y)].modifier)
 }
 
-/// Starts a drag the way a user does: a press on the cell of the first day of the event in a
-/// 120x40 frame.
-/// It gives `false` when the frame shows no cell of the event.
+/// Starts a drag the way a user does: a press on the cell of the first day of the event.
+///
+/// The frame is 120x40. If the frame shows no cell of the event, it gives `false`.
 /// `tests/common/drag.rs` holds the copy for the integration tests. Change both together.
 pub(crate) fn press_on_event(app: &mut App, event_id: &str) -> bool {
     let area = ratatui::layout::Rect::new(0, 0, 120, 40);

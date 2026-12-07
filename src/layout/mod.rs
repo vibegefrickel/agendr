@@ -1,8 +1,8 @@
 //! Pure calendar geometry for the renderer, the mouse hit testing and the viewport sync.
 //!
 //! This module draws nothing. The root holds the minute geometry of a day without Ratatui
-//! types. That keeps overlap and clipping deterministic, cheap to test, and independent of a
-//! terminal's current size. The submodules use the Ratatui `Rect` only as a value:
+//! types, so that overlap and clipping do not depend on the terminal size. The submodules use
+//! the Ratatui `Rect` only as a value:
 //!
 //! - `frame` splits the screen into the body, the status bar and the omnibox. It also holds
 //!   the title row and the even block spread that the Year and the Years share.

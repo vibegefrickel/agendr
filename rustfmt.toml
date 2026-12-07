@@ -1,5 +1,4 @@
-# rustfmt is the only formatter. The options are few and all stable. The 2024 style edition
-# sorts imports by version order and formats `let ... else` and closures in the 2024 form.
+# Stable options only. The 2024 style edition sorts imports by version order.
 style_edition = "2024"
 use_field_init_shorthand = true
 use_try_shorthand = true

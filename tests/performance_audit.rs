@@ -1,7 +1,7 @@
 //! The opt-in performance audit of the UI paths over the cache. It is deterministic.
 //!
-//! The audit uses local fixtures and no `EventKit` account. A release qualification runs it
-//! without a read or a write of the calendars of the user:
+//! The audit uses local fixtures and no `EventKit` account. It never reads or writes the
+//! calendars of the user. Run it with:
 //!
 //! `cargo test --test performance_audit -- --ignored --nocapture`
 

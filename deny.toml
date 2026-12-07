@@ -1,4 +1,4 @@
-# cargo-deny: dependency policy. `just deny` runs all four checks.
+# `just deny` runs all four checks of cargo-deny.
 
 [graph]
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
@@ -11,8 +11,8 @@ unmaintained = "workspace"
 ignore = []
 
 [licenses]
-# agendr is MIT, so dependencies must be permissive.
-# If a new dependency needs a license, add it here. An unused entry is a warning.
+# agendr is MIT, so the dependencies must have a permissive license.
+# If a new dependency needs another license, add it here. An unused entry is a warning.
 allow = [
   "MIT",
   "Apache-2.0",
@@ -23,19 +23,16 @@ allow = [
   "Unicode-3.0",
 ]
 confidence-threshold = 0.8
-# This crate is not published (publish = false).
 private = { ignore = true }
 
 [bans]
-# Several versions of one crate give a warning, not an error.
 multiple-versions = "warn"
 wildcards = "deny"
 # The path dependency `tuilibr` has no version. The rule still denies a wildcard from a registry.
 allow-wildcard-paths = true
 highlight = "all"
-# The older of two versions that the dependencies pull in next to each other. Each entry names
-# the crates that hold the old one, so a dependency update that drops it shows up as an unused
-# skip. The list keeps `just check` free of warnings.
+# The older of two versions that the dependencies pull in. Each entry names the crates that hold
+# it, so that an update that drops it shows as an unused skip.
 skip = [
   { crate = "syn@2.0.119", reason = "derive_more (crossterm), strum (ratatui) and tracing-attributes still derive with syn 2" },
 ]

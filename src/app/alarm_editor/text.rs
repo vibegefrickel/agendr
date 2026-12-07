@@ -44,7 +44,7 @@ pub(super) fn parse_relative_alarm_duration(text: &str) -> Result<i64, String> {
         .ok_or_else(|| format!("Alert is too large: {item}"))
 }
 
-/// Gives an offset in the largest whole unit, in the syntax that `parse_relative_alarm_duration` reads.
+/// Gives an offset in its largest whole unit, in the syntax of `parse_relative_alarm_duration`.
 pub(super) fn relative_duration_text(relative_seconds: i64) -> String {
     let seconds = relative_seconds.unsigned_abs();
     if seconds == 0 {

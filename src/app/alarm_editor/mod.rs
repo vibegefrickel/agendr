@@ -47,7 +47,7 @@ pub enum EditableAlarm {
     /// The signed offset of `EKAlarm.relativeOffset`. Zero is the event time, and negative
     /// values are before it.
     Relative {
-        /// The seconds before the event start. A negative value is before the event.
+        /// The offset in seconds from the event start.
         relative_seconds: i64,
     },
     /// A UTC instant. The editor resolves the local time and its DST gaps before it stores one.

@@ -93,8 +93,8 @@ fn omnibox_view<'a>(
     })
 }
 
-/// Gives the typed line of the top modal in a row of `width` columns, or nothing when the top
-/// modal types no line. The right text gives way when it leaves the text too few columns.
+/// Gives the typed line of the top modal in a row of `width` columns, if the modal has one.
+/// If the right text leaves the text too few columns, the right text gives way.
 fn typed_line(app: &App, width: u16) -> Option<TypedLine<'_>> {
     let mut line = match app.modal()? {
         Modal::InsertLine(field) => TypedLine {

@@ -19,7 +19,7 @@ impl App {
 
     /// Opens the Calendar Manager in place of every other overlay, with the focus in the list.
     pub(crate) fn open_calendar_manager(&mut self) {
-        self.pending_prefix = None;
+        self.pending_go = false;
         self.selected_calendar = self
             .selected_calendar
             .min(self.snapshot.calendars.len().saturating_sub(1));

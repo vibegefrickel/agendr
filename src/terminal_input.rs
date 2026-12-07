@@ -5,8 +5,9 @@
 use crate::input::{PointerAction, PointerButton, PointerEvent, PointerPosition};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 
-/// Converts one Crossterm mouse event into a provider-neutral pointer event. A sideways wheel
-/// step gives no event, because no view scrolls sideways.
+/// Converts one Crossterm mouse event into a provider-neutral pointer event.
+///
+/// A sideways wheel step gives no event, because no view scrolls sideways.
 pub const fn pointer_event_from_crossterm(event: MouseEvent) -> Option<PointerEvent> {
     let position = Some(PointerPosition {
         x: event.column,

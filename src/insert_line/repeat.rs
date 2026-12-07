@@ -161,12 +161,12 @@ impl Repeat {
             .unwrap_or(date)
     }
 
-    /// Gives the longest event in days that the repeat allows: the period times the interval,
-    /// with 28 days for a month and 365 days for a year. `EventKit` refuses a longer event with
+    /// Gives the longest event in days that the repeat allows: the period times the interval.
+    /// A month counts 28 days, and a year counts 365 days. `EventKit` refuses a longer event with
     /// `EKErrorDurationGreaterThanRecurrence`.
     ///
-    /// A weekly repeat on listed days allows at most the smallest gap between two listed days,
-    /// with the gap from the last day to the first day of the next repeat, so that two
+    /// A weekly repeat on listed days allows at most the smallest gap between two listed days.
+    /// The gap from the last day to the first day of the next repeat counts too. Thus two
     /// occurrences never overlap.
     pub(super) fn longest_event_days(&self) -> u32 {
         let period = match self.frequency {
@@ -220,7 +220,7 @@ impl Repeat {
     }
 
     /// Builds the rule. A weekly repeat without listed days repeats on the weekday of the
-    /// first date, because the editor needs at least one weekday.
+    /// first date. The editor needs at least one weekday.
     pub(super) fn rule(&self, first_date: Date) -> RecurrenceRule {
         let days_of_week = match (self.frequency, self.days.as_slice()) {
             (RecurrenceFrequency::Weekly, []) => vec![weekday_code(first_date.weekday()).into()],

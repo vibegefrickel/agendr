@@ -1,6 +1,6 @@
 # ~/.config/agendr/config.toml
-# Every key is optional. A missing key takes the default that this file shows. An unknown key
-# is an error, so agendr refuses to start with a key that it does not know.
+# Every key is optional. A missing key takes the default that this file shows. agendr does not
+# start with an unknown key.
 week_start = "monday"
 time_format = "24h"
 refresh_seconds = 60
@@ -22,6 +22,5 @@ future_days = 730
 day_start = "08:00"
 day_end = "21:00"
 
-# Optional. agendr finds the helper relative to its own binary. Set this key only for another
-# path.
+# agendr finds the helper relative to its own binary. Set this key only for another path.
 # service_path = "/usr/local/bin/agendr-service"

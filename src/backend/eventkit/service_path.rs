@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// Gives `../libexec/agendr/agendr-service` relative to the binary, the layout of an installed agendr.
+/// Gives `../libexec/agendr/agendr-service` relative to the binary: the installed layout.
 pub(super) fn installed_service_path(executable: &Path) -> Option<PathBuf> {
     executable
         .parent()
@@ -18,7 +18,7 @@ pub(super) fn sibling_development_service_path(executable: &Path) -> Option<Path
 }
 
 /// Gives the helper locations in the order of the search. The connection and `agendr doctor` use
-/// the same list, so that a broken install reports the exact path that agendr expected.
+/// the same list. Thus a broken install reports the exact path that agendr expected.
 pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
     [
         configured.map(Path::to_path_buf),
@@ -26,12 +26,12 @@ pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
         std::env::current_exe()
             .ok()
             .and_then(|executable| installed_service_path(&executable)),
-        // `just build` puts the helper next to the release binary, so that
-        // `target/release/agendr` runs from any working directory.
+        // The sibling path lets `target/release/agendr` run from any working directory.
         std::env::current_exe()
             .ok()
             .and_then(|executable| sibling_development_service_path(&executable)),
-        // Development builds only. An installed agendr finds its helper in libexec above.
+        // Only a development build uses these paths. An installed agendr finds its helper in
+        // libexec above.
         Some(PathBuf::from(
             "macos-calendar-service/.build/release/agendr-service",
         )),

@@ -32,7 +32,7 @@ async fn a_sunday_week_row_shows_the_iso_week_of_its_monday() {
     app.active_date = date(2026, 11, 15);
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     terminal.draw(|frame| draw(frame, &app)).unwrap();
-    // The status line holds the time of the system clock, so only the grid rows count.
+    // Only the grid rows count, so that a number in the bar or the omnibox cannot match.
     let buffer = terminal.backend().buffer();
     let contents = (0..38)
         .flat_map(|y| (0..120).map(move |x| buffer[(x, y)].symbol().to_owned()))
@@ -138,8 +138,7 @@ async fn month_uses_display_width_truncation_and_clears_replaced_rows() {
 async fn month_marks_multiday_continuations_without_repeating_titles() {
     let mut app = dense_day_app(1, false).await;
     app.zoom = Zoom::Month;
-    // The fixture day follows the real date. The first day of its month keeps all three days of
-    // the event inside the grid.
+    // The first day of the month keeps all three days of the event inside the grid.
     let start = app.active_date.first_of_month();
     app.active_date = start;
     {

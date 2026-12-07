@@ -28,9 +28,9 @@ pub struct CacheStats {
     pub event_count: u64,
     /// The number of cached calendars.
     pub calendar_count: u64,
-    /// The earliest start of a cached event as RFC 3339 text. `None` for an empty cache.
+    /// The earliest start of a cached event as RFC 3339 text. It is `None` for an empty cache.
     pub oldest_event: Option<String>,
-    /// The latest end of a cached event as RFC 3339 text. `None` for an empty cache.
+    /// The latest end of a cached event as RFC 3339 text. It is `None` for an empty cache.
     pub newest_event: Option<String>,
     /// The schema version of the cache file.
     pub schema_version: u32,

@@ -6,6 +6,7 @@ use crate::ui::{
 };
 use crossterm::event::KeyCode;
 use ratatui::{Terminal, backend::TestBackend, buffer::Buffer, layout::Position, style::Color};
+use tuilibr::frame::buffer::row;
 
 /// Draws `app` at `width` x 40 as the event loop does, and gives the buffer and the cursor.
 fn render(app: &mut App, width: u16) -> (Buffer, Position) {
@@ -19,13 +20,6 @@ fn render(app: &mut App, width: u16) -> (Buffer, Position) {
 /// Gives the short day of the active date, the right text of the insert line.
 fn active_day(app: &App) -> String {
     bar_date(&start_of_day(&app.clock.zone(), app.active_date).unwrap())
-}
-
-/// Gives the text of one buffer row.
-fn row(buffer: &Buffer, y: u16) -> String {
-    (0..buffer.area.width)
-        .map(|x| buffer[(x, y)].symbol())
-        .collect()
 }
 
 /// Gives the text of the omnibox row and the bar row of a 40-row frame.
@@ -99,7 +93,7 @@ async fn the_insert_line_types_into_the_omnibox_and_draws_no_popup() {
     let (buffer, cursor) = render(&mut app, 120);
     let omnibox = row(&buffer, 39);
     assert!(omnibox.starts_with("+14:00 Stand-up "), "{omnibox:?}");
-    // The right text names the day of the new event, as the title of the old popup did.
+    // The right text names the day of the new event.
     assert!(omnibox.trim_end().ends_with(" Wed 14 Jan"), "{omnibox:?}");
     assert_eq!(cursor, Position::new(15, 39));
     assert!(row(&buffer, 38).starts_with(" INSERT "));

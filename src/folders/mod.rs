@@ -1,8 +1,8 @@
 //! The folders of agendr under the XDG base folders: the config in `~/.config/agendr`, the cache
 //! in `~/.cache/agendr` and the log in `~/.local/state/agendr`.
 //!
-//! Before November 2026, agendr kept the cache, the log and a config file in one folder,
-//! `~/Library/Application Support/agendr`. `move_old_folder` moves these files one time.
+//! `move_old_folder` moves the cache, the log and the config file of
+//! `~/Library/Application Support/agendr` one time.
 
 mod old_folder;
 #[cfg(test)]
@@ -47,8 +47,7 @@ impl Folders {
 
     /// `from_env` with the variables of `lookup`, so that a test needs no environment.
     ///
-    /// `AGENDR_DATA_DIR` puts the cache and the log in one folder. Without `HOME`, the folders
-    /// are below `agendr` in the current folder.
+    /// Without `HOME`, the folders are below `agendr` in the current folder.
     pub fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> Self {
         let mut folders = AppDirs::from_vars(APP_NAME, None, &lookup)
             .unwrap_or_else(|_| AppDirs::below(Path::new(APP_NAME), PathBuf::from(".")));
@@ -63,8 +62,10 @@ impl Folders {
     }
 }
 
-/// The old folder of agendr, when the one-time move applies. An override of the data folder or
-/// the config file stops the move, so that a test never moves the files of the user.
+/// The old folder of agendr, when the one-time move applies.
+///
+/// An override of the data folder or the config file stops the move, so that a test never moves
+/// the files of the user.
 pub fn old_folder(lookup: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if lookup(DATA_FOLDER_VARIABLE).is_some() || lookup(CONFIG_FILE_VARIABLE).is_some() {
         return None;

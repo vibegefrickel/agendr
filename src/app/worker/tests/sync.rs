@@ -134,8 +134,8 @@ async fn future_events_refresh_reconciles_only_loaded_suffix_segments() {
 
     let (cache, _dir) = temp_cache();
     cache.save_calendars(&calendars).unwrap();
-    // Two loaded segments with a one-day gap. The second segment shows that a FutureEvents
-    // refresh covers the ranges after the occurrence and does not load the gap.
+    // The cache holds two loaded segments with a one-day gap. The second segment shows that a
+    // FutureEvents refresh covers the ranges after the occurrence and does not load the gap.
     cache
         .replace_events(
             start,
@@ -261,7 +261,7 @@ async fn a_refresh_without_an_answer_asks_for_access_and_loads_after_a_grant() {
         updates.iter().any(|update| update.starts_with("Snapshot(")),
         "{updates:?}"
     );
-    // The test backend always fails the capabilities and the sources. Only that metadata error appears.
+    // The test backend always fails the capabilities and the sources. Only that error appears.
     let errors: Vec<_> = updates
         .iter()
         .filter(|update| update.starts_with("Error("))

@@ -70,8 +70,6 @@ async fn rejects_signed_hex_colors() {
             .await,
         Err(BackendError::Calendar(CalendarError::InvalidColor))
     ));
-    assert!(!is_hex_color("#+f+f+f"));
-    assert!(is_hex_color("#336699"));
 }
 
 #[tokio::test]

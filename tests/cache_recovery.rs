@@ -22,7 +22,7 @@ fn corrupt_cache_setup() -> (TempDir, PathBuf, PathBuf) {
     (directory, config, data)
 }
 
-/// Starts agendr with the test config and data directory, and without a `AGENDR_LOG` filter.
+/// Starts agendr with the test config and data directory, and without an `AGENDR_LOG` filter.
 fn agendr(config: &Path, data: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_agendr"));
     command

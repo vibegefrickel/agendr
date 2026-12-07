@@ -73,7 +73,7 @@ impl EventForm {
         }
     }
 
-    /// Marks the form as changed after a text edit. The recurrence end rows check their text
+    /// Marks the form as changed after a text edit. The recurrence end rows parse their text
     /// again.
     pub(in crate::app) fn after_text_change(&mut self, clock: &Clock) {
         self.dirty = true;

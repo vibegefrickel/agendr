@@ -1102,7 +1102,7 @@ fn days_and_repeats_with_the_other_parts() {
     ]);
 }
 
-/// The rows of the grammar decisions of 19 November 2026 after the first review.
+/// The rows of the ordinals (`jeden zweiten Tag`, `every other week`) and the workdays.
 #[test]
 fn every_other_period_and_the_workdays() {
     let workdays: &[&str] = &["MO", "TU", "WE", "TH", "FR"];
@@ -1318,8 +1318,8 @@ fn decisions_that_keep_the_first_candidate() {
     ]);
 }
 
-/// The rows of the pre-review: a repeat word without a lead is a repeat only at the end of its
-/// part, and never in the calendar name.
+/// A repeat word without a lead is a repeat only at the end of its part, never in a calendar
+/// name.
 #[test]
 fn a_repeat_word_without_a_lead_ends_its_part() {
     let workdays: &[&str] = &["MO", "TU", "WE", "TH", "FR"];
@@ -1467,8 +1467,8 @@ fn a_repeat_word_without_a_lead_ends_its_part() {
     ]);
 }
 
-/// The rows of the decisions after the pre-review: a repeat with a lead ends a calendar name,
-/// and `mit` and `with` end a part after a repeat word without a lead.
+/// A repeat with a lead ends a calendar name. `mit` and `with` end a part after a repeat word
+/// without a lead.
 #[test]
 fn a_lead_ends_the_calendar_name_and_with_ends_a_repeat_word() {
     spanned_rows(&[
@@ -1653,8 +1653,8 @@ fn an_event_is_at_most_as_long_as_its_repeat_period() {
     assert_eq!(ready("Plan 3 Tage täglich um 9").title, "Plan 3 Tage");
 }
 
-/// The rows of the last grammar decisions: the gap of a weekday list limits the length of the
-/// event, `alle` needs a number, and the German short weekday names need a capital letter.
+/// The gap of a weekday list limits the length of the event. `alle` needs a number, and the
+/// German short weekday names need a capital letter.
 #[test]
 fn the_gap_of_a_weekday_list_limits_the_length() {
     conflict_rows(&[

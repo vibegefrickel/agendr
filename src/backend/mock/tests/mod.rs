@@ -4,7 +4,6 @@ mod events;
 mod invitations;
 
 use super::MockBackend;
-use super::calendar_backend::is_hex_color;
 use super::seed::fixture_start;
 use crate::backend::{BackendError, CalendarBackend};
 use crate::model::{

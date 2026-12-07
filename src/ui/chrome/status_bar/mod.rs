@@ -69,8 +69,8 @@ const fn mode_name(mode: Mode) -> &'static str {
     }
 }
 
-/// Gives the color of the mode block from the semantic families of a vim status line. Only the
-/// ANSI palette, so that the terminal theme picks the shades.
+/// Gives the color of the mode block from the semantic families of a vim status line. It uses
+/// only the ANSI palette, so that the terminal theme picks the shades.
 const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,

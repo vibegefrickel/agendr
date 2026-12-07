@@ -2,18 +2,9 @@ import EventKit
 import Foundation
 
 extension CalendarService {
-    /// Maps an access failure to `permission_denied` instead of the generic service code.
+    /// Gives the calendar sources, or `permission_denied` without calendar access.
     func calendarSources() throws -> [[String: Any]] {
-        do {
-            try requireReadAccess()
-        } catch let error as ServiceFailure {
-            let code: CalendarErrorCode =
-                error.code == "permissionDenied" ? .permissionDenied : .internalError
-            throw CalendarFailure(
-                code: code,
-                message: code == .permissionDenied
-                    ? "Calendar access denied" : "Calendar source discovery failed")
-        }
+        try requireCalendarAccess()
         return store.sources.map(sourceJSON)
     }
 

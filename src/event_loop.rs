@@ -85,10 +85,11 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// Takes the wake-up that the drop of an `EventStream` leaves in the shared input reader of
-/// crossterm. Without it, the first poll after the editor gets this wake-up together with the
-/// readiness of a key that came during the edit. The poll then ends without the key, and the
-/// key waits in the terminal until the next key comes.
+/// Takes the wake-up that a dropped `EventStream` leaves in the input reader of crossterm.
+///
+/// Without it, the first poll after the editor gets this wake-up together with the readiness of
+/// a key that came during the edit. The poll then ends without the key, and the key waits in the
+/// terminal until the next key comes.
 fn take_stale_stream_wake() {
     if let Err(error) = crossterm::event::poll(Duration::ZERO) {
         tracing::debug!("the input poll after the stream drop failed: {error}");
@@ -99,17 +100,17 @@ fn take_stale_stream_wake() {
 enum Wake {
     /// A terminal event. `None` is the end of the input stream.
     Event(Option<std::io::Result<Event>>),
-    /// An update of the worker.
     Update(WorkerUpdate),
-    /// The redraw tick.
     Tick,
     /// SIGINT or SIGQUIT.
     Quit,
 }
 
-/// Waits for the next wake-up. A worker update comes before a terminal event, so that a key
-/// acts on the results that the worker sent before the key. Without the order, `Tab` after
-/// `Ctrl-S` can see the details form before the confirmed save and ask about unsaved changes.
+/// Waits for the next wake-up, with a worker update before a terminal event.
+///
+/// The order lets a key act on the results that the worker sent before the key. Without it,
+/// `Tab` after `Ctrl-S` can see the details form before the confirmed save and ask about unsaved
+/// changes.
 async fn next_wake(
     events: &mut (impl Stream<Item = std::io::Result<Event>> + Unpin),
     updates: &mut mpsc::UnboundedReceiver<WorkerUpdate>,
@@ -127,11 +128,12 @@ async fn next_wake(
 
 /// Gives the terminal to the external editor for one text and takes it back.
 ///
-/// The outer error ends agendr, and `main` restores the terminal. It is a failed release, when
-/// the editor did not run. It is also a lost terminal: the take-back failed before raw mode,
-/// and a second `resume` did not make the session active. Then the edited text is lost. The
-/// first value is the edit. The second value is the error of a failed take-back when the session
-/// is active, so that the edited text stays and agendr runs on.
+/// The outer error ends agendr, and `main` restores the terminal. It comes from a failed release,
+/// when the editor did not run. It also comes from a lost terminal: the take-back failed before
+/// raw mode, and a second `resume` left the session inactive. Then the edited text is lost.
+///
+/// The first value is the edit. The second value is the error of a failed take-back with an
+/// active session. Then the edited text stays, and agendr runs on.
 async fn run_editor(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     session: &mut Session,
@@ -157,8 +159,7 @@ async fn run_editor(
     Ok((result, take_back))
 }
 
-/// Keeps the value of a lend after a failed take-back while the session holds the terminal, so
-/// that a terminal error does not drop the edited text.
+/// Keeps the edited text after a failed take-back while the session holds the terminal.
 ///
 /// `active` is the state of the session after the lend. When it is false, `take_back_again`
 /// runs `resume` once more and gives its result and the state after it. Only the state decides:
@@ -211,8 +212,9 @@ struct QuitSignals {
 }
 
 impl QuitSignals {
-    /// The time after an edit in which a signal still belongs to the edit. The signal driver
-    /// of tokio can deliver a signal a moment after the editor exits.
+    /// The time after an edit in which a signal still belongs to the edit.
+    ///
+    /// The signal driver of tokio can deliver a signal a moment after the editor exits.
     const EDIT_SETTLE: Duration = Duration::from_millis(100);
 
     /// Starts the two streams for the whole session.

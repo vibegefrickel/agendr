@@ -17,7 +17,6 @@ use unicode_width::UnicodeWidthChar;
 /// The terminal width. When stdin is a pipe, `script` makes a 0x0 terminal, and agendr draws no
 /// text into it.
 const COLUMNS: usize = 120;
-/// The terminal height.
 const ROWS: usize = 40;
 /// The interval between two reads of the transcript.
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -160,7 +159,7 @@ impl Session {
         Self::start_with_log_filter(directory, config, arguments, None)
     }
 
-    /// Starts agendr as `start` does. `log_filter` is the `AGENDR_LOG` value, `None` removes it.
+    /// Starts agendr as `start` does, with `log_filter` as `AGENDR_LOG`. `None` removes it.
     pub(crate) fn start_with_log_filter(
         directory: TempDir,
         config: &str,
@@ -178,10 +177,12 @@ impl Session {
         )
     }
 
-    /// Starts `binary` as `start` does. `environment` sets variables for agendr. Without an
-    /// entry, `AGENDR_LOG`, `VISUAL` and `EDITOR` are empty, so that no test opens the editor of
-    /// the user. `working_directory` is the start folder, `None` keeps the folder of the test.
-    /// Both decide where the helper search looks.
+    /// Starts `binary` as `start` does.
+    ///
+    /// `environment` sets variables for agendr. Without an entry, `AGENDR_LOG`, `VISUAL` and
+    /// `EDITOR` are empty, so that no test opens the editor of the user. `working_directory` is
+    /// the start folder. `None` keeps the folder of the test. Both decide where the helper search
+    /// looks.
     pub(crate) fn launch(
         directory: TempDir,
         config: &str,
@@ -286,7 +287,7 @@ impl Session {
         self.stdin.flush().await.unwrap();
     }
 
-    /// Writes keys, then waits for `text`. The text must be new, else the wait proves nothing.
+    /// Writes keys, then waits for `text`. An old text proves nothing, so the text must be new.
     pub(crate) async fn press(&mut self, keys: &[u8], text: &str) -> String {
         let before = self.screen();
         assert!(

@@ -158,7 +158,7 @@ fn all_day_event(
     }
 }
 
-/// Takes the time zone as a parameter, so tests can use a DST gap or overlap.
+/// Gives the instant of a fixture time in `zone`, so that a test can use a DST gap or overlap.
 pub(super) fn fixture_start(zone: &TimeZone, local: DateTime) -> Timestamp {
     // The fixture hours avoid DST changes. A skipped or doubled local time falls back to UTC.
     local_time::resolve(zone, local)

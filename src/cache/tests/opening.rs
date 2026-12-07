@@ -384,7 +384,7 @@ fn the_copy_takes_the_place_of_a_companion_that_sqlite_deleted() {
     let (_cache, recovery) = Cache::open_with_recovery_using(&path, |opened| {
         calls.set(calls.get() + 1);
         if calls.get() == 1 {
-            // This is what SQLite does with an invalid WAL.
+            // SQLite does the same with an invalid WAL.
             std::fs::remove_file(&wal).unwrap();
             Err(corruption_error())
         } else {

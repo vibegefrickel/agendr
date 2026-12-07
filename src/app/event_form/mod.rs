@@ -84,7 +84,7 @@ pub struct EventForm {
     pub start: TextField,
     /// The text of the end row.
     pub end: TextField,
-    /// Is true when the event has no clock times.
+    /// The event has no clock times.
     pub all_day: bool,
     /// The text of the location row.
     pub location: TextField,

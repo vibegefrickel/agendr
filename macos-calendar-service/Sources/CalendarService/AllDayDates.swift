@@ -20,8 +20,7 @@ private func allDayDateFormatter(calendar: Calendar) -> DateFormatter {
 ///
 /// Current macOS releases give 23:59:59 of the last day. Older releases give midnight of the next
 /// day. Both become the same exclusive end date. The caller passes the calendar of EventKit.
-/// A floating event never goes through UTC before the date extraction, because that conversion can
-/// move a date by one day.
+/// A floating event never goes through UTC before the date extraction.
 func normalizedAllDayDateRange(start: Date, end: Date, calendar: Calendar) -> AllDayDateRange? {
     guard end > start else { return nil }
 

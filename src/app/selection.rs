@@ -108,7 +108,7 @@ impl App {
         }
     }
 
-    /// Selects a visible event by its identity. Gives `false` when the event is not visible.
+    /// Selects a visible event by its identity. If the event is not visible, it gives `false`.
     pub(super) fn select_visible_event_id(&mut self, id: &str) -> bool {
         let Some(index) = self
             .visible_events()

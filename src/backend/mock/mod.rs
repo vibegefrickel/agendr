@@ -48,8 +48,8 @@ impl MockBackend {
         Self::seeded_at_in(&TimeZone::system(), today)
     }
 
-    /// Seeds the timed events at wall-clock times of `zone`, so that a fixed app clock in the
-    /// same zone shows the same hours on every machine.
+    /// Seeds the timed events at wall-clock times of `zone`. A fixed app clock in the same zone
+    /// then shows the same hours on every machine.
     pub fn seeded_at_in(zone: &TimeZone, today: Date) -> Self {
         Self::with_data(seed::seed_calendars(), seed::seed_events(zone, today))
     }

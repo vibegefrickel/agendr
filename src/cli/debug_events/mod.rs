@@ -17,12 +17,14 @@ use local_layers::print_local_layers;
 use provider_layers::{connect_backend, print_provider_layers, refresh_provider_range};
 use std::io::{self, Write};
 
-/// The diagnosed local day. Each report layer filters with it, so that the layers count the
-/// same events.
+/// The diagnosed local day.
+///
+/// Each report layer filters with it, so that the layers count the same events.
 #[derive(Clone)]
 struct DiagnosticDay {
-    /// The clock of the diagnostic. Its zone gives the day range, the printed times and the
-    /// zone of the app layers. Thus the report and the TUI layers use one zone.
+    /// The clock of the diagnostic.
+    ///
+    /// Its zone gives the day range, the printed times and the zone of the app layers.
     clock: Clock,
     date: Date,
     next_date: Date,

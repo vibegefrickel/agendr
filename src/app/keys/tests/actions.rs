@@ -19,7 +19,7 @@ async fn e_and_enter_dispatch_the_same_event_action() {
 
 #[tokio::test]
 async fn x_and_the_delete_command_dispatch_the_same_delete_workflow() {
-    // A single event takes each source to the delete confirmation, not to the scope question.
+    // A single event takes each source to the delete question, not to the scope question.
     let (mut keyboard, _) = app_with_mock_events().await;
     keyboard.selected_event = 1;
     let event_id = keyboard.selected_event_ref().unwrap().id.clone();

@@ -100,8 +100,7 @@ fn local_on(date: Date, time: &str) -> DateTime {
 }
 
 /// The expected draft of a ready line. The time is the local start and end in Berlin on the
-/// first day, and `24:00` is the midnight after it. Without a time, the draft is all-day over
-/// `days` days.
+/// first day. Without a time, the draft is all-day over `days` days.
 struct Line<'a> {
     time: Option<(&'a str, &'a str)>,
     title: &'a str,

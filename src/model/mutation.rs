@@ -166,7 +166,7 @@ pub enum EventTimeMutation {
         /// The date after the last day of the all-day event.
         end_date_exclusive: Date,
     },
-    /// Writes the time of the draft, as the timed update always did.
+    /// Writes the time of the draft.
     #[default]
     ReplaceLegacy,
 }
