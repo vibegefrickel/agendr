@@ -41,7 +41,7 @@ ends. Do not add items from a new coverage or review pass without a stop rule.
 ## The input rewrite
 
 The maintainer decided the open points on 19 November 2026. The brief was
-`docs/input-rewrite.md`. It went on 7 December 2026, and `docs/keybindings.md` holds the grammar. Steps 1 to 3 run as herdr workers in auto mode. Steps 4 to 6 run one after the other.
+`docs/input-rewrite.md`. It went on 7 December 2026, and `docs/keybindings.md` holds the grammar. Steps 1 to 3 run as rextrees workers in auto mode. Steps 4 to 6 run one after the other.
 
 - [x] 1. The parser: German and English phrases in `src/insert_line/`. Merged on 19 November
       2026 as 361ebad with a corpus of 142 rows (`src/insert_line/tests/corpus.rs`).
@@ -69,7 +69,7 @@ The shared crate of schnattr, youtr, phewr and agendr is `~/Projects/dev/tuilibr
 `tuilibr/docs/plan.md`, and the schnattr session orchestrates it. The maintainer committed
 tuilibr as 1840c09 on 19 November 2026, so the agendr steps can start. They run one after the
 other, after step 6 of the input rewrite, because the bar changes every snapshot. The symlink
-`~/.herdr/worktrees/agendr/tuilibr` exists.
+`~/.worktrees/agendr/tuilibr` exists.
 
 The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, phase 4.
 
@@ -141,7 +141,7 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       the footer, the dialogs, the Calendar Manager and the form rows for a literal that means
       "active", updates the snapshots after the tuilibr commit, runs `just check` and the
       orchestrator reports the test count to the schnattr session. The brief is
-      `~/.local/state/herdr-worktrees/briefs/agendr-tuilibr-accent.md`.
+      `~/.local/state/rextrees/briefs/agendr-tuilibr-accent.md`.
 - [x] Phase 4 step 1 of tuilibr: `tuilibr::terminal::Session` replaces `src/terminal_session.rs`.
       `Session::enter(Modes { mouse: true, ..Modes::default() })`, `session.suspend()` before the
       external editor and `session.resume()` after it, then
@@ -158,14 +158,14 @@ The decisions of tuilibr-82 (19 November 2026) are in `tuilibr/docs/plan.md`, ph
       nothing. The discard question is `[('y', "save"), ('n', "discard")]`, the scope chooser
       `[('1', "this occurrence"), ('2', "this and future")]`. One worker after the maintainer
       commits the step and after the jiff worker merges. The step is in the tuilibr working tree
-      since 19 November 2026. Brief: `~/.local/state/herdr-worktrees/briefs/agendr-question.md`.
+      since 19 November 2026. Brief: `~/.local/state/rextrees/briefs/agendr-question.md`.
       agendr has no layout toggle: the Calendar Manager stays maximal, with no `layout` key and
       no `B` (decision of 19 November 2026).
 - [x] Merged on 19 November 2026 as fad65c9. The omnibox (tuilibr 80054da, `frame::OmniboxView`, `draw_omnibox`): the footer of agendr
       gets the bar row and the omnibox row, as schnattr has it. The omnibox shows the question,
       the typed line (the insert line, the search, the palette, the date jump move out of their
       popups) or the message. One worker after the question worker. Brief:
-      `~/.local/state/herdr-worktrees/briefs/agendr-omnibox.md`.
+      `~/.local/state/rextrees/briefs/agendr-omnibox.md`.
 - No crossterm in tuilibr: the key map stays in each app. The confirm box, the form rows, the
   modal stack stay in agendr. A shared confirm is a candidate for a later step of phase 4.
 
@@ -177,7 +177,7 @@ the calendar list at the left, where `Space` and `Enter` show or hide a calendar
 details of the selected calendar at the right, where the name and the color are editable in
 place. The create form and the delete confirmation stay as popups.
 
-- [x] Built as the herdr worker `calendar-manager`. Merged on 19 November 2026 as ae26ebe. The
+- [x] Built as the worker `calendar-manager`. Merged on 19 November 2026 as ae26ebe. The
       Color row cycles the twelve theme hues (the choice of the maintainer in the pane). The
       fixture `dense_day_app` has a fixed clock now, so `just check` no longer fails around 09:00.
 
