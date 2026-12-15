@@ -465,5 +465,6 @@ docs/todo.md           the open work
 
 1. Read `docs/todo.md` for the current list.
 2. Run `just check` after each change. If clippy has suggestions, run `just fix` first.
-3. Never commit, reset, rebase or stash. When the work is ready for a commit, stop. Report the
-   changed files and a suggested commit message. The maintainer commits.
+3. Follow the git rules in the global `CLAUDE.md` (`~/.claude/CLAUDE.md`, section "File
+   handling and git"). No other git rule exists. The orchestrator commits its own work. A commit
+   is final. Only the maintainer pushes. A rextrees worker changes no git state.
