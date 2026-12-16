@@ -2,19 +2,14 @@
 
 ## Handoff
 
-- Date: 2026-12-07
-- Commit: 3cfb460
-- Done: 3cfb460 fixes the 19 findings of the whole-repo audit (undo, alarms, write timeouts,
-  cache window, helper search, insert-line intervals with weekdays).
-- Done (uncommitted): a duplicate keeps the URL of its source, so a `mailto:` copy saves.
-  `Cache::open_with_snapshot` gives the startup the snapshot of the open, so the cache is read
-  once.
-- Done (uncommitted): the section "Docs" is closed. The README facts are fixed, and
-  `docs/input-rewrite.md` is deleted (decision of the maintainer).
-- Open (agent): nothing. A new tuilibr audit runs, so a request for `just check` can follow.
-- Open (user): run `just live-test` (the last item of "Audit of 7 December 2026"). Commit the
-  uncommitted changes.
-- Health: `just check` passes with 1392 tests and 3 skipped. No live worker.
+- Date: 2026-12-16
+- Commit: 0f3364f
+- Done: the uncommitted work of 7 December is in the history (0cdaf80 to c47c88c). 2836e48
+  and 93dee54 point the docs to rextrees and to the global git rule. 0f3364f follows tuilibr
+  in `Cargo.lock`.
+- Open (agent): nothing.
+- Open (user): run `just live-test` for the two open items of the audits of 7 December 2026.
+- Health: `just check` passes with 1386 tests and 4 skipped. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
