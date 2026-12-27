@@ -3,18 +3,10 @@
 # start with an unknown key.
 week_start = "monday"
 time_format = "24h"
-refresh_seconds = 60
-backend = "eventkit"
 
 [event]
 default_duration_minutes = 60
 default_start_time = "09:00"
-time_rounding_minutes = 15
-move_step_minutes = 15
-
-[cache]
-past_days = 365
-future_days = 730
 
 # The hours of the time grid. The window between them fits onto the screen. The rest of the day
 # scrolls.
@@ -22,5 +14,4 @@ future_days = 730
 day_start = "08:00"
 day_end = "21:00"
 
-# agendr finds the helper relative to its own binary. Set this key only for another path.
-# service_path = "/usr/local/bin/agendr-service"
+# agendr finds the helper relative to its own binary. For another path, set AGENDR_SERVICE.

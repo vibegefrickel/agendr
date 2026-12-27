@@ -119,24 +119,19 @@ that file. Otherwise it creates that file.
 ```toml
 week_start = "monday"          # "monday" or "sunday"
 time_format = "24h"            # "24h" or "12h"
-refresh_seconds = 60
 
 [event]
 default_duration_minutes = 60
 default_start_time = "09:00"
-time_rounding_minutes = 15
-move_step_minutes = 15
-
-[cache]
-past_days = 365
-future_days = 730
 
 [timeline]
 day_start = "08:00"            # the hours that the time grids fit on the screen
 day_end = "21:00"
 ```
 
-An unknown key or a wrong value stops agendr with an error that names the field.
+An unknown key or a wrong value stops agendr with an error that names the field. agendr
+refreshes every 60 s, rounds a new time to 15 minutes and moves an event by 15 minutes per key.
+The cache keeps 365 days before today and 730 days after it.
 
 agendr uses the ANSI colors of your terminal theme. Event colors come from the calendars. Two
 background shades are fixed colors: `#1c1c1c` for the weekend and the dark red `#2c1715` for
@@ -156,9 +151,8 @@ it holds your event data without encryption. If that matters to you, use FileVau
 You can delete the cache at any time. agendr loads the events again from EventKit. Only the
 visibility choices of your calendars go away.
 
-- `agendr cache info` shows facts about the cache.
-- `agendr cache vacuum` makes the file smaller.
-- `agendr cache prune` removes events outside the `[cache]` window.
+`agendr cache info` shows facts about the cache. At each start, agendr removes the events
+outside its window.
 
 If SQLite reports a corrupt cache, agendr moves the files aside as `*.corrupt.<timestamp>` and
 starts with an empty cache. agendr never deletes these files. When everything works again, remove
@@ -177,8 +171,8 @@ AGENDR_LOG=trace agendr                      # also event titles
 AGENDR_LOG=agendr::app=debug agendr          # only the cache refresh
 ```
 
-The targets are `agendr::app`, `agendr::range::pipeline`, `agendr::range::identity`, `agendr::ui`
-and `agendr::backend::eventkit`. CAUTION: Do not share `trace` logs. They contain event titles.
+The targets are the module paths, for example `agendr::app`, `agendr::range`, `agendr::ui` and
+`agendr::backend::eventkit`. CAUTION: Do not share `trace` logs. They contain event titles.
 
 ## How it works
 

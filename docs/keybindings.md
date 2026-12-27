@@ -82,7 +82,7 @@ the selected event. To reach an event under it, use `Tab` or `j` and `k`.
 | `J` / `K` | Move the selected timed event later / earlier by the time step |
 | `Alt-j` / `Alt-k` | Make the selected timed event longer / shorter by the time step |
 
-The time step is `event.move_step_minutes` in the config. `Alt-j` and `Alt-k` need a timed event that
+The time step is 15 minutes. `Alt-j` and `Alt-k` need a timed event that
 does not repeat. A key move or resize waits until the grid shows the last event change. A key in
 that time does nothing. For a recurring event, `e`, `x`, `Alt-h`, `Alt-l`, `J` and `K` first
 ask for the scope. `1` is this occurrence, `2` is this and all future occurrences, and `q` or

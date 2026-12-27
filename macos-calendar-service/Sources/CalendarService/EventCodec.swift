@@ -17,8 +17,8 @@ extension CalendarService {
             : nil
         let start = allDayDates?.startDate ?? iso.string(from: event.startDate)
         var result: [String: Any] = [
-            // `providerId` and `seriesId` let the Rust diagnostics tell an occurrence from its
-            // series. The mutation lookup does not read them.
+            // `seriesId` is metadata. The mutation lookup reads neither `providerId` nor
+            // `seriesId`.
             "id": occurrenceID(event, providerID: providerID, start: start),
             "providerId": providerID,
             "seriesId": event.calendarItemIdentifier,

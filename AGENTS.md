@@ -278,8 +278,6 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   - `cli_folders.rs` starts the binary with `HOME` in a temp folder and checks the XDG paths.
   - `cli_arguments.rs` and `cli_broken_pipe.rs` check the arguments, the exit codes and a
     closed stdout.
-  - `debug_events_without_helper.rs` starts `agendr debug-events` from a binary copy without
-    a helper and checks the unavailable report.
   - `render_snapshots.rs` renders every zoom level and modal at several sizes into insta snapshots
     (`tests/snapshots/`). The fixture uses `App::with_clock(.., Clock::Fixed(..))` with a
     Europe/Berlin instant and `MockBackend::seeded_at_in(&berlin(), date)` with a
@@ -316,7 +314,6 @@ src/event_loop.rs      the redraw cycle: input, worker updates and the tick
 src/cli/mod.rs         command-line commands (cache, config path), parse errors, logging setup
 src/cli/args.rs        the clap arguments; the doc comments are the help text
 src/cli/doctor.rs      `agendr doctor`
-src/cli/debug_events/  `agendr debug-events`: local_layers.rs (cache, app, renderer), provider_layers.rs (EventKit)
 src/cli/output.rs      CommandOutput: stdout writes that end quietly on a closed pipe
 src/folders/           the XDG folders of the config, the cache and the log
 src/lib.rs             the library: module list
@@ -396,7 +393,7 @@ src/input.rs           provider-neutral input types
 src/terminal_input.rs  crossterm events -> input types
 src/insert_line/        the insert line parser (`a`): lexer.rs, time.rs, calendar.rs, days.rs (the days
                        phrase), repeat.rs (the repeat and the count), result.rs
-src/range/             loads EventKit ranges into the cache; diagnostics.rs holds the debug logs
+src/range/             loads EventKit ranges into the cache
 src/cache/             the SQLite cache: mod.rs (Cache, stats), schema.rs (version, migrations),
                        recovery.rs (quarantine), coverage.rs (fetched ranges), queries.rs
 src/channel.rs         SendOrDrop: channel sends whose failure needs no handling
