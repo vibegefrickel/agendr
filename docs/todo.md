@@ -2,14 +2,23 @@
 
 ## Handoff
 
-- Date: 2026-12-16
-- Commit: 0f3364f
-- Done: the uncommitted work of 7 December is in the history (0cdaf80 to c47c88c). 2836e48
-  and 93dee54 point the docs to rextrees and to the global git rule. 0f3364f follows tuilibr
-  in `Cargo.lock`.
+- Date: 2026-12-28
+- Commit: da5ecbb
+- Done: the whole-repo audit of 27 December 2026 and its fixes, in four worker merges.
+  - 15e4d75 drops `uuid` and an unused ratatui feature.
+  - 1e5982a fixes the write path: the URL, the zone undo, the 00:00 all-day switch, the repeat
+    end, the access check and the store reset.
+  - 21b2c0a fixes the sync: the quit drain, the cache revision for a second process, the
+    recovery refresh, the range coalescing and the toggle overlay.
+  - c4ec45d removes `debug-events`, the range logs, five config keys and `cache prune`/`vacuum`.
+    The net change is -2,594 lines.
+  - The docs follow in 93f1226, 84e3b6d, bfbc981, c9c7ffa and da5ecbb.
 - Open (agent): nothing.
-- Open (user): run `just live-test` for the two open items of the audits of 7 December 2026.
-- Health: `just check` passes with 1386 tests and 4 skipped. No live worker.
+- Open (user): run `just live-test` for the audits of 7 December 2026 and 27 December 2026.
+  Fix the Homebrew symlink `/opt/homebrew/bin/rex`. It points to an old Rex CLI without
+  `rex send --submit`, so the rextrees scripts need `REX_BIN` until then.
+- Health: `just check` passes with 1349 tests and 4 skipped. A review of the batch found no
+  code problem. No live worker.
 
 This file lists the open work. When an item works, tick it. If an item fails, write the problem
 under it. The closed work is in the git history.
