@@ -285,7 +285,7 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   - `eventkit_live.rs` is `#[ignore]` and opt-in. Only `just live-test` runs it, because the
     recipe sets `AGENDR_LIVE_CALENDAR_TEST=1`. Without the variable, full Calendar access or a
     helper build, each test skips. Each test makes a temporary calendar
-    `agendr-live-test-<uuid>`, works only in it, and a drop guard deletes it again.
+    `agendr-live-test-<unique>`, works only in it, and a drop guard deletes it again.
 - **Tests never touch the real calendars or the real cache.** Use `--mock` or `MockBackend`,
   `tempfile` directories, `AGENDR_CONFIG` and `AGENDR_DATA_DIR`. The one exception is
   `tests/eventkit_live.rs`: it runs by hand only and works in its own temporary calendar.
