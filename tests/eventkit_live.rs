@@ -2,7 +2,7 @@
 //!
 //! Each test is `#[ignore]` and also skips without `AGENDR_LIVE_CALENDAR_TEST=1`, so that
 //! `cargo test -- --ignored` for the performance audit never touches the calendars. Run them
-//! with `just live-test`. Each test creates its own calendar `agendr-live-test-<uuid>`, names
+//! with `just live-test`. Each test creates its own calendar `agendr-live-test-<unique>`, names
 //! only that calendar and its events in its requests, and deletes the calendar at the end.
 
 #![expect(
@@ -90,7 +90,13 @@ impl TemporaryCalendar {
             eprintln!("skipping live calendar test; no writable calendar source exists");
             return None;
         };
-        let title = format!("agendr-live-test-{}", uuid::Uuid::new_v4());
+        let title = format!(
+            "agendr-live-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        );
         let request = CreateCalendarRequest {
             title: title.clone(),
             color: "#808080".into(),

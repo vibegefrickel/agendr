@@ -16,7 +16,6 @@ use crate::model::{
 use async_trait::async_trait;
 use jiff::{Timestamp, civil::Time};
 use tokio::sync::broadcast;
-use uuid::Uuid;
 
 impl MockBackend {
     /// Gives the events of a fetch. A zone can shift the instants of an all-day event, so its
@@ -216,7 +215,8 @@ impl CalendarBackend for MockBackend {
             return Err(BackendError::Invalid("select a writable calendar".into()));
         }
         let time = event.time.clone();
-        let created = draft_to_event(event, Uuid::new_v4().to_string());
+        store.next_event_number += 1;
+        let created = draft_to_event(event, format!("mock-event-{}", store.next_event_number));
         store.last_created_time = Some(time);
         store.events.push(created.clone());
         self.changes.send_or_drop(());

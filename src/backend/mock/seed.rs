@@ -131,30 +131,14 @@ fn all_day_event(
     end_exclusive: Date,
     trusted_dates: bool,
 ) -> Event {
+    let start_instant = instant::from_utc(start.to_datetime(Time::midnight()));
     Event {
-        id: id.into(),
-        provider_id: Some(id.into()),
-        series_id: None,
-        calendar_id: "personal".into(),
-        title: title.into(),
-        start: instant::from_utc(start.to_datetime(Time::midnight())),
         end: instant::from_utc(end_exclusive.to_datetime(Time::midnight())),
         all_day: true,
         all_day_start_date: trusted_dates.then_some(start),
         all_day_end_date_exclusive: trusted_dates.then_some(end_exclusive),
-        location: String::new(),
-        notes: String::new(),
-        url: String::new(),
         time_zone: "Europe/Berlin".into(),
-        time_zone_provenance: TimeZoneProvenance::ExplicitEvent,
-        availability: Availability::Busy,
-        organizer: None,
-        attendees: vec![],
-        alarms: vec![],
-        recurrence: vec![],
-        has_recurrence: false,
-        is_detached: false,
-        invitation_status: InvitationStatus::Unknown,
+        ..timed_event(id, "personal", title, start_instant, 0)
     }
 }
 

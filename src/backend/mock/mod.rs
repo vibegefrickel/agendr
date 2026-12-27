@@ -24,6 +24,8 @@ pub struct MockBackend {
 struct Store {
     calendars: Vec<CalendarInfo>,
     events: Vec<Event>,
+    /// The counter of new event IDs. It lives in the shared store, so clones never repeat an ID.
+    next_event_number: u64,
     last_created_time: Option<EventTimeInput>,
     last_updated_time: Option<EventTimeInput>,
     last_update_time_mutation: Option<EventTimeMutation>,
@@ -68,6 +70,7 @@ impl MockBackend {
             store: Arc::new(Mutex::new(Store {
                 calendars,
                 events,
+                next_event_number: 0,
                 last_created_time: None,
                 last_updated_time: None,
                 last_update_time_mutation: None,

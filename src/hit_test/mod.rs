@@ -204,20 +204,23 @@ fn first_hit(
         .unwrap_or(CalendarHitTarget::OutsideCalendar)
 }
 
+/// Gives the first event region under a point. The caller sets the order of the regions.
+fn event_hit<'a>(
+    mut regions: impl Iterator<Item = &'a CalendarEventRegion>,
+    x: u16,
+    y: u16,
+) -> Option<CalendarHitTarget> {
+    regions
+        .find(|event| event.rect.contains(Position::new(x, y)))
+        .map(|event| CalendarHitTarget::ExistingEvent {
+            event_id: event.event_id.clone(),
+        })
+}
+
 impl TimelineHitGeometry {
     /// Gives the event or the slot under a point. Event regions come first.
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
-        if let Some(event) = self
-            .event_regions
-            .iter()
-            .rev()
-            .find(|event| event.rect.contains(Position::new(x, y)))
-        {
-            return CalendarHitTarget::ExistingEvent {
-                event_id: event.event_id.clone(),
-            };
-        }
-        self.slot_hit_test(x, y)
+        event_hit(self.event_regions.iter().rev(), x, y).unwrap_or_else(|| self.slot_hit_test(x, y))
     }
 
     /// Resolves a point to an all-day row or a time slot, without event regions.
@@ -261,16 +264,7 @@ impl TimelineHitGeometry {
 impl MonthHitGeometry {
     /// Gives the event or the cell under a point. Event regions come first.
     pub fn hit_test(&self, x: u16, y: u16) -> CalendarHitTarget {
-        if let Some(event) = self
-            .event_regions
-            .iter()
-            .find(|event| event.rect.contains(Position::new(x, y)))
-        {
-            return CalendarHitTarget::ExistingEvent {
-                event_id: event.event_id.clone(),
-            };
-        }
-        self.cell_hit_test(x, y)
+        event_hit(self.event_regions.iter(), x, y).unwrap_or_else(|| self.cell_hit_test(x, y))
     }
 
     /// Resolves a point to a month cell, without event regions.
