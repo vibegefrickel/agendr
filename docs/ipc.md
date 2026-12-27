@@ -44,9 +44,10 @@ user. A client must branch on the code. The Rust client reads `unsupported` by m
 `BackendError::Unsupported` and keeps the helper message for the user.
 
 The event writes `createEvent`, `updateEvent` and `deleteEvent` check the Calendar access first,
-like `fetchEvents`. Without full access, they fail with `permission_denied`. After each failed
-request, the helper resets the EventKit store, so that unsaved changes do not reach the next
-request.
+like `fetchEvents`. Without full access, they fail with the camel-case code `permissionDenied`,
+the same code as `fetchEvents`. Only the `calendar.*` methods use `permission_denied`. After each
+failed request, the helper resets the EventKit store, so that unsaved changes do not reach the
+next request.
 
 ## IPC troubleshooting and recovery
 
