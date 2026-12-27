@@ -5,6 +5,7 @@ use crate::model::instant;
 use anyhow::Result;
 use jiff::{Timestamp, civil::Date};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::sync::atomic::Ordering;
 
 use super::Cache;
 use crate::model::{AuthorizationStatus, CalendarInfo, Event, Snapshot};
@@ -12,7 +13,29 @@ use crate::model::{AuthorizationStatus, CalendarInfo, Event, Snapshot};
 impl Cache {
     /// Reads every calendar and event and the stored metadata. An unreadable metadata value
     /// falls back to its default. An unreadable row fails the read.
+    ///
+    /// The read stores the cache revision of the snapshot for `changed_since_snapshot`.
     pub fn load_snapshot(&self) -> Result<Snapshot> {
+        let (snapshot, revision) = self.read_snapshot()?;
+        self.snapshot_revision.store(revision, Ordering::Relaxed);
+        Ok(snapshot)
+    }
+
+    /// Reads a snapshot for a log line. It keeps the stored revision, because the app does not
+    /// get this snapshot.
+    pub fn diagnostic_snapshot(&self) -> Result<Snapshot> {
+        self.read_snapshot().map(|(snapshot, _)| snapshot)
+    }
+
+    /// Tells if a write changed the cache after the last `load_snapshot` of this value or a clone.
+    /// A write of another agendr process also counts.
+    pub fn changed_since_snapshot(&self) -> Result<bool> {
+        let revision = self.with_connection(|connection| revision(connection))?;
+        Ok(revision != self.snapshot_revision.load(Ordering::Relaxed))
+    }
+
+    /// Reads the snapshot and its cache revision in one read transaction.
+    fn read_snapshot(&self) -> Result<(Snapshot, u64)> {
         self.with_connection(|connection| {
             // One read transaction gives all reads one state, also while another agendr writes.
             // A deferred read takes no write lock.
@@ -49,12 +72,13 @@ impl Cache {
                 .unwrap_or_default();
             let updated_at = metadata_value(connection, "updated_at")?
                 .and_then(|value| instant::parse(&value).ok());
-            Ok(Snapshot {
+            let snapshot = Snapshot {
                 calendars,
                 events,
                 authorization,
                 updated_at,
-            })
+            };
+            Ok((snapshot, revision(connection)?))
         })
     }
 
@@ -134,6 +158,9 @@ impl Cache {
                 changed += transaction.execute("DELETE FROM calendars WHERE id=?1", [&id])?;
                 transaction.execute("DELETE FROM events WHERE calendar_id=?1", [&id])?;
             }
+            if changed > 0 {
+                advance_revision(&transaction)?;
+            }
             transaction.commit()?;
             Ok(changed)
         })
@@ -142,10 +169,15 @@ impl Cache {
     /// Stores the visibility that the user chose for one calendar.
     pub fn set_calendar_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         self.with_connection(|connection| {
-            connection.execute(
-                "UPDATE calendars SET enabled=?2 WHERE id=?1",
+            let transaction = connection.transaction()?;
+            let changed = transaction.execute(
+                "UPDATE calendars SET enabled=?2 WHERE id=?1 AND enabled IS NOT ?2",
                 params![id, enabled],
             )?;
+            if changed > 0 {
+                advance_revision(&transaction)?;
+            }
+            transaction.commit()?;
             Ok(())
         })
     }
@@ -200,6 +232,9 @@ impl Cache {
             }
             transaction.execute("INSERT OR REPLACE INTO metadata(key,value) VALUES('updated_at',?1)",
                 [instant::rfc3339(Timestamp::now())])?;
+            if changed > 0 {
+                advance_revision(&transaction)?;
+            }
             Self::record_fetched_range(&transaction, start, end)?;
             transaction.commit()?;
             Ok(changed)
@@ -216,6 +251,24 @@ impl Cache {
             Ok(())
         })
     }
+}
+
+/// Reads the cache revision. A cache without a changing write has revision 0.
+fn revision(connection: &Connection) -> Result<u64> {
+    Ok(metadata_value(connection, "revision")?
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0))
+}
+
+/// Advances the cache revision in the transaction of a write that changed rows, so that another
+/// agendr process on the same file sees the write.
+pub(super) fn advance_revision(connection: &Connection) -> Result<()> {
+    connection.execute(
+        "INSERT INTO metadata(key,value) VALUES('revision','1')
+         ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
+        [],
+    )?;
+    Ok(())
 }
 
 /// Reads one value of the metadata table. A missing key gives `None`.

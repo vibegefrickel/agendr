@@ -297,7 +297,7 @@ fn forget_coverage_waits_for_the_write_of_another_process() {
     cache.forget_coverage(start, end).unwrap();
     assert!(
         cache
-            .forget_coverage_outside(start, end)
+            .prune_outside_keeping(start, end, None)
             .unwrap()
             .is_empty()
     );

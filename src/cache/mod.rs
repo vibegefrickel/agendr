@@ -11,12 +11,18 @@ pub use recovery::CacheRecovery;
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use rusqlite::{Connection, TransactionBehavior};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicU64},
+};
 
 /// The path of the cache file. Each call opens its own connection.
 #[derive(Debug, Clone)]
 pub struct Cache {
     path: PathBuf,
+    /// The cache revision of the last snapshot that this value or a clone read. A different
+    /// stored revision shows a write of another agendr process.
+    snapshot_revision: Arc<AtomicU64>,
 }
 
 /// The size and the row counts of the cache, for `agendr cache stats`.
@@ -55,7 +61,10 @@ impl Cache {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let cache = Self { path };
+        let cache = Self {
+            path,
+            snapshot_revision: Arc::default(),
+        };
         // The check comes before WAL mode and the migrations. Else SQLite can delete an invalid
         // `-wal` and `-shm` pair before the recovery keeps a copy of it.
         cache.with_connection(|connection| {

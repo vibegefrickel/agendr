@@ -409,3 +409,30 @@ async fn an_event_that_leaves_the_snapshot_shows_the_removed_notice() {
         Some(VisibleStatus::Notice("Selected event was removed"))
     );
 }
+
+#[tokio::test]
+async fn a_snapshot_from_before_a_calendar_toggle_keeps_the_toggled_state() {
+    let mut app = app_on_fixed_day().await;
+    app.selected_calendar = 0;
+    let before = app.snapshot.calendars.clone();
+    let was_enabled = before[0].enabled;
+    app.toggle_selected_calendar().unwrap();
+
+    // A window refresh read the cache before the worker stored the toggle.
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app,
+        before.clone(),
+    )));
+    assert_eq!(app.snapshot.calendars[0].enabled, !was_enabled);
+
+    // The snapshot of the stored toggle ends it, so a later change of another process shows.
+    let mut stored = before.clone();
+    stored[0].enabled = !was_enabled;
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, stored,
+    )));
+    app.apply_update(WorkerUpdate::Snapshot(snapshot_with_calendars(
+        &app, before,
+    )));
+    assert_eq!(app.snapshot.calendars[0].enabled, was_enabled);
+}

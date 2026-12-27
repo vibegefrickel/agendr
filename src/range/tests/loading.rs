@@ -246,3 +246,52 @@ async fn a_failed_calendar_read_forgets_the_coverage_of_every_range() {
     assert!(!cache.range_is_fetched(start, middle).unwrap());
     assert!(!cache.range_is_fetched(middle, end).unwrap());
 }
+
+#[tokio::test]
+async fn a_write_of_another_process_gives_a_snapshot_to_a_refresh_and_a_covered_range() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("cache.db");
+    let backend = Arc::new(MockBackend::seeded());
+    // Two `Cache` values on one file stand for two agendr processes.
+    let first = RangeLoader::new(
+        Arc::<MockBackend>::clone(&backend),
+        Cache::open(&path).unwrap(),
+    );
+    let second = RangeLoader::new(
+        Arc::<MockBackend>::clone(&backend),
+        Cache::open(&path).unwrap(),
+    );
+    let start = Timestamp::now() - SignedDuration::from_hours(7 * 24);
+    let end = Timestamp::now() + SignedDuration::from_hours(7 * 24);
+    let (loaded, _) = first
+        .ensure_range(request(start, end))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!loaded.events.is_empty());
+    // The range is covered, but the second process has not seen the write of the first.
+    let (seen, _) = second
+        .ensure_range(request(start, end))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(seen.events.len(), loaded.events.len());
+    assert!(
+        second
+            .ensure_range(request(start, end))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // An event goes away in Calendar.app, and the first process refreshes first.
+    backend.set_events_for_test(vec![]);
+    let range = DateRange { start, end };
+    let (changed, _) = first.refresh_changed(vec![range], None).await.unwrap();
+    assert!(changed.unwrap().events.is_empty());
+    // The second refresh writes no row, but the cache changed after its last snapshot.
+    let (refreshed, _) = second.refresh_changed(vec![range], None).await.unwrap();
+    assert!(refreshed.unwrap().events.is_empty());
+    let (unchanged, _) = second.refresh_changed(vec![range], None).await.unwrap();
+    assert!(unchanged.is_none());
+}

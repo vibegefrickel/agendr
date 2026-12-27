@@ -20,7 +20,9 @@ pub(super) enum OutsideCoverage {
     /// Delete the ranges and their events at startup, because the store can change while agendr
     /// does not run.
     Forget,
-    /// Forget the ranges and fetch them again at once, after a store change or a manual refresh.
+    /// Forget the ranges and delete their events after a store change or a manual refresh.
+    /// Fetch again at once only the parts in the last visible range, and keep its events until
+    /// then. The other parts load when the user views them again.
     Refetch,
 }
 
@@ -95,13 +97,26 @@ async fn load_calendar_metadata(
     }
 }
 
-/// Fetches the released ranges again, so that a viewed range outside the window shows the
-/// store change at once. A range that fails stays unfetched, and the next view retries it.
+/// Fetches the released parts in the last visible range again, so that a viewed range outside
+/// the window shows the store change at once. The browse history of a session does not make a
+/// store change slower. A range that fails stays unfetched, and the next view retries it.
 async fn refetch_outside_window(
     loader: &RangeLoader,
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
     released: Vec<DateRange>,
+    visible: Option<DateRange>,
 ) -> Result<(), String> {
+    let Some(visible) = visible else {
+        return Ok(());
+    };
+    let released = released
+        .into_iter()
+        .map(|range| DateRange {
+            start: range.start.max(visible.start),
+            end: range.end.min(visible.end),
+        })
+        .filter(|range| range.start < range.end)
+        .collect::<Vec<_>>();
     if released.is_empty() {
         return Ok(());
     }
@@ -111,16 +126,17 @@ async fn refetch_outside_window(
 }
 
 /// Refreshes the cache window and sends the syncing state around it. An error goes to the
-/// status line.
+/// status line. `visible` is the last visible range that the UI asked for.
 pub(super) async fn synchronize(
     backend: &Arc<dyn CalendarBackend>,
     cache: &Cache,
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
     window: DateRange,
     outside: OutsideCoverage,
+    visible: Option<DateRange>,
 ) {
     updates.send_or_drop(WorkerUpdate::Syncing(true));
-    if let Err(error) = refresh_window(backend, cache, updates, window, outside).await {
+    if let Err(error) = refresh_window(backend, cache, updates, window, outside, visible).await {
         updates.send_or_drop(WorkerUpdate::Error(error));
     }
     updates.send_or_drop(WorkerUpdate::Syncing(false));
@@ -134,12 +150,14 @@ async fn refresh_window(
     updates: &mpsc::UnboundedSender<WorkerUpdate>,
     window: DateRange,
     outside: OutsideCoverage,
+    visible: Option<DateRange>,
 ) -> Result<(), String> {
     let DateRange { start, end } = window;
     // The forget comes first, so that a failed access check or window load still releases the
     // stale coverage outside the window.
-    // At startup, the rows outside the window go too. Else search finds an event that another
-    // device deleted, and the table grows by one day of rows each day.
+    // At startup and on a refetch, the rows outside the window go too. Else search finds an
+    // event that another device deleted, and the table grows by one day of rows each day. A
+    // refetch keeps the rows of the visible range until it fetches them again.
     let released = match outside {
         OutsideCoverage::Keep => Vec::new(),
         OutsideCoverage::Forget => {
@@ -149,7 +167,7 @@ async fn refresh_window(
             Vec::new()
         }
         OutsideCoverage::Refetch => cache
-            .forget_coverage_outside(start, end)
+            .prune_outside_keeping(start, end, visible)
             .map_err(|error| error.to_string())?,
     };
     ensure_full_access(backend, cache, updates).await?;
@@ -185,7 +203,7 @@ async fn refresh_window(
     // A failed window chunk does not stop the refetch, so that a viewed range outside the
     // window still shows the store change. The window error comes first.
     let outside_result = if outside == OutsideCoverage::Refetch {
-        refetch_outside_window(&loader, updates, released).await
+        refetch_outside_window(&loader, updates, released, visible).await
     } else {
         Ok(())
     };

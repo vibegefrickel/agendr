@@ -380,6 +380,7 @@ fn a_probe_copy_that_cannot_go_away_fails_the_open_of_a_healthy_cache() {
         block_probe_copy_removal(dir.path());
         Ok(Cache {
             path: opened.to_path_buf(),
+            snapshot_revision: Arc::default(),
         })
     });
 
@@ -427,6 +428,7 @@ fn the_copy_takes_the_place_of_a_companion_that_sqlite_deleted() {
         } else {
             Ok(Cache {
                 path: opened.to_path_buf(),
+                snapshot_revision: Arc::default(),
             })
         }
     })
@@ -504,6 +506,7 @@ fn a_probe_copy_that_vanished_before_the_discard_is_no_error() {
         remove_probe_copies(dir.path());
         Ok(Cache {
             path: opened.to_path_buf(),
+            snapshot_revision: Arc::default(),
         })
     })
     .unwrap();
@@ -531,6 +534,7 @@ fn a_database_that_sqlite_deleted_leaves_its_companions_to_the_quarantine() {
         } else {
             Ok(Cache {
                 path: opened.to_path_buf(),
+                snapshot_revision: Arc::default(),
             })
         }
     })
@@ -566,6 +570,7 @@ fn a_companion_whose_copy_also_vanished_is_skipped() {
         } else {
             Ok(Cache {
                 path: opened.to_path_buf(),
+                snapshot_revision: Arc::default(),
             })
         }
     })

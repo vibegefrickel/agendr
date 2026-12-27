@@ -33,7 +33,7 @@ async fn eventkit_change_refreshes_a_complete_but_stale_cache_range() {
         .collect::<Vec<_>>();
     backend.set_events_for_test(provider_events[..4].to_vec());
     let (cache, _directory) = temp_cache();
-    let (commands, mut updates) = spawn_worker(
+    let (commands, mut updates, _worker) = spawn_worker(
         Arc::<crate::backend::MockBackend>::clone(&backend),
         cache.clone(),
         Clock::System,
@@ -603,4 +603,30 @@ async fn a_future_events_delete_without_later_coverage_refreshes_its_slot_with_t
         )]
     );
     assert_eq!(describe(&drain_updates(&mut receiver)), ["Snapshot([])"]);
+}
+
+#[tokio::test]
+async fn a_change_that_waits_at_quit_reaches_the_calendar_before_the_worker_ends() {
+    let create = WorkerCommand::MutateEvent {
+        session: 7,
+        mutation: Box::new(EventMutation::Create {
+            event: new_draft("Saved at quit"),
+        }),
+    };
+
+    let (updates, backend) = run_until_shutdown(vec![create]).await;
+
+    assert!(
+        updates
+            .iter()
+            .any(|update| matches!(update, WorkerUpdate::MutationSucceeded { session: 7, .. }))
+    );
+    let day_start = fixed_now() - SignedDuration::from_hours(24);
+    let events = backend
+        .events(day_start, day_start + SignedDuration::from_hours(72), &[])
+        .await
+        .unwrap();
+    assert!(events.iter().any(|event| event.title == "Saved at quit"));
+    // The worker dropped its backend, so that the helper ends on the end of its stdin.
+    assert_eq!(Arc::strong_count(&backend), 1);
 }

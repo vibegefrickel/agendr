@@ -99,4 +99,6 @@ pub trait CalendarBackend: Send + Sync {
     fn subscribe_changes(&self) -> broadcast::Receiver<()>;
     /// Gives a receiver that gets each change of the connection state.
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState>;
+    /// Ends the backend before agendr exits. The default has nothing to end.
+    async fn shutdown(&self) {}
 }

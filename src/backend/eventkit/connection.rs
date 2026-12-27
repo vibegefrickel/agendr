@@ -237,6 +237,25 @@ async fn read_messages(
     }
 }
 
+/// The time that the helper gets to exit after the end of its stdin. Then the drop of the child
+/// kills it.
+const HELPER_EXIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Closes the stdin of the helper and waits until the helper exits, so that it ends on EOF and
+/// not by SIGKILL. After `HELPER_EXIT_LIMIT`, `kill_on_drop` ends it.
+pub(super) async fn close_helper(resources: &ConnectionResources) {
+    drop(resources.writer.lock().await.take());
+    let Some(mut child) = resources.child.lock().await.take() else {
+        return;
+    };
+    if tokio::time::timeout(HELPER_EXIT_LIMIT, child.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("the helper did not exit after the end of its stdin, so agendr kills it");
+    }
+}
+
 /// Fails each waiting call and clears the connection. A restart follows, except after a version
 /// mismatch, because the same helper gives the same mismatch again.
 async fn close_connection(resources: &ConnectionResources, terminal_error: BackendError) {

@@ -8,7 +8,7 @@ async fn store_change_after_a_view(refresh_seconds: u64, ticks: usize) {
     let late = event_in_three_years(&backend).await;
     backend.set_events_for_test(vec![late.clone()]);
     let (cache, _directory) = temp_cache();
-    let (commands, mut updates) = spawn_worker(
+    let (commands, mut updates, _worker) = spawn_worker(
         Arc::<crate::backend::MockBackend>::clone(&backend),
         cache.clone(),
         Clock::System,
@@ -73,7 +73,7 @@ async fn startup_forgets_the_coverage_outside_the_cache_window() {
     cache
         .replace_events(start, end, std::slice::from_ref(&late))
         .unwrap();
-    let (commands, mut updates) = spawn_worker(
+    let (commands, mut updates, _worker) = spawn_worker(
         Arc::<crate::backend::MockBackend>::clone(&backend),
         cache.clone(),
         Clock::System,
@@ -564,12 +564,22 @@ fn snapshot_count(updates: &[WorkerUpdate]) -> usize {
         .count()
 }
 
+/// Remembers `[start, end)` as the visible range of the UI.
+fn view(worker: &WorkerTask, start: Timestamp, end: Timestamp) {
+    worker.remember_visible_range(RangeRequest {
+        id: 1,
+        start,
+        end,
+        all_day_range: None,
+    });
+}
+
 #[tokio::test]
-async fn a_refetch_of_several_released_ranges_sends_one_snapshot_for_them() {
+async fn a_refetch_sends_one_snapshot_for_the_released_ranges_in_the_visible_range_only() {
     let (worker, mut receiver, _directory) = failing_metadata_worker(false);
     let late = Timestamp::now() + SignedDuration::from_hours(24 * (3 * 365));
     let stale = event_in_three_years(&crate::backend::MockBackend::seeded()).await;
-    for offset in [0, 240] {
+    for offset in [0, 240, 720] {
         let start = late + SignedDuration::from_hours(offset);
         // A row that the store no longer holds, so that the refetch changes the cache.
         let gone = Event {
@@ -583,11 +593,31 @@ async fn a_refetch_of_several_released_ranges_sends_one_snapshot_for_them() {
             .replace_events(start, start + SignedDuration::from_hours(24), &[gone])
             .unwrap();
     }
+    view(&worker, late, late + SignedDuration::from_hours(264));
 
     worker.synchronize(OutsideCoverage::Refetch).await;
 
-    // One snapshot for the window and one for both released ranges.
+    // One snapshot for the window and one for both released ranges in the visible range.
     assert_eq!(snapshot_count(&drain_updates(&mut receiver)), 2);
+    // The range outside the visible range loses its coverage and its row, so search does not
+    // find an event that the store deleted.
+    let far = late + SignedDuration::from_hours(720);
+    assert!(
+        !worker
+            .cache
+            .range_is_fetched(far, far + SignedDuration::from_hours(24))
+            .unwrap()
+    );
+    let ids = worker
+        .cache
+        .load_snapshot()
+        .unwrap()
+        .events
+        .into_iter()
+        .map(|event| event.id)
+        .filter(|id| id.starts_with("gone-"))
+        .collect::<Vec<_>>();
+    assert_eq!(ids, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -605,6 +635,7 @@ async fn a_failed_window_chunk_still_refetches_the_released_ranges() {
         ..event_in_three_years(&crate::backend::MockBackend::seeded()).await
     };
     worker.cache.replace_events(late, end, &[gone]).unwrap();
+    view(&worker, late, end);
 
     worker.synchronize(OutsideCoverage::Refetch).await;
 
@@ -718,4 +749,86 @@ async fn a_refresh_without_a_change_sends_synced_instead_of_a_snapshot() {
     }]);
     worker.synchronize(OutsideCoverage::Keep).await;
     assert_eq!(kinds(&mut receiver), ["snapshot"]);
+}
+
+#[tokio::test]
+async fn waiting_range_loads_run_only_the_last_range_and_keep_a_change_after_them() {
+    let range = |id| {
+        let start = fixed_now() + SignedDuration::from_hours(24 * 400 * i64::try_from(id).unwrap());
+        WorkerCommand::EnsureRange(RangeRequest {
+            id,
+            start,
+            end: start + SignedDuration::from_hours(24),
+            all_day_range: None,
+        })
+    };
+    let create = WorkerCommand::MutateEvent {
+        session: 9,
+        mutation: Box::new(EventMutation::Create {
+            event: new_draft("Saved behind the moves"),
+        }),
+    };
+
+    let (updates, _backend) = run_until_shutdown(vec![range(1), range(2), create, range(3)]).await;
+
+    let started = updates
+        .iter()
+        .filter_map(|update| match update {
+            WorkerUpdate::RangeStarted(id) => Some(*id),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(started, [3]);
+    assert!(
+        updates
+            .iter()
+            .any(|update| matches!(update, WorkerUpdate::MutationSucceeded { session: 9, .. }))
+    );
+}
+
+/// A range request with `id` for the day `day` days after the fixed instant.
+fn range_on(id: u64, day: i64) -> RangeRequest {
+    let start = fixed_now() + SignedDuration::from_hours(24 * day);
+    RangeRequest {
+        id,
+        start,
+        end: start + SignedDuration::from_hours(24),
+        all_day_range: None,
+    }
+}
+
+/// Runs `skip_stale_ranges` on the first command with the others waiting behind it.
+fn skipped(first: WorkerCommand, waiting: Vec<WorkerCommand>) -> Vec<WorkerCommand> {
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    for command in waiting {
+        sender.send_or_drop(command);
+    }
+    skip_stale_ranges(first, &mut receiver)
+}
+
+#[test]
+fn a_later_range_load_skips_a_waiting_retry_of_another_range() {
+    let commands = skipped(
+        WorkerCommand::EnsureRange(range_on(1, 0)),
+        vec![
+            WorkerCommand::RefreshRange(range_on(2, 1)),
+            WorkerCommand::EnsureRange(range_on(3, 2)),
+        ],
+    );
+    assert!(matches!(
+        commands.as_slice(),
+        [WorkerCommand::EnsureRange(request)] if *request == range_on(3, 2)
+    ));
+}
+
+#[test]
+fn a_later_load_of_the_same_range_keeps_the_waiting_retry() {
+    let commands = skipped(
+        WorkerCommand::RefreshRange(range_on(4, 0)),
+        vec![WorkerCommand::EnsureRange(range_on(5, 0))],
+    );
+    assert!(matches!(
+        commands.as_slice(),
+        [WorkerCommand::RefreshRange(request)] if *request == range_on(5, 0)
+    ));
 }

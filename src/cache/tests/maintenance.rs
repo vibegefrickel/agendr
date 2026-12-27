@@ -161,3 +161,42 @@ fn empty_cache_stats_report_the_current_schema_and_no_events() {
     cache.vacuum().unwrap();
     assert!(cache.path().ends_with("cache.db"));
 }
+
+#[test]
+fn a_prune_with_a_kept_range_deletes_only_the_outside_events_that_do_not_overlap_it() {
+    let (_dir, cache) = temporary_cache();
+    let start: Timestamp = "2026-08-01T00:00:00Z".parse().unwrap();
+    let day = SignedDuration::from_hours(24);
+    let events = (0..5)
+        .map(|index| {
+            let event_start = start + day * index;
+            event_between(
+                &format!("event-{index}"),
+                "Tag",
+                event_start,
+                event_start + SignedDuration::from_hours(1),
+            )
+        })
+        .collect::<Vec<_>>();
+    cache
+        .replace_events(start, start + day * 5, &events)
+        .unwrap();
+    let keep = DateRange {
+        start: start + day * 4,
+        end: start + day * 5,
+    };
+
+    let released = cache
+        .prune_outside_keeping(start + day, start + day * 3, Some(keep))
+        .unwrap();
+
+    let ids = cache
+        .load_snapshot()
+        .unwrap()
+        .events
+        .into_iter()
+        .map(|event| event.id)
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["event-1", "event-2", "event-4"]);
+    assert_eq!(released.len(), 2);
+}

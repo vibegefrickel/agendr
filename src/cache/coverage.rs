@@ -6,7 +6,7 @@ use anyhow::Result;
 use jiff::Timestamp;
 use rusqlite::{Connection, Params, Transaction, params};
 
-use super::{Cache, DateRange};
+use super::{Cache, DateRange, queries::advance_revision};
 
 impl Cache {
     /// Deletes the events and the coverage outside `[start, end)`. Gives the number of deleted
@@ -14,25 +14,28 @@ impl Cache {
     pub fn prune_outside(&self, start: Timestamp, end: Timestamp) -> Result<usize> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
-            let removed = transaction.execute(
-                "DELETE FROM events WHERE ends_at <= ?1 OR starts_at >= ?2",
-                params![instant::rfc3339(start), instant::rfc3339(end)],
-            )?;
+            let removed = delete_events_outside(&transaction, start, end, None)?;
             release_coverage_outside(&transaction, start, end)?;
             transaction.commit()?;
             Ok(removed)
         })
     }
 
-    /// Clips the fetched coverage to `[start, end)` and gives the released parts. The window
-    /// refresh does not see changes outside the window, so agendr must fetch these parts again.
-    pub fn forget_coverage_outside(
+    /// Clips the fetched coverage to `[start, end)` and gives the released parts. It deletes the
+    /// events outside `[start, end)` too, except the events that overlap `keep`.
+    ///
+    /// The window refresh does not see changes outside the window. Without the delete, search
+    /// finds an event that the store deleted. The caller fetches `keep` again, so the view keeps
+    /// its events until the new ones come.
+    pub fn prune_outside_keeping(
         &self,
         start: Timestamp,
         end: Timestamp,
+        keep: Option<DateRange>,
     ) -> Result<Vec<DateRange>> {
         self.with_connection(|connection| {
             let transaction = connection.transaction()?;
+            delete_events_outside(&transaction, start, end, keep)?;
             let released = release_coverage_outside(&transaction, start, end)?;
             transaction.commit()?;
             Ok(released)
@@ -179,6 +182,41 @@ impl Cache {
         )?;
         Ok(())
     }
+}
+
+/// Deletes the events that end before `start` or start at `end` or later, except the events
+/// that overlap `keep`. A delete advances the cache revision.
+fn delete_events_outside(
+    transaction: &Transaction<'_>,
+    start: Timestamp,
+    end: Timestamp,
+    keep: Option<DateRange>,
+) -> Result<usize> {
+    let outside = "(ends_at <= ?1 OR starts_at >= ?2)";
+    let (start, end) = (instant::rfc3339(start), instant::rfc3339(end));
+    let removed = match keep {
+        None => transaction.execute(
+            &format!("DELETE FROM events WHERE {outside}"),
+            params![start, end],
+        )?,
+        // The overlap test of `replace_events`, so that a zero-length event at the start stays.
+        Some(keep) => transaction.execute(
+            &format!(
+                "DELETE FROM events WHERE {outside}
+                 AND NOT (starts_at < ?4 AND (ends_at > ?3 OR starts_at >= ?3))"
+            ),
+            params![
+                start,
+                end,
+                instant::rfc3339(keep.start),
+                instant::rfc3339(keep.end)
+            ],
+        )?,
+    };
+    if removed > 0 {
+        advance_revision(transaction)?;
+    }
+    Ok(removed)
 }
 
 /// Removes the coverage outside `[start, end)`, clips a range that crosses an edge and gives the

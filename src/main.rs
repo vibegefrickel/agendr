@@ -21,7 +21,9 @@ use std::{
     io::{self, IsTerminal as _},
     process::ExitCode,
     sync::Arc,
+    time::Duration,
 };
+use tokio::task::JoinHandle;
 use tuilibr::terminal::{Modes, Session, install_panic_hook_with};
 
 #[tokio::main]
@@ -111,7 +113,7 @@ async fn run_tui(
     let cache_future_days = config.cache.future_days;
     let mut app = App::new(config, snapshot);
     apply_startup_state(&mut app, notices, startup_error);
-    let (commands, updates) = spawn_worker(
+    let (commands, updates, worker) = spawn_worker(
         backend,
         cache,
         app.clock.clone(),
@@ -133,8 +135,24 @@ async fn run_tui(
     let result = event_loop::run(&mut app, &mut terminal, &mut session, &commands, updates).await;
     // The loop error comes first, because a lost terminal also fails the restore.
     let restored = session.restore();
+    // The user sees the shell at once. The worker then runs the changes that still wait.
+    drop(commands);
+    finish_worker(worker).await;
     result?;
     Ok(restored?)
+}
+
+/// The time that the worker gets for the waiting changes after a quit. Then the runtime drops
+/// it, and the helper gets SIGKILL.
+const WORKER_EXIT_LIMIT: Duration = Duration::from_secs(5);
+
+/// Waits until the worker ran each waiting command and ended the backend.
+async fn finish_worker(worker: JoinHandle<()>) {
+    match tokio::time::timeout(WORKER_EXIT_LIMIT, worker).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::error!("the worker ended with an error: {error}"),
+        Err(_) => tracing::warn!("the worker did not end within {WORKER_EXIT_LIMIT:?} after quit"),
+    }
 }
 
 /// Shows the startup problems in the status line, because the TUI hides stderr.

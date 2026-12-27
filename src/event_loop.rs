@@ -287,7 +287,12 @@ fn handle_mouse(
     command.or_else(|| app.range_request_after_change(range_before))
 }
 
-/// Applies a worker update. If the backend comes back, asks for the visible range.
+/// Applies a worker update. If the backend comes back, refreshes the cache window and loads the
+/// visible range.
+///
+/// A new helper does not report the changes of its downtime. The `Refresh` releases the stale
+/// coverage outside the window and fetches the visible part of it again. The `EnsureRange` then
+/// loads a visible range that a failed load left without coverage.
 fn apply_update(
     app: &mut App,
     commands: &mpsc::UnboundedSender<WorkerCommand>,
@@ -297,13 +302,18 @@ fn apply_update(
         && !matches!(app.backend.state, BackendState::Connected);
     app.apply_update(update);
     if recovered {
-        commands.send_or_drop(WorkerCommand::RefreshRange(app.visible_range_request()));
+        commands.send_or_drop(WorkerCommand::Refresh);
+        commands.send_or_drop(WorkerCommand::EnsureRange(app.visible_range_request()));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Wake, WorkerUpdate, keep_lent_value, next_wake};
+    use super::{
+        App, BackendState, Wake, WorkerCommand, WorkerUpdate, apply_update, keep_lent_value,
+        next_wake,
+    };
+    use agendr::{config::Config, model::Snapshot};
     use crossterm::event::{Event, KeyCode, KeyEvent};
     use std::{future::pending, io};
     use tokio::sync::mpsc;
@@ -415,5 +425,25 @@ mod tests {
             let wake = next_wake(&mut events, &mut updates, pending::<()>(), pending()).await;
             assert!(matches!(wake, Wake::Update(WorkerUpdate::Syncing(true))));
         }
+    }
+
+    #[test]
+    fn a_backend_that_comes_back_refreshes_the_window_and_loads_the_visible_range() {
+        let mut app = App::new(Config::default(), Snapshot::default());
+        app.apply_update(WorkerUpdate::BackendState(BackendState::Disconnected));
+        let (sender, mut commands) = mpsc::unbounded_channel();
+
+        apply_update(
+            &mut app,
+            &sender,
+            WorkerUpdate::BackendState(BackendState::Connected),
+        );
+
+        assert!(matches!(commands.try_recv(), Ok(WorkerCommand::Refresh)));
+        let Ok(WorkerCommand::EnsureRange(request)) = commands.try_recv() else {
+            panic!("the recovery must load the visible range");
+        };
+        assert_eq!(request.id, app.visible_range_request_id);
+        commands.try_recv().unwrap_err();
     }
 }

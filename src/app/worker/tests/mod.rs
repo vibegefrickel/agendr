@@ -217,6 +217,7 @@ fn worker_at(
         clock,
         cache_past_days: 1,
         cache_future_days: 1,
+        visible_range: Mutex::default(),
     };
     (worker, receiver, directory)
 }
@@ -339,4 +340,34 @@ async fn wait_for_snapshot(
     })
     .await
     .expect(expectation);
+}
+
+/// Sends `commands` to a new worker on the fixed day and closes the command sender at once.
+/// Waits until the worker ends and gives its updates and its backend.
+async fn run_until_shutdown(
+    commands: Vec<WorkerCommand>,
+) -> (Vec<WorkerUpdate>, Arc<crate::backend::MockBackend>) {
+    let backend = Arc::new(crate::backend::MockBackend::seeded_at_in(
+        &berlin(),
+        FIXED_DAY,
+    ));
+    let (cache, _directory) = temp_cache();
+    let (sender, mut updates, worker) = spawn_worker(
+        Arc::<crate::backend::MockBackend>::clone(&backend),
+        cache,
+        Clock::Fixed(fixed_now().to_zoned_datetime(berlin())),
+        3600,
+        1,
+        1,
+    );
+    // The test runtime has one thread, so the worker sees each command only after the sends.
+    for command in commands {
+        sender.send_or_drop(command);
+    }
+    drop(sender);
+    tokio::time::timeout(std::time::Duration::from_secs(10), worker)
+        .await
+        .expect("the worker must end after the UI drops the command sender")
+        .unwrap();
+    (drain_updates(&mut updates), backend)
 }

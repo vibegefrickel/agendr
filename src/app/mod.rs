@@ -72,6 +72,7 @@ use crate::{
     range::RangeRequest,
 };
 use jiff::{Timestamp, civil::Date};
+use std::collections::HashMap;
 
 /// Who owns the first rows of the Agenda viewport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -171,6 +172,9 @@ pub struct App {
         reason = "the outer level tells if a change set it, the inner level gives the calendar"
     )]
     pending_calendar_selection: Option<Option<String>>,
+    /// The visibility toggles that no snapshot shows yet, by calendar id. A snapshot that the
+    /// worker read before the toggle then does not show the calendar again.
+    pending_calendar_toggles: HashMap<String, bool>,
     interaction_context: Option<InteractionContext>,
 
     /// The open overlays, the top one last. Only the methods in `modal.rs` change it.
@@ -251,6 +255,7 @@ impl App {
             selected_calendar: 0,
             pending_selection: None,
             pending_calendar_selection: None,
+            pending_calendar_toggles: HashMap::new(),
             interaction_context: None,
             modal_stack: vec![],
             pending_go: false,

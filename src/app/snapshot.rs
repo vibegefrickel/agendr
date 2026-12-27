@@ -8,7 +8,8 @@ use crate::{
 
 impl App {
     /// Replaces the snapshot and reconciles each state that points into it.
-    pub(super) fn apply_snapshot(&mut self, snapshot: Snapshot) {
+    pub(super) fn apply_snapshot(&mut self, mut snapshot: Snapshot) {
+        self.keep_pending_calendar_toggles(&mut snapshot);
         let selected_id = self.selection_to_keep();
         let selected_calendar_id = self
             .pending_calendar_selection
@@ -23,6 +24,26 @@ impl App {
         self.reconcile_selected_calendar(selected_calendar_id.as_deref());
         self.reconcile_selection(selected_id);
         self.refresh_search_results_keeping(search_ids);
+    }
+
+    /// Keeps the visibility of each toggle that the snapshot does not show yet. A snapshot that
+    /// shows the toggle, or that lost the calendar, ends it.
+    ///
+    /// shortcut: when the worker cannot store a toggle, the entry stays for the session. The
+    /// status line shows the error, and the next start shows the stored state. Upgrade to a
+    /// failure update per toggle if a cache write fails in normal use.
+    fn keep_pending_calendar_toggles(&mut self, snapshot: &mut Snapshot) {
+        self.pending_calendar_toggles.retain(|id, enabled| {
+            snapshot
+                .calendars
+                .iter_mut()
+                .find(|calendar| calendar.id == *id)
+                .is_some_and(|calendar| {
+                    let pending = calendar.enabled != *enabled;
+                    calendar.enabled = *enabled;
+                    pending
+                })
+        });
     }
 
     /// Gives the event to select after the swap. The identity of a confirmed change comes

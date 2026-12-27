@@ -54,6 +54,8 @@ impl App {
     pub(in crate::app) fn toggle_selected_calendar(&mut self) -> Option<AppCommand> {
         let calendar = self.snapshot.calendars.get_mut(self.selected_calendar)?;
         calendar.enabled = !calendar.enabled;
+        self.pending_calendar_toggles
+            .insert(calendar.id.clone(), calendar.enabled);
         Some(WorkerCommand::SetCalendarEnabled(calendar.id.clone(), calendar.enabled).into())
     }
 

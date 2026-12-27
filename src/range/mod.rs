@@ -70,7 +70,8 @@ impl RangeLoader {
     ///
     /// An empty response also counts as coverage, so that agendr does not ask for the range
     /// again. A covered range gives `None` and reads no snapshot, because the app holds the
-    /// cached events.
+    /// cached events. A write of another agendr process after the last snapshot still gives a
+    /// snapshot.
     pub async fn ensure_range(
         &self,
         request: RangeRequest,
@@ -80,7 +81,11 @@ impl RangeLoader {
             .missing_ranges(request.start, request.end)
             .map_err(|error| error.to_string())?;
         if gaps.is_empty() {
-            return Ok(None);
+            return if self.changed_since_snapshot()? {
+                self.with_snapshot(None).map(Some)
+            } else {
+                Ok(None)
+            };
         }
         let (_, first_error) = self.load_gaps(gaps, request.all_day_range).await?;
         self.with_snapshot(first_error).map(Some)
@@ -111,21 +116,30 @@ impl RangeLoader {
         self.with_snapshot(first_error)
     }
 
-    /// Fetches several ranges again and reads a snapshot only if a cache row changed.
+    /// Fetches several ranges again and reads a snapshot only if the cache changed after the
+    /// last snapshot.
     ///
     /// The periodic refresh uses it, so that a store without changes costs no cache read and
-    /// no snapshot for the app.
+    /// no snapshot for the app. Another agendr process can write the same rows first, so an
+    /// unchanged own write still compares the cache revision.
     pub async fn refresh_changed(
         &self,
         ranges: Vec<DateRange>,
         all_day_range: Option<CalendarDateRange>,
     ) -> RefreshResult {
         let (changed, first_error) = self.load_gaps(ranges, all_day_range).await?;
-        if !changed {
+        if !changed && !self.changed_since_snapshot()? {
             return Ok((None, first_error));
         }
         self.with_snapshot(first_error)
             .map(|(snapshot, first_error)| (Some(snapshot), first_error))
+    }
+
+    /// Tells if the cache changed after the last snapshot of the app.
+    fn changed_since_snapshot(&self) -> Result<bool, String> {
+        self.cache
+            .changed_since_snapshot()
+            .map_err(|error| error.to_string())
     }
 
     /// Reads the snapshot that goes with the first error of a load.
@@ -208,7 +222,7 @@ impl RangeLoader {
         let identity_debug = tracing::enabled!(target: IDENTITY, Level::DEBUG);
         let cache_before = if pipeline_debug {
             self.cache
-                .load_snapshot()
+                .diagnostic_snapshot()
                 .ok()
                 .map(|snapshot| snapshot.events.len())
         } else {
@@ -244,7 +258,7 @@ impl RangeLoader {
         let persisted = if identity_debug || pipeline_debug {
             let snapshot = self
                 .cache
-                .load_snapshot()
+                .diagnostic_snapshot()
                 .map_err(|error| error.to_string())?;
             Some(snapshot.events)
         } else {

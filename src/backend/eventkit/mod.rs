@@ -218,6 +218,10 @@ impl CalendarBackend for EventKitBackend {
     fn subscribe_backend_state(&self) -> broadcast::Receiver<BackendState> {
         self.resources.states.subscribe()
     }
+
+    async fn shutdown(&self) {
+        connection::close_helper(&self.resources).await;
+    }
 }
 
 #[cfg(test)]
