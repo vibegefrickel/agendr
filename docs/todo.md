@@ -210,9 +210,8 @@ c4ec45d (the lean removals, -2,594 lines net). When you tick every item, the lis
 - [ ] Run `just live-test` (user, needs Calendar access) for the helper changes of 1e5982a: a URL
       text that Foundation cannot read fails the save, the event writes check the access, and a
       failed request resets the store. Only the helper self-test proves them.
-- [ ] Decide on the crossterm pointer types (audit item 7). The worker stopped: about 130 edits
-      in 15 files, and the tests get longer, so the change is not clearly smaller. Delete this
-      item, or start it as its own worker.
+- [x] The own pointer types stay (audit item 7). The maintainer decided on 28 December 2026: no
+      move to the crossterm types.
 - [x] The merge of the three success paths in `src/app/worker/event_change.rs` stays undone. The
       update path runs `report_unread_slot` between the success update and the refresh.
 
