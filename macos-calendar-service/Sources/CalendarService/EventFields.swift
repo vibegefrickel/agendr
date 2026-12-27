@@ -8,6 +8,8 @@ extension CalendarService {
         timeMutation: [String: Any]? = nil
     ) throws {
         let (title, calendar) = try titleAndCalendar(input, for: event, creating: creating)
+        let url = try textToWrite(input["url"] as? String, current: event.url?.absoluteString)
+            .map(urlToWrite)
         // An accepted empty title replaces only an empty title, so the event stays untitled.
         if !isBlank(title), title != event.title {
             event.title = title
@@ -23,10 +25,8 @@ extension CalendarService {
         if case .some(let notes) = textToWrite(input["notes"] as? String, current: event.notes) {
             event.notes = notes
         }
-        if case .some(let url) = textToWrite(
-            input["url"] as? String, current: event.url?.absoluteString)
-        {
-            event.url = URL(string: url ?? "")
+        if case .some(let url) = url {
+            event.url = url
         }
         if assignTimeZone {
             applyTimeZone(input, to: event, creating: creating)

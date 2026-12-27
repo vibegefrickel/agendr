@@ -31,6 +31,7 @@ extension CalendarService {
     }
 
     func createEvent(_ params: [String: Any]) throws -> [String: Any] {
+        try requireReadAccess()
         guard let input = params["event"] as? [String: Any] else {
             throw ServiceFailure("invalid", "missing event")
         }
@@ -43,6 +44,7 @@ extension CalendarService {
     /// If `occurrenceCalendarId` is present, the lookup uses it, because a move to another
     /// calendar sends the new calendar in `calendarId`.
     func updateEvent(_ params: [String: Any]) throws -> [String: Any] {
+        try requireReadAccess()
         guard let input = params["event"] as? [String: Any], let id = input["id"] as? String else {
             throw ServiceFailure("invalid", "missing event id")
         }
@@ -59,6 +61,7 @@ extension CalendarService {
     }
 
     func deleteEvent(_ params: [String: Any]) throws -> NSNull {
+        try requireReadAccess()
         let event = try mutationEvent(params)
         try store.remove(event, span: span(params["span"]), commit: true)
         return NSNull()

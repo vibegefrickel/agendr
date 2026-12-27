@@ -2,7 +2,7 @@
 
 use super::{
     EditorMode, EventForm, FormField,
-    draft::{DATE_FORMAT, form_calendar_date},
+    draft::{DATE_FORMAT, form_calendar_date, parse_local},
     weekday_selection,
 };
 use crate::{
@@ -11,9 +11,9 @@ use crate::{
         alarm_editor::AlarmEditorState,
         recurrence_editor::{RecurrenceEditorState, RecurrenceEndMode, WeekdayCursor},
     },
-    model::{Availability, CalendarInfo, RecurrenceFrequency},
+    model::{Availability, CalendarInfo, RecurrenceFrequency, local_time},
 };
-use jiff::civil::Date;
+use jiff::{civil::Date, tz::TimeZone};
 use tuilibr::text_field::TextField;
 
 impl EventForm {
@@ -124,7 +124,7 @@ impl EventForm {
                     }
                 }
             }
-            FormField::AllDay => self.toggle_all_day(),
+            FormField::AllDay => self.toggle_all_day(&clock.zone()),
             FormField::Availability => self.cycle_availability(direction),
             FormField::Recurrence => self.cycle_recurrence(direction, clock),
             FormField::RecurrenceInterval => {
@@ -195,10 +195,10 @@ impl EventForm {
 
     /// Switches the all-day value. The text and the alarm state follow, so that a switch back
     /// gives the values of the user again.
-    fn toggle_all_day(&mut self) {
+    fn toggle_all_day(&mut self, zone: &TimeZone) {
         self.all_day = !self.all_day;
         self.all_day_switched = !self.all_day_switched;
-        self.switch_all_day_text();
+        self.switch_all_day_text(zone);
         if !self.all_day {
             if let Some(alarm_state) = self.all_day_alarm_backup.take() {
                 self.alarm_state = alarm_state;
@@ -215,8 +215,9 @@ impl EventForm {
     }
 
     /// Turns the timed text into dates and back. Without a timed backup, the timed text of an
-    /// all-day event starts at 09:00, because a timed event needs a time.
-    fn switch_all_day_text(&mut self) {
+    /// all-day event starts at 09:00, because a timed event needs a time. `zone` is the zone of
+    /// the timed text.
+    fn switch_all_day_text(&mut self, zone: &TimeZone) {
         if self.all_day {
             // A legacy all-day event without trusted dates keeps its timed text, because its
             // save keeps the time.
@@ -228,7 +229,7 @@ impl EventForm {
             }
             if let (Some(start), Some(end)) = (
                 form_calendar_date(self.start.text()),
-                form_calendar_date(self.end.text()),
+                self.last_date_of_timed_text(zone),
             ) {
                 let (start, end) = (start.to_string(), end.to_string());
                 if (start.as_str(), end.as_str()) != (self.start.text(), self.end.text()) {
@@ -247,6 +248,17 @@ impl EventForm {
         ) {
             self.start = format!("{start} 09:00").into();
             self.end = format!("{end} 10:00").into();
+        }
+    }
+
+    /// Gives the last day of the timed text, so that an end at 00:00 adds no day.
+    fn last_date_of_timed_text(&self, zone: &TimeZone) -> Option<Date> {
+        match (
+            parse_local(self.start.text(), zone),
+            parse_local(self.end.text(), zone),
+        ) {
+            (Ok(start), Ok(end)) => Some(local_time::end_date(zone, start, end)),
+            _ => form_calendar_date(self.end.text()),
         }
     }
 }

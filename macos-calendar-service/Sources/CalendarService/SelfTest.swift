@@ -107,6 +107,13 @@ import Foundation
                 (textToWrite("Ort", current: "Ort") == nil, "an unchanged text is not written"),
                 (textToWrite("Neu", current: "Ort") == .some("Neu"), "a changed text is written"),
                 (textToWrite(nil, current: "Ort") == .some(nil), "a removed text is written"),
+                (urlOutcome("") == "clear", "an empty URL text clears the URL"),
+                (
+                    urlOutcome("https://example.com/a") == "https://example.com/a",
+                    "a valid URL text is written"
+                ),
+                (urlOutcome("https://meet example.com/abc") == "error", "a URL with a space fails"),
+                (urlOutcome("https://[bad") == "error", "a URL with a broken host fails"),
                 (isPlainAlert(.display), "a message alert is editable"),
                 (
                     !isPlainAlert(.email) && !isPlainAlert(.audio) && !isPlainAlert(.procedure),
@@ -127,6 +134,15 @@ import Foundation
                     "zoned event takes the requested zone"
                 ),
             ]
+        }
+
+        /// Gives the written URL text, "clear" for no URL or "error" for a refused text.
+        private func urlOutcome(_ text: String) -> String {
+            do {
+                return try urlToWrite(text)?.absoluteString ?? "clear"
+            } catch {
+                return "error"
+            }
         }
 
         /// Gives the zone of an all-day or floating event after a legacy update to `zone`.
@@ -171,10 +187,18 @@ import Foundation
             markStoreChanged()
             _ = handle(["protocol": protocolVersion, "id": 1, "method": "authorizationStatus"])
             let afterRequest = resetStoreIfChanged()
+            let failing = CalendarService(output: Output(), accessStatus: { .denied })
+            _ = failing.handle(["protocol": protocolVersion, "id": 1, "method": "createEvent"])
+            let afterFailure = failing.storeResets
+            _ = failing.handle([
+                "protocol": protocolVersion, "id": 2, "method": "authorizationStatus",
+            ])
             return [
                 (first, "store change resets the store before the next request"),
                 (!second, "store resets once per change"),
                 (!afterRequest, "a request resets a changed store"),
+                (afterFailure == 1, "a failed request resets the store"),
+                (failing.storeResets == afterFailure, "a successful request keeps the store"),
             ]
         }
 
@@ -335,11 +359,16 @@ import Foundation
         /// Avoids the EventKit store, so that the machine permission cannot affect these tests.
         private func requestChecks() -> [(Bool, String)] {
             let denied = CalendarService(output: Output(), accessStatus: { .denied })
+            let granted = CalendarService(output: Output()) {
+                if #available(macOS 14.0, *) { return .fullAccess }
+                return .authorized
+            }
             let target: [String: Any] = ["calendar": ["calendarId": "self-test-missing"]]
             let calendarMethods: [(String, [String: Any])] = [
                 ("calendar.sources", [:]), ("calendar.create", [:]), ("calendar.rename", target),
                 ("calendar.setColor", target), ("calendar.delete", target),
             ]
+            let eventMethods = ["createEvent", "updateEvent", "deleteEvent"]
             let occurrence: [String: Any] = [
                 "id": "occ-v1:3:e-13:c-11:t20:2026-09-10T08:00:00Z",
                 "calendarId": "self-test-missing", "occurrenceStart": "2026-09-10T08:00:00Z",
@@ -353,14 +382,20 @@ import Foundation
                     errorCode(denied, method, params) == "permission_denied",
                     "\(method) reports a denial as permission_denied"
                 )
-            } + [
-                (
-                    errorCode(self, "deleteEvent", occurrence) == "invalid",
-                    "an occurrence ID is an invalid mutation target"
-                ),
-                (unknown.isEmpty, "unknown calendars give no events"),
-                (all == [true], "an empty calendar list reads all calendars"),
-            ]
+            }
+                + eventMethods.map { method in
+                    (
+                        errorCode(denied, method, [:]) == "permissionDenied",
+                        "\(method) reports a denial as permissionDenied"
+                    )
+                } + [
+                    (
+                        errorCode(granted, "deleteEvent", occurrence) == "invalid",
+                        "an occurrence ID is an invalid mutation target"
+                    ),
+                    (unknown.isEmpty, "unknown calendars give no events"),
+                    (all == [true], "an empty calendar list reads all calendars"),
+                ]
         }
     }
 #endif

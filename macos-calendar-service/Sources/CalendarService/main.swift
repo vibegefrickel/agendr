@@ -33,6 +33,8 @@ final class CalendarService: @unchecked Sendable {
     ///
     /// The request thread resets the store.
     private var storeChanged = false
+    /// The self-test reads it to see the reset after a failed request.
+    private(set) var storeResets = 0
 
     /// The store observer makes agendr reload after a change in another app.
     init(
@@ -70,9 +72,15 @@ final class CalendarService: @unchecked Sendable {
         storeChanged = false
         storeChangeLock.unlock()
         if changed {
-            store.reset()
+            resetStore()
         }
         return changed
+    }
+
+    /// Drops the unsaved changes of the store, so that the next read gives the saved state.
+    func resetStore() {
+        store.reset()
+        storeResets += 1
     }
 
     /// Each failure becomes an error response with the ID of the request, so that agendr can match
@@ -91,12 +99,20 @@ final class CalendarService: @unchecked Sendable {
         do {
             let result = try execute(method, params: params)
             return ["protocol": protocolVersion, "id": id, "result": result]
-        } catch let error as ServiceFailure {
-            return failure(id, error)
-        } catch let error as CalendarFailure {
-            return failure(id, ServiceFailure(error.code.rawValue, error.message))
         } catch {
-            return failure(id, ServiceFailure("service", error.localizedDescription))
+            // A failed request can leave changed objects in the store.
+            resetStore()
+            return failure(id, serviceFailure(error))
+        }
+    }
+
+    /// Gives the error reply of a failure of any type.
+    private func serviceFailure(_ error: Error) -> ServiceFailure {
+        switch error {
+        case let failure as ServiceFailure: return failure
+        case let failure as CalendarFailure:
+            return ServiceFailure(failure.code.rawValue, failure.message)
+        default: return ServiceFailure("service", error.localizedDescription)
         }
     }
 

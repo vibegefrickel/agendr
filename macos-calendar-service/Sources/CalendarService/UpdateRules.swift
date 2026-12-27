@@ -23,6 +23,18 @@ func textToWrite(_ requested: String?, current: String?) -> String?? {
     (requested ?? "") == (current ?? "") ? .none : .some(requested)
 }
 
+/// Gives the URL of a URL text.
+///
+/// An empty text clears the URL. A text that Foundation cannot read fails, so that a typing
+/// error does not delete the URL.
+func urlToWrite(_ text: String?) throws -> URL? {
+    guard let text, !text.isEmpty else { return nil }
+    guard let url = URL(string: text) else {
+        throw ServiceFailure("invalid", "event URL is not valid")
+    }
+    return url
+}
+
 /// Tells if an alarm is a plain message alert.
 ///
 /// An email, sound or script alert keeps its target only when the helper does not write it again.

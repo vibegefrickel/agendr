@@ -112,6 +112,9 @@ impl App {
             [&wanted.time_mutation, &other.time_mutation].contains(&&EventTimeMutation::Preserve);
         let time_changed =
             !preserved && (target.time != old.time || wanted.time_mutation != other.time_mutation);
+        // The helper writes the zone only with a time mutation, so a zone change sends one. The
+        // time stays the current time, so that a move from another device stays.
+        let zone_changed = !preserved && target.time_zone != old.time_zone;
         let alarms_changed =
             target.alarms != old.alarms || wanted.alarm_mutation != other.alarm_mutation;
         let draft = EventDraft {
@@ -166,7 +169,7 @@ impl App {
             } else {
                 AlarmMutation::Preserve
             },
-            time_mutation: if time_changed {
+            time_mutation: if time_changed || zone_changed {
                 wanted.time_mutation.clone()
             } else {
                 EventTimeMutation::Preserve

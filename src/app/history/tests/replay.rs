@@ -339,3 +339,115 @@ async fn an_undo_keeps_the_fields_that_another_device_changed() {
     assert_eq!(time_mutation, EventTimeMutation::ReplaceLegacy);
     assert_eq!(alarms, AlarmMutation::Preserve);
 }
+
+/// Gives the provider reply of an update that kept the interval of `event`.
+fn updated_in_place(session: u64, event: &Event) -> WorkerUpdate {
+    WorkerUpdate::MutationSucceeded {
+        session,
+        effect: MutationEffect::Updated {
+            event_id: event.id.clone(),
+            before_interval: (event.start, event.end),
+            after_interval: (event.start, event.end),
+            recurrence_scope: None,
+        },
+    }
+}
+
+#[tokio::test]
+async fn the_undo_and_the_redo_of_a_zone_only_change_write_the_zone() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let before = App::reversible_event_draft(&event, Some(event.id.clone()), false).unwrap();
+    let mut draft = before.draft.clone();
+    draft.time_zone = "Asia/Tokyo".into();
+    assert_ne!(before.draft.time_zone, draft.time_zone);
+    let session = dispatch_session(
+        &mut app,
+        EventMutation::Update {
+            event: draft,
+            span: EventSpan::ThisEvent,
+            recurrence_scope: None,
+            alarms: AlarmMutation::Preserve,
+            time_mutation: EventTimeMutation::ReplaceLegacy,
+        },
+    );
+    app.apply_update(updated_in_place(session, &event));
+
+    // The helper writes the zone only with a time mutation that is not `Preserve`.
+    let Some(AppCommand::Event(
+        undo @ EventMutation::Update {
+            time_mutation: EventTimeMutation::ReplaceLegacy,
+            ..
+        },
+    )) = app.execute_action(UserAction::Undo)
+    else {
+        panic!("the undo of a zone change must replace the time");
+    };
+    let EventMutation::Update { event: undone, .. } = &undo else {
+        unreachable!()
+    };
+    assert_eq!(undone.time_zone, before.draft.time_zone);
+    assert_eq!(undone.time.as_timed_range(), Some((event.start, event.end)));
+    let session = dispatch_session(&mut app, undo);
+    app.apply_update(updated_in_place(session, &event));
+
+    let Some(AppCommand::Event(EventMutation::Update {
+        event: redone,
+        time_mutation: EventTimeMutation::ReplaceLegacy,
+        ..
+    })) = app.execute_action(UserAction::Redo)
+    else {
+        panic!("the redo of a zone change must replace the time");
+    };
+    assert_eq!(redone.time_zone, "Asia/Tokyo");
+}
+
+#[tokio::test]
+async fn the_undo_of_a_zone_change_keeps_a_move_from_another_device() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event(&app, "mock-review");
+    let before = App::reversible_event_draft(&event, Some(event.id.clone()), false).unwrap();
+    let mut draft = before.draft.clone();
+    draft.time_zone = "Asia/Tokyo".into();
+    let session = dispatch_session(
+        &mut app,
+        EventMutation::Update {
+            event: draft,
+            span: EventSpan::ThisEvent,
+            recurrence_scope: None,
+            alarms: AlarmMutation::Preserve,
+            time_mutation: EventTimeMutation::ReplaceLegacy,
+        },
+    );
+    app.apply_update(updated_in_place(session, &event));
+
+    // The phone moves the event one hour later, and the snapshot brings the move.
+    let mut snapshot = app.snapshot.clone();
+    let row = snapshot
+        .events
+        .iter_mut()
+        .find(|row| row.id == event.id)
+        .unwrap();
+    row.start += SignedDuration::from_hours(1);
+    row.end += SignedDuration::from_hours(1);
+    row.time_zone = "Asia/Tokyo".into();
+    app.apply_update(WorkerUpdate::Snapshot(snapshot));
+
+    let Some(AppCommand::Event(EventMutation::Update {
+        event: undone,
+        time_mutation,
+        ..
+    })) = app.execute_action(UserAction::Undo)
+    else {
+        panic!("the undo of a zone change must update the event");
+    };
+    assert_eq!(time_mutation, EventTimeMutation::ReplaceLegacy);
+    assert_eq!(undone.time_zone, before.draft.time_zone);
+    assert_eq!(
+        undone.time.as_timed_range(),
+        Some((
+            event.start + SignedDuration::from_hours(1),
+            event.end + SignedDuration::from_hours(1)
+        ))
+    );
+}

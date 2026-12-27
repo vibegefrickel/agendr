@@ -666,3 +666,151 @@ async fn a_zero_length_event_saves_a_new_title_and_keeps_its_time() {
     assert_eq!(draft.time.as_timed_range(), Some((event.start, end)));
     assert_eq!(form.time_mutation(), Ok(EventTimeMutation::ReplaceLegacy));
 }
+
+#[tokio::test]
+async fn a_timed_event_that_ends_at_midnight_switches_to_all_day_without_an_extra_day() {
+    // A late evening event and a 24-hour event both end at 00:00 of the next day.
+    for start in ["2026-03-10 22:00", "2026-03-10 00:00"] {
+        let (mut app, _) = app_with_mock_events().await;
+        let event = snapshot_event_of(&app, "mock-review");
+        app.begin_edit_event(event);
+        let form = app.event_form_mut().unwrap();
+        form.start = start.into();
+        form.end = "2026-03-11 00:00".into();
+        select_form_field(&mut app, FormField::AllDay);
+        app.handle_key(key(' '));
+        assert_eq!(app.event_form().unwrap().end.text(), "2026-03-10");
+        let (_, _, time_mutation) = saved_update(&mut app);
+        assert_eq!(
+            time_mutation,
+            EventTimeMutation::ReplaceAllDay {
+                start_date: date(2026, 3, 10),
+                end_date_exclusive: date(2026, 3, 11),
+            }
+        );
+    }
+}
+
+/// Gives a copy of the snapshot event `id`.
+fn snapshot_event_of(app: &App, id: &str) -> Event {
+    app.snapshot
+        .events
+        .iter()
+        .find(|event| event.id == id)
+        .unwrap()
+        .clone()
+}
+
+/// Opens the all-day fixture of 10 September 2026 with a daily repeat, under a clock in `zone`.
+async fn repeating_all_day_form(zone: &TimeZone) -> (EventForm, Vec<CalendarInfo>, Clock) {
+    repeating_form(zone, |_| {}).await
+}
+
+/// Opens the all-day fixture of 10 September 2026 after `change`, with a daily repeat, under a
+/// clock in `zone`.
+async fn repeating_form(
+    zone: &TimeZone,
+    change: impl FnOnce(&mut Event),
+) -> (EventForm, Vec<CalendarInfo>, Clock) {
+    let backend = crate::backend::MockBackend::seeded();
+    let calendars = backend.calendars().await.unwrap();
+    let mut event = september_event(&backend, "mock-all-day-one").await;
+    change(&mut event);
+    event.recurrence = vec![RecurrenceRule {
+        frequency: RecurrenceFrequency::Daily,
+        interval: 1,
+        days_of_week: vec![],
+        occurrence_count: None,
+        end_date: None,
+    }];
+    let clock = Clock::Fixed(zoned(zone, date(2026, 9, 1).at(12, 0, 0, 0)));
+    let form = EventForm::from_event(&event, &calendars, &clock);
+    (form, calendars, clock)
+}
+
+/// Gives the save error of `form` with a repeat that ends on `end`.
+fn save_error_with_repeat_end(
+    form: &mut EventForm,
+    end: &str,
+    calendars: &[CalendarInfo],
+    clock: &Clock,
+) -> Option<String> {
+    let RecurrenceEditorState::Structured(data) = &mut form.recurrence else {
+        panic!("the repeat rule must be structured");
+    };
+    data.end_mode = crate::app::recurrence_editor::RecurrenceEndMode::OnDate;
+    data.end_date_buffer = end.into();
+    form.to_draft(calendars, clock).err()
+}
+
+const REPEAT_END_BEFORE_START: &str = "Repeat end date must be on or after the event start date";
+
+#[tokio::test]
+async fn the_repeat_end_check_reads_the_moved_dates_of_an_all_day_event() {
+    let (mut form, calendars, clock) = repeating_all_day_form(&berlin()).await;
+    form.start = "2026-09-20".into();
+    form.end = "2026-09-20".into();
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-15", &calendars, &clock).as_deref(),
+        Some(REPEAT_END_BEFORE_START)
+    );
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-20", &calendars, &clock),
+        None
+    );
+}
+
+#[tokio::test]
+async fn the_repeat_end_check_reads_the_all_day_dates_west_of_utc() {
+    let new_york = TimeZone::get("America/New_York").unwrap();
+    let (mut form, calendars, clock) = repeating_all_day_form(&new_york).await;
+    assert_eq!(form.start.text(), "2026-09-10");
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-09", &calendars, &clock).as_deref(),
+        Some(REPEAT_END_BEFORE_START)
+    );
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-10", &calendars, &clock),
+        None
+    );
+}
+
+#[tokio::test]
+async fn the_repeat_end_check_reads_a_timed_start_in_the_event_zone() {
+    let (mut form, calendars, clock) = repeating_form(&berlin(), |event| {
+        event.all_day = false;
+        event.all_day_start_date = None;
+        event.all_day_end_date_exclusive = None;
+        event.start = utc(2026, 9, 10, 6, 0, 0);
+        event.end = utc(2026, 9, 10, 7, 0, 0);
+        event.time_zone = "America/Los_Angeles".into();
+    })
+    .await;
+    // 08:00 in Berlin is 23:00 of 9 September in Los Angeles.
+    form.start = "2026-09-10 08:00".into();
+    form.end = "2026-09-10 09:00".into();
+    form.time_zone = "America/Los_Angeles".into();
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-08", &calendars, &clock).as_deref(),
+        Some(REPEAT_END_BEFORE_START)
+    );
+    assert_eq!(
+        save_error_with_repeat_end(&mut form, "2026-09-09", &calendars, &clock),
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_changed_url_with_a_space_does_not_save() {
+    let (mut app, _) = app_with_mock_events().await;
+    let event = snapshot_event_of(&app, "mock-review");
+    app.begin_edit_event(event);
+    let calendars = app.snapshot.calendars.clone();
+    let clock = app.clock.clone();
+    let form = app.event_form_mut().unwrap();
+    form.url = "https://meet example.com/abc".into();
+    assert_eq!(
+        form.to_draft(&calendars, &clock).err().as_deref(),
+        Some("URL must not contain spaces")
+    );
+}

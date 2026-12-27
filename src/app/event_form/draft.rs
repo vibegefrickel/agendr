@@ -50,6 +50,10 @@ impl EventForm {
         if url_changed && !url.is_empty() && !url.contains("://") {
             return Err("URL must include a scheme, such as https://".into());
         }
+        // A space in the host fails in the helper. The form refuses every space, which is stricter.
+        if url_changed && url.contains(char::is_whitespace) {
+            return Err("URL must not contain spaces".into());
+        }
         self.check_time_zone()?;
         let updating = self.id.is_some();
         let (alarms, alarm_mutation) = self.alarm_state.draft_alarms_and_mutation(updating)?;
@@ -107,7 +111,7 @@ impl EventForm {
             // `Preserve` leaves the time untouched, so the helper never reads this range.
             return Ok((
                 EventTimeInput::Timed { start, end },
-                start.to_zoned_datetime(clock.zone()).date(),
+                self.recurrence_anchor(start, clock)?,
             ));
         }
         if end <= start {
@@ -118,7 +122,20 @@ impl EventForm {
         } else {
             EventTimeInput::timed(start, end)?
         };
-        Ok((time, start.to_zoned_datetime(clock.zone()).date()))
+        Ok((time, self.recurrence_anchor(start, clock)?))
+    }
+
+    /// Gives the start date that the repeat end must not precede.
+    ///
+    /// The instants of an all-day update are the original dates at UTC midnight, so they do not
+    /// show moved dates, and west of UTC they read as the day before.
+    fn recurrence_anchor(&self, start: Timestamp, clock: &Clock) -> Result<Date, String> {
+        if self.all_day && (self.all_day_editor.is_some() || self.all_day_switched) {
+            return Ok(self.all_day_text_dates()?.0);
+        }
+        Ok(start
+            .to_zoned_datetime(event_zone(self.time_zone.text(), clock))
+            .date())
     }
 
     /// Gives the opened time of a zero-length timed event whose time text the user did not
