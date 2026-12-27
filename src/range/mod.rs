@@ -4,19 +4,13 @@
 //! that agendr can read. The Calendar Manager hides calendars only in the views, so the fetched
 //! coverage does not depend on the visibility of a calendar.
 
-mod diagnostics;
-
 use crate::{
     backend::CalendarBackend,
     cache::{Cache, DateRange},
     model::{CalendarDateRange, FetchRequest, InstantRange, Snapshot},
 };
-use diagnostics::{
-    GapDiagnostics, IDENTITY, PIPELINE, PIPELINE_TRACE_SEQUENCE, cache_identity_log, pipeline_log,
-};
 use jiff::{SignedDuration, Timestamp};
-use std::sync::{Arc, atomic::Ordering};
-use tracing::Level;
+use std::sync::Arc;
 
 /// One range that the app wants in the cache.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,26 +202,12 @@ impl RangeLoader {
     }
 
     /// Fetches one chunk and replaces its events in the cache. Gives the number of changed rows.
-    ///
-    /// If their log target is enabled, the diagnostics read the cache before and after.
     async fn load_gap(
         &self,
         gap: DateRange,
         ids: &[String],
         all_day_range: Option<CalendarDateRange>,
     ) -> Result<usize, String> {
-        let trace = PIPELINE_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        // The counts need extra cache reads, so agendr reads only for an enabled log.
-        let pipeline_debug = tracing::enabled!(target: PIPELINE, Level::DEBUG);
-        let identity_debug = tracing::enabled!(target: IDENTITY, Level::DEBUG);
-        let cache_before = if pipeline_debug {
-            self.cache
-                .diagnostic_snapshot()
-                .ok()
-                .map(|snapshot| snapshot.events.len())
-        } else {
-            None
-        };
         let events = self
             .backend
             .fetch_events(
@@ -242,34 +222,9 @@ impl RangeLoader {
             )
             .await
             .map_err(|error| error.to_string())?;
-        let diagnostics = GapDiagnostics {
-            trace,
-            start: gap.start,
-            end: gap.end,
-            events: &events,
-            cache_before,
-        };
-        pipeline_log(&diagnostics, "backend", None);
-        cache_identity_log(&diagnostics, "before", None);
-        let changed = self
-            .cache
+        self.cache
             .replace_events(gap.start, gap.end, &events)
-            .map_err(|error| error.to_string())?;
-        let persisted = if identity_debug || pipeline_debug {
-            let snapshot = self
-                .cache
-                .diagnostic_snapshot()
-                .map_err(|error| error.to_string())?;
-            Some(snapshot.events)
-        } else {
-            None
-        };
-        if let Some(persisted) = &persisted {
-            cache_identity_log(&diagnostics, "after", Some(persisted));
-        }
-        // A date directive enables only the event lines, so they run without the counts.
-        pipeline_log(&diagnostics, "cache", persisted.as_deref());
-        Ok(changed)
+            .map_err(|error| error.to_string())
     }
 }
 

@@ -43,13 +43,6 @@ fn assert_quiet_end(output: &Output) {
 }
 
 #[test]
-fn debug_events_ends_quietly_when_the_reader_closes_stdout() {
-    let output = run_with_early_closed_stdout(&["debug-events", "2026-10-17", "--mock"]).unwrap();
-
-    assert_quiet_end(&output);
-}
-
-#[test]
 fn doctor_ends_quietly_when_the_reader_closes_stdout() {
     let output = run_with_early_closed_stdout(&["doctor", "--mock"]).unwrap();
 

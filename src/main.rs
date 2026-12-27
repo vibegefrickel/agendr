@@ -9,7 +9,7 @@ use agendr::{
         BackendError, BackendState, CalendarBackend, EventKitBackend, MockBackend, OfflineBackend,
     },
     cache::{Cache, CacheRecovery},
-    config::Config,
+    config::{self, Config},
     folders::Folders,
     model::Snapshot,
 };
@@ -70,14 +70,11 @@ async fn run(arguments: Cli) -> Result<()> {
     }
     match &arguments.command {
         Some(Command::Cache { action }) => {
-            cli::end_on_closed_pipe(cli::run_cache_command(*action, &cache, &config))
-        }
-        Some(Command::DebugEvents(options)) => {
-            cli::end_on_closed_pipe(cli::run_debug_events(options, &config, &cache, use_mock).await)
+            cli::end_on_closed_pipe(cli::run_cache_command(*action, &cache))
         }
         Some(Command::Doctor) => {
             let mut out = cli::CommandOutput::unlocked();
-            cli::end_on_closed_pipe(cli::run_doctor(&config, &cache, use_mock, &mut out).await)
+            cli::end_on_closed_pipe(cli::run_doctor(&cache, use_mock, &mut out).await)
         }
         // `config path` returned above, so this arm starts the TUI.
         Some(Command::Config { .. }) | None => {
@@ -107,19 +104,16 @@ async fn run_tui(
         .write_example_if_missing()
         .context("creating default configuration")?;
 
-    let (backend, startup_error) = connect_backend(&config, use_mock).await;
-    let refresh_seconds = config.refresh_seconds;
-    let cache_past_days = config.cache.past_days;
-    let cache_future_days = config.cache.future_days;
+    let (backend, startup_error) = connect_backend(use_mock).await;
     let mut app = App::new(config, snapshot);
     apply_startup_state(&mut app, notices, startup_error);
     let (commands, updates, worker) = spawn_worker(
         backend,
         cache,
         app.clock.clone(),
-        refresh_seconds,
-        cache_past_days,
-        cache_future_days,
+        config::REFRESH_SECONDS,
+        config::CACHE_PAST_DAYS,
+        config::CACHE_FUTURE_DAYS,
     );
     let modes = Modes {
         mouse: true,
@@ -176,14 +170,11 @@ fn apply_startup_state(app: &mut App, notices: StartupNotices, startup_error: Op
 }
 
 /// Falls back to the offline cache, so the TUI starts even without `EventKit`.
-async fn connect_backend(
-    config: &Config,
-    use_mock: bool,
-) -> (Arc<dyn CalendarBackend>, Option<String>) {
+async fn connect_backend(use_mock: bool) -> (Arc<dyn CalendarBackend>, Option<String>) {
     if use_mock {
         return (Arc::new(MockBackend::seeded()), None);
     }
-    match EventKitBackend::connect(config.service_path.as_deref()).await {
+    match EventKitBackend::connect().await {
         Ok(backend) => (Arc::new(backend), None),
         Err(error) => offline_fallback(&error),
     }

@@ -8,7 +8,7 @@ async fn event_payload_round_trips_additive_all_day_date_metadata() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"result\":[{\"id\":\"weekly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Weekly all-day\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-10\",\"allDayEndDateExclusive\":\"2026-09-11\",\"hasRecurrence\":true},{\"id\":\"monthly-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"Monthly all-day\",\"start\":\"2026-09-11T22:00:00Z\",\"end\":\"2026-09-12T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-09-12\",\"allDayEndDateExclusive\":\"2026-09-13\",\"hasRecurrence\":true},{\"id\":\"dst-occurrence\",\"calendarId\":\"calendar-1\",\"title\":\"DST all-day\",\"start\":\"2026-03-27T23:00:00Z\",\"end\":\"2026-03-30T22:00:00Z\",\"allDay\":true,\"allDayStartDate\":\"2026-03-28\",\"allDayEndDateExclusive\":\"2026-03-31\",\"hasRecurrence\":true},{\"id\":\"legacy-all-day\",\"calendarId\":\"calendar-1\",\"title\":\"Legacy\",\"start\":\"2026-09-09T22:00:00Z\",\"end\":\"2026-09-10T22:00:00Z\",\"allDay\":true}]}\\n'",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let events = backend
         .events(
             "2026-09-01T00:00:00Z".parse().unwrap(),
@@ -45,7 +45,7 @@ async fn fetch_events_transports_optional_calendar_date_intent() {
     let helper = helper_script(
         "IFS= read -r line\ncase \"$line\" in\n  *fetchRequest*allDayRange*2026-09-10*) printf '{\\\"protocol\\\":4,\\\"id\\\":1,\\\"result\\\":[]}\\n' ;;\n  *) printf '{\\\"protocol\\\":4,\\\"id\\\":1,\\\"error\\\":{\\\"code\\\":\\\"invalid\\\",\\\"message\\\":\\\"missing fetch intent\\\"}}\\n' ;;\nesac",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let events = backend
         .fetch_events(
             crate::model::FetchRequest {
@@ -71,7 +71,7 @@ async fn store_change_notification_reaches_change_subscribers() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":4,\"notification\":\"storeChanged\"}' '{\"protocol\":4,\"id\":1,\"result\":[]}'\nsleep 5",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut changes = backend.subscribe_changes();
     assert!(backend.calendars().await.unwrap().is_empty());
     assert_eq!(changes.try_recv(), Ok(()));
@@ -84,7 +84,7 @@ async fn service_permission_denial_announces_the_permission_state() {
         "IFS= read -r _line\nprintf '%s\\n' '{}'\nsleep 5",
         error_line("permissionDenied", "\"off\"").replace("\"id\":7", "\"id\":1")
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     assert!(matches!(
         backend.authorization_status().await,
@@ -99,7 +99,7 @@ async fn calendar_permission_denial_announces_the_permission_state() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'\nsleep 5",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     assert!(matches!(
         backend.calendar_sources().await,
@@ -114,7 +114,7 @@ async fn a_read_after_a_permission_denial_announces_the_connection_again() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permissionDenied\",\"message\":\"off\"}}\\n'\nIFS= read -r _line\nprintf '{\"protocol\":4,\"id\":2,\"result\":\"denied\"}\\n'\nIFS= read -r _line\nprintf '{\"protocol\":4,\"id\":3,\"result\":[]}\\n'\nsleep 5",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     assert!(matches!(
         backend.calendars().await,
@@ -136,7 +136,7 @@ async fn result_of_the_wrong_shape_is_invalid_data_named_after_the_method() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '%s\\n' '{\"protocol\":4,\"id\":1,\"result\":{\"not\":\"a list\"}}'\nsleep 5",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     assert!(matches!(
         backend.calendars().await,
         Err(BackendError::Invalid(text)) if text.starts_with("listCalendars response: ")
@@ -150,7 +150,7 @@ async fn typed_all_day_update_fails_before_any_request_is_sent() {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("requests");
     let helper = helper_script(&format!("cat > {}", log.display()));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut draft = EventDraft::new_fixed("work".into(), date(2026, 3, 29));
     draft.time = crate::model::EventTimeInput::AllDay {
         start_date: date(2026, 3, 29),
@@ -178,7 +178,7 @@ async fn event_writes_send_the_method_and_the_provider_target() {
         "for id in 1 2; do\n  IFS= read -r line\n  printf '%s\\n' \"$line\" >> {}\n  printf '{{\"protocol\":4,\"id\":%s,\"result\":null}}\\n' \"$id\"\ndone\nsleep 5",
         log.display()
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     backend
         .delete_event(
             crate::model::EventMutationTarget {
@@ -221,7 +221,7 @@ async fn create_event_sends_the_typed_payload_and_decodes_the_created_event() {
         "IFS= read -r line\nprintf '%s\\n' \"$line\" > {}\nprintf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":{{\"id\":\"created-1\",\"providerId\":\"provider-created-1\",\"calendarId\":\"work\",\"title\":\"Standup\",\"start\":\"2026-09-10T09:00:00Z\",\"end\":\"2026-09-10T10:00:00Z\"}}}}'\nsleep 5",
         log.display()
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut draft = EventDraft::new_fixed("work".into(), date(2026, 9, 10));
     draft.title = "Standup".into();
     draft.time = crate::model::EventTimeInput::timed(
@@ -277,7 +277,7 @@ async fn create_event_with_an_empty_all_day_range_fails_before_any_request_is_se
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("requests");
     let helper = helper_script(&format!("cat > {}", log.display()));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let date = date(2026, 9, 10);
     let mut draft = EventDraft::new_fixed("work".into(), date);
     draft.time = crate::model::EventTimeInput::AllDay {
@@ -303,7 +303,7 @@ async fn fetch_and_delete_send_their_instants_in_the_wire_form() {
     let helper = helper_script(&format!(
         "requests={requests:?}\nIFS= read -r line\nprintf '%s\\n' \"$line\" >> \"$requests\"\nprintf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":[]}}'\nIFS= read -r line\nprintf '%s\\n' \"$line\" >> \"$requests\"\nprintf '%s\\n' '{{\"protocol\":4,\"id\":2,\"result\":null}}'\nsleep 5"
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     // A fraction of whole milliseconds shows the difference: jiff writes `.5`, the wire `.500`.
     let start: Timestamp = "2026-09-10T08:00:00.5Z".parse().unwrap();
     let end: Timestamp = "2026-09-11T08:00:00.25Z".parse().unwrap();

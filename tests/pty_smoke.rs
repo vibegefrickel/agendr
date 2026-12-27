@@ -118,20 +118,20 @@ async fn tui_writes_diagnostics_to_the_log_file_and_not_to_the_screen_in_a_pseud
     let mut session =
         Session::start_with_log_filter(tempdir().unwrap(), "", &["--mock"], Some("trace"));
     session.wait_for(FIRST_FRAME_TITLE).await;
-    // The Agenda level sends the agenda events, and the startup sync sends the pipeline events.
+    // The Agenda level sends the agenda events.
     // The dot before the title shows only in the agenda rows, not in the time grid.
     session.press(b"++++++", "● Team stand-up").await;
     let status = session.quit(b"q").await;
     assert!(status.success());
 
     let log = std::fs::read_to_string(session.data.join("agendr.log")).unwrap();
-    for line in ["agenda render", "agenda event row", "pipeline gap"] {
+    for line in ["agenda render", "agenda event row"] {
         assert!(log.contains(line), "{line} is not in the log:\n{log}");
     }
     // The transcript holds each byte that agendr wrote to the terminal, stdout and stderr.
     let transcript =
         String::from_utf8_lossy(&std::fs::read(&session.transcript).unwrap()).into_owned();
-    for line in ["agenda render", "pipeline", "TRACE", "DEBUG"] {
+    for line in ["agenda render", "TRACE", "DEBUG"] {
         assert!(!transcript.contains(line), "{line} is on the terminal");
     }
 }
@@ -421,11 +421,14 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
     let directory = tempdir().unwrap();
     let helper = crash_once_helper(directory.path()).unwrap();
     let starts = directory.path().join("crashed-once");
-    let config = format!(
-        "service_path = {:?}\nrefresh_seconds = 3600\n",
-        helper.display().to_string()
+    let mut session = Session::launch(
+        directory,
+        "",
+        &[],
+        &[("AGENDR_SERVICE", helper.as_os_str())],
+        Path::new(env!("CARGO_BIN_EXE_agendr")),
+        None,
     );
-    let mut session = Session::start(directory, &config, &[]);
     // The first frame comes after raw mode. Without demo events, the day header row of the
     // default 7-day zoom is the signal. A status replaces the footer, so the footer is no signal.
     session.wait_for("Mon ").await;
@@ -447,7 +450,7 @@ async fn tui_survives_a_helper_crash_and_reconnects_in_a_pseudo_terminal() {
 
 #[tokio::test]
 async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_terminal() {
-    let (directory, binary, config) = common::no_helper::binary_without_helper();
+    let (directory, binary) = common::no_helper::binary_without_helper();
     // macOS examines a new executable at its first start. This start takes the delay before
     // the session.
     std::process::Command::new(&binary)
@@ -455,14 +458,7 @@ async fn tui_shows_the_offline_cache_when_the_helper_is_missing_in_a_pseudo_term
         .output()
         .unwrap();
     let working_directory = directory.path().to_path_buf();
-    let mut session = Session::launch(
-        directory,
-        &config,
-        &[],
-        &[],
-        &binary,
-        Some(&working_directory),
-    );
+    let mut session = Session::launch(directory, "", &[], &[], &binary, Some(&working_directory));
     // The middle of the status bar cuts the long error text, so the test waits for its start.
     session.wait_for("unavailable: agendr-service").await;
     session.wait_for("BACKEND DISCONNECTED").await;

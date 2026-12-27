@@ -179,10 +179,10 @@ impl Session {
 
     /// Starts `binary` as `start` does.
     ///
-    /// `environment` sets variables for agendr. Without an entry, `AGENDR_LOG`, `VISUAL` and
-    /// `EDITOR` are empty, so that no test opens the editor of the user. `working_directory` is
-    /// the start folder. `None` keeps the folder of the test. Both decide where the helper search
-    /// looks.
+    /// `environment` sets variables for agendr. Without an entry, `AGENDR_LOG`,
+    /// `AGENDR_SERVICE`, `VISUAL` and `EDITOR` are empty, so that no test opens the editor of
+    /// the user. `working_directory` is the start folder. `None` keeps the folder of the test.
+    /// Both decide where the helper search looks.
     pub(crate) fn launch(
         directory: TempDir,
         config: &str,
@@ -198,6 +198,7 @@ impl Session {
         let mut command = Command::new("script");
         command
             .env_remove("AGENDR_LOG")
+            .env_remove("AGENDR_SERVICE")
             .env_remove("VISUAL")
             .env_remove("EDITOR")
             .envs(environment.iter().copied());
@@ -217,7 +218,6 @@ impl Session {
             .args(arguments)
             .env("AGENDR_CONFIG", &config_path)
             .env("AGENDR_DATA_DIR", &data)
-            .env_remove("AGENDR_SERVICE")
             .env("AGENDR_BINARY", binary)
             .env("TERM", "xterm-256color")
             .stdin(Stdio::piped())

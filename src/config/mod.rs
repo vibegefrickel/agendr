@@ -9,6 +9,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The seconds between two background refreshes of the visible range.
+pub const REFRESH_SECONDS: u64 = 60;
+/// The step in minutes that a new time rounds to.
+pub const TIME_ROUNDING_MINUTES: u16 = 15;
+/// The step in minutes of a keyboard move or resize.
+pub const MOVE_STEP_MINUTES: u16 = 15;
+/// The number of days before today that the cache keeps.
+pub const CACHE_PAST_DAYS: u32 = 365;
+/// The number of days after today that the cache keeps.
+pub const CACHE_FUTURE_DAYS: u32 = 730;
+
 /// The settings of `config.toml`. A missing key takes its default, and an unknown key is an error.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -17,19 +28,13 @@ pub struct Config {
     pub week_start: String,
     /// The clock style of the time text, `12h` or `24h`.
     pub time_format: String,
-    /// The seconds between two background refreshes of the visible range.
-    pub refresh_seconds: u64,
-    /// The path of the helper. If it is `None`, agendr searches for the helper.
-    pub service_path: Option<PathBuf>,
     /// The defaults for new events.
     pub event: EventConfig,
-    /// The size of the disk cache window.
-    pub cache: CacheConfig,
     /// The hours of the time grid.
     pub timeline: TimelineConfig,
 }
 
-/// The defaults of new events and the steps of the time keys.
+/// The defaults of new events.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EventConfig {
@@ -37,10 +42,6 @@ pub struct EventConfig {
     pub default_duration_minutes: u16,
     /// The start time of a new event on a day without a time, "HH:MM".
     pub default_start_time: String,
-    /// The step in minutes that a new time rounds to.
-    pub time_rounding_minutes: u16,
-    /// The step in minutes of a keyboard move or resize.
-    pub move_step_minutes: u16,
 }
 
 /// The hours of the time grid, like "Day starts at" and "Day ends at" in Calendar.app.
@@ -83,32 +84,11 @@ pub fn clock_minute(value: &str) -> Option<u16> {
     u16::try_from(i32::from(time.hour()) * 60 + i32::from(time.minute())).ok()
 }
 
-/// The days before and after today that the cache keeps.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct CacheConfig {
-    /// The number of days before today that the cache keeps.
-    pub past_days: u32,
-    /// The number of days after today that the cache keeps.
-    pub future_days: u32,
-}
-
-impl Default for CacheConfig {
-    fn default() -> Self {
-        Self {
-            past_days: 365,
-            future_days: 730,
-        }
-    }
-}
-
 impl Default for EventConfig {
     fn default() -> Self {
         Self {
             default_duration_minutes: 60,
             default_start_time: "09:00".into(),
-            time_rounding_minutes: 15,
-            move_step_minutes: 15,
         }
     }
 }
@@ -118,10 +98,7 @@ impl Default for Config {
         Self {
             week_start: "monday".into(),
             time_format: "24h".into(),
-            refresh_seconds: 60,
-            service_path: None,
             event: EventConfig::default(),
-            cache: CacheConfig::default(),
             timeline: TimelineConfig::default(),
         }
     }
@@ -190,25 +167,8 @@ impl Config {
             "time_format must be either \"12h\" or \"24h\""
         );
         anyhow::ensure!(
-            self.refresh_seconds > 0,
-            "refresh_seconds must be greater than zero"
-        );
-        // A larger value overflows the first tick of the worker interval.
-        anyhow::ensure!(
-            self.refresh_seconds <= 86_400,
-            "refresh_seconds must be at most 86400 (one day)"
-        );
-        anyhow::ensure!(
             self.event.default_duration_minutes > 0,
             "event.default_duration_minutes must be greater than zero"
-        );
-        anyhow::ensure!(
-            self.event.time_rounding_minutes > 0,
-            "event.time_rounding_minutes must be greater than zero"
-        );
-        anyhow::ensure!(
-            self.event.move_step_minutes > 0,
-            "event.move_step_minutes must be greater than zero"
         );
         let valid_time = Time::strptime("%H:%M", &self.event.default_start_time).is_ok();
         anyhow::ensure!(valid_time, "event.default_start_time must use HH:MM");
@@ -219,14 +179,6 @@ impl Config {
         anyhow::ensure!(
             day_end > day_start,
             "timeline.day_end must be later than timeline.day_start"
-        );
-        anyhow::ensure!(
-            self.cache.past_days <= 3650,
-            "cache.past_days must not exceed 3650"
-        );
-        anyhow::ensure!(
-            self.cache.future_days <= 3650,
-            "cache.future_days must not exceed 3650"
         );
         Ok(())
     }

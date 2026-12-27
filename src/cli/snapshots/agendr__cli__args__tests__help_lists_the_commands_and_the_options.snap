@@ -7,10 +7,9 @@ A keyboard-first macOS Calendar client for the terminal
 Usage: agendr [OPTIONS] [COMMAND]
 
 Commands:
-  doctor        Check the configuration, the cache and the EventKit connection
-  debug-events  Show the event pipeline for one local calendar day
-  cache         Show or clean the local cache
-  config        Show facts about the configuration
+  doctor  Check the configuration, the cache and the EventKit connection
+  cache   Show the local cache
+  config  Show facts about the configuration
 
 Options:
       --mock     Use demo calendars instead of EventKit

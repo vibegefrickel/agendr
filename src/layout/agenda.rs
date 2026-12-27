@@ -29,10 +29,9 @@ pub(crate) fn agenda_event_rows(
             .zip(local_time::start_of_day(zone, next))
             .map(|(start, end)| (start.timestamp(), end.timestamp()));
         for (index, event) in events.iter().enumerate() {
-            let overlaps = if event.all_day_date_range().is_some() {
-                event.all_day_intersects_dates(date, next)
-            } else {
-                boundaries.is_some_and(|(start, end)| event.instants_intersect(start, end))
+            let overlaps = match boundaries {
+                Some(instants) => event.touches_range(instants, (date, next)),
+                None => event.all_day_intersects_dates(date, next),
             };
             if overlaps {
                 rows.push((date, index));

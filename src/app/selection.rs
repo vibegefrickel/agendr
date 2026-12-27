@@ -42,12 +42,8 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, event)| {
-                let intersects = if event.all_day_date_range().is_some() {
-                    event.all_day_intersects_dates(visible_start_date, visible_end_date)
-                } else {
-                    event.instants_intersect(start, end)
-                };
-                intersects && enabled.contains(event.calendar_id.as_str())
+                event.touches_range((start, end), (visible_start_date, visible_end_date))
+                    && enabled.contains(event.calendar_id.as_str())
             })
             .collect::<Vec<_>>();
         events.sort_by_key(|(_, event)| (!event.all_day, event.start, event.end));

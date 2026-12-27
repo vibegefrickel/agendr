@@ -31,8 +31,13 @@ struct DoctorReport<'a> {
 ///
 /// A failed connection still gives a report. The caller gives the writer, so that the tests can
 /// read the report.
-pub(crate) async fn run_doctor(
-    config: &Config,
+pub(crate) async fn run_doctor(cache: &Cache, use_mock: bool, out: &mut impl Write) -> Result<()> {
+    run_doctor_with(helper_path(use_mock), cache, use_mock, out).await
+}
+
+/// Runs the doctor with a given helper file, so that a test needs no search.
+async fn run_doctor_with(
+    helper_path: Option<PathBuf>,
     cache: &Cache,
     use_mock: bool,
     out: &mut impl Write,
@@ -42,11 +47,14 @@ pub(crate) async fn run_doctor(
         Ok(()) => format!("OK (schema v{})", cache.schema_version()?),
         Err(error) => format!("FAILED: {error}"),
     };
-    let helper_path = helper_path(config, use_mock);
     let backend: Arc<dyn CalendarBackend> = if use_mock {
         Arc::new(MockBackend::seeded())
     } else {
-        match EventKitBackend::connect(config.service_path.as_deref()).await {
+        let connected = match &helper_path {
+            Some(path) => EventKitBackend::connect_with(path).await,
+            None => EventKitBackend::connect().await,
+        };
+        match connected {
             Ok(backend) => Arc::new(backend),
             Err(error) => {
                 print_doctor(
@@ -103,11 +111,11 @@ fn macos_version() -> String {
 }
 
 /// Finds the helper. If none exists, gives `None`. The mock needs no helper.
-fn helper_path(config: &Config, use_mock: bool) -> Option<PathBuf> {
+fn helper_path(use_mock: bool) -> Option<PathBuf> {
     if use_mock {
         return None;
     }
-    resolve_service(config.service_path.as_deref())
+    resolve_service()
 }
 
 /// Prints the same report for a connected and for an unreachable backend.
@@ -174,14 +182,8 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_helper_has_no_path() {
-        let config = Config {
-            service_path: Some(PathBuf::from("/nonexistent/agendr-service")),
-            ..Config::default()
-        };
-        // A path that is no file is never a found helper.
-        assert!(helper_path(&config, false).is_none_or(|path| path.is_file()));
-        assert!(helper_path(&config, true).is_none());
+    fn the_mock_needs_no_helper_path() {
+        assert!(helper_path(true).is_none());
     }
 
     #[test]
@@ -192,9 +194,9 @@ mod tests {
     }
 
     /// Runs the doctor and gives its report as text.
-    async fn doctor_report(config: &Config, cache: &Cache, use_mock: bool) -> String {
+    async fn doctor_report(helper: Option<PathBuf>, cache: &Cache, use_mock: bool) -> String {
         let mut output = Vec::new();
-        run_doctor(config, cache, use_mock, &mut output)
+        run_doctor_with(helper, cache, use_mock, &mut output)
             .await
             .unwrap();
         String::from_utf8(output).unwrap()
@@ -203,7 +205,7 @@ mod tests {
     #[tokio::test]
     async fn mock_doctor_reports_a_connected_backend_and_a_sound_cache() {
         let (_dir, cache) = temp_cache();
-        let text = doctor_report(&Config::default(), &cache, true).await;
+        let text = doctor_report(None, &cache, true).await;
         assert!(text.contains("EventKit helper        mock backend"));
         assert!(text.contains("EventKit backend       OK"));
         assert!(text.contains("SQLite                 OK (schema v"));
@@ -217,11 +219,7 @@ mod tests {
         let cache = Cache::open(&cache_path).unwrap();
         let helper_path = dir.path().join("agendr-service");
         std::fs::write(&helper_path, "not a helper").unwrap();
-        let config = Config {
-            service_path: Some(helper_path),
-            ..Config::default()
-        };
-        let text = doctor_report(&config, &cache, false).await;
+        let text = doctor_report(Some(helper_path), &cache, false).await;
         assert!(text.contains("EventKit backend       FAILED: "));
         assert!(text.contains("Calendar permission    unavailable"));
         assert!(text.contains("Status: needs attention"));
@@ -233,12 +231,8 @@ mod tests {
         let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
         let helper_path = dir.path().join("agendr-service");
         std::fs::write(&helper_path, "not a helper").unwrap();
-        let config = Config {
-            service_path: Some(helper_path),
-            ..Config::default()
-        };
         let mut out = crate::cli::output::tests::FailingWriter(io::ErrorKind::PermissionDenied);
-        let error = run_doctor(&config, &cache, false, &mut out)
+        let error = run_doctor_with(Some(helper_path), &cache, false, &mut out)
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "permission denied");
@@ -249,13 +243,8 @@ mod tests {
     async fn a_helper_whose_answers_do_not_decode_connects_and_fails_each_probe() {
         let dir = tempfile::tempdir().unwrap();
         let cache = Cache::open(dir.path().join("cache.sqlite3")).unwrap();
-        let config = Config {
-            service_path: Some(crate::cli::output::tests::answering_helper_script(
-                dir.path(),
-            )),
-            ..Config::default()
-        };
-        let text = doctor_report(&config, &cache, false).await;
+        let helper = crate::cli::output::tests::answering_helper_script(dir.path());
+        let text = doctor_report(Some(helper), &cache, false).await;
         assert!(text.contains("EventKit backend       OK"), "{text}");
         assert!(text.contains("Calendar permission    FAILED: "), "{text}");
         assert!(
@@ -276,7 +265,7 @@ mod tests {
         let cache = Cache::open(&cache_path).unwrap();
         std::fs::write(&cache_path, b"not a database").unwrap();
         assert!(cache.health_check().is_err());
-        let text = doctor_report(&Config::default(), &cache, true).await;
+        let text = doctor_report(None, &cache, true).await;
         assert!(text.contains("SQLite                 FAILED: "));
         assert!(text.contains("Status: needs attention"));
     }

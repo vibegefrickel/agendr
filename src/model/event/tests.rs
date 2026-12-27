@@ -348,3 +348,19 @@ fn an_event_that_ends_at_a_gap_day_start_stays_on_its_day() {
     assert_eq!(party.date_span_in(&zone), (saturday, saturday));
     assert!(!party.occurs_on_in(&zone, date(2026, 9, 6)));
 }
+
+#[test]
+fn touches_range_matches_all_day_events_by_date_and_other_events_by_instant() {
+    let all_day: Event =
+        serde_json::from_value(all_day_event_json("2026-09-10", "2026-09-12")).unwrap();
+    // The instants of the all-day event lie outside this range, but its dates do not.
+    let outside = (utc(2026, 1, 1, 0, 0, 0), utc(2026, 1, 2, 0, 0, 0));
+    assert!(all_day.touches_range(outside, (date(2026, 9, 11), date(2026, 9, 12))));
+    assert!(!all_day.touches_range(outside, (date(2026, 9, 12), date(2026, 9, 13))));
+
+    let timed = zoned_event(&berlin(), (date(2026, 7, 15), 10), (date(2026, 7, 15), 11));
+    let dates = (date(2026, 1, 1), date(2026, 1, 2));
+    let around = (timed.start, timed.end);
+    assert!(timed.touches_range(around, dates));
+    assert!(!timed.touches_range(outside, (date(2026, 7, 15), date(2026, 7, 16))));
+}

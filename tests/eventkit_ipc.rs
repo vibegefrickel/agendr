@@ -26,7 +26,7 @@ async fn native_service_answers_the_versioned_json_protocol() {
     let Some(service) = built_service() else {
         return;
     };
-    let backend = EventKitBackend::connect(Some(&service)).await.unwrap();
+    let backend = EventKitBackend::connect_with(&service).await.unwrap();
     let _status = backend.authorization_status().await.unwrap();
 }
 
@@ -60,13 +60,8 @@ fn missing_helper_names_every_searched_path() {
     let binary = root.join("bin/agendr");
     std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
     std::fs::copy(env!("CARGO_BIN_EXE_agendr"), &binary).unwrap();
-    let configured = root.join("missing/agendr-service");
     let config = root.join("config.toml");
-    std::fs::write(
-        &config,
-        format!("service_path = \"{}\"\n", configured.display()),
-    )
-    .unwrap();
+    std::fs::write(&config, "").unwrap();
 
     let output = std::process::Command::new(&binary)
         .arg("doctor")
@@ -88,8 +83,7 @@ fn missing_helper_names_every_searched_path() {
         backend_line,
         format!(
             "EventKit backend       FAILED: calendar service is unavailable: agendr-service not found; \
-             searched {}, {}, {}; run `just build` or set service_path in config.toml",
-            configured.display(),
+             searched {}, {}; run `just build` or set AGENDR_SERVICE",
             root.join("libexec/agendr/agendr-service").display(),
             root.join("bin/agendr-service").display(),
         ),

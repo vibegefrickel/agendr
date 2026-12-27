@@ -73,7 +73,7 @@ impl App {
                     if self.active_date == now.date() {
                         round_minute(
                             u16::try_from(minute_of_day(now.time())).unwrap_or_default(),
-                            self.config.event.time_rounding_minutes,
+                            crate::config::TIME_ROUNDING_MINUTES,
                         )
                     } else {
                         clock_minute(&self.config.event.default_start_time).unwrap_or(9 * 60)

@@ -4,10 +4,9 @@ use super::*;
 fn merges_partial_configuration_with_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
-    fs::write(&path, "week_start = \"sunday\"\nrefresh_seconds = 10\n").unwrap();
+    fs::write(&path, "week_start = \"sunday\"\n").unwrap();
     let config = Config::load_from(&path).unwrap();
     assert_eq!(config.week_start, "sunday");
-    assert_eq!(config.refresh_seconds, 10);
     assert_eq!(config.time_format, "24h");
 }
 
@@ -56,11 +55,17 @@ fn rejects_invalid_runtime_settings_instead_of_silently_falling_back() {
     fs::write(&path, "time_format = \"military\"\n").unwrap();
     assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("time_format"));
 
-    fs::write(&path, "refresh_seconds = 0\n").unwrap();
-    assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("refresh_seconds"));
-
-    fs::write(&path, "refresh_seconds = 9223372036854775807\n").unwrap();
-    assert!(format!("{:#}", Config::load_from(&path).unwrap_err()).contains("at most 86400"));
+    for removed in [
+        "refresh_seconds = 60",
+        "service_path = \"/tmp/helper\"",
+        "[cache]\npast_days = 1",
+        "[event]\ntime_rounding_minutes = 15",
+        "[event]\nmove_step_minutes = 15",
+    ] {
+        fs::write(&path, format!("{removed}\n")).unwrap();
+        let error = format!("{:#}", Config::load_from(&path).unwrap_err());
+        assert!(error.contains("unknown field"), "{removed}: {error}");
+    }
 
     fs::write(&path, "[event]\nunknown_event_setting = 1\n").unwrap();
     assert!(
@@ -84,8 +89,6 @@ fn missing_config_file_gives_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::load_from(&dir.path().join("absent.toml")).unwrap();
     assert_eq!(config.week_start, "monday");
-    assert_eq!(config.cache.past_days, 365);
-    assert!(config.service_path.is_none());
 }
 
 #[test]
@@ -128,11 +131,6 @@ fn rejects_each_invalid_setting_with_its_name() {
         ("backend = \"mock\"", "unknown field `backend`"),
         ("week_start = \"\"", "week_start"),
         (
-            "[event]\ntime_rounding_minutes = 0",
-            "time_rounding_minutes",
-        ),
-        ("[event]\nmove_step_minutes = 0", "move_step_minutes"),
-        (
             "[event]\ndefault_start_time = \"24:00\"",
             "default_start_time",
         ),
@@ -141,8 +139,6 @@ fn rejects_each_invalid_setting_with_its_name() {
             "default_start_time",
         ),
         ("[event]\ndefault_start_time = \"\"", "default_start_time"),
-        ("[cache]\npast_days = 3651", "cache.past_days"),
-        ("[cache]\nfuture_days = 3651", "cache.future_days"),
         ("[timeline]\nday_start = \"25:00\"", "timeline.day_start"),
         ("[timeline]\nday_end = \"evening\"", "timeline.day_end"),
         (
@@ -157,25 +153,17 @@ fn rejects_each_invalid_setting_with_its_name() {
 
 #[test]
 fn accepts_the_limits_of_the_numeric_settings() {
-    let config = load_text(
-        "refresh_seconds = 1\n[cache]\npast_days = 3650\nfuture_days = 0\n\
-         [event]\ndefault_duration_minutes = 65535\ndefault_start_time = \"23:59\"\n",
-    )
-    .unwrap();
-    assert_eq!(config.cache.past_days, 3650);
-    assert_eq!(config.cache.future_days, 0);
+    let config =
+        load_text("[event]\ndefault_duration_minutes = 65535\ndefault_start_time = \"23:59\"\n")
+            .unwrap();
     assert_eq!(config.event.default_duration_minutes, u16::MAX);
 }
 
 #[test]
 fn rejects_numbers_outside_the_field_type() {
-    for text in [
-        "refresh_seconds = -1",
-        "[event]\ndefault_duration_minutes = 65536",
-    ] {
-        let error = format!("{:#}", load_text(text).unwrap_err());
-        assert!(error.starts_with("parsing "), "{text}: {error}");
-    }
+    let text = "[event]\ndefault_duration_minutes = 65536";
+    let error = format!("{:#}", load_text(text).unwrap_err());
+    assert!(error.starts_with("parsing "), "{error}");
 }
 
 #[test]

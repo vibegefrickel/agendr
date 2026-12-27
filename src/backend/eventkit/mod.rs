@@ -58,17 +58,23 @@ impl std::fmt::Debug for EventKitBackend {
 
 impl EventKitBackend {
     /// Finds and starts the helper. The error names each searched path.
-    pub async fn connect(configured_path: Option<&Path>) -> Result<Self, BackendError> {
-        let service = resolve_service(configured_path).ok_or_else(|| {
-            let searched = service_search_paths(configured_path)
+    pub async fn connect() -> Result<Self, BackendError> {
+        let service = resolve_service().ok_or_else(|| {
+            let searched = service_search_paths()
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
             BackendError::Unavailable(format!(
-                "agendr-service not found; searched {searched}; run `just build` or set service_path in config.toml"
+                "agendr-service not found; searched {searched}; run `just build` or set AGENDR_SERVICE"
             ))
         })?;
+        Self::connect_with(&service).await
+    }
+
+    /// Starts the helper at `service`. A test or `agendr doctor` names the file.
+    pub async fn connect_with(service: &Path) -> Result<Self, BackendError> {
+        let service = service.to_path_buf();
         let pending: Arc<Mutex<Pending>> = Arc::new(Mutex::new(HashMap::new()));
         let (changes, _) = broadcast::channel(32);
         let (states, _) = broadcast::channel(16);

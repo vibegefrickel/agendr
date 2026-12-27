@@ -19,7 +19,7 @@ pub(super) fn sibling_development_service_path(executable: &Path) -> Option<Path
 
 /// Gives the helper locations in the order of the search. The connection and `agendr doctor` use
 /// the same list. Thus a broken install reports the exact path that agendr expected.
-pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
+pub(crate) fn service_search_paths() -> Vec<PathBuf> {
     // The real path finds the libexec of a symlinked binary.
     let executable = std::env::current_exe()
         .ok()
@@ -39,7 +39,6 @@ pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
         })
     };
     [
-        configured.map(Path::to_path_buf),
         std::env::var_os("AGENDR_SERVICE").map(PathBuf::from),
         executable.as_deref().and_then(installed_service_path),
         // The sibling path lets `target/release/agendr` run from any working directory.
@@ -55,8 +54,8 @@ pub(crate) fn service_search_paths(configured: Option<&Path>) -> Vec<PathBuf> {
 }
 
 /// Gives the first search path that is a file.
-pub fn resolve_service(configured: Option<&Path>) -> Option<PathBuf> {
-    service_search_paths(configured)
+pub fn resolve_service() -> Option<PathBuf> {
+    service_search_paths()
         .into_iter()
         .find(|path| path.is_file())
 }

@@ -1,7 +1,6 @@
 use super::{instant, local_time};
 use jiff::{Timestamp, ToSpan as _, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 use super::{Alarm, CalendarInfo, RecurrenceRule};
 
@@ -238,9 +237,23 @@ impl Event {
     }
 
     /// Tells if the instants overlap `[start, end)`. A zero-length event at `start` belongs to
-    /// the interval, so that every view and the debug report show it on the same day.
+    /// the interval, so that every view shows it on the same day.
     pub fn instants_intersect(&self, start: Timestamp, end: Timestamp) -> bool {
         self.start < end && (self.end > start || self.start >= start)
+    }
+
+    /// Tells if the event touches a range. An event with valid all-day dates matches by its dates,
+    /// and any other event matches by its instants.
+    pub fn touches_range(
+        &self,
+        (start, end): (Timestamp, Timestamp),
+        (start_date, end_date_exclusive): (Date, Date),
+    ) -> bool {
+        if self.all_day_date_range().is_some() {
+            self.all_day_intersects_dates(start_date, end_date_exclusive)
+        } else {
+            self.instants_intersect(start, end)
+        }
     }
 
     /// Gives the start date in `zone` for read-only grouping, so that no test depends on the
@@ -293,23 +306,6 @@ impl Event {
         .join(" ")
         .to_lowercase()
     }
-}
-
-/// Groups the events by an ID that occurs with different instants.
-///
-/// The cache keeps one row for each ID, so such an ID loses occurrences. Repeats with equal
-/// instants overwrite each other with the same row and lose nothing.
-pub fn duplicate_occurrence_ids(events: &[Event]) -> BTreeMap<&str, Vec<&Event>> {
-    let mut occurrences = BTreeMap::<&str, Vec<&Event>>::new();
-    for event in events {
-        occurrences.entry(&event.id).or_default().push(event);
-    }
-    occurrences.retain(|_, events| {
-        events
-            .windows(2)
-            .any(|pair| pair[0].start != pair[1].start || pair[0].end != pair[1].end)
-    });
-    occurrences
 }
 
 #[cfg(test)]

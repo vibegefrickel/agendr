@@ -8,7 +8,7 @@ async fn structured_calendar_error_decodes_by_code() {
     let helper = helper_script(
         "IFS= read -r _line\nprintf '{\"protocol\":4,\"id\":1,\"error\":{\"code\":\"permission_denied\",\"message\":\"opaque\"}}\\n'",
     );
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     assert!(matches!(
         backend.calendar_sources().await,
         Err(BackendError::Calendar(CalendarError::PermissionDenied))

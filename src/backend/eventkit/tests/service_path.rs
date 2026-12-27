@@ -4,15 +4,6 @@ use crate::backend::eventkit::service_path::{
 };
 
 #[test]
-fn explicit_helper_path_wins_when_present() {
-    let temp = tempfile::NamedTempFile::new().unwrap();
-    assert_eq!(
-        resolve_service(Some(temp.path())),
-        Some(temp.path().to_path_buf())
-    );
-}
-
-#[test]
 fn installed_prefix_layout_resolves_to_the_sibling_libexec_helper() {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("bin/agendr");
@@ -38,16 +29,9 @@ fn make_build_layout_resolves_to_the_release_binary_sibling_helper() {
 }
 
 #[test]
-fn helper_search_paths_preserve_an_explicit_missing_path_for_diagnostics() {
-    let configured = PathBuf::from("/missing/agendr-service");
-    let paths = service_search_paths(Some(&configured));
-    assert_eq!(paths.first(), Some(&configured));
-}
-
-#[test]
 fn helper_search_paths_name_the_own_checkout_and_no_relative_path() {
     // cargo runs the unit tests in the package folder, so the run is inside the own checkout.
-    let paths = service_search_paths(None);
+    let paths = service_search_paths();
     let debug = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("macos-calendar-service/.build/debug/agendr-service");
     assert_eq!(paths.last(), Some(&debug));

@@ -49,7 +49,6 @@ async fn dispatched_pointer_timed_move_reuses_the_existing_update_workflow() {
 #[tokio::test]
 async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
     let (mut keyboard, _) = app_with_mock_events().await;
-    keyboard.config.event.move_step_minutes = 60;
     keyboard.selected_event = 1;
     let Some(AppCommand::Event(EventMutation::Update {
         event: keyboard_draft,
@@ -64,17 +63,22 @@ async fn keyboard_and_pointer_moves_dispatch_the_same_typed_update() {
 
     let (mut pointer_app, _) = app_with_mock_events().await;
     let event = snapshot_event(&pointer_app, "mock-review");
-    let geometry = timed_drag_geometry(&event.id);
+    let mut geometry = timed_drag_geometry(&event.id);
+    // The press row is the event start at 13:00. One row below is one keyboard step later.
+    if let CalendarHitGeometry::Day(day) = &mut geometry {
+        day.viewport.start_minute = 13 * 60;
+        day.viewport.minutes_per_row = crate::config::MOVE_STEP_MINUTES;
+    }
     let _ = pointer_app.handle_pointer_with_hit_test(
         pointer(12, 10, PointerAction::Press, Some(PointerButton::Primary)),
         Some(&geometry),
     );
     let action = pointer_app
         .handle_pointer_with_hit_test(
-            pointer(12, 16, PointerAction::Release, Some(PointerButton::Primary)),
+            pointer(12, 11, PointerAction::Release, Some(PointerButton::Primary)),
             Some(&geometry),
         )
-        .expect("pointer release must produce the same 60-minute move intent");
+        .expect("pointer release must produce the same one-step move intent");
     pointer_app.cancel_drag_session();
     let Some(AppCommand::Event(EventMutation::Update {
         event: pointer_draft,

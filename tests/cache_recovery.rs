@@ -88,10 +88,10 @@ fn the_recovery_notice_on_a_closed_stderr_does_not_stop_the_command() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Status: healthy"));
 }
 
-/// Runs `agendr debug-events` on a fixed day with a refresh of the demo calendars.
-fn debug_events(config: &Path, data: &Path) -> Command {
+/// Runs `agendr doctor` with the demo calendars.
+fn doctor(config: &Path, data: &Path) -> Command {
     let mut command = agendr(config, data);
-    command.args(["debug-events", "2026-10-17", "--refresh", "--mock"]);
+    command.args(["doctor", "--mock"]);
     command
 }
 
@@ -100,7 +100,7 @@ fn agendr_log_debug_writes_an_owner_only_log_file_in_the_data_directory() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let (_directory, config, data) = corrupt_cache_setup();
-    let output = debug_events(&config, &data)
+    let output = doctor(&config, &data)
         .env("AGENDR_LOG", "debug")
         .output()
         .unwrap();
@@ -109,21 +109,6 @@ fn agendr_log_debug_writes_an_owner_only_log_file_in_the_data_directory() {
     let log = data.join("agendr.log");
     let mode = std::fs::metadata(&log).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
-    let text = std::fs::read_to_string(&log).unwrap();
-    assert!(text.contains("pipeline gap"), "{text}");
-    // stderr is a pipe here, not a terminal, so it gets no log lines.
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stderr.contains("pipeline gap"), "{stderr}");
-}
-
-#[test]
-fn without_agendr_log_the_log_file_gets_no_debug_lines() {
-    let (_directory, config, data) = corrupt_cache_setup();
-    let output = debug_events(&config, &data).output().unwrap();
-
-    assert!(output.status.success(), "status: {}", output.status);
-    let text = std::fs::read_to_string(data.join("agendr.log")).unwrap();
-    assert!(!text.contains("DEBUG") && !text.contains("TRACE"), "{text}");
 }
 
 #[test]

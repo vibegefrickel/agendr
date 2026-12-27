@@ -4,7 +4,7 @@ use super::*;
 #[tokio::test]
 async fn crashed_request_drains_pending_and_restarts_the_helper() {
     let helper = helper_script("IFS= read -r _line\nexit 0");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
 
     let result = backend.calendars().await;
@@ -30,7 +30,7 @@ async fn crashed_request_drains_pending_and_restarts_the_helper() {
 async fn malformed_json_fails_immediately_and_the_helper_recovers() {
     let directory = tempfile::tempdir().unwrap();
     let helper = helper_with_one_fault(&directory, "not json");
-    let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
+    let backend = EventKitBackend::connect_with(&helper).await.unwrap();
     let mut states = backend.subscribe_backend_state();
 
     assert!(matches!(
@@ -47,7 +47,7 @@ async fn malformed_json_fails_immediately_and_the_helper_recovers() {
 async fn unknown_message_schema_fails_immediately_and_the_helper_recovers() {
     let directory = tempfile::tempdir().unwrap();
     let helper = helper_with_one_fault(&directory, "{\"protocol\":4,\"id\":1}");
-    let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
+    let backend = EventKitBackend::connect_with(&helper).await.unwrap();
     let mut states = backend.subscribe_backend_state();
 
     assert!(matches!(
@@ -68,7 +68,7 @@ async fn version_mismatch_stops_the_reconnect_and_keeps_the_state() {
         "echo launch >> {launches:?}\nwhile IFS= read -r _line; do\n  printf '%s\\n' '{{\"protocol\":1,\"id\":1,\"result\":[]}}'\ndone",
         launches = launches.display().to_string(),
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     let mismatch = ProtocolError::VersionMismatch {
         expected: IPC_PROTOCOL_VERSION,
@@ -107,7 +107,7 @@ async fn helper_that_exits_at_launch_restarts_with_a_growing_delay() {
         "echo launch >> {launches:?}\nexit 0",
         launches = launches.display().to_string(),
     ));
-    let _backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let _backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     // The first exec of a new script can wait for the system, so the window starts at the
     // first launch.
     tokio::time::timeout(FIRST_EXEC_LIMIT, async {
@@ -128,7 +128,7 @@ async fn helper_that_exits_at_launch_restarts_with_a_growing_delay() {
 #[tokio::test]
 async fn dropping_the_backend_stops_the_helper_and_its_tasks() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let pid = backend
         .resources
         .child
@@ -188,7 +188,7 @@ async fn helper_start_logs_the_binary_path_the_build_time_and_the_ids() {
     let guard = tracing::subscriber::set_default(subscriber);
     let helper = helper_script("while IFS= read -r _line; do :; done");
 
-    let _backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let _backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     drop(guard);
 
     let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
@@ -216,7 +216,7 @@ async fn helper_start_logs_the_binary_path_the_build_time_and_the_ids() {
 #[tokio::test]
 async fn start_connection_does_not_start_a_second_helper_while_one_runs() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let child_id = async || {
         backend
             .resources
@@ -241,7 +241,7 @@ async fn start_connection_does_not_start_a_second_helper_while_one_runs() {
 async fn unreadable_helper_output_ends_the_connection_as_unavailable() {
     // A line with invalid UTF-8 makes the read of the stdout fail.
     let helper = helper_script("IFS= read -r _line\nprintf '\\377\\376\\n'\nsleep 5");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let (sender, receiver) = oneshot::channel();
     backend.resources.pending.lock().await.insert(1, sender);
     {
@@ -268,7 +268,7 @@ async fn a_restart_that_cannot_start_the_helper_reports_disconnected_and_tries_a
     let helper = directory.path().join("helper");
     fs::write(&helper, "#!/bin/sh\nexit 0\n").unwrap();
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
-    let backend = EventKitBackend::connect(Some(&helper)).await.unwrap();
+    let backend = EventKitBackend::connect_with(&helper).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     // The helper exits at once, so the reader asks for a restart. Without the file, the
     // restart cannot start a helper.

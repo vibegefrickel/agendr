@@ -77,6 +77,7 @@ impl Cache {
     }
 
     /// Tells if `EventKit` returned every part of `[start, end)`.
+    #[cfg(test)]
     pub fn range_is_fetched(&self, start: Timestamp, end: Timestamp) -> Result<bool> {
         if end <= start {
             return Ok(false);

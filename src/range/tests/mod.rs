@@ -1,7 +1,6 @@
 use crate::test_time::EventsInRange as _;
 use jiff::{SignedDuration, Timestamp};
 mod loading;
-mod logging;
 mod long_refresh;
 
 use super::*;
@@ -26,7 +25,7 @@ fn offline_loader(cache: &Cache, reason: &str) -> RangeLoader {
     )
 }
 
-/// Two occurrences with the same ID on two days, so that each log line has a reason.
+/// Two occurrences with the same ID on two days.
 async fn two_days_of_events() -> Vec<Event> {
     let template = MockBackend::seeded()
         .events(

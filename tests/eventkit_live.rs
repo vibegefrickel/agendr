@@ -51,7 +51,7 @@ fn live_service() -> Option<PathBuf> {
 }
 
 async fn connect(service: &Path) -> EventKitBackend {
-    EventKitBackend::connect(Some(service)).await.unwrap()
+    EventKitBackend::connect_with(service).await.unwrap()
 }
 
 /// Asks for access only when the user did not answer yet, so that the first run can prompt.
@@ -141,7 +141,7 @@ impl Drop for TemporaryCalendar {
                 .map_err(|error| error.to_string())?;
             runtime
                 .block_on(async {
-                    EventKitBackend::connect(Some(&service))
+                    EventKitBackend::connect_with(&service)
                         .await?
                         .delete_calendar(request)
                         .await

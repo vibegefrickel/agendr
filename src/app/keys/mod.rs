@@ -121,7 +121,7 @@ impl App {
             return None;
         }
         let alt = key.modifiers.contains(KeyModifiers::ALT);
-        let step = i64::from(self.config.event.move_step_minutes);
+        let step = i64::from(crate::config::MOVE_STEP_MINUTES);
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
             KeyCode::Char('+' | '=') => return self.execute_action(UserAction::ZoomIn),

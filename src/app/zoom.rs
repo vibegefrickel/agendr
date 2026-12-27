@@ -8,7 +8,7 @@ pub enum Zoom {
     /// The events of the active date as a list.
     Agenda,
     /// The time grid with this count of day columns from the active date. No key reaches
-    /// `Days(1)`, but the `debug-events` renderer and the tests use its single wide column.
+    /// `Days(1)`, but the tests use its single wide column.
     Days(u8),
     /// Two stacked time grids of seven days. The upper grid shows the week of the active date
     /// from the configured week start. The lower grid shows the next week.

@@ -1,18 +1,18 @@
 //! Command-line subcommands, their plain-text output and the log setup.
 
 mod args;
-mod debug_events;
 mod doctor;
 mod output;
 
-pub(crate) use args::{CacheAction, Cli, Command, ConfigAction, DebugEventsArgs};
-pub(crate) use debug_events::run as run_debug_events;
+pub(crate) use args::{CacheAction, Cli, Command, ConfigAction};
 pub(crate) use doctor::run_doctor;
 pub(crate) use output::{CommandOutput, end_on_closed_pipe};
 
-use agendr::{cache::Cache, config::Config};
+use agendr::{
+    cache::Cache,
+    config::{CACHE_FUTURE_DAYS, CACHE_PAST_DAYS, Config},
+};
 use anyhow::Result;
-use jiff::{SignedDuration, Timestamp};
 use std::{
     io::{self, Write},
     path::Path,
@@ -125,8 +125,8 @@ fn log_filter(directives: Option<&str>) -> (EnvFilter, Option<String>) {
     }
 }
 
-/// Runs `agendr cache info`, `vacuum` or `prune` on the opened cache.
-pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Config) -> Result<()> {
+/// Runs `agendr cache info` on the opened cache.
+pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache) -> Result<()> {
     let mut out = CommandOutput::locked();
     match action {
         CacheAction::Info => {
@@ -142,119 +142,20 @@ pub(crate) fn run_cache_command(action: CacheAction, cache: &Cache, config: &Con
                 stats.oldest_event.as_deref().unwrap_or("none"),
                 stats.newest_event.as_deref().unwrap_or("none"),
                 stats.schema_version,
-                config.cache.past_days,
-                config.cache.future_days,
+                CACHE_PAST_DAYS,
+                CACHE_FUTURE_DAYS,
             )?;
             Ok(())
         }
-        CacheAction::Vacuum => {
-            cache.vacuum()?;
-            writeln!(out, "Vacuumed {}", cache.path().display())?;
-            Ok(())
-        }
-        CacheAction::Prune => {
-            let before = cache.stats()?.bytes;
-            let now = Timestamp::now();
-            let removed = cache.prune_outside(
-                now - SignedDuration::from_hours(i64::from(config.cache.past_days) * 24),
-                now + SignedDuration::from_hours(i64::from(config.cache.future_days) * 24),
-            )?;
-            // SQLite keeps the freed pages in the file. Only a vacuum shrinks it.
-            let vacuum = if removed > 0 { cache.vacuum() } else { Ok(()) };
-            let after = cache.stats()?.bytes;
-            write_prune_report(&mut out, removed, before, after, vacuum)
-        }
     }
-}
-
-/// Writes the result of `agendr cache prune`.
-///
-/// A failed vacuum gives a hint and no error, because the prune removed the rows already.
-fn write_prune_report(
-    out: &mut impl Write,
-    removed: usize,
-    before: u64,
-    after: u64,
-    vacuum: Result<()>,
-) -> Result<()> {
-    writeln!(
-        out,
-        "Pruned {removed} cached events ({before} → {after} bytes)"
-    )?;
-    if let Err(error) = vacuum {
-        tracing::warn!("cache vacuum after prune failed: {error}");
-        writeln!(
-            out,
-            "The vacuum failed, so the file keeps its size: {error}. Run `agendr cache vacuum` later."
-        )?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::output::tests::FailingWriter;
-    use super::{
-        Cache, cache_recovery_notice, init_logging, log_filter, write_notice, write_prune_report,
-    };
+    use super::{cache_recovery_notice, init_logging, log_filter, write_notice};
     use std::io;
     use tracing_subscriber::filter::LevelFilter;
-
-    #[test]
-    fn a_failed_vacuum_after_a_prune_keeps_the_report_and_names_the_error() {
-        let directory = tempfile::tempdir().unwrap();
-        let cache = Cache::open(directory.path().join("cache.sqlite3")).unwrap();
-        // A second writer holds the write lock longer than the busy timeout.
-        let writer = rusqlite::Connection::open(cache.path()).unwrap();
-        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
-        let vacuum = cache.vacuum();
-        assert!(vacuum.is_err());
-
-        let mut out = Vec::new();
-        write_prune_report(&mut out, 2, 4096, 4096, vacuum).unwrap();
-
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            "Pruned 2 cached events (4096 → 4096 bytes)\nThe vacuum failed, so the file keeps its size: database is locked. Run `agendr cache vacuum` later.\n"
-        );
-    }
-
-    #[test]
-    fn a_failed_write_of_the_prune_report_is_an_error() {
-        let mut out = FailingWriter(io::ErrorKind::PermissionDenied);
-        let error = write_prune_report(&mut out, 0, 4096, 4096, Ok(())).unwrap_err();
-        assert_eq!(error.to_string(), "permission denied");
-    }
-
-    /// A writer that accepts the first line and refuses each write after it.
-    struct FirstLineOnly {
-        lines: usize,
-    }
-
-    impl io::Write for FirstLineOnly {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            if self.lines >= 1 {
-                return Err(io::ErrorKind::PermissionDenied.into());
-            }
-            if buf.contains(&b'\n') {
-                self.lines += 1;
-            }
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_failed_write_of_the_vacuum_hint_is_an_error() {
-        let mut out = FirstLineOnly { lines: 0 };
-        let vacuum = Err(anyhow::anyhow!("database is locked"));
-        let error = write_prune_report(&mut out, 2, 4096, 4096, vacuum).unwrap_err();
-        assert_eq!(error.to_string(), "permission denied");
-        assert_eq!(out.lines, 1);
-    }
 
     #[test]
     fn without_agendr_log_agendr_logs_warnings_and_errors_only() {

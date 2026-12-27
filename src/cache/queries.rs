@@ -3,7 +3,7 @@
 
 use crate::model::instant;
 use anyhow::Result;
-use jiff::{Timestamp, civil::Date};
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::sync::atomic::Ordering;
 
@@ -19,12 +19,6 @@ impl Cache {
         let (snapshot, revision) = self.read_snapshot()?;
         self.snapshot_revision.store(revision, Ordering::Relaxed);
         Ok(snapshot)
-    }
-
-    /// Reads a snapshot for a log line. It keeps the stored revision, because the app does not
-    /// get this snapshot.
-    pub fn diagnostic_snapshot(&self) -> Result<Snapshot> {
-        self.read_snapshot().map(|(snapshot, _)| snapshot)
     }
 
     /// Tells if a write changed the cache after the last `load_snapshot` of this value or a clone.
@@ -92,34 +86,6 @@ impl Cache {
                 .optional()?
                 .map(|raw| Ok(serde_json::from_str(&raw)?))
                 .transpose()
-        })
-    }
-
-    /// Reads the stored events that overlap one day, for `agendr debug-events`. An all-day event
-    /// with valid dates matches by its dates, never by its UTC instants.
-    pub fn events_intersecting_diagnostic_day(
-        &self,
-        start: Timestamp,
-        end: Timestamp,
-        start_date: Date,
-        end_date_exclusive: Date,
-    ) -> Result<Vec<Event>> {
-        self.with_connection(|connection| {
-            let mut statement =
-                connection.prepare("SELECT raw_json FROM events ORDER BY starts_at, title")?;
-            statement
-                .query_map([], |row| row.get::<_, String>(0))?
-                .map(|row| -> Result<Option<Event>> {
-                    let event: Event = serde_json::from_str(&row?)?;
-                    let intersects = if event.all_day_date_range().is_some() {
-                        event.all_day_intersects_dates(start_date, end_date_exclusive)
-                    } else {
-                        event.instants_intersect(start, end)
-                    };
-                    Ok(intersects.then_some(event))
-                })
-                .filter_map(std::result::Result::transpose)
-                .collect()
         })
     }
 

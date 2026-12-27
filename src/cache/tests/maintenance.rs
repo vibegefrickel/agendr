@@ -65,29 +65,6 @@ fn stats_count_the_wal_file_that_another_connection_keeps() {
 }
 
 #[test]
-fn vacuum_shrinks_the_file_while_another_connection_stays_open() {
-    let (_dir, cache) = temporary_cache();
-    let other = Connection::open(cache.path()).unwrap();
-    other
-        .query_row("SELECT COUNT(*) FROM events", [], |row| {
-            row.get::<_, i64>(0)
-        })
-        .unwrap();
-    let (start, end) = fill_with_large_events(&cache);
-    cache.replace_events(start, end, &[]).unwrap();
-    let before = cache.stats().unwrap().bytes;
-
-    cache.vacuum().unwrap();
-
-    assert_eq!(
-        file_size(Path::new(&format!("{}-wal", cache.path().display()))),
-        0
-    );
-    let after = cache.stats().unwrap().bytes;
-    assert!(after * 4 < before, "{before} -> {after} bytes");
-}
-
-#[test]
 fn prune_counts_the_removed_events_and_drops_outside_coverage() {
     let (_dir, cache) = temporary_cache();
     let start: Timestamp = "2026-08-01T00:00:00Z".parse().unwrap();
@@ -158,7 +135,6 @@ fn empty_cache_stats_report_the_current_schema_and_no_events() {
     assert_eq!(stats.schema_version, CACHE_SCHEMA_VERSION);
     assert!(stats.bytes > 0);
     assert_eq!(cache.schema_version().unwrap(), CACHE_SCHEMA_VERSION);
-    cache.vacuum().unwrap();
     assert!(cache.path().ends_with("cache.db"));
 }
 

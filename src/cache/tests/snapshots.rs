@@ -37,47 +37,6 @@ fn snapshot_round_trip_and_search() {
 }
 
 #[test]
-fn diagnostic_day_query_reads_timed_and_trusted_all_day_rows_without_guessing_dates() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = Cache::open(dir.path().join("cache.db")).unwrap();
-    let mut timed = event("Timed");
-    timed.id = "timed".into();
-    timed.start = "2026-08-27T08:00:00Z".parse().unwrap();
-    timed.end = "2026-08-27T09:00:00Z".parse().unwrap();
-    let mut all_day = event("All day");
-    all_day.id = "all-day".into();
-    all_day.all_day = true;
-    all_day.all_day_start_date = Some(date(2026, 8, 27));
-    all_day.all_day_end_date_exclusive = Some(date(2026, 8, 28));
-    // The UTC instants fall outside the day. Thus a match comes from the all-day dates.
-    all_day.start = "2026-08-26T00:00:00Z".parse().unwrap();
-    all_day.end = "2026-08-26T23:59:59Z".parse().unwrap();
-    cache
-        .replace_events(
-            "2026-08-01T00:00:00Z".parse().unwrap(),
-            "2026-09-01T00:00:00Z".parse().unwrap(),
-            &[timed, all_day],
-        )
-        .unwrap();
-
-    let events = cache
-        .events_intersecting_diagnostic_day(
-            "2026-08-27T00:00:00Z".parse().unwrap(),
-            "2026-08-28T00:00:00Z".parse().unwrap(),
-            date(2026, 8, 27),
-            date(2026, 8, 28),
-        )
-        .unwrap();
-    assert_eq!(
-        events
-            .iter()
-            .map(|event| event.id.as_str())
-            .collect::<Vec<_>>(),
-        ["all-day", "timed"]
-    );
-}
-
-#[test]
 fn all_day_date_metadata_survives_cache_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let cache = Cache::open(dir.path().join("cache.db")).unwrap();
@@ -268,30 +227,4 @@ fn one_event_reads_by_its_id_without_the_other_rows() {
     assert_eq!(cache.event(&stored.id).unwrap(), Some(stored));
     assert_eq!(cache.event("missing").unwrap(), None);
     cache.event("broken").unwrap_err();
-}
-
-#[test]
-fn the_diagnostic_day_holds_a_zero_length_event_at_the_day_start() {
-    let (_dir, cache) = temporary_cache();
-    let start: Timestamp = "2026-08-27T00:00:00Z".parse().unwrap();
-    let mut zero = event("Zero");
-    zero.id = "zero".into();
-    zero.start = start;
-    zero.end = start;
-    cache
-        .replace_events(
-            "2026-08-01T00:00:00Z".parse().unwrap(),
-            "2026-09-01T00:00:00Z".parse().unwrap(),
-            &[zero],
-        )
-        .unwrap();
-    let events = cache
-        .events_intersecting_diagnostic_day(
-            start,
-            "2026-08-28T00:00:00Z".parse().unwrap(),
-            date(2026, 8, 27),
-            date(2026, 8, 28),
-        )
-        .unwrap();
-    assert_eq!(events.len(), 1);
 }

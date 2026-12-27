@@ -263,7 +263,6 @@ async fn move_and_resize_keys_change_the_selected_event_time() {
     for (pressed, times) in cases {
         let mut app = app_on_fixed_day().await;
         assert!(app.select_visible_event_id("mock-review"));
-        assert_eq!(app.config.event.move_step_minutes, 15);
         assert_eq!(updated_times(app.handle_key(pressed)), times, "{pressed:?}");
     }
 }

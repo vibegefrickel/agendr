@@ -185,18 +185,6 @@ fn local_dst_days_are_covered_by_their_23_and_25_hour_utc_bounds() {
             end: previous.1,
         }]
     );
-    assert_eq!(
-        cache
-            .events_intersecting_diagnostic_day(
-                autumn.0,
-                autumn.1,
-                date(2026, 10, 25),
-                date(2026, 10, 26),
-            )
-            .unwrap()
-            .len(),
-        1
-    );
 }
 
 fn instant(text: &str) -> Timestamp {

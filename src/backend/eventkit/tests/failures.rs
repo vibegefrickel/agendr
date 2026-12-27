@@ -14,7 +14,7 @@ fn permission_request_waits_longer_than_the_helper_permission_dialog() {
 #[tokio::test]
 async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
     let helper = helper_script("exit 0");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     // Only `start_connection` sets a writer, and it holds the spawn lock. While the test holds
     // that lock, a closed connection stays closed. So the test cannot miss the window.
     let spawn_guard = backend.resources.spawn_lock.lock().await;
@@ -45,7 +45,7 @@ async fn call_after_the_helper_exits_reports_a_reconnect_instead_of_waiting() {
 #[tokio::test]
 async fn call_after_a_version_mismatch_fails_at_once_while_the_writer_stays_open() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mismatch = ProtocolError::VersionMismatch {
         expected: IPC_PROTOCOL_VERSION,
         received: Some(1),
@@ -75,7 +75,7 @@ async fn failed_request_write_drops_the_helper_and_restarts_it() {
         "IFS= read -r _line\necho $$ >> {}\nexec 0<&-\nprintf '%s\\n' '{{\"protocol\":4,\"id\":1,\"result\":[]}}'\nexec sleep 30",
         pids.display()
     ));
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     assert_eq!(backend.calendars().await.unwrap(), vec![]);
 
@@ -111,7 +111,7 @@ async fn failed_request_write_drops_the_helper_and_restarts_it() {
 #[tokio::test]
 async fn disconnect_after_a_version_mismatch_keeps_the_connection_closed() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     let mut states = backend.subscribe_backend_state();
     *backend.resources.mismatch.lock().await = Some(ProtocolError::VersionMismatch {
         expected: IPC_PROTOCOL_VERSION,
@@ -132,7 +132,7 @@ async fn disconnect_after_a_version_mismatch_keeps_the_connection_closed() {
 #[tokio::test]
 async fn mismatch_recorded_while_a_call_waits_for_the_writer_fails_the_call() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = Arc::new(EventKitBackend::connect(Some(helper.path())).await.unwrap());
+    let backend = Arc::new(EventKitBackend::connect_with(helper.path()).await.unwrap());
     let mismatch = ProtocolError::VersionMismatch {
         expected: IPC_PROTOCOL_VERSION,
         received: Some(1),
@@ -164,7 +164,7 @@ async fn mismatch_recorded_while_a_call_waits_for_the_writer_fails_the_call() {
 #[tokio::test]
 async fn call_whose_response_channel_closes_reports_a_disconnect() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let backend = Arc::new(EventKitBackend::connect(Some(helper.path())).await.unwrap());
+    let backend = Arc::new(EventKitBackend::connect_with(helper.path()).await.unwrap());
     let call = tokio::spawn({
         let backend = Arc::clone(&backend);
         async move { backend.calendars().await }
@@ -190,7 +190,7 @@ async fn call_whose_response_channel_closes_reports_a_disconnect() {
 #[tokio::test]
 async fn three_timeouts_in_a_row_drop_the_helper() {
     let helper = helper_script("while IFS= read -r _line; do :; done");
-    let mut backend = EventKitBackend::connect(Some(helper.path())).await.unwrap();
+    let mut backend = EventKitBackend::connect_with(helper.path()).await.unwrap();
     backend.request_timeout = Some(std::time::Duration::from_millis(200));
     let mut states = backend.subscribe_backend_state();
 

@@ -111,18 +111,6 @@ impl Cache {
         })
     }
 
-    /// Gives the free pages back to the file system.
-    pub fn vacuum(&self) -> Result<()> {
-        self.with_connection(|connection| {
-            connection.execute_batch("VACUUM")?;
-            // The VACUUM writes the new file into the WAL. Only the last connection that closes
-            // checkpoints it, so this checkpoint shrinks the file also while agendr runs. A busy
-            // reader blocks it, and the file then shrinks later.
-            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-            Ok(())
-        })
-    }
-
     /// Gives the path of the cache file.
     pub fn path(&self) -> &Path {
         &self.path
