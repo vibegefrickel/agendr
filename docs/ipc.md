@@ -43,6 +43,11 @@ user. A client must branch on the code. The Rust client reads `unsupported` by m
 `calendar.*` method it becomes `CalendarError::Unsupported`. From an event method it becomes
 `BackendError::Unsupported` and keeps the helper message for the user.
 
+The event writes `createEvent`, `updateEvent` and `deleteEvent` check the Calendar access first,
+like `fetchEvents`. Without full access, they fail with `permission_denied`. After each failed
+request, the helper resets the EventKit store, so that unsaved changes do not reach the next
+request.
+
 ## IPC troubleshooting and recovery
 
 The Rust client treats the helper boundary as fail-closed. Each transport failure has a type:
@@ -127,6 +132,8 @@ user changed. So a move or an edit keeps the EventKit data that agendr does not 
   Rust UI shows a placeholder (`Event::display_title`). An update with an empty title succeeds
   in one case: the stored title is empty or missing. Then the stored title stays unchanged. A create
   needs a title that is not blank.
+- **URL.** A non-empty `url` that Foundation cannot read fails with `invalid` and changes
+  nothing. An empty `url` clears the URL.
 - **Time zone.** An empty or unknown `timeZone` keeps the stored zone. A floating event stays
   floating. A draft of a floating event (`timeZoneProvenance` is `helperFallback`) sends `""`
   (`Event::draft_time_zone`). Older drafts send the fallback zone back. When the event has no
