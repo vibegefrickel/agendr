@@ -142,7 +142,10 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   form of `jiff::Timestamp`. The forms differ in the fraction, and SQL compares the cache text.
 - **Rendering never waits.** The UI thread draws from `App` state only. The worker
   (`spawn_worker` in `src/app/worker/mod.rs`) talks to the backend and the cache and sends `WorkerUpdate`
-  values back. The UI sends `WorkerCommand` values to the worker.
+  values back. The UI sends `WorkerCommand` values to the worker. The worker keeps only the
+  last waiting range load (`skip_stale_ranges`). A skipped retry of the same interval makes that
+  load a `RefreshRange`. A helper recovery sends `Refresh` and then `EnsureRange` for the visible
+  range. `App::pending_calendar_toggles` keeps a calendar toggle across a stale snapshot.
 - **One key map for the text fields.** Every text input holds a `TextField`
   (`tuilibr::text_field::TextField`).
   A mode handler takes its own keys first. Then it calls `App::handle_text_key`, which calls
@@ -176,14 +179,24 @@ the helper at `../libexec/agendr/agendr-service` relative to itself.
   edited text is lost. agendr never runs in cooked mode. A failed release ends agendr.
 - **SIGINT and SIGQUIT end agendr like `q`.** `QuitSignals` in `src/event_loop.rs` holds the
   tokio signal streams for the whole session. The helper runs in its own process group, so
-  terminal signals do not reach it.
+  terminal signals do not reach it. On quit, `run_tui` restores the terminal first. Then it
+  drops the command sender and waits up to 5 s for the worker. The worker runs each waiting
+  command, then calls `CalendarBackend::shutdown`. The helper ends on EOF, and `kill_on_drop`
+  stays the fallback.
 - **The folders come from `agendr::folders`.** `Folders::from_env` gives the config, the cache
   and the log folder through `tuilibr::dirs::AppDirs`. No other code builds these paths.
 - **The cache is disposable.** A corrupt cache moves aside, and agendr starts with a new one
   (`Cache::open_with_recovery` in `src/cache/recovery.rs`). agendr refuses a cache from a newer
   schema and does not delete it. A range that fails to refresh loses its coverage
-  (`Cache::forget_coverage`), so that the next view fetches it again. A covered range sends no
-  snapshot: `RangeLoader::ensure_range` gives `None`, and the worker sends only `RangeLoaded`.
+  (`Cache::forget_coverage`), so that the next view fetches it again. A store change or
+  `Refresh` forgets the coverage outside the window and deletes its events
+  (`Cache::prune_outside_keeping`). It keeps and fetches again only the last visible range.
+- **A second agendr process sees the writes of the first.** The `metadata` key `revision`
+  increases in the transaction of each write that changes calendar or event rows.
+  `load_snapshot` stores the revision of its snapshot in the `Cache` value and its clones.
+  `refresh_changed` and `ensure_range` send a snapshot when a row changed or the revision
+  differs. Only a covered range without a newer write sends no snapshot: then
+  `RangeLoader::ensure_range` gives `None`, and the worker sends only `RangeLoaded`.
 - **Every cache transaction is IMMEDIATE** (`Cache::with_connection`). A second agendr process
   then waits for the write lock and does not fail with "database is locked".
 - **A cache schema change increases `CACHE_SCHEMA_VERSION`** (`src/cache/schema.rs`) and adds a
